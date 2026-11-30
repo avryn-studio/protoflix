@@ -1,0 +1,211 @@
+@import '@fontsource-variable/geist';
+/* Declared only: its file is fetched the first time a title without a logo is set in it. */
+@import '@fontsource-variable/big-shoulders-display';
+@import './styles/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Registered as a <color> so relative colours (oklch from …) resolve reliably. */
+@property --ambient {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0a0a0b;
+}
+
+html[data-ambient] {
+  --tone: oklch(from var(--ambient) 0.55 clamp(0.09, c, 0.17) h);
+  --tone-hover: oklch(from var(--ambient) 0.62 clamp(0.1, c, 0.18) h);
+  --tone-mark: oklch(from var(--ambient) 0.72 clamp(0.09, c, 0.16) h);
+}
+
+html {
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'tnum' 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+img,
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 3px;
+  border-radius: var(--r-sm);
+}
+
+::selection {
+  color: var(--text);
+  background: color-mix(in oklab, var(--tone-mark) 28%, transparent);
+}
+
+/* The caret takes the page's tone, like the focus ring. */
+input,
+textarea,
+[contenteditable] {
+  caret-color: var(--tone-mark);
+}
+
+/* A link inside running text says it is one (zero specificity: a component's own style wins). */
+:where(p, li, dd) a:not([class]) {
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.3);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast);
+}
+
+:where(p, li, dd) a:not([class]):hover {
+  text-decoration-color: currentColor;
+}
+
+/* Thin scrollbars in the page's grey, one shade everywhere. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+/*
+ * Page changes (View Transitions API): the shell stays put, the page
+ * content cross-fades with a short drift. Browsers without support
+ * simply swap pages.
+ */
+::view-transition-old(root) {
+  animation: page-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(root) {
+  animation: page-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The shell doesn't cross-fade: the live new state shows at once. */
+::view-transition-group(topbar),
+::view-transition-group(sidenav),
+::view-transition-new(topbar),
+::view-transition-new(sidenav) {
+  animation: none;
+}
+
+::view-transition-old(topbar),
+::view-transition-old(sidenav) {
+  display: none;
+}
+
+/* The card clicked grows into the title's hero (lib/sharedArt.ts): both pictures fill the moving frame. */
+::view-transition-group(title-art) {
+  animation-duration: 520ms;
+  animation-timing-function: var(--ease-cine);
+}
+
+::view-transition-old(title-art),
+::view-transition-new(title-art) {
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
+}
+
+/* The poster stays while the frame grows, and gives way as it lands. */
+::view-transition-old(title-art) {
+  animation: 520ms var(--ease-in) both shared-out;
+}
+
+/* The words arrive once the picture is in place. */
+::view-transition-new(title-copy) {
+  animation: 420ms var(--ease-cine) 160ms both page-in;
+}
+
+::view-transition-new(title-art) {
+  animation: 520ms var(--ease-cine) both shared-in;
+}
+
+@keyframes shared-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes shared-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 120ms;
+    animation-name: fade;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

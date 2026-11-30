@@ -1,0 +1,276 @@
+/* The trial, under the editor: the module's answer on the left, its run on the right. */
+.drawer {
+  composes: rise from '../../../design/motion.module.css';
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  container-type: inline-size;
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+/* The top edge, dragged to give the drawer more or less room. */
+.grip {
+  position: absolute;
+  top: -6px;
+  right: var(--sp-6);
+  left: var(--sp-6);
+  z-index: var(--z-raised);
+  height: 10px;
+  cursor: row-resize;
+}
+
+.grip::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 40px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--border);
+  transform: translateX(-50%);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.grip:hover::after,
+.grip:focus-visible::after {
+  background: var(--tone-mark);
+}
+
+.grip:focus-visible {
+  outline: none;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-4);
+  box-shadow: inset 0 -1px 0 0 var(--border-subtle);
+}
+
+.title {
+  align-self: center;
+  margin: 0 var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+}
+
+.field select,
+.field input {
+  max-width: 260px;
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.field input[aria-invalid] {
+  box-shadow: inset 0 0 0 1px var(--warning);
+}
+
+.field select:focus-visible,
+.field input:focus-visible,
+.segmented button:focus-visible,
+.check input:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 28px;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.segmented button {
+  height: 24px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.advanced {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface-2);
+  box-shadow: inset 0 -1px 0 0 var(--border-subtle);
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  min-height: 0;
+}
+
+.view,
+.run {
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  box-shadow: inset 1px 0 0 0 var(--border-subtle);
+  font-size: var(--fs-sm);
+}
+
+.help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.problem {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  font-size: var(--fs-sm);
+}
+
+/* A setting is missing: said once, with the way to it. */
+.needs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--warning-soft);
+  font-size: var(--fs-sm);
+}
+
+.needs p {
+  margin: 0;
+}
+
+.answer h3 {
+  margin: 0 0 var(--sp-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.answer pre,
+.stepBox pre {
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+}
+
+.summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+}
+
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+}
+
+.stepBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.stepBox p {
+  margin: 0;
+}
+
+.run summary {
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.ok {
+  color: var(--success);
+}
+
+.bad {
+  color: var(--danger);
+}
+
+/* A narrow window: the run goes under the answer. */
+@container (max-width: 760px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

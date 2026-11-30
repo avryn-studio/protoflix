@@ -1,0 +1,403 @@
+{
+  "title": "Téléchargements",
+  "refresh_s": 30,
+  "live_s": 2,
+  "stale": false,
+  "blocks": [
+    {
+      "type": "header",
+      "title": "Téléchargements",
+      "subtitle": "Les vôtres",
+      "icon": "download",
+      "accent": "teal",
+      "art": {
+        "url": "/api/v1/surfaces/downloads/assets/header.webp"
+      },
+      "stats": [
+        {
+          "id": "st_active",
+          "label": "En cours",
+          "value": "2",
+          "tone": "progress",
+          "live": true
+        },
+        {
+          "id": "st_waiting",
+          "label": "En attente",
+          "value": "1",
+          "tone": "neutral",
+          "live": true
+        },
+        {
+          "id": "st_rate",
+          "label": "Débit",
+          "value": "18,4 Mo/s",
+          "tone": "neutral",
+          "live": true
+        }
+      ],
+      "actions": [
+        {
+          "label": "Tout mettre en pause",
+          "icon": "pause",
+          "action": {
+            "type": "invoke",
+            "action": "pause_all"
+          }
+        },
+        {
+          "label": "Tout reprendre",
+          "icon": "play",
+          "action": {
+            "type": "invoke",
+            "action": "resume_all"
+          }
+        }
+      ]
+    },
+    {
+      "type": "tabs",
+      "param": "scope",
+      "selected": "mine",
+      "items": [
+        {
+          "value": "mine",
+          "label": "Les miens",
+          "icon": "user"
+        },
+        {
+          "value": "all",
+          "label": "Tous les comptes",
+          "icon": "users",
+          "badge": "5"
+        }
+      ]
+    },
+    {
+      "type": "input",
+      "id": "add_link",
+      "clients": [
+        "web"
+      ],
+      "field": {
+        "key": "link",
+        "label": "Lien",
+        "type": "text",
+        "required": true,
+        "max_length": 600,
+        "placeholder": "Collez un lien, un magnet…"
+      },
+      "choice": {
+        "key": "library",
+        "label": "Bibliothèque",
+        "type": "choice",
+        "value": "lib1",
+        "choices": [
+          {
+            "value": "lib1",
+            "label": "Films"
+          },
+          {
+            "value": "lib2",
+            "label": "Séries"
+          },
+          {
+            "value": "own",
+            "label": "Ma bibliothèque"
+          }
+        ]
+      },
+      "submit": {
+        "label": "Télécharger",
+        "action": {
+          "type": "invoke",
+          "action": "add"
+        }
+      }
+    },
+    {
+      "type": "input",
+      "id": "add_torrent",
+      "clients": [
+        "web"
+      ],
+      "field": {
+        "key": "torrent",
+        "label": "Fichier .torrent",
+        "type": "file",
+        "required": true,
+        "accept": [
+          ".torrent"
+        ],
+        "max_bytes": 2097152
+      },
+      "submit": {
+        "label": "Envoyer",
+        "action": {
+          "type": "invoke",
+          "action": "add_file"
+        }
+      }
+    },
+    {
+      "type": "feature",
+      "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G7",
+      "title": "L'Odyssée",
+      "subtitle": "The.Odyssey.2026.2160p.mkv",
+      "art": {
+        "url": "/api/v1/artwork/art_01JD8XQ3R5V7W9Y1Z3A5C7E9G6?w=1440"
+      },
+      "media": {
+        "image": {
+          "url": "/api/v1/artwork/art_01JD8XQ3R5V7W9Y1Z3A5C7E9G5?w=360"
+        },
+        "shape": "poster"
+      },
+      "badge": "4K",
+      "progress": 0.42,
+      "progress_label": "42 % · 12 min",
+      "tone": "progress",
+      "live": true,
+      "meta": [
+        {
+          "label": "Bibliothèque",
+          "value": "Films",
+          "icon": "folder"
+        },
+        {
+          "label": "Débit",
+          "value": "12,1 Mo/s"
+        },
+        {
+          "label": "Taille",
+          "value": "22,5 Go"
+        }
+      ],
+      "actions": [
+        {
+          "label": "Pause",
+          "icon": "pause",
+          "action": {
+            "type": "invoke",
+            "action": "pause",
+            "params": {
+              "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G7"
+            }
+          }
+        },
+        {
+          "label": "Annuler",
+          "icon": "x",
+          "action": {
+            "type": "invoke",
+            "action": "cancel",
+            "params": {
+              "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G7"
+            },
+            "confirm": "Annuler ce téléchargement ? Le fichier partiel est effacé.",
+            "destructive": true
+          }
+        }
+      ],
+      "action": {
+        "type": "open_item",
+        "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G1"
+      }
+    },
+    {
+      "type": "chart",
+      "id": "rate",
+      "label": "Débit",
+      "unit": "Mo/s",
+      "step_s": 5,
+      "value": "18,4 Mo/s",
+      "accent": "teal",
+      "live": true,
+      "points": [
+        0,
+        2.5,
+        9.1,
+        15.3,
+        17.8,
+        18.2,
+        18.9,
+        18.4
+      ]
+    },
+    {
+      "type": "section",
+      "title": "En cours",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            {
+              "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G8",
+              "title": "Lost.S01.1080p",
+              "detail": "Mise en cache chez le débrideur",
+              "progress": 0.1,
+              "progress_label": "10 %",
+              "tone": "progress",
+              "live": true,
+              "meta": [
+                {
+                  "label": "Bibliothèque",
+                  "value": "Séries"
+                },
+                {
+                  "label": "Compte",
+                  "value": "Valentin",
+                  "icon": "user"
+                }
+              ],
+              "actions": [
+                {
+                  "label": "Pause",
+                  "icon": "pause",
+                  "action": {
+                    "type": "invoke",
+                    "action": "pause",
+                    "params": {
+                      "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G8"
+                    }
+                  }
+                },
+                {
+                  "label": "Annuler",
+                  "icon": "x",
+                  "action": {
+                    "type": "invoke",
+                    "action": "cancel",
+                    "params": {
+                      "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G8"
+                    },
+                    "confirm": "Annuler ce téléchargement ? Le fichier partiel est effacé.",
+                    "destructive": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G9",
+              "title": "Documentaire.mkv",
+              "detail": "En pause",
+              "tone": "warning",
+              "live": true,
+              "actions": [
+                {
+                  "label": "Reprendre",
+                  "icon": "play",
+                  "action": {
+                    "type": "invoke",
+                    "action": "resume",
+                    "params": {
+                      "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G9"
+                    }
+                  }
+                },
+                {
+                  "label": "Annuler",
+                  "icon": "x",
+                  "action": {
+                    "type": "invoke",
+                    "action": "cancel",
+                    "params": {
+                      "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G9"
+                    },
+                    "confirm": "Annuler ce téléchargement ? Le fichier partiel est effacé.",
+                    "destructive": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Historique",
+      "subtitle": "30 derniers jours",
+      "blocks": [
+        {
+          "type": "cards",
+          "shape": "poster",
+          "items": [
+            {
+              "id": "h1",
+              "title": "Dune",
+              "subtitle": "Terminé · 7 nov.",
+              "badge": "22,5 Go",
+              "tone": "ok",
+              "media": {
+                "image": {
+                  "url": "/api/v1/artwork/art_01JD8XQ3R5V7W9Y1Z3A5C7E9G5?w=360"
+                },
+                "shape": "poster"
+              },
+              "action": {
+                "type": "play",
+                "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G2"
+              },
+              "actions": [
+                {
+                  "label": "Ouvrir la fiche",
+                  "icon": "film",
+                  "action": {
+                    "type": "open_item",
+                    "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G2"
+                  }
+                },
+                {
+                  "label": "Effacer de l'historique",
+                  "icon": "trash-2",
+                  "action": {
+                    "type": "invoke",
+                    "action": "forget",
+                    "params": {
+                      "id": "h1"
+                    },
+                    "confirm": "Effacer Dune de l'historique ? Le film reste dans la bibliothèque.",
+                    "destructive": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "items": [
+            {
+              "id": "h2",
+              "title": "Fichier.inconnu.zip",
+              "detail": "Échec : ce n'est pas une vidéo",
+              "tone": "error",
+              "actions": [
+                {
+                  "label": "Relancer",
+                  "icon": "refresh-cw",
+                  "action": {
+                    "type": "invoke",
+                    "action": "retry",
+                    "params": {
+                      "id": "h2"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "notice",
+      "text": "L'envoi d'un fichier .torrent se fait depuis le site.",
+      "tone": "neutral",
+      "clients": [
+        "tv"
+      ]
+    }
+  ]
+}

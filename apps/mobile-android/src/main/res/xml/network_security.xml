@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A home server is usually plain HTTP on the local network: the address is the owner's own choice. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+    <!-- The project's own services (the push relay, updates, the site): HTTPS with the system's authorities only, so
+         that a certificate added on the phone (device management, malware) cannot intercept them (audit V1, zone 8). -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">protoflix.club</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

@@ -1,0 +1,130 @@
+{
+  "title": "Téléchargements",
+  "refresh_s": 5,
+  "stale": false,
+  "blocks": [
+    {
+      "type": "stats",
+      "items": [
+        {
+          "label": "En cours",
+          "value": "2",
+          "tone": "progress"
+        },
+        {
+          "label": "En attente",
+          "value": "1",
+          "tone": "neutral"
+        },
+        {
+          "label": "Débit",
+          "value": "18,4 Mo/s",
+          "tone": "neutral"
+        }
+      ]
+    },
+    {
+      "type": "actions",
+      "items": [
+        {
+          "label": "Les miens",
+          "icon": "user",
+          "style": "selected",
+          "action": {
+            "type": "open_surface",
+            "surface": "queue",
+            "params": {
+              "scope": "mine"
+            }
+          }
+        },
+        {
+          "label": "Tous les comptes",
+          "icon": "users",
+          "style": "secondary",
+          "action": {
+            "type": "open_surface",
+            "surface": "queue",
+            "params": {
+              "scope": "all"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "En cours",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            {
+              "id": "d1",
+              "title": "The.Odyssey.2026.2160p.mkv",
+              "detail": "Téléchargement · Films · Valentin",
+              "value": "12 min",
+              "progress": 0.42,
+              "tone": "progress"
+            },
+            {
+              "id": "d2",
+              "title": "Lost.S01.1080p",
+              "detail": "Mise en cache chez le débrideur",
+              "value": "—",
+              "progress": 0.1,
+              "tone": "progress"
+            },
+            {
+              "id": "d3",
+              "title": "Documentaire.mkv",
+              "detail": "En attente",
+              "tone": "neutral"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Historique",
+      "subtitle": "30 derniers jours",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            {
+              "id": "h1",
+              "title": "L'Odyssée",
+              "detail": "Terminé · 7 nov. · 22,5 Go",
+              "tone": "ok",
+              "image": {
+                "url": "/api/v1/artwork/art_01JD8XQ3R5V7W9Y1Z3A5C7E9G3?w=360"
+              },
+              "action": {
+                "type": "open_item",
+                "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G1"
+              }
+            },
+            {
+              "id": "h2",
+              "title": "Fichier.inconnu.zip",
+              "detail": "Échec : ce n'est pas une vidéo",
+              "tone": "error"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "hologram",
+      "since": 2,
+      "text": "A block this TV does not know: skipped."
+    },
+    {
+      "type": "timeline",
+      "since": 2,
+      "essential": true
+    }
+  ]
+}

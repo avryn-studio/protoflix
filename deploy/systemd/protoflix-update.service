@@ -1,0 +1,16 @@
+# Installs a release the server has downloaded and asked for (ADR 0027).
+#
+# As root: the server cannot replace itself, and must not be able to. This
+# reads what the server left as hostile, and checks the release's signature
+# with the keys of the installed binary. Started by protoflix-update.path.
+
+[Unit]
+Description=ProtoFlix update installer
+Documentation=https://protoflix.invalid/docs/operations
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/protoflix/protoflix.env
+ExecStart=/usr/local/bin/protoflix update-apply
+# Download checked, copies made, migrations run, then 5 minutes for the health check.
+TimeoutStartSec=30min

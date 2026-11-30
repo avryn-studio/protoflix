@@ -1,0 +1,267 @@
+/* The channel menu: the film player's episode drawer, for live TV. */
+.drawer {
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 8;
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px;
+  color: var(--text);
+  background: rgb(20 20 22 / 0.97);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    -40px 0 80px -30px rgb(0 0 0 / 0.9);
+  cursor: default;
+  animation: drawer-in 520ms var(--ease-cine) both;
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 18px 10px 22px;
+}
+
+.title {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.close {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.07);
+  transition:
+    background 200ms,
+    transform 300ms var(--ease-cine);
+}
+
+.close:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.14);
+  transform: rotate(90deg);
+}
+
+.find {
+  flex: none;
+  margin: 0 18px 10px;
+  height: 38px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  color: var(--text-muted);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.find:focus-within {
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.25);
+}
+
+.find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  background: transparent;
+  user-select: text;
+}
+
+.find input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.themes {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 0 18px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.themes::-webkit-scrollbar {
+  display: none;
+}
+
+.theme {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+  transition:
+    background 200ms,
+    color 200ms;
+}
+
+.theme:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.12);
+}
+
+.theme[aria-pressed='true'] {
+  color: #0a0a0b;
+  background: var(--text);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.list li {
+  animation: row-in 420ms var(--ease-cine) both;
+  animation-delay: calc(var(--i) * 22ms);
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.empty {
+  padding: 24px 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.row {
+  width: 100%;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  text-align: left;
+  transition: background 180ms;
+}
+
+.row:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+
+.row[data-current] {
+  background: color-mix(in oklab, var(--ch) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ch) 50%, transparent);
+}
+
+.row:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.number {
+  flex: none;
+  width: 34px;
+  font-size: var(--fs-xs);
+  text-align: right;
+  color: var(--text-muted);
+}
+
+.mark {
+  flex: none;
+  width: 52px;
+  height: 44px;
+  padding: 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: color-mix(in oklab, var(--ch) 70%, white);
+  background: color-mix(in oklab, var(--ch) 16%, rgb(16 16 18));
+}
+
+.mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.onNow {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: #fff;
+  background: #ff2d46;
+}
+
+.programme {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+.bar {
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: color-mix(in oklab, var(--ch) 75%, white);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .list li {
+    animation: none;
+  }
+}

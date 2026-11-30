@@ -1,0 +1,46 @@
+.split {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* Each part scrolls on its own, with a lane for its scrollbar. */
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  padding-right: var(--sp-2);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+/* Between the parts: a thin line that shows itself under the pointer. */
+.handle {
+  position: relative;
+  height: 12px;
+  cursor: row-resize;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: var(--sp-2);
+  left: 0;
+  height: 2px;
+  border-radius: var(--r-pill);
+  background: var(--border-subtle);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.handle:hover::after,
+.handle:focus-visible::after {
+  background: var(--tone-mark);
+}
+
+.handle:focus-visible {
+  outline: none;
+}

@@ -1,0 +1,42 @@
+{
+  "patches": [
+    {
+      "id": "st_active",
+      "value": "2"
+    },
+    {
+      "id": "st_rate",
+      "value": "19,0 Mo/s"
+    },
+    {
+      "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G7",
+      "progress": 0.437,
+      "progress_label": "44 % · 11 min"
+    },
+    {
+      "id": "dwn_01JD8XQ3R5V7W9Y1Z3A5C7E9G8",
+      "progress": 0.12,
+      "progress_label": "12 %",
+      "detail": "Téléchargement"
+    },
+    {
+      "id": "rate",
+      "points": [
+        2.5,
+        9.1,
+        15.3,
+        17.8,
+        18.2,
+        18.9,
+        18.4,
+        19.0
+      ],
+      "value": "19,0 Mo/s"
+    },
+    {
+      "id": "unknown_row",
+      "progress": 0.5
+    }
+  ],
+  "reload": false
+}

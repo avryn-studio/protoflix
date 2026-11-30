@@ -1,0 +1,506 @@
+/* ---------- The wizard ---------- */
+.wizard {
+  --ease: var(--ease-out);
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+}
+
+.glow {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 320px;
+  z-index: -1;
+  background: radial-gradient(70% 100% at 10% 0%, color-mix(in oklab, var(--hue) 20%, transparent), transparent 70%);
+  transition: background 600ms;
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 28px 32px 20px;
+}
+
+.head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.kicker {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.title {
+  margin-top: 6px;
+  font-size: var(--fs-2xl);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.steps {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 4px;
+}
+
+.steps button {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 6px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-dim);
+  transition:
+    color 200ms,
+    background 200ms;
+}
+
+.steps button:disabled {
+  cursor: default;
+}
+
+.steps li[data-state='done'] button {
+  color: var(--text-secondary);
+}
+
+.steps li[data-state='done'] button:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.steps li[data-state='now'] button {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.dot {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.6875rem;
+  font-weight: 750;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.steps li[data-state='now'] .dot,
+.steps li[data-state='done'] .dot {
+  color: var(--on-fill);
+  background: color-mix(in oklab, var(--hue) 75%, black);
+}
+
+.close {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.07);
+  transition:
+    background 200ms,
+    transform 300ms var(--ease);
+}
+
+.close:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.14);
+  transform: rotate(90deg);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 32px 8px;
+  animation: step 460ms var(--ease) both;
+}
+
+@keyframes step {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 32px 24px;
+}
+
+.back,
+.next {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  transition:
+    background 200ms,
+    opacity 200ms,
+    transform 300ms var(--ease);
+}
+
+.back {
+  color: var(--text-secondary);
+}
+
+.back:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.07);
+}
+
+.next {
+  padding: 0 22px;
+  color: var(--on-contrast);
+  background: var(--text);
+}
+
+.next:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.next:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ---------- Step 1: what it holds ---------- */
+.kinds {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 14px;
+  padding-bottom: 8px;
+}
+
+.kind {
+  --ease: var(--ease-out);
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 22px;
+  text-align: left;
+  background: color-mix(in oklab, var(--hue) 10%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  animation: rise 560ms var(--ease) both;
+  animation-delay: calc(var(--i) * 70ms);
+  transition:
+    box-shadow 300ms,
+    transform 400ms var(--ease);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.kind:hover,
+.kind:focus-visible,
+.kind[aria-checked='true'] {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in oklab, var(--hue) 70%, transparent),
+    0 24px 50px -24px color-mix(in oklab, var(--hue) 60%, transparent);
+}
+
+/* The keyboard's place stays distinct from the choice made. */
+.kind:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--hue) 70%, white);
+  outline-offset: 3px;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+
+.art img {
+  position: absolute;
+  object-fit: cover;
+  transition: transform 700ms var(--ease);
+}
+
+/* Posters fanned out on the right. */
+.art[data-type='poster'] img {
+  top: 14%;
+  right: calc(6% + var(--n) * 13%);
+  width: 26%;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  box-shadow: 0 16px 30px -10px rgb(0 0 0 / 0.8);
+  transform: rotate(calc((var(--n) - 1) * 6deg)) translateY(calc(var(--n) * 6px));
+  z-index: calc(3 - var(--n));
+}
+
+.kind:hover .art[data-type='poster'] img {
+  transform: rotate(calc((var(--n) - 1) * 9deg)) translateY(calc(var(--n) * 4px - 8px));
+}
+
+.art[data-type='still'] img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kind:hover .art[data-type='still'] img {
+  transform: scale(1.05);
+}
+
+.glyph {
+  position: absolute;
+  top: 50%;
+  right: -4%;
+  width: 62%;
+  height: auto;
+  color: color-mix(in oklab, var(--hue) 60%, transparent);
+  opacity: 0.35;
+  transform: translateY(-58%) rotate(-8deg);
+  transition: transform 700ms var(--ease);
+}
+
+.kind:hover .glyph {
+  transform: translateY(-62%) rotate(-2deg) scale(1.04);
+}
+
+.artShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 25%, color-mix(in oklab, var(--hue) 8%, rgb(10 10 11 / 0.92)) 78%);
+}
+
+.art[data-type='none'] .artShade {
+  background: linear-gradient(180deg, transparent 40%, rgb(10 10 11 / 0.55));
+}
+
+.kindBody {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 22px;
+}
+
+.kindBody > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kindBody b {
+  font-size: var(--fs-xl);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.kindBody small {
+  max-width: 38ch;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.kindIcon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--on-fill);
+  background: linear-gradient(145deg, color-mix(in oklab, var(--hue) 90%, white), color-mix(in oklab, var(--hue) 65%, black));
+  box-shadow: 0 10px 24px -10px var(--hue);
+}
+
+.kindCheck {
+  flex: none;
+  color: var(--hue);
+}
+
+/* ---------- Step 2: the folder ---------- */
+.pickWrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pickWrap > * {
+  flex: 1;
+}
+
+/* ---------- Step 3: the name ---------- */
+.naming {
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 12px;
+}
+
+.nameField {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.nameField input {
+  height: 64px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 18px;
+  outline: 0;
+  font: inherit;
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow 200ms;
+}
+
+.nameField input:focus {
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--hue) 70%, white);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--hue) 8%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue) 22%, transparent);
+}
+
+.summaryIcon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: var(--on-fill);
+  background: linear-gradient(145deg, color-mix(in oklab, var(--hue) 90%, white), color-mix(in oklab, var(--hue) 65%, black));
+}
+
+.summaryText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.summaryText b {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.summaryText small {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+.summaryText code {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.note {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.error {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+@media (max-width: 760px) {
+  .kinds {
+    grid-template-columns: 1fr;
+    grid-auto-rows: minmax(150px, 1fr);
+    overflow-y: auto;
+  }
+
+  .steps {
+    display: none;
+  }
+
+  .head,
+  .body,
+  .foot {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .sheet,
+  .body,
+  .kind {
+    animation: none;
+  }
+}
+
+/* A drawn scene per kind, the kind's glyph standing on it. */
+.drawn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.85;
+  transition: transform 900ms var(--ease);
+}
+
+.kind:hover .drawn {
+  transform: scale(1.04);
+}

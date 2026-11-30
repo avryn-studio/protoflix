@@ -1,0 +1,300 @@
+/* Gestion › Serveur › Erreurs récentes (ADR 0053). */
+.wait {
+  margin-bottom: var(--sp-6);
+  padding: 18px 22px;
+  border-radius: var(--r-xl);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* ---------- Finding a reference ---------- */
+.search {
+  display: grid;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-6);
+}
+
+.searchLabel {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.searchField {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 420px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-md);
+  color: var(--text-muted);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.searchField:focus-within {
+  box-shadow: inset 0 0 0 1px var(--text-secondary);
+}
+
+.searchField input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  background: transparent;
+}
+
+.searchHint {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ---------- The choice ---------- */
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-5);
+  margin-bottom: var(--sp-8);
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.settingText {
+  flex: 1 1 360px;
+  max-width: 68ch;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.settingText p + p {
+  margin-top: var(--sp-2);
+}
+
+.autoConfirm {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.settingControls {
+  display: grid;
+  justify-items: end;
+  gap: var(--sp-3);
+}
+
+.settingTitle {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-lg);
+  color: var(--text);
+}
+
+/* ---------- The list ---------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.since {
+  flex: 1;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.groups,
+.samples {
+  padding: 0;
+  list-style: none;
+}
+
+.groups {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.group {
+  --tone: var(--warning);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  box-shadow:
+    inset 3px 0 0 var(--tone),
+    inset 0 0 0 1px var(--border-subtle);
+}
+
+.group[data-level='ERROR'] {
+  --tone: var(--danger);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+}
+
+.message {
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.toggle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  color: var(--text-secondary);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.toggle[aria-expanded='true'] {
+  transform: rotate(180deg);
+}
+
+.body {
+  padding: 0 var(--sp-5) var(--sp-5);
+  font-size: var(--fs-sm);
+}
+
+.source code,
+.sampleHead code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.latest {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.samples {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.samples > li {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.sampleHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.error,
+.attrs pre,
+.report {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  margin-top: var(--sp-2);
+  color: var(--text);
+}
+
+.attrs {
+  display: grid;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+}
+
+.attrs > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr;
+  gap: var(--sp-3);
+}
+
+.attrs dt {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.attrs dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+/* ---------- The report ---------- */
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-height: 0;
+  height: 100%;
+  padding: var(--sp-8);
+}
+
+.dialogTitle {
+  font-size: var(--fs-xl);
+  color: var(--text);
+}
+
+.dialogText {
+  max-width: 70ch;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.report {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-4);
+  border-radius: var(--r-md);
+  color: var(--text);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+}

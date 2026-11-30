@@ -1,0 +1,39 @@
+.shell {
+  min-height: 100vh;
+}
+
+.main {
+  padding-left: var(--sidenav-w);
+  min-height: 100vh;
+}
+
+/* Room under the last row for the floating player. */
+.shell[data-player] .main {
+  padding-bottom: 96px;
+}
+
+/* Phones: room under the page for the tab bar (and the player above it). */
+@media (max-width: 700px) {
+  .main {
+    padding-bottom: var(--dock);
+  }
+  .shell[data-player] .main {
+    padding-bottom: calc(var(--dock) + 96px);
+  }
+}
+
+.skip {
+  position: fixed;
+  top: -60px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--tone);
+  font-weight: 500;
+  transition: top var(--dur-fast);
+}
+
+.skip:focus {
+  top: 16px;
+}

@@ -1,0 +1,90 @@
+{
+  "title": "Demandes",
+  "refresh_s": 0,
+  "blocks": [
+    {
+      "type": "text",
+      "text": "Demandez un titre : l'administrateur le verra dans sa liste."
+    },
+    {
+      "type": "form",
+      "id": "request",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Titre",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "label": "Genre",
+          "type": "choice",
+          "value": "movie",
+          "choices": [
+            {
+              "value": "movie",
+              "label": "Film"
+            },
+            {
+              "value": "series",
+              "label": "Série"
+            }
+          ]
+        },
+        {
+          "key": "season",
+          "label": "Saison",
+          "type": "int",
+          "value": 1,
+          "min": 1,
+          "max": 50
+        },
+        {
+          "key": "urgent",
+          "label": "Urgent",
+          "type": "bool",
+          "value": false
+        }
+      ],
+      "submit": {
+        "label": "Envoyer",
+        "action": {
+          "type": "invoke",
+          "action": "send",
+          "confirm": "Envoyer cette demande ?"
+        }
+      }
+    },
+    {
+      "type": "cards",
+      "shape": "poster",
+      "items": [
+        {
+          "id": "c1",
+          "title": "Dune",
+          "subtitle": "Demandé par vous",
+          "badge": "Accepté",
+          "tone": "ok",
+          "image": {
+            "url": "/api/v1/artwork/art_01JD8XQ3R5V7W9Y1Z3A5C7E9G4?w=360"
+          },
+          "action": {
+            "type": "play",
+            "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G2"
+          }
+        }
+      ]
+    },
+    {
+      "type": "empty",
+      "title": "Aucune autre demande",
+      "text": "Vos demandes apparaîtront ici."
+    },
+    {
+      "type": "notice",
+      "text": "Le service de recherche ne répond pas.",
+      "tone": "warning"
+    }
+  ]
+}

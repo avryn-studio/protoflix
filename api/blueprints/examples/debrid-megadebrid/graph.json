@@ -1,0 +1,2295 @@
+{
+  "format": 1,
+  "functions": [
+    {
+      "name": "decode",
+      "inputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "doc",
+          "type": "json"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "is5xx",
+          "card": "number.compare",
+          "config": {
+            "op": "ge"
+          },
+          "values": {
+            "b": 500
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if5xx",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "code",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "Mega-Debrid ne répond pas (HTTP {code})"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "unavailable",
+            "ok": false
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "doc",
+          "card": "json.parse",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "rc_j",
+          "card": "json.get",
+          "config": {
+            "path": "response_code"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "rc",
+          "card": "json.text",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "is_ok",
+          "card": "text.equals",
+          "values": {
+            "b": "ok"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "if_ok",
+          "card": "flow.if",
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "ret_ok",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "ret_unreadable",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "unavailable",
+            "message": "réponse illisible de Mega-Debrid",
+            "ok": false
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "rt_j",
+          "card": "json.get",
+          "config": {
+            "path": "response_text"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "rt_raw",
+          "card": "json.text",
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "rt",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "rt_empty",
+          "card": "value.is_empty",
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "text",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "both",
+          "card": "text.format",
+          "config": {
+            "template": "{t} {c}"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "lower",
+          "card": "text.transform",
+          "config": {
+            "op": "lower"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "says_token",
+          "card": "text.contains",
+          "values": {
+            "part": "token"
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "says_login",
+          "card": "text.contains",
+          "values": {
+            "part": "login"
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "says_password",
+          "card": "text.contains",
+          "values": {
+            "part": "password"
+          },
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "says_account",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "says_vip",
+          "card": "text.contains",
+          "values": {
+            "part": "vip"
+          },
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "says_premium",
+          "card": "text.contains",
+          "values": {
+            "part": "premium"
+          },
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "says_paid",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "if_token",
+          "card": "flow.if",
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "if_account",
+          "card": "flow.if",
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "if_paid",
+          "card": "flow.if",
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "ret_token",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "token_expired",
+            "message": "Session Mega-Debrid expirée : reliez le compte.",
+            "ok": false
+          },
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "ret_account",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "bad_credentials",
+            "message": "Identifiant ou mot de passe Mega-Debrid refusé.",
+            "ok": false
+          },
+          "at": [
+            1280,
+            960
+          ]
+        },
+        {
+          "id": "ret_paid",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "not_premium",
+            "message": "Ce compte Mega-Debrid n’est pas premium.",
+            "ok": false
+          },
+          "at": [
+            1320,
+            1080
+          ]
+        },
+        {
+          "id": "short",
+          "card": "text.slice",
+          "values": {
+            "count": 200,
+            "start": 0
+          },
+          "at": [
+            1360,
+            1200
+          ]
+        },
+        {
+          "id": "other",
+          "card": "text.format",
+          "config": {
+            "template": "Mega-Debrid : {t}"
+          },
+          "at": [
+            1400,
+            1320
+          ]
+        },
+        {
+          "id": "ret_other",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "refused",
+            "ok": false
+          },
+          "at": [
+            1440,
+            0
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.status",
+          "to": "is5xx.a"
+        },
+        {
+          "from": "is5xx.result",
+          "to": "if5xx.condition"
+        },
+        {
+          "from": "entry.status",
+          "to": "code.number"
+        },
+        {
+          "from": "code.text",
+          "to": "down.code"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.body",
+          "to": "doc.text"
+        },
+        {
+          "from": "doc.json",
+          "to": "rc_j.json"
+        },
+        {
+          "from": "rc_j.json",
+          "to": "rc.json"
+        },
+        {
+          "from": "rc.text",
+          "to": "is_ok.a"
+        },
+        {
+          "from": "is_ok.result",
+          "to": "if_ok.condition"
+        },
+        {
+          "from": "doc.json",
+          "to": "ret_ok.doc"
+        },
+        {
+          "from": "doc.json",
+          "to": "rt_j.json"
+        },
+        {
+          "from": "rt_j.json",
+          "to": "rt_raw.json"
+        },
+        {
+          "from": "rt_raw.text",
+          "to": "rt.text"
+        },
+        {
+          "from": "rt.text",
+          "to": "rt_empty.value"
+        },
+        {
+          "from": "rt_empty.result",
+          "to": "text.condition"
+        },
+        {
+          "from": "rt.text",
+          "to": "text.if_false"
+        },
+        {
+          "from": "rc.text",
+          "to": "text.if_true"
+        },
+        {
+          "from": "rc.text",
+          "to": "both.c"
+        },
+        {
+          "from": "text.value",
+          "to": "both.t"
+        },
+        {
+          "from": "both.text",
+          "to": "lower.text"
+        },
+        {
+          "from": "lower.text",
+          "to": "says_token.text"
+        },
+        {
+          "from": "lower.text",
+          "to": "says_login.text"
+        },
+        {
+          "from": "lower.text",
+          "to": "says_password.text"
+        },
+        {
+          "from": "says_login.result",
+          "to": "says_account.a"
+        },
+        {
+          "from": "says_password.result",
+          "to": "says_account.b"
+        },
+        {
+          "from": "lower.text",
+          "to": "says_vip.text"
+        },
+        {
+          "from": "lower.text",
+          "to": "says_premium.text"
+        },
+        {
+          "from": "says_vip.result",
+          "to": "says_paid.a"
+        },
+        {
+          "from": "says_premium.result",
+          "to": "says_paid.b"
+        },
+        {
+          "from": "says_token.result",
+          "to": "if_token.condition"
+        },
+        {
+          "from": "says_account.result",
+          "to": "if_account.condition"
+        },
+        {
+          "from": "says_paid.result",
+          "to": "if_paid.condition"
+        },
+        {
+          "from": "text.value",
+          "to": "short.text"
+        },
+        {
+          "from": "short.text",
+          "to": "other.t"
+        },
+        {
+          "from": "other.text",
+          "to": "ret_other.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "if5xx.exec"
+        },
+        {
+          "from": "if5xx.true",
+          "to": "ret_down.exec"
+        },
+        {
+          "from": "if5xx.false",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "if_ok.exec"
+        },
+        {
+          "from": "if_ok.true",
+          "to": "ret_ok.exec"
+        },
+        {
+          "from": "if_ok.false",
+          "to": "if_token.exec"
+        },
+        {
+          "from": "if_token.true",
+          "to": "ret_token.exec"
+        },
+        {
+          "from": "if_token.false",
+          "to": "if_account.exec"
+        },
+        {
+          "from": "if_account.true",
+          "to": "ret_account.exec"
+        },
+        {
+          "from": "if_account.false",
+          "to": "if_paid.exec"
+        },
+        {
+          "from": "if_paid.true",
+          "to": "ret_paid.exec"
+        },
+        {
+          "from": "if_paid.false",
+          "to": "ret_other.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_unreadable.exec"
+        }
+      ]
+    },
+    {
+      "name": "number",
+      "inputs": [
+        {
+          "name": "value",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "n",
+          "type": "number"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "text",
+          "card": "json.text",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "n",
+          "card": "number.parse",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            120,
+            360
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.value",
+          "to": "text.json"
+        },
+        {
+          "from": "text.text",
+          "to": "n.text"
+        },
+        {
+          "from": "n.number",
+          "to": "ret.n"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ev_connect",
+      "card": "event.debrid_connect",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "c_try",
+      "card": "flow.try",
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "c_ask",
+      "card": "http.request",
+      "config": {
+        "method": "GET",
+        "secret_params": [
+          "password"
+        ],
+        "url": "https://www.mega-debrid.eu/api.php?action=connectUser\u0026login={login}"
+      },
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "c_decode",
+      "card": "function.call",
+      "config": {
+        "function": "decode"
+      },
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "if_c_ok",
+      "card": "flow.if",
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "c_refused",
+      "card": "return.refusal",
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "token_j",
+      "card": "json.get",
+      "config": {
+        "path": "token"
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "token",
+      "card": "json.text",
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "no_token",
+      "card": "value.is_empty",
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "if_no_token",
+      "card": "flow.if",
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "c_no_token",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "values": {
+        "message": "Mega-Debrid n’a pas donné de jeton"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "vip_j",
+      "card": "json.get",
+      "config": {
+        "path": "vip_end"
+      },
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "vip",
+      "card": "function.call",
+      "config": {
+        "function": "number"
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "has_vip",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "if_vip",
+      "card": "flow.if",
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "now",
+      "card": "date.now",
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "now_s",
+      "card": "convert.to",
+      "config": {
+        "to": "number"
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "ended",
+      "card": "number.compare",
+      "config": {
+        "op": "lt"
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "if_ended",
+      "card": "flow.if",
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "c_ended",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_premium"
+      },
+      "values": {
+        "message": "L’abonnement premium de ce compte Mega-Debrid a expiré."
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "until",
+      "card": "convert.to",
+      "config": {
+        "to": "date"
+      },
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "c_account",
+      "card": "return.debrid_account",
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "c_account_plain",
+      "card": "return.debrid_account",
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "c_down_why",
+      "card": "text.format",
+      "config": {
+        "template": "Mega-Debrid injoignable : {e}"
+      },
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "c_down",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "ev_unlock",
+      "card": "event.debrid_unlock",
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "u_link",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "u_form",
+      "card": "text.format",
+      "config": {
+        "template": "link={l}"
+      },
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "u_try",
+      "card": "flow.try",
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "u_ask",
+      "card": "http.request",
+      "config": {
+        "headers": [
+          "Content-Type"
+        ],
+        "method": "POST",
+        "secret_params": [
+          "token"
+        ],
+        "url": "https://www.mega-debrid.eu/api.php?action=getLink"
+      },
+      "values": {
+        "header_1": "application/x-www-form-urlencoded"
+      },
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "u_decode",
+      "card": "function.call",
+      "config": {
+        "function": "decode"
+      },
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "if_u_ok",
+      "card": "flow.if",
+      "at": [
+        1240,
+        840
+      ]
+    },
+    {
+      "id": "u_refused",
+      "card": "return.refusal",
+      "at": [
+        1280,
+        960
+      ]
+    },
+    {
+      "id": "direct_j",
+      "card": "json.get",
+      "config": {
+        "path": "debridLink"
+      },
+      "at": [
+        1320,
+        1080
+      ]
+    },
+    {
+      "id": "direct_raw",
+      "card": "json.text",
+      "at": [
+        1360,
+        1200
+      ]
+    },
+    {
+      "id": "direct_trim",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        1400,
+        1320
+      ]
+    },
+    {
+      "id": "direct",
+      "card": "text.regex",
+      "config": {
+        "op": "replace",
+        "pattern": "^\"+|\"+$"
+      },
+      "values": {
+        "replacement": ""
+      },
+      "at": [
+        1440,
+        0
+      ]
+    },
+    {
+      "id": "is_web",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^https?://[^/?#@\\s]+"
+      },
+      "at": [
+        1480,
+        120
+      ]
+    },
+    {
+      "id": "if_web",
+      "card": "flow.if",
+      "at": [
+        1520,
+        240
+      ]
+    },
+    {
+      "id": "u_no_link",
+      "card": "return.refusal",
+      "config": {
+        "kind": "refused"
+      },
+      "values": {
+        "message": "Mega-Debrid n’a pas renvoyé de lien direct"
+      },
+      "at": [
+        1560,
+        360
+      ]
+    },
+    {
+      "id": "u_ret",
+      "card": "return.debrid_link",
+      "at": [
+        1600,
+        480
+      ]
+    },
+    {
+      "id": "u_down_why",
+      "card": "text.format",
+      "config": {
+        "template": "Mega-Debrid injoignable : {e}"
+      },
+      "at": [
+        1640,
+        600
+      ]
+    },
+    {
+      "id": "u_down",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        1680,
+        720
+      ]
+    },
+    {
+      "id": "ev_submit",
+      "card": "event.debrid_submit",
+      "at": [
+        1720,
+        840
+      ]
+    },
+    {
+      "id": "s_magnet",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        1760,
+        960
+      ]
+    },
+    {
+      "id": "s_form",
+      "card": "text.format",
+      "config": {
+        "template": "magnet={m}"
+      },
+      "at": [
+        1800,
+        1080
+      ]
+    },
+    {
+      "id": "s_try",
+      "card": "flow.try",
+      "at": [
+        1840,
+        1200
+      ]
+    },
+    {
+      "id": "s_ask",
+      "card": "http.request",
+      "config": {
+        "headers": [
+          "Content-Type"
+        ],
+        "method": "POST",
+        "secret_params": [
+          "token"
+        ],
+        "url": "https://www.mega-debrid.eu/api.php?action=uploadTorrent"
+      },
+      "values": {
+        "header_1": "application/x-www-form-urlencoded"
+      },
+      "at": [
+        1880,
+        1320
+      ]
+    },
+    {
+      "id": "s_decode",
+      "card": "function.call",
+      "config": {
+        "function": "decode"
+      },
+      "at": [
+        1920,
+        0
+      ]
+    },
+    {
+      "id": "if_s_ok",
+      "card": "flow.if",
+      "at": [
+        1960,
+        120
+      ]
+    },
+    {
+      "id": "s_refused",
+      "card": "return.refusal",
+      "at": [
+        2000,
+        240
+      ]
+    },
+    {
+      "id": "new_hash_j",
+      "card": "json.get",
+      "config": {
+        "path": "newTorrent.hash"
+      },
+      "at": [
+        2040,
+        360
+      ]
+    },
+    {
+      "id": "new_hash",
+      "card": "json.text",
+      "at": [
+        2080,
+        480
+      ]
+    },
+    {
+      "id": "no_hash",
+      "card": "value.is_empty",
+      "at": [
+        2120,
+        600
+      ]
+    },
+    {
+      "id": "if_no_hash",
+      "card": "flow.if",
+      "at": [
+        2160,
+        720
+      ]
+    },
+    {
+      "id": "s_not",
+      "card": "return.refusal",
+      "config": {
+        "kind": "refused"
+      },
+      "values": {
+        "message": "Mega-Debrid n’a pas accepté ce torrent"
+      },
+      "at": [
+        2200,
+        840
+      ]
+    },
+    {
+      "id": "new_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "newTorrent.name"
+      },
+      "at": [
+        2240,
+        960
+      ]
+    },
+    {
+      "id": "new_name",
+      "card": "json.text",
+      "at": [
+        2280,
+        1080
+      ]
+    },
+    {
+      "id": "new_size_j",
+      "card": "json.get",
+      "config": {
+        "path": "newTorrent.size"
+      },
+      "at": [
+        2320,
+        1200
+      ]
+    },
+    {
+      "id": "new_size",
+      "card": "function.call",
+      "config": {
+        "function": "number"
+      },
+      "at": [
+        2360,
+        1320
+      ]
+    },
+    {
+      "id": "s_ret",
+      "card": "return.debrid_torrent",
+      "at": [
+        2400,
+        0
+      ]
+    },
+    {
+      "id": "s_down_why",
+      "card": "text.format",
+      "config": {
+        "template": "Mega-Debrid injoignable : {e}"
+      },
+      "at": [
+        2440,
+        120
+      ]
+    },
+    {
+      "id": "s_down",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        2480,
+        240
+      ]
+    },
+    {
+      "id": "ev_torrent",
+      "card": "event.debrid_torrent",
+      "at": [
+        2520,
+        360
+      ]
+    },
+    {
+      "id": "t_hash",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        2560,
+        480
+      ]
+    },
+    {
+      "id": "t_form",
+      "card": "text.format",
+      "config": {
+        "template": "hash={h}"
+      },
+      "at": [
+        2600,
+        600
+      ]
+    },
+    {
+      "id": "t_try",
+      "card": "flow.try",
+      "at": [
+        2640,
+        720
+      ]
+    },
+    {
+      "id": "t_ask",
+      "card": "http.request",
+      "config": {
+        "headers": [
+          "Content-Type"
+        ],
+        "method": "POST",
+        "secret_params": [
+          "token"
+        ],
+        "url": "https://www.mega-debrid.eu/api.php?action=getTorrent"
+      },
+      "values": {
+        "header_1": "application/x-www-form-urlencoded"
+      },
+      "at": [
+        2680,
+        840
+      ]
+    },
+    {
+      "id": "t_decode",
+      "card": "function.call",
+      "config": {
+        "function": "decode"
+      },
+      "at": [
+        2720,
+        960
+      ]
+    },
+    {
+      "id": "if_t_ok",
+      "card": "flow.if",
+      "at": [
+        2760,
+        1080
+      ]
+    },
+    {
+      "id": "t_refused",
+      "card": "return.refusal",
+      "at": [
+        2800,
+        1200
+      ]
+    },
+    {
+      "id": "t_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "status.name"
+      },
+      "at": [
+        2840,
+        1320
+      ]
+    },
+    {
+      "id": "t_name",
+      "card": "json.text",
+      "at": [
+        2880,
+        0
+      ]
+    },
+    {
+      "id": "t_size_j",
+      "card": "json.get",
+      "config": {
+        "path": "status.size"
+      },
+      "at": [
+        2920,
+        120
+      ]
+    },
+    {
+      "id": "t_size",
+      "card": "function.call",
+      "config": {
+        "function": "number"
+      },
+      "at": [
+        2960,
+        240
+      ]
+    },
+    {
+      "id": "t_progress_j",
+      "card": "json.get",
+      "config": {
+        "path": "status.progress"
+      },
+      "at": [
+        3000,
+        360
+      ]
+    },
+    {
+      "id": "t_progress",
+      "card": "function.call",
+      "config": {
+        "function": "number"
+      },
+      "at": [
+        3040,
+        480
+      ]
+    },
+    {
+      "id": "t_speed_j",
+      "card": "json.get",
+      "config": {
+        "path": "status.speed"
+      },
+      "at": [
+        3080,
+        600
+      ]
+    },
+    {
+      "id": "t_speed",
+      "card": "function.call",
+      "config": {
+        "function": "number"
+      },
+      "at": [
+        3120,
+        720
+      ]
+    },
+    {
+      "id": "t_peers_j",
+      "card": "json.get",
+      "config": {
+        "path": "status.peers"
+      },
+      "at": [
+        3160,
+        840
+      ]
+    },
+    {
+      "id": "t_peers",
+      "card": "function.call",
+      "config": {
+        "function": "number"
+      },
+      "at": [
+        3200,
+        960
+      ]
+    },
+    {
+      "id": "over_one",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 1
+      },
+      "at": [
+        3240,
+        1080
+      ]
+    },
+    {
+      "id": "hundredth",
+      "card": "number.math",
+      "config": {
+        "op": "div"
+      },
+      "values": {
+        "b": 100
+      },
+      "at": [
+        3280,
+        1200
+      ]
+    },
+    {
+      "id": "ratio",
+      "card": "value.select",
+      "config": {
+        "type": "number"
+      },
+      "at": [
+        3320,
+        1320
+      ]
+    },
+    {
+      "id": "t_link_j",
+      "card": "json.get",
+      "config": {
+        "path": "status.ub_link"
+      },
+      "at": [
+        3360,
+        0
+      ]
+    },
+    {
+      "id": "t_link_raw",
+      "card": "json.text",
+      "at": [
+        3400,
+        120
+      ]
+    },
+    {
+      "id": "t_link",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        3440,
+        240
+      ]
+    },
+    {
+      "id": "ready",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^https?://"
+      },
+      "at": [
+        3480,
+        360
+      ]
+    },
+    {
+      "id": "if_ready",
+      "card": "flow.if",
+      "at": [
+        3520,
+        480
+      ]
+    },
+    {
+      "id": "t_ready",
+      "card": "return.debrid_torrent",
+      "values": {
+        "ratio": 1
+      },
+      "at": [
+        3560,
+        600
+      ]
+    },
+    {
+      "id": "t_going",
+      "card": "return.debrid_torrent",
+      "at": [
+        3600,
+        720
+      ]
+    },
+    {
+      "id": "t_down_why",
+      "card": "text.format",
+      "config": {
+        "template": "Mega-Debrid injoignable : {e}"
+      },
+      "at": [
+        3640,
+        840
+      ]
+    },
+    {
+      "id": "t_down",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        3680,
+        960
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "ev_connect.login",
+      "to": "c_ask.login"
+    },
+    {
+      "from": "ev_connect.password",
+      "to": "c_ask.param_1"
+    },
+    {
+      "from": "c_ask.body",
+      "to": "c_decode.body"
+    },
+    {
+      "from": "c_ask.status",
+      "to": "c_decode.status"
+    },
+    {
+      "from": "c_decode.ok",
+      "to": "if_c_ok.condition"
+    },
+    {
+      "from": "c_decode.kind",
+      "to": "c_refused.kind"
+    },
+    {
+      "from": "c_decode.message",
+      "to": "c_refused.message"
+    },
+    {
+      "from": "c_decode.doc",
+      "to": "token_j.json"
+    },
+    {
+      "from": "token_j.json",
+      "to": "token.json"
+    },
+    {
+      "from": "token.text",
+      "to": "no_token.value"
+    },
+    {
+      "from": "no_token.result",
+      "to": "if_no_token.condition"
+    },
+    {
+      "from": "c_decode.doc",
+      "to": "vip_j.json"
+    },
+    {
+      "from": "vip_j.json",
+      "to": "vip.value"
+    },
+    {
+      "from": "vip.n",
+      "to": "has_vip.a"
+    },
+    {
+      "from": "has_vip.result",
+      "to": "if_vip.condition"
+    },
+    {
+      "from": "now.date",
+      "to": "now_s.value"
+    },
+    {
+      "from": "vip.n",
+      "to": "ended.a"
+    },
+    {
+      "from": "now_s.value",
+      "to": "ended.b"
+    },
+    {
+      "from": "ended.result",
+      "to": "if_ended.condition"
+    },
+    {
+      "from": "vip.n",
+      "to": "until.value"
+    },
+    {
+      "from": "ev_connect.login",
+      "to": "c_account.name"
+    },
+    {
+      "from": "until.value",
+      "to": "c_account.premium_until"
+    },
+    {
+      "from": "token.text",
+      "to": "c_account.token"
+    },
+    {
+      "from": "ev_connect.login",
+      "to": "c_account_plain.name"
+    },
+    {
+      "from": "token.text",
+      "to": "c_account_plain.token"
+    },
+    {
+      "from": "c_try.error",
+      "to": "c_down_why.e"
+    },
+    {
+      "from": "c_down_why.text",
+      "to": "c_down.message"
+    },
+    {
+      "from": "ev_connect.then",
+      "to": "c_try.exec"
+    },
+    {
+      "from": "c_try.body",
+      "to": "c_ask.exec"
+    },
+    {
+      "from": "c_ask.then",
+      "to": "c_decode.exec"
+    },
+    {
+      "from": "c_decode.then",
+      "to": "if_c_ok.exec"
+    },
+    {
+      "from": "if_c_ok.false",
+      "to": "c_refused.exec"
+    },
+    {
+      "from": "if_c_ok.true",
+      "to": "vip.exec"
+    },
+    {
+      "from": "vip.then",
+      "to": "if_no_token.exec"
+    },
+    {
+      "from": "if_no_token.true",
+      "to": "c_no_token.exec"
+    },
+    {
+      "from": "if_no_token.false",
+      "to": "if_vip.exec"
+    },
+    {
+      "from": "if_vip.true",
+      "to": "if_ended.exec"
+    },
+    {
+      "from": "if_ended.true",
+      "to": "c_ended.exec"
+    },
+    {
+      "from": "if_ended.false",
+      "to": "c_account.exec"
+    },
+    {
+      "from": "if_vip.false",
+      "to": "c_account_plain.exec"
+    },
+    {
+      "from": "c_try.catch",
+      "to": "c_down.exec"
+    },
+    {
+      "from": "ev_unlock.link",
+      "to": "u_link.text"
+    },
+    {
+      "from": "u_link.text",
+      "to": "u_form.l"
+    },
+    {
+      "from": "u_form.text",
+      "to": "u_ask.body"
+    },
+    {
+      "from": "ev_unlock.token",
+      "to": "u_ask.param_1"
+    },
+    {
+      "from": "u_ask.body",
+      "to": "u_decode.body"
+    },
+    {
+      "from": "u_ask.status",
+      "to": "u_decode.status"
+    },
+    {
+      "from": "u_decode.ok",
+      "to": "if_u_ok.condition"
+    },
+    {
+      "from": "u_decode.kind",
+      "to": "u_refused.kind"
+    },
+    {
+      "from": "u_decode.message",
+      "to": "u_refused.message"
+    },
+    {
+      "from": "u_decode.doc",
+      "to": "direct_j.json"
+    },
+    {
+      "from": "direct_j.json",
+      "to": "direct_raw.json"
+    },
+    {
+      "from": "direct_raw.text",
+      "to": "direct_trim.text"
+    },
+    {
+      "from": "direct_trim.text",
+      "to": "direct.text"
+    },
+    {
+      "from": "direct.text",
+      "to": "is_web.text"
+    },
+    {
+      "from": "is_web.result",
+      "to": "if_web.condition"
+    },
+    {
+      "from": "direct.text",
+      "to": "u_ret.link"
+    },
+    {
+      "from": "u_try.error",
+      "to": "u_down_why.e"
+    },
+    {
+      "from": "u_down_why.text",
+      "to": "u_down.message"
+    },
+    {
+      "from": "ev_unlock.then",
+      "to": "u_try.exec"
+    },
+    {
+      "from": "u_try.body",
+      "to": "u_ask.exec"
+    },
+    {
+      "from": "u_ask.then",
+      "to": "u_decode.exec"
+    },
+    {
+      "from": "u_decode.then",
+      "to": "if_u_ok.exec"
+    },
+    {
+      "from": "if_u_ok.false",
+      "to": "u_refused.exec"
+    },
+    {
+      "from": "if_u_ok.true",
+      "to": "if_web.exec"
+    },
+    {
+      "from": "if_web.true",
+      "to": "u_ret.exec"
+    },
+    {
+      "from": "if_web.false",
+      "to": "u_no_link.exec"
+    },
+    {
+      "from": "u_try.catch",
+      "to": "u_down.exec"
+    },
+    {
+      "from": "ev_submit.magnet",
+      "to": "s_magnet.text"
+    },
+    {
+      "from": "s_magnet.text",
+      "to": "s_form.m"
+    },
+    {
+      "from": "s_form.text",
+      "to": "s_ask.body"
+    },
+    {
+      "from": "ev_submit.token",
+      "to": "s_ask.param_1"
+    },
+    {
+      "from": "s_ask.body",
+      "to": "s_decode.body"
+    },
+    {
+      "from": "s_ask.status",
+      "to": "s_decode.status"
+    },
+    {
+      "from": "s_decode.ok",
+      "to": "if_s_ok.condition"
+    },
+    {
+      "from": "s_decode.kind",
+      "to": "s_refused.kind"
+    },
+    {
+      "from": "s_decode.message",
+      "to": "s_refused.message"
+    },
+    {
+      "from": "s_decode.doc",
+      "to": "new_hash_j.json"
+    },
+    {
+      "from": "new_hash_j.json",
+      "to": "new_hash.json"
+    },
+    {
+      "from": "new_hash.text",
+      "to": "no_hash.value"
+    },
+    {
+      "from": "no_hash.result",
+      "to": "if_no_hash.condition"
+    },
+    {
+      "from": "s_decode.doc",
+      "to": "new_name_j.json"
+    },
+    {
+      "from": "new_name_j.json",
+      "to": "new_name.json"
+    },
+    {
+      "from": "s_decode.doc",
+      "to": "new_size_j.json"
+    },
+    {
+      "from": "new_size_j.json",
+      "to": "new_size.value"
+    },
+    {
+      "from": "new_name.text",
+      "to": "s_ret.name"
+    },
+    {
+      "from": "new_hash.text",
+      "to": "s_ret.ref"
+    },
+    {
+      "from": "new_size.n",
+      "to": "s_ret.size"
+    },
+    {
+      "from": "s_try.error",
+      "to": "s_down_why.e"
+    },
+    {
+      "from": "s_down_why.text",
+      "to": "s_down.message"
+    },
+    {
+      "from": "ev_submit.then",
+      "to": "s_try.exec"
+    },
+    {
+      "from": "s_try.body",
+      "to": "s_ask.exec"
+    },
+    {
+      "from": "s_ask.then",
+      "to": "s_decode.exec"
+    },
+    {
+      "from": "s_decode.then",
+      "to": "if_s_ok.exec"
+    },
+    {
+      "from": "if_s_ok.false",
+      "to": "s_refused.exec"
+    },
+    {
+      "from": "if_s_ok.true",
+      "to": "new_size.exec"
+    },
+    {
+      "from": "new_size.then",
+      "to": "if_no_hash.exec"
+    },
+    {
+      "from": "if_no_hash.true",
+      "to": "s_not.exec"
+    },
+    {
+      "from": "if_no_hash.false",
+      "to": "s_ret.exec"
+    },
+    {
+      "from": "s_try.catch",
+      "to": "s_down.exec"
+    },
+    {
+      "from": "ev_torrent.ref",
+      "to": "t_hash.text"
+    },
+    {
+      "from": "t_hash.text",
+      "to": "t_form.h"
+    },
+    {
+      "from": "t_form.text",
+      "to": "t_ask.body"
+    },
+    {
+      "from": "ev_torrent.token",
+      "to": "t_ask.param_1"
+    },
+    {
+      "from": "t_ask.body",
+      "to": "t_decode.body"
+    },
+    {
+      "from": "t_ask.status",
+      "to": "t_decode.status"
+    },
+    {
+      "from": "t_decode.ok",
+      "to": "if_t_ok.condition"
+    },
+    {
+      "from": "t_decode.kind",
+      "to": "t_refused.kind"
+    },
+    {
+      "from": "t_decode.message",
+      "to": "t_refused.message"
+    },
+    {
+      "from": "t_decode.doc",
+      "to": "t_name_j.json"
+    },
+    {
+      "from": "t_name_j.json",
+      "to": "t_name.json"
+    },
+    {
+      "from": "t_decode.doc",
+      "to": "t_size_j.json"
+    },
+    {
+      "from": "t_size_j.json",
+      "to": "t_size.value"
+    },
+    {
+      "from": "t_decode.doc",
+      "to": "t_progress_j.json"
+    },
+    {
+      "from": "t_progress_j.json",
+      "to": "t_progress.value"
+    },
+    {
+      "from": "t_decode.doc",
+      "to": "t_speed_j.json"
+    },
+    {
+      "from": "t_speed_j.json",
+      "to": "t_speed.value"
+    },
+    {
+      "from": "t_decode.doc",
+      "to": "t_peers_j.json"
+    },
+    {
+      "from": "t_peers_j.json",
+      "to": "t_peers.value"
+    },
+    {
+      "from": "t_progress.n",
+      "to": "over_one.a"
+    },
+    {
+      "from": "t_progress.n",
+      "to": "hundredth.a"
+    },
+    {
+      "from": "over_one.result",
+      "to": "ratio.condition"
+    },
+    {
+      "from": "t_progress.n",
+      "to": "ratio.if_false"
+    },
+    {
+      "from": "hundredth.result",
+      "to": "ratio.if_true"
+    },
+    {
+      "from": "t_decode.doc",
+      "to": "t_link_j.json"
+    },
+    {
+      "from": "t_link_j.json",
+      "to": "t_link_raw.json"
+    },
+    {
+      "from": "t_link_raw.text",
+      "to": "t_link.text"
+    },
+    {
+      "from": "t_link.text",
+      "to": "ready.text"
+    },
+    {
+      "from": "ready.result",
+      "to": "if_ready.condition"
+    },
+    {
+      "from": "t_link.text",
+      "to": "t_ready.link"
+    },
+    {
+      "from": "t_name.text",
+      "to": "t_ready.name"
+    },
+    {
+      "from": "t_peers.n",
+      "to": "t_ready.peers"
+    },
+    {
+      "from": "t_speed.n",
+      "to": "t_ready.rate"
+    },
+    {
+      "from": "t_size.n",
+      "to": "t_ready.size"
+    },
+    {
+      "from": "t_name.text",
+      "to": "t_going.name"
+    },
+    {
+      "from": "t_peers.n",
+      "to": "t_going.peers"
+    },
+    {
+      "from": "t_speed.n",
+      "to": "t_going.rate"
+    },
+    {
+      "from": "ratio.value",
+      "to": "t_going.ratio"
+    },
+    {
+      "from": "t_size.n",
+      "to": "t_going.size"
+    },
+    {
+      "from": "t_try.error",
+      "to": "t_down_why.e"
+    },
+    {
+      "from": "t_down_why.text",
+      "to": "t_down.message"
+    },
+    {
+      "from": "ev_torrent.then",
+      "to": "t_try.exec"
+    },
+    {
+      "from": "t_try.body",
+      "to": "t_ask.exec"
+    },
+    {
+      "from": "t_ask.then",
+      "to": "t_decode.exec"
+    },
+    {
+      "from": "t_decode.then",
+      "to": "if_t_ok.exec"
+    },
+    {
+      "from": "if_t_ok.false",
+      "to": "t_refused.exec"
+    },
+    {
+      "from": "if_t_ok.true",
+      "to": "t_size.exec"
+    },
+    {
+      "from": "t_size.then",
+      "to": "t_progress.exec"
+    },
+    {
+      "from": "t_progress.then",
+      "to": "t_speed.exec"
+    },
+    {
+      "from": "t_speed.then",
+      "to": "t_peers.exec"
+    },
+    {
+      "from": "t_peers.then",
+      "to": "if_ready.exec"
+    },
+    {
+      "from": "if_ready.true",
+      "to": "t_ready.exec"
+    },
+    {
+      "from": "if_ready.false",
+      "to": "t_going.exec"
+    },
+    {
+      "from": "t_try.catch",
+      "to": "t_down.exec"
+    }
+  ]
+}

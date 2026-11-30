@@ -1,0 +1,264 @@
+.sheet {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-sm);
+}
+
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--hue) 30%, transparent), transparent 70%),
+    color-mix(in oklab, var(--hue) 8%, var(--float-bg));
+  box-shadow: inset 0 -1px 0 0 color-mix(in oklab, var(--hue) 26%, transparent);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--hue) 28%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue) 45%, transparent);
+  color: var(--hue);
+}
+
+.titles {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.meta {
+  display: flex;
+  gap: var(--sp-1);
+  margin: var(--sp-1) 0 0;
+}
+
+.chip {
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--hue) 18%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.chip[data-role] {
+  background: var(--surface-3);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.body p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.body section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.body h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.lead {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.role {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  padding-left: var(--sp-6);
+  color: var(--text-secondary);
+  line-height: 1.45;
+  counter-increment: step;
+}
+
+.steps li::before {
+  position: absolute;
+  left: 0;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--hue) 22%, transparent);
+  color: var(--text);
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  content: counter(step);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+
+.pins {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pin {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.dot {
+  --pin: var(--pin-any);
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--pin);
+}
+
+.dot[data-list] {
+  border-radius: 2px;
+}
+
+.dot[data-type='exec'] {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.9);
+}
+
+.pinText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pinName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.type {
+  --pin: var(--pin-any);
+  color: var(--pin);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+
+.optional {
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+}
+
+.about {
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.example,
+.tip {
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+}
+
+.example {
+  background: var(--info-soft);
+}
+
+.example h4 {
+  color: var(--info);
+}
+
+.tip {
+  background: var(--warning-soft);
+}
+
+.tip h4 {
+  color: var(--warning);
+}
+
+/* The colours of the types, as on the canvas. */
+.sheet [data-type='exec'] {
+  --pin: var(--pin-exec);
+}
+.sheet [data-type='text'] {
+  --pin: var(--pin-text);
+}
+.sheet [data-type='number'] {
+  --pin: var(--pin-number);
+}
+.sheet [data-type='bool'] {
+  --pin: var(--pin-bool);
+}
+.sheet [data-type='date'] {
+  --pin: var(--pin-date);
+}
+.sheet [data-type='record'] {
+  --pin: var(--pin-record);
+}
+.sheet [data-type='item'] {
+  --pin: var(--pin-item);
+}
+.sheet [data-type='blocks'] {
+  --pin: var(--pin-blocks);
+}
+.sheet [data-type='secret'] {
+  --pin: var(--pin-secret);
+}

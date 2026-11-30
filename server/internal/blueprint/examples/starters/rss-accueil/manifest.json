@@ -1,0 +1,24 @@
+{
+  "protocol": 1,
+  "id": "x.rss_accueil",
+  "version": "1.0.0",
+  "name": "Flux RSS à l'accueil",
+  "description": "Montre les derniers articles d'un flux RSS ou Atom dans une rangée de l'accueil, et sur une page. Fait sans code, avec les cartes du moteur officiel.",
+  "category": "metadata",
+  "support": "experimental",
+  "requires": [],
+  "engine": { "id": "engine.blueprint", "format": 2 },
+  "capabilities": {
+    "network_configured": { "setting": "feed_url", "why": "lire le flux que vous choisissez" }
+  },
+  "settings": [
+    { "key": "feed_url", "label": "Adresse du flux", "help": "Une adresse http ou https, sur Internet ou votre réseau.", "type": "text", "required": true },
+    { "key": "count", "label": "Nombre d'articles", "type": "int", "default": 10, "min": 1, "max": 50 }
+  ],
+  "surfaces": [
+    { "name": "row", "placement": "home", "clients": { "tv": true, "web": true }, "audience": "everyone", "refresh_s": 1800,
+      "label": { "fr": "Dernières nouvelles", "en": "Latest news" }, "icon": "radio" },
+    { "name": "page", "placement": "nav", "clients": { "tv": false, "web": true }, "audience": "everyone", "refresh_s": 600,
+      "label": { "fr": "Actualités", "en": "News" }, "icon": "list" }
+  ]
+}

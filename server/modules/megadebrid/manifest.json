@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "id": "debrid.megadebrid",
+  "version": "1.1.0",
+  "name": "Mega-Debrid",
+  "description": "Passe les torrents et les liens d'hébergeurs par votre compte Mega-Debrid (premium) : le serveur récupère ensuite le fichier en HTTP direct, sans jamais rejoindre de réseau pair-à-pair. Le mot de passe n'est jamais conservé, seulement le jeton de session, chiffré.",
+  "category": "acquisition",
+  "support": "experimental",
+  "requires": ["downloads"],
+  "program": "megadebrid",
+  "capabilities": {
+    "network_hosts": [
+      { "host": "www.mega-debrid.eu", "why": "connexion au compte, liste des hébergeurs pris en charge, débridage des liens, torrents" }
+    ]
+  },
+  "settings": []
+}

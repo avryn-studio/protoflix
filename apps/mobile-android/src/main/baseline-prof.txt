@@ -1,0 +1,4 @@
+HSPLdev/protoflix/mobile/**;->**(**)**
+Ldev/protoflix/mobile/**;
+HSPLdev/protoflix/core/**;->**(**)**
+Ldev/protoflix/core/**;

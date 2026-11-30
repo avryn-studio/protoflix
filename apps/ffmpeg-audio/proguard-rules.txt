@@ -1,0 +1,16 @@
+# Media3's FFmpeg extension: native methods, and the classes the player and the app find by reflection.
+-keepclasseswithmembernames class * { native <methods>; }
+-keep class androidx.media3.decoder.ffmpeg.FfmpegLibrary { public static *; }
+-keep class androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer { <init>(...); }
+# The audio decoder's JNI_OnLoad finds this callback by name: renamed or removed, the whole library fails to load
+# (seen on the TV's release build, 2026-11-10: "JNI_OnLoad: GetMethodID failed", every DTS file converted by the server).
+-keep class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder { java.nio.ByteBuffer growOutputBuffer(androidx.media3.decoder.SimpleDecoderOutputBuffer, int); }
+-keep class androidx.media3.decoder.SimpleDecoderOutputBuffer
+# ProtoFlix's video decoder (video/): the renderer Media3 loads by name, the check the app's declaration calls, and
+# what the native code reads and writes in Media3's output buffer.
+-keep class androidx.media3.decoder.ffmpeg.ExperimentalFfmpegVideoRenderer { <init>(...); }
+-keep class androidx.media3.decoder.ffmpeg.FfmpegVideoDecoder { static boolean supports(java.lang.String); }
+-keep class androidx.media3.decoder.VideoDecoderOutputBuffer { <fields>; boolean initForYuvFrame(int, int, int, int, int); }
+-keep class androidx.media3.decoder.DecoderOutputBuffer { <fields>; }
+# The sound decoded in an isolated process (isolated/): the phone's players find its renderer by name.
+-keep class androidx.media3.decoder.ffmpeg.IsolatedFfmpegAudioRenderer { <init>(...); }

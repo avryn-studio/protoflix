@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The debug build sits beside the published app on a test phone: a name of its own keeps them apart. -->
+<resources>
+    <string name="app_name" translatable="false">ProtoFlix essai</string>
+</resources>

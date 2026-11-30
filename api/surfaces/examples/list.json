@@ -1,0 +1,52 @@
+{
+  "surfaces": [
+    {
+      "module": "downloads",
+      "name": "queue",
+      "placement": "nav",
+      "label": "Téléchargements",
+      "icon": "download",
+      "refresh_s": 5
+    },
+    {
+      "module": "exemple.surfaces",
+      "name": "missing",
+      "placement": "home",
+      "label": "Ce qu'il me manque",
+      "icon": "sparkles",
+      "refresh_s": 300
+    },
+    {
+      "module": "exemple.surfaces",
+      "name": "recap",
+      "placement": "title.action",
+      "label": "Où j'en étais ?",
+      "icon": "history",
+      "refresh_s": 0
+    },
+    {
+      "module": "exemple.surfaces",
+      "name": "facts",
+      "placement": "title",
+      "label": "Le saviez-vous",
+      "icon": "info",
+      "refresh_s": 3600
+    },
+    {
+      "module": "exemple.surfaces",
+      "name": "cast",
+      "placement": "player",
+      "label": "Qui est à l'écran ?",
+      "icon": "user",
+      "refresh_s": 0
+    },
+    {
+      "module": "exemple.surfaces",
+      "name": "future",
+      "placement": "hud",
+      "label": "Un emplacement à venir",
+      "icon": "zap",
+      "refresh_s": 0
+    }
+  ]
+}

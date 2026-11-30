@@ -1,0 +1,27 @@
+{
+  "protocol": 1,
+  "id": "exemple.decrit",
+  "version": "1.0.0",
+  "name": "Démonstration décrite",
+  "description": "Le module de démonstration des surfaces, refait sans code : un graphe de cartes exécuté par le moteur officiel. Il garde un compteur, des notes et des marques par personne, sous un pseudonyme. Il n'est jamais publié.",
+  "category": "metadata",
+  "support": "experimental",
+  "requires": [],
+  "engine": { "id": "engine.blueprint", "format": 2 },
+  "capabilities": {"storage": true},
+  "settings": [],
+  "surfaces": [
+    { "name": "page", "placement": "nav", "clients": { "tv": true, "web": true }, "audience": "everyone", "refresh_s": 30,
+      "label": { "fr": "Démonstration décrite", "en": "Described demo" }, "icon": "sparkles" },
+    { "name": "notes", "placement": "nav", "clients": { "tv": false, "web": true }, "audience": "everyone", "refresh_s": 0,
+      "label": { "fr": "Nouvelle note", "en": "New note" }, "icon": "book-open" },
+    { "name": "row", "placement": "home", "clients": { "tv": true, "web": true }, "audience": "everyone", "refresh_s": 300,
+      "label": { "fr": "Mes notes", "en": "My notes" }, "icon": "list" },
+    { "name": "title", "placement": "title", "clients": { "tv": true, "web": true }, "audience": "everyone", "refresh_s": 0,
+      "label": { "fr": "Ma marque", "en": "My mark" }, "icon": "star" },
+    { "name": "button", "placement": "title.action", "clients": { "tv": true, "web": true }, "audience": "admins", "refresh_s": 0,
+      "label": { "fr": "Marquer", "en": "Mark" }, "icon": "star" },
+    { "name": "player", "placement": "player", "clients": { "tv": true, "web": false }, "audience": "everyone", "refresh_s": 10,
+      "label": { "fr": "Position", "en": "Position" }, "icon": "clock" }
+  ]
+}

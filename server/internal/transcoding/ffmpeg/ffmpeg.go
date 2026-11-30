@@ -1,0 +1,793 @@
+// Package ffmpeg runs transcoding specs with the ffmpeg binary. It is the
+// only place that knows FFmpeg's syntax for files of the libraries
+// (docs/security/transcoder-hardening.md):
+//
+//   - arguments are built from a typed spec, never through a shell;
+//   - on Linux and macOS the file is opened by the server through the
+//     source's os.Root and handed over as descriptor 3 ("-fd 3 -i fd:",
+//     "-protocol_whitelist fd"): ffmpeg sees no path and cannot open
+//     anything else as input. On Windows a checked path is used;
+//   - outputs have fixed names, relative to the run's directory;
+//   - video is encoded with libx264 only after a self-test proves it works;
+//   - the process gets a minimal environment, dies with the server on
+//     Linux, and its stderr is bounded.
+package ffmpeg
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"protoflix/server/internal/platform/mediaexec"
+	"protoflix/server/internal/platform/readahead"
+	"protoflix/server/internal/transcoding"
+)
+
+// Segment target: remuxing can only cut on existing keyframes, so real
+// segments vary around it. A player waits for a whole first segment, at the
+// start and after each seek: short ones answer sooner.
+//
+// A minute is read at once for the player to have room, then a little faster
+// than real time: nothing works for a part of the film nobody may reach.
+const (
+	segmentSeconds = "2"
+	// firstSegmentSeconds: the first segment is shorter (engine/ffmpeg,
+	// patch 0020), so the player has its first picture sooner, at the start
+	// and after each seek: 0.43 to 0.51 s sooner for a 4K film converted to
+	// 1080p by the processor (engine/ffmpeg/README.md, the first segment).
+	// An FFmpeg without the patch makes 2 s segments as before.
+	firstSegmentSeconds = "1"
+	// keyFrames: a keyframe at 0 and 1 s, then every segmentSeconds (2, 4,
+	// 6...), where the segments begin.
+	keyFrames    = "expr:gte(t,if(lt(n_forced,2),n_forced,2*(n_forced-1)))"
+	readRate     = "1.5"
+	burstSeconds = "60"
+	stopGrace    = 3 * time.Second
+)
+
+// Engine runs ffmpeg.
+type Engine struct {
+	Path string // absolute path of the binary
+	// ReadAhead reads in front of a conversion on slow disks (ADR 0029).
+	// Nil: off.
+	ReadAhead *readahead.Manager
+}
+
+var _ transcoding.Engine = Engine{}
+
+// Args builds the arguments after the input. Exported for tests and
+// diagnostics.
+func Args(spec transcoding.Spec) []string {
+	var a []string
+	if spec.VideoIndex >= 0 {
+		switch {
+		case spec.Encode != nil && spec.Encode.BurnSubtitle != nil:
+			a = append(a, "-filter_complex", burnGraph(spec.VideoIndex, *spec.Encode), "-map", "[v]")
+			a = append(a, codecArgs(*spec.Encode)...)
+		case spec.Encode != nil:
+			a = append(a, "-map", "0:"+strconv.Itoa(spec.VideoIndex))
+			a = append(a, encodeArgs(*spec.Encode)...)
+		default:
+			a = append(a, "-map", "0:"+strconv.Itoa(spec.VideoIndex))
+			a = append(a, "-c:v", "copy")
+			if spec.VideoCodec == "hevc" {
+				a = append(a, "-tag:v", "hvc1") // required by Safari in fMP4
+			}
+		}
+	}
+	if spec.AudioIndex >= 0 {
+		a = append(a, "-map", "0:"+strconv.Itoa(spec.AudioIndex))
+		if spec.AudioCopy {
+			a = append(a, "-c:a", "copy")
+		} else {
+			ch := max(spec.AudioChannels, 2)
+			// FFmpeg's own default coder: nmr since 9.1, which beats the two-loop
+			// one at 192 kb/s on all five excerpts scored (ViSQOL, up to +0.03 in
+			// stereo, +0.04 to +0.10 in 5.1), keeps to its bitrate where two-loop
+			// overshoots by up to 15 %, and is no slower, the Pixel's small cores
+			// included. Before 9.1 the default is two-loop, chosen at step E
+			// (engine/ffmpeg/README.md).
+			if f := downmixFilter(spec); f != "" {
+				a = append(a, "-af", f)
+			}
+			rate := spec.AudioBitrate
+			if rate <= 0 {
+				rate = transcoding.AACBitrate(ch)
+			}
+			a = append(a, "-c:a", "aac", "-ac", strconv.Itoa(ch), "-b:a", strconv.FormatInt(rate, 10))
+			// One thread for the sound when the picture is converted too: the
+			// picture sets the pace, and the AAC encoder's threads (patches 0028
+			// to 0030) only took the processor from it. On an Intel N100, 30 s of
+			// 4K to 1080p with 5.1 sound: 3.68 s either way, 4.71 s of processor
+			// against 7.88 s with its own choice (Jellyfin: 4.79). With the
+			// picture copied, the sound is what the client waits for: all of
+			// them (engine/ffmpeg/README.md, 2026-11-29).
+			if spec.VideoIndex >= 0 && spec.Encode != nil {
+				a = append(a, "-threads:a", "1")
+			}
+		}
+	}
+	a = append(a, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	a = append(a, partArgs(spec.Part)...)
+	n := 0
+	if spec.Part != nil {
+		n = spec.Part.N
+	}
+	return append(a,
+		"-f", "hls", "-hls_time", segmentSeconds, "-hls_init_time", firstSegmentSeconds, "-hls_playlist_type", "event", "-hls_list_size", "0",
+		"-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", transcoding.InitPart(n),
+		"-hls_segment_filename", "seg%05d.m4s",
+		"-hls_flags", "independent_segments+temp_file",
+		// Chrome's MSE ignores edit lists: any shift between the tracks must be
+		// in the segments' own times. After a seek both start at the keyframe
+		// (-noaccurate_seek, in prefix), so there is none left to carry.
+		"-hls_segment_options", segmentOptions(spec.Part),
+		transcoding.PlaylistPart(n))
+}
+
+// partArgs: a run that continues a playlist at a lower size (the Manager's
+// "never pause" setting) numbers its segments after the last one kept, and
+// its times follow theirs: shifted by the media time before it, and kept as
+// they are by the fMP4 muxer (frag_discont; negative_cts_offsets keeps the
+// pictures' times as in the first part, B-frames included). Brought to zero
+// instead, they left a gap of two frames at the joint, where hls.js froze the
+// picture for 3 s (Chrome, 2026-11-30); continuous, it plays through.
+func partArgs(p *transcoding.Part) []string {
+	if p == nil || p.N <= 0 {
+		return nil
+	}
+	return []string{"-output_ts_offset", strconv.FormatFloat(p.TimeOffset.Seconds(), 'f', 6, 64),
+		"-start_number", strconv.Itoa(p.FirstSegment)}
+}
+
+// segmentOptions: the fMP4 muxer's options, those of a part continuing a
+// playlist keeping its times (partArgs).
+func segmentOptions(p *transcoding.Part) string {
+	if p == nil || p.N <= 0 {
+		return "use_editlist=0"
+	}
+	return "use_editlist=0:movflags=+frag_discont+negative_cts_offsets"
+}
+
+// encodeArgs: H.264 High, 8 bits. A keyframe at each segment boundary
+// makes every segment start cleanly; a bounded rate protects the client
+// (CRF would follow the picture, not the link).
+func encodeArgs(e transcoding.VideoEncode) []string {
+	if g, ok := hybridCard(e); ok {
+		return hybridEncodeArgs(g)
+	}
+	if nvidiaGPUFrames(e) {
+		return append([]string{"-vf", strings.Join(nvidiaFilters(e), ",")}, codecArgs(e)...)
+	}
+	if vulkanCardTones(e) {
+		return append([]string{"-vf", strings.Join(vulkanFilters(e), ",")}, codecArgs(e)...)
+	}
+	if qsvEncode(e) {
+		f := vaapiFilters(e)
+		if vulkanVAAPITones(e) {
+			f = vulkanVAAPIFilters(e)
+		}
+		return append([]string{"-vf", strings.Join(append(f, qsvFiltersFor(e)...), ",")}, qsvCodec(e)...)
+	}
+	if vulkanVAAPITones(e) {
+		return append([]string{"-vf", strings.Join(vulkanVAAPIFilters(e), ",")}, codecArgs(e)...)
+	}
+	if vaapiGPUFrames(e) {
+		return append([]string{"-vf", strings.Join(vaapiFilters(e), ",")}, codecArgs(e)...)
+	}
+	return append([]string{"-vf", strings.Join(append(pictureFilters(e), finalFormat(e)), ",")}, codecArgs(e)...)
+}
+
+// finalFormat: what the encoder takes without a copy. VAAPI's takes pictures
+// on the card only.
+func finalFormat(e transcoding.VideoEncode) string {
+	if _, ok := vaapiDevice(e.Hardware); ok {
+		return "format=nv12,hwupload"
+	}
+	if e.Hardware == hardwareGS101 || e.Hardware == hardwareNVIDIA {
+		return "format=nv12"
+	}
+	return "format=yuv420p"
+}
+
+// deinterlace: bwdif rather than yadif, as for live TV. As costly on x86, half
+// as costly on ARM, where yadif has no vector code (the Pixel 6, 1080i: 22 s
+// of processor for 30 s against 52 s, 2026-11-14); at least as sharp.
+const deinterlace = "bwdif=mode=send_frame:deint=interlaced"
+
+func pictureFilters(e transcoding.VideoEncode) []string {
+	if e.Hardware == hardwareGS101 && !e.SoftToneMap {
+		return gs101Filters(e)
+	}
+	if vaapiHardTones(e) {
+		// Mapped on the card, brought to memory for what is drawn there.
+		return append(vaapiFilters(e), "hwdownload", "format=nv12")
+	}
+	filters := []string{}
+	if e.Deinterlace {
+		filters = append(filters, deinterlace)
+	}
+	if e.SoftToneMap {
+		// Scaled first: tones cost by the pixel, and a 4K picture has four
+		// times those of the output.
+		scale := softScale(e, true)
+		if nvidiaGPUScaled(e) {
+			scale = nvidiaScaleAndDownload(e)
+		}
+		if vaapiGPUScaled(e) {
+			scale = vaapiScaleAndDownload(e)
+		}
+		if e.ToneFilter {
+			return append(filters, scale, toneFilter(e))
+		}
+		if usesToneTable(e) {
+			return append(filters, scale, toneTableFilter)
+		}
+		return append(filters, scale, toneMapChain)
+	}
+	return append(filters, softScale(e, e.ZScale))
+}
+
+// softScale reduces the picture on the processor. zscale does it about four
+// times faster than scale, which works on one core (measured from 4K to
+// 1080p: 0.4 s against 1.8 s for 30 s of film), with the same bicubic.
+// The tone filters need zscale, so it is there whenever they are.
+func softScale(e transcoding.VideoEncode, zscale bool) string {
+	if zscale {
+		return "zscale=w=" + strconv.Itoa(e.Width) + ":h=" + strconv.Itoa(e.Height) + ":f=bicubic"
+	}
+	return "scale=" + strconv.Itoa(e.Width) + ":" + strconv.Itoa(e.Height) + ":flags=bicubic"
+}
+
+// burnGraph draws a bitmap subtitle track over the picture, once at its
+// output size: letters are not scaled twice.
+//
+// A subtitle canvas keeps the disc's shape while rips crop the picture: 1080
+// lines of canvas on a 1920×800 film, cropped equally top and bottom. It is
+// fitted to the width, not squeezed. Centred, it would be exact, but text set
+// in the disc's black bar would fall off the picture; at the bottom, ordinary
+// text rides far too high (seen on real films). Three quarters of the way
+// keeps both on the picture, a little higher than on the disc. An SD canvas
+// (720×576) is stored anamorphic, and fills the picture.
+func burnGraph(video int, e transcoding.VideoEncode) string {
+	w, h := strconv.Itoa(e.Width), strconv.Itoa(e.Height)
+	return "[0:" + strconv.Itoa(video) + "]" + strings.Join(pictureFilters(e), ",") + "[base];" +
+		"[0:" + strconv.Itoa(*e.BurnSubtitle) + "]scale=w=" + w + ":h='if(lt(iw/ih,1.6)," + h + "," + w + "*ih/iw)':flags=bicubic[sub];" +
+		"[base][sub]overlay=x=(W-w)/2:y=(H-h)*3/4:eof_action=pass," + finalFormat(e) + "[v]"
+}
+
+func codecArgs(e transcoding.VideoEncode) []string {
+	if e.Hardware == hardwareGS101 {
+		return gs101Codec(e.Bitrate, e.HEVC)
+	}
+	if e.Hardware == hardwareNVIDIA {
+		return nvidiaCodec(e)
+	}
+	if vulkanCardTones(e) {
+		return vulkanCodec(e)
+	}
+	if _, ok := vaapiDevice(e.Hardware); ok {
+		return vaapiCodec(e)
+	}
+	level := "4.1"
+	switch {
+	case e.Width > 2560 || e.Height > 1600:
+		level = "5.1"
+	case e.Width > 1920 || e.Height > 1088:
+		level = "5.0"
+	}
+	// A constant quality under the bitrate the client was given, rather than
+	// that bitrate on average: at equal bits, the average starved the hard
+	// frames, up to 7 VMAF points lower on the worst 5 % (engine/ffmpeg/README.md,
+	// step D, 2026-11-10). CRF 15 under the cap loses nowhere against the former
+	// setting and gains up to 2.4 points on the worst frames, at about the same
+	// bitrate. subme=4 added up to 2.4 more. Since 2026-11-29, subme=3 with
+	// trellis=1 and me=dia instead: +0.44 VMAF on average and +1.07 on the
+	// worst 5 % against subme=4 on 12 scenes at their cap, and 3 to 10 % faster
+	// (Ryzen 5 5600H; 5 % on an Intel N100); above Jellyfin's own encode on
+	// every 4K scene (engine/ffmpeg/README.md, the processor alone at equal
+	// VMAF). softwareMaxHeight times it as it is. Since 2026-11-30, rc-lookahead=20
+	// instead of veryfast's 10: with 10, the buffer under the cap is spent on easy
+	// frames just before a hard passage (heart-50: 18 Mb/s in the first 0.5 s, then
+	// starved), and the worst 5 % fell to Jellyfin's level (85.7 against 85.85).
+	// With 20, +5.6 there on an Intel N100 (4 threads), nothing lost beyond noise
+	// on its 14 other scenes; 12 threads, +1.2 to +2.2 on Heart but up to -1.0 on
+	// the first second at a 3.5 Mb/s cap. 15 gained only +2.2 there on the N100
+	// and +0.3 at 12 threads. Cost: about 1 % more time, and the first
+	// segment about 0.4 s later on the N100 (engine/ffmpeg/README.md, the worst
+	// frames of heart-50).
+	rate := strconv.FormatInt(e.Bitrate, 10)
+	s := x264Settings[min(max(e.Faster, 0), len(x264Settings)-1)]
+	return []string{"-c:v", "libx264", "-preset", s.preset, "-profile:v", "high", "-level:v", level,
+		"-crf", x264CRF, "-maxrate", rate, "-bufsize", strconv.FormatInt(e.Bitrate*2, 10),
+		"-threads", strconv.Itoa(encodeThreads()),
+		"-force_key_frames", keyFrames,
+		"-x264-params", s.params}
+}
+
+// x264Settings: the usual setting, then the faster ones (VideoEncode.Faster),
+// for a processor that cannot keep up with it. On the Pixel 6's processor,
+// 1080p to 720p, the whole conversion: 1.40× real time, 1.80×, 2.73×. Under a
+// 2 Mb/s cap in 720p, the first loses 0.1 to 0.7 VMAF points on average and up
+// to 3 on the worst images; superfast up to 2.5 and 8 (a fire scene). Behind
+// real time, the player waits for the picture: worse than either
+// (engine/ffmpeg/README.md, the faster settings).
+var x264Settings = [...]struct{ preset, params string }{
+	{"veryfast", "log-level=error:subme=3:trellis=1:me=dia:rc-lookahead=20"},
+	{"veryfast", "log-level=error"},
+	{"superfast", "log-level=error"},
+}
+
+// x264CRF is the quality of a software encode, under its bitrate cap.
+const x264CRF = "15"
+
+// encodeThreads: x264's threads for one encode, never x264's own choice.
+// On Intel, one a core: on a 6-core, 12-thread Xeon E-2386G, 10 s of 4K HDR
+// to 1080p took 3.6 s with 6 threads, and 13 to 17 s with x264's own choice of
+// 18 (engine/ffmpeg/README.md, 2026-11-10). Elsewhere every thread: a Ryzen 5
+// 5600H (6 cores, 12 threads) encoded 30 s of 4K to 1080p 11 % faster with 12
+// than with 6, and never collapsed (2026-11-29). 16 at most.
+func encodeThreads() int {
+	c := hostCPU()
+	n := c.logical
+	if c.intel && c.cores > 0 {
+		n = c.cores
+	}
+	return min(max(n, 2), 16)
+}
+
+// decodeThreads: the decoder's threads on the processor, half its logical
+// processors, 2 to 6.
+func decodeThreads() int { return min(max(hostCPU().logical/2, 2), 6) }
+
+type cpuInfo struct {
+	intel          bool
+	logical, cores int
+}
+
+// hostCPU reads /proc/cpuinfo once: its vendor, and its cores as distinct
+// (physical id, core id) pairs. Without it (not Linux, or hidden): every
+// logical processor, as Go counts them.
+var hostCPU = sync.OnceValue(func() cpuInfo {
+	c := cpuInfo{logical: runtime.NumCPU()}
+	b, err := os.ReadFile("/proc/cpuinfo")
+	if err != nil {
+		return c
+	}
+	c.intel, c.cores = parseCPUInfo(string(b))
+	return c
+})
+
+func parseCPUInfo(s string) (intel bool, cores int) {
+	seen := map[[2]string]bool{}
+	var phys, core string
+	for _, line := range strings.Split(s+"\n", "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		switch {
+		case !ok && strings.TrimSpace(line) == "":
+			if core != "" {
+				seen[[2]string{phys, core}] = true
+			}
+			phys, core = "", ""
+		case k == "vendor_id":
+			intel = intel || v == "GenuineIntel"
+		case k == "physical id":
+			phys = v
+		case k == "core id":
+			core = v
+		}
+	}
+	return intel, len(seen)
+}
+
+// SelfTest encodes a few frames, to /dev/null equivalent, with the exact
+// encoder and filters used for playback.
+func (e Engine) SelfTest(ctx context.Context) error {
+	if e.Path == "" {
+		return transcoding.ErrStart
+	}
+	// Its version is asked once, here rather than at the first playback, which
+	// waited 11 ms for it (Intel N100, 2026-11-30).
+	mediaexec.EngineAtLeast(e.Path, 6, 0)
+	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24", "-frames:v", "5"}
+	args = append(args, encodeArgs(transcoding.VideoEncode{Width: 160, Height: 120, Bitrate: 5e5})...)
+	cmd := exec.CommandContext(ctx, e.Path, append(args, "-f", "null", "-")...)
+	cmd.Env = environment()
+	setProcessOptions(cmd) // tried as it will really run
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: libx264: %s", transcoding.ErrFailed, firstLine(out))
+	}
+	return nil
+}
+
+func firstLine(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	if i := strings.IndexByte(s, '\n'); i > 0 {
+		s = s[:i]
+	}
+	if len(s) > 300 {
+		s = s[:300]
+	}
+	return s
+}
+
+// prefix holds the options before the input.
+func prefix(spec transcoding.Spec) []string {
+	a := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "1",
+		"-readrate", readRate, "-readrate_initial_burst", burstSeconds}
+	var dec []string
+	if e := spec.Encode; e != nil && e.Hardware == hardwareGS101 && e.HWDecode {
+		if d := gs101Decoder(spec.VideoCodec); d != "" {
+			dec = append(dec, "-c:v", d)
+			dec = append(dec, gs101DecodeBuffers(spec.VideoCodec, *e)...)
+		}
+	}
+	if e := spec.Encode; e != nil && e.Hardware == hardwareNVIDIA {
+		dec = append(dec, nvidiaDecoderArgs(*e)...)
+	}
+	if e := spec.Encode; e != nil {
+		dec = append(dec, vaapiDecoderArgs(*e)...)
+	}
+	if e := spec.Encode; e != nil && e.FrameQueue1 && (e.HWDecode || e.Hybrid) {
+		if _, ok := vaapiDevice(e.Hardware); ok {
+			a = append(a, "-frame_queue_size", "1") // Hardware.FrameQueue1
+		}
+	}
+	if slices.Contains(dec, "-hwaccel") {
+		// The card decodes: one decoder thread, as Jellyfin passes. With
+		// FFmpeg's own choice, each thread holds a decoding context: 30 s of
+		// 4K HDR10, the server's chains, 468 MB against 249 MB for FFmpeg on
+		// the RTX, 331 against 112 MB on the Vega iGPU, and no slower (1.70
+		// against 1.75 s; 5.68 against 5.80 s; engine/ffmpeg/README.md,
+		// 2026-11-29).
+		dec = append([]string{"-threads", "1"}, dec...)
+	}
+	if spec.Encode != nil && len(dec) == 0 {
+		// Decoded and filtered on the processor: fewer threads than FFmpeg's
+		// own choice, which burnt processor without going faster. 30 s of 4K
+		// HDR10 to 1080p with x264 beside, Ryzen 5 5600H, median of 5: 10.73 s
+		// and 115 s of processor by default, 10.25 s and 108 s with 6 and 2;
+		// three at once, 32.2 s against 31.1 s (engine/ffmpeg/README.md,
+		// 2026-11-29).
+		dec = append(dec, "-threads", strconv.Itoa(decodeThreads()), "-filter_threads", "2")
+		dec = append(dec, decoderThreadType(spec.Encode)...)
+	}
+	a = append(a, dec...)
+	if spec.Seek > 0 && spec.Follow == nil {
+		if spec.VideoIndex >= 0 && spec.Encode == nil {
+			// Copied video starts at the keyframe before the target. Converted
+			// audio must start there too, not at the target: without an edit
+			// list, the muxer would stretch its first sample over the gap, and
+			// players that go by sample counts (Chrome) play it early by as much.
+			// alignAudio then cuts it to the keyframe exactly.
+			a = append(a, "-noaccurate_seek")
+		}
+		a = append(a, "-ss", strconv.FormatFloat(spec.Seek.Seconds(), 'f', 3, 64))
+	}
+	return a
+}
+
+// downmixFilter brings more channels to fewer at their standard levels
+// (ITU-R BS.775: centre and surrounds at -3 dB into the fronts), "" when
+// nothing is folded, and keeps the result from clipping. Into AAC, which takes
+// floats, FFmpeg's -ac already folds at those levels (it scales the mix down
+// by 7.7 dB only for integer output), but nothing stops a sum above full
+// scale: the player would clip it. A limiter at -1 dBFS that compensates its
+// own delay keeps a loud film whole and leaves the rest untouched
+// (engine/ffmpeg/README.md, step E; same loudness as before on a real film).
+func downmixFilter(spec transcoding.Spec) string {
+	if !spec.AudioDownmix {
+		return ""
+	}
+	layout := map[int]string{1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}[max(spec.AudioChannels, 2)]
+	if layout == "" {
+		return ""
+	}
+	clev := ""
+	if spec.AudioVoiceBoost && layout == "stereo" {
+		// The centre at 1.0 instead of 0.707: dialogue 3 LU above the rest,
+		// on every extract measured (step E). The limiter still holds the peaks.
+		clev = "center_mix_level=1:"
+	}
+	return "aresample=rematrix_maxval=8:" + clev + "out_chlayout=" + layout + ",alimiter=limit=0.891:level=false:latency=true"
+}
+
+// aacPriming is the silence FFmpeg's AAC encoder puts before the first real
+// sample. Without an edit list, players play it.
+const aacPriming = 1024 // samples
+
+// alignAudio makes converted audio start exactly where the copied video does,
+// at the decoding time of its first keyframe. Without an edit list, the muxer
+// pulls each track's first sample to zero: audio starting a few hundredths
+// later than the video (where the file's interleaving put it) would be played
+// that much early by players that count samples (Chrome). So the times are
+// the file's own (-copyts), shifted to zero at the keyframe, and the audio is
+// padded with silence or cut to that instant, to the sample, minus the
+// encoder's priming.
+func alignAudio(before, after []string, at time.Duration) ([]string, []string) {
+	const rate = 48000
+	first := int64(math.Round(at.Seconds()*rate)) + aacPriming
+	before = append(before, "-copyts")
+	// One -af per stream: a downmix already there goes first in this one.
+	chain := ""
+	kept := make([]string, 0, len(after))
+	for i := 0; i < len(after)-1; i++ {
+		if after[i] == "-af" && i+1 < len(after)-1 {
+			chain = after[i+1] + ","
+			i++
+			continue
+		}
+		kept = append(kept, after[i])
+	}
+	out := after[len(after)-1]
+	after = append(kept,
+		"-output_ts_offset", strconv.FormatFloat(-at.Seconds(), 'f', 6, 64),
+		// The first pass fixes the rate: first_pts counts samples at 48 kHz.
+		"-af", fmt.Sprintf("%saresample=%d,aresample=async=1:min_hard_comp=0.001:first_pts=%d", chain, rate, first),
+		out)
+	return before, after
+}
+
+// Start launches ffmpeg in dir. It lives until ctx ends or Stop.
+func (e Engine) Start(ctx context.Context, spec transcoding.Spec, dir string) (transcoding.Run, error) {
+	if e.Path == "" {
+		return nil, transcoding.ErrStart
+	}
+	start := spec.Seek
+	before, after := prefix(spec), Args(spec)
+	if !mediaexec.EngineAtLeast(e.Path, 6, 1) {
+		before = withoutReadRate(before)
+	}
+	if spec.Follow != nil && spec.Seek > 0 {
+		// A pipe cannot be sought: FFmpeg drops what comes before the
+		// position, as fast as it reads (no pace: it would take the film's own
+		// time to get there). Copied video starts at the first keyframe after
+		// it. Matroska is cut by the server to the cluster before it
+		// (splice.go): FFmpeg counts from that cluster, and drops the rest.
+		fl := *spec.Follow
+		splice(spec, &fl)
+		spec.Follow = &fl
+		before = withoutReadRate(before)
+		skip := spec.Seek - fl.At
+		after = append([]string{"-ss", strconv.FormatFloat(skip.Seconds(), 'f', 3, 64)}, after...)
+	}
+	if spec.Follow == nil && spec.Seek > 0 && spec.VideoIndex >= 0 && spec.Encode == nil {
+		if at, ok := e.firstFrame(ctx, spec); ok {
+			start = at
+			if spec.AudioIndex >= 0 && !spec.AudioCopy {
+				before, after = alignAudio(before, after, at)
+			}
+		}
+	}
+	if spec.Encode != nil && usesToneTable(*spec.Encode) {
+		if err := writeToneTable(dir, spec.Encode.TonePeakNits); err != nil {
+			return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	cmd, closeInput, err := command(ctx, e.Path, spec, before, after)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("%w: %v", transcoding.ErrUnreadable, err)
+	}
+	defer closeInput()
+	// FFmpeg's descriptor and the server's copy share one position: the
+	// read-ahead follows it without asking anything.
+	stopReadAhead := func() {}
+	if len(cmd.ExtraFiles) > 0 && spec.Follow == nil {
+		stopReadAhead = e.ReadAhead.Follow(spec.Root, cmd.ExtraFiles[0])
+	}
+	cmd.Dir = dir
+	cmd.Env = environment()
+	if spec.Encode != nil && spec.Encode.Hardware == hardwareNVIDIA {
+		cmd.Env = append(cmd.Env, seedCUDACache(dir)...)
+	}
+	if spec.Encode != nil && (vulkanCardTones(*spec.Encode) || vulkanVAAPITones(*spec.Encode)) {
+		seedMesaCache(dir)
+	}
+	cmd.WaitDelay = stopGrace
+	setProcessOptions(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		stopReadAhead()
+		return nil, err
+	}
+	r := &run{cancel: cancel, done: make(chan struct{}), start: start}
+	graceful := cmd.Cancel
+	cmd.Cancel = func() error {
+		if r.replaced.Load() {
+			return cmd.Process.Kill()
+		}
+		return graceful()
+	}
+	cmd.Stderr = &r.stderr
+	cpus, release := claimCPUs(spec)
+	if err := mediaexec.StartOn(cmd, cpus); err != nil {
+		release()
+		cancel()
+		stopReadAhead()
+		return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
+	}
+	r.cmd, r.release = cmd, release
+	go func() {
+		r.readProgress(stdout)
+		err := cmd.Wait()
+		stopReadAhead()
+		release()
+		r.finish(err)
+	}()
+	return r, nil
+}
+
+type run struct {
+	start   time.Duration
+	cancel  context.CancelFunc
+	done    chan struct{}
+	stopped atomic.Bool
+	cmd     *exec.Cmd
+	paused  atomic.Bool
+	// replaced: another run takes over, nobody will read this output.
+	replaced atomic.Bool
+	pos      atomic.Int64
+	speed    atomic.Uint64 // float64 bits
+	stderr   tail
+	err      error
+	// release: this run no longer counts as under way (claimCPUs).
+	release func()
+}
+
+func (r *run) Done() <-chan struct{} { return r.done }
+
+func (r *run) Err() error {
+	<-r.done
+	return r.err
+}
+
+func (r *run) Stop() {
+	r.stopped.Store(true)
+	if r.release != nil {
+		r.release() // the run that replaces it is alone
+	}
+	r.Resume() // a stopped process would not hear the signal
+	r.cancel()
+}
+
+// Pause holds the process: it keeps its memory and its place, and uses nothing.
+func (r *run) Pause() {
+	if r.paused.CompareAndSwap(false, true) {
+		holdProcess(r.cmd)
+	}
+}
+
+// Resume lets it go on.
+func (r *run) Resume() {
+	if r.paused.CompareAndSwap(true, false) {
+		releaseProcess(r.cmd)
+	}
+}
+
+// Abandon stops at once: a seek waits for nothing that will not be read.
+func (r *run) Abandon() {
+	r.replaced.Store(true)
+	r.Stop()
+}
+
+func (r *run) Position() time.Duration { return time.Duration(r.pos.Load()) }
+
+func (r *run) Offset() time.Duration { return r.start }
+
+func (r *run) Speed() float64 { return math.Float64frombits(r.speed.Load()) }
+
+// readProgress follows "-progress pipe:1": key=value lines.
+func (r *run) readProgress(rd io.Reader) {
+	sc := bufio.NewScanner(rd)
+	for sc.Scan() {
+		k, v, ok := strings.Cut(sc.Text(), "=")
+		switch {
+		case !ok:
+		case k == "out_time_us":
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+				r.pos.Store(n * int64(time.Microsecond))
+			}
+		case k == "speed":
+			if f, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(v), "x"), 64); err == nil {
+				r.speed.Store(math.Float64bits(f))
+			}
+		}
+	}
+}
+
+func (r *run) finish(err error) {
+	defer close(r.done)
+	defer r.cancel()
+	if err == nil || r.stopped.Load() {
+		return
+	}
+	r.err = failure(err, r.cmd, &r.stderr, false)
+}
+
+// tail keeps the end of stderr, so a full pipe never blocks ffmpeg.
+type tail struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	const keep = 8 << 10
+	if t.b.Len()+len(p) > keep {
+		rest := append([]byte(nil), t.b.Bytes()...)
+		if len(rest) > keep/2 {
+			rest = rest[len(rest)-keep/2:]
+		}
+		t.b.Reset()
+		t.b.Write(rest)
+	}
+	if len(p) > keep/2 {
+		t.b.Write(p[len(p)-keep/2:])
+	} else {
+		t.b.Write(p)
+	}
+	return len(p), nil
+}
+
+// last returns the end of stderr: its last 20 lines, at most 2 KiB.
+func (t *tail) last() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := strings.TrimSpace(t.b.String())
+	if len(s) > 2<<10 {
+		s = s[len(s)-2<<10:]
+		if i := strings.IndexByte(s, '\n'); i >= 0 {
+			s = s[i+1:]
+		}
+	}
+	lines := strings.Split(s, "\n")
+	if len(lines) > 20 {
+		lines = lines[len(lines)-20:]
+	}
+	return strings.ToValidUTF8(strings.Join(lines, "\n"), "")
+}
+
+func (t *tail) first() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := strings.TrimSpace(t.b.String())
+	if i := strings.IndexByte(s, '\n'); i > 0 {
+		s = s[:i]
+	}
+	if len(s) > 300 {
+		s = s[:300]
+	}
+	return s
+}
+
+// withoutReadRate is for FFmpeg before 6.1, which has no initial burst: read
+// at 1.5× real time from the start, the first picture would wait. It reads as
+// fast as it can, held only by the pauses of the Manager.
+func withoutReadRate(before []string) []string {
+	out := make([]string, 0, len(before))
+	for i := 0; i < len(before); i++ {
+		if before[i] == "-readrate" || before[i] == "-readrate_initial_burst" {
+			i++
+			continue
+		}
+		out = append(out, before[i])
+	}
+	return out
+}

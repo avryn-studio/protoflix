@@ -1,0 +1,111 @@
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* A tall band with its words at the foot, as the hero it stands for. */
+.loading[data-shape='hero'] {
+  min-height: clamp(560px, 76vh, 820px);
+  justify-content: flex-end;
+  padding: calc(var(--topbar-h) + 24px) var(--page-gutter) 56px var(--inset);
+}
+
+.loading[data-shape='spinner'] {
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The first bar is a title, the next a line under it. */
+.loading > span[data-shape]:nth-child(1) {
+  width: min(560px, 72%);
+}
+
+.loading > span[data-shape]:nth-child(2) {
+  width: min(380px, 54%);
+}
+
+.loading[data-shape='grid'] > span[data-shape]:nth-child(1) {
+  width: min(280px, 60%);
+}
+
+.lines > span:nth-child(1) {
+  width: min(420px, 80%);
+}
+
+.lines > span:nth-child(2) {
+  width: min(240px, 50%);
+}
+
+.rows > span,
+.grid > span,
+.cover > span {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: 16px;
+}
+
+/* A square cover, with the corners of a sleeve. */
+.cover {
+  flex: none;
+  width: clamp(120px, 22vw, 220px);
+}
+
+.cover > span[data-shape] {
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--r-lg);
+}
+
+.lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 20px;
+  margin-top: 8px;
+}
+
+.spinner {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 25%, var(--text-secondary));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), black calc(100% - 3px));
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

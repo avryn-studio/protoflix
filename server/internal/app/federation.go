@@ -1,0 +1,246 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"time"
+
+	"protoflix/server/internal/catalog"
+	"protoflix/server/internal/downloads"
+	"protoflix/server/internal/events"
+	"protoflix/server/internal/federation"
+	fedsqlstore "protoflix/server/internal/federation/sqlstore"
+	"protoflix/server/internal/identity"
+	"protoflix/server/internal/identity/sqlstore"
+	"protoflix/server/internal/library"
+	"protoflix/server/internal/metadata"
+	"protoflix/server/internal/notify"
+	"protoflix/server/internal/platform/config"
+	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/welcome"
+)
+
+// fedAccounts reads accounts for the links between servers.
+type fedAccounts struct{ st *sqlstore.Store }
+
+func (a fedAccounts) Principal(ctx context.Context, account id.ID) (identity.Principal, bool, error) {
+	acc, err := a.st.GetAccount(ctx, account)
+	if errors.Is(err, identity.ErrNotFound) {
+		return identity.Principal{}, false, nil
+	}
+	if err != nil {
+		return identity.Principal{}, false, err
+	}
+	if acc.State == identity.StateDisabled {
+		return identity.Principal{}, false, nil
+	}
+	pol, err := a.st.GetPolicy(ctx, account)
+	if err != nil {
+		return identity.Principal{}, false, err
+	}
+	return identity.Principal{AccountID: account, Role: acc.Role, DisplayName: acc.DisplayName, Policy: pol}, true, nil
+}
+
+func (a fedAccounts) Household(ctx context.Context) ([]federation.Member, error) {
+	accs, err := a.st.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]federation.Member, 0, len(accs))
+	for _, acc := range accs {
+		if acc.State != identity.StateDisabled {
+			out = append(out, federation.Member{ID: acc.ID, DisplayName: acc.DisplayName, Role: acc.Role})
+		}
+	}
+	return out, nil
+}
+
+func (a fedAccounts) DisplayName(ctx context.Context, account id.ID) string {
+	acc, err := a.st.GetAccount(ctx, account)
+	if err != nil {
+		return ""
+	}
+	return acc.DisplayName
+}
+
+// newFederation prepares the links between servers (ADR 0050). Playback is
+// given later: it needs the service's runner first.
+func newFederation(cfg config.Config, cdb *coordinatorDB, libs *library.Service, ids *identity.Service, wel *welcome.Service,
+	log *slog.Logger) (*federation.Service, error) {
+	key, err := notify.LoadOrCreateInstallKey(cfg.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	accs := fedAccounts{st: sqlstore.New(cdb.db)}
+	svc := federation.New(fedsqlstore.New(cdb.db), federation.Options{
+		Key: key,
+		// Read at each use: a renamed server says so at the next sync (V1 review, 1.11).
+		Name: func(ctx context.Context) string { return serverName(ctx, cdb) },
+		Addresses: func(context.Context) []string {
+			if wel == nil {
+				return nil
+			}
+			if info, on := wel.Current(); on && info.PublicURL != "" {
+				return []string{info.PublicURL}
+			}
+			return nil
+		},
+		Accounts: accs,
+		Visible:  libs.VisibleIDs,
+		Shareable: func(ctx context.Context, p identity.Principal) ([]id.ID, error) {
+			ids, err := libs.VisibleIDs(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			own, _, ok, err := libs.PrivateOf(ctx, p.AccountID)
+			if err != nil || !ok {
+				return ids, err
+			}
+			return slices.DeleteFunc(ids, func(x id.ID) bool { return x == own.ID }), nil
+		},
+		LocalNetworks: cfg.LocalNetworks,
+		AllowLoopback: cfg.FederationLoopback,
+		// Its VPNs' addresses go into the invitations (Tailscale, WireGuard).
+		Interfaces: federation.SystemInterfaces,
+		Port:       listenPort(cfg.HTTPAddr),
+		Logger:     log.With(slog.String("component", "federation")),
+		Audit: func(ctx context.Context, p identity.Principal, action string, details map[string]any) {
+			if err := ids.RecordSystemAction(ctx, action, "federation_link", withActor(p, details)); err != nil {
+				log.WarnContext(ctx, "federation: not audited", slog.String("action", action), slog.Any("error", err))
+			}
+		},
+		Scan: func(ctx context.Context, libraryID id.ID, dir string) error {
+			all, err := libs.All(ctx)
+			if err != nil {
+				return err
+			}
+			for _, l := range all {
+				if l.ID != libraryID {
+					continue
+				}
+				for _, src := range l.Sources {
+					if rel, err := filepath.Rel(src.Root, dir); err == nil && filepath.IsLocal(rel) {
+						libs.ScanPrivate(ctx, src) // any source: a scan request
+						return nil
+					}
+				}
+			}
+			return library.ErrNotFound
+		},
+		Destination: func(ctx context.Context, p identity.Principal, libraryID id.ID) (string, string, bool, error) {
+			lib, err := libs.Get(ctx, p, libraryID)
+			if errors.Is(err, library.ErrNotFound) {
+				return "", "", false, nil
+			}
+			if err != nil {
+				return "", "", false, err
+			}
+			if !downloads.MayDownloadTo(p, lib) {
+				return "", "", false, nil
+			}
+			all, err := libs.All(ctx)
+			if err != nil {
+				return "", "", false, err
+			}
+			for _, l := range all {
+				if l.ID == libraryID && len(l.Sources) > 0 {
+					return l.Sources[0].Root, string(l.Kind), true, nil
+				}
+			}
+			return "", "", false, nil
+		},
+	})
+	return svc, nil
+}
+
+func withActor(p identity.Principal, details map[string]any) map[string]any {
+	out := make(map[string]any, len(details)+1)
+	for k, v := range details {
+		out[k] = v
+	}
+	out["account"] = id.Encode(id.Account, p.AccountID)
+	return out
+}
+
+// federatedArtwork lets the artwork cache fetch the images of received works
+// from their server.
+func federatedArtwork(fed *federation.Service, next func(string) metadata.Provider) func(string) metadata.Provider {
+	prov := fed.ArtworkProvider()
+	return func(source string) metadata.Provider {
+		if source == federation.ArtworkSource {
+			return prov
+		}
+		if next == nil {
+			return nil
+		}
+		return next(source)
+	}
+}
+
+// artworkFetch serves this server's images to linked servers.
+func artworkFetch(cat *catalog.Service, cache *catalog.ArtworkCache) func(ctx context.Context, p identity.Principal, artID id.ID, width int) (string, string, error) {
+	return func(ctx context.Context, p identity.Principal, artID id.ID, width int) (string, string, error) {
+		img, err := cat.ArtworkAt(ctx, p, cache, artID, width)
+		return img.Path, img.ContentType, err
+	}
+}
+
+// copyNotifier says that a copy from a linked server arrived, or failed, as a
+// download is said (ADR 0050): every client already shows these.
+func copyNotifier(notes *notify.Service, log *slog.Logger) func(ctx context.Context, c federation.Copy, code string) {
+	return func(ctx context.Context, c federation.Copy, code string) {
+		n := notify.Notification{Account: &c.AccountID, Kind: notify.DownloadDone, Params: map[string]string{"name": c.Title},
+			Key: "federation-copy:" + c.ID.String() + ":done"}
+		if code != "" {
+			n.Kind, n.Params["code"], n.Key = notify.DownloadFailed, code, "federation-copy:"+c.ID.String()+":failed"
+		}
+		if err := notes.Add(ctx, n); err != nil {
+			log.WarnContext(ctx, "federation: copy not notified", slog.Any("error", err))
+		}
+	}
+}
+
+// listenPort is the port of a listening address such as 0.0.0.0:8097.
+func listenPort(addr string) int {
+	_, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(p)
+	return n
+}
+
+// forgetTwinsOnChange makes the catalogue look again for films held twice
+// when one of its libraries changed (ADR 0050).
+func forgetTwinsOnChange(ctx context.Context, bus *events.Bus, cat *catalog.Service) {
+	if bus == nil {
+		return
+	}
+	for ctx.Err() == nil {
+		sub, _, _ := bus.Subscribe(0)
+	read:
+		for {
+			select {
+			case <-ctx.Done():
+				break read
+			case ev, ok := <-sub.C():
+				if !ok {
+					break read // dropped, too slow: again
+				}
+				if ev.Topic == "catalog" {
+					cat.ForgetTwins()
+				}
+			}
+		}
+		sub.Close()
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
+}

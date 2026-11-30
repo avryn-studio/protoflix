@@ -1,0 +1,10756 @@
+{
+  "format": 1,
+  "variables": [
+    {
+      "name": "last",
+      "type": "date",
+      "scope": "session"
+    },
+    {
+      "name": "list",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "extra",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "text",
+      "type": "text",
+      "scope": "run",
+      "default": ""
+    },
+    {
+      "name": "flag",
+      "type": "bool",
+      "scope": "run",
+      "default": false
+    },
+    {
+      "name": "n1",
+      "type": "number",
+      "scope": "run",
+      "default": 0
+    },
+    {
+      "name": "n2",
+      "type": "number",
+      "scope": "run",
+      "default": 0
+    },
+    {
+      "name": "genres",
+      "type": "list\u003ctext\u003e",
+      "scope": "run",
+      "default": []
+    }
+  ],
+  "functions": [
+    {
+      "name": "first",
+      "inputs": [
+        {
+          "name": "a",
+          "type": "text"
+        },
+        {
+          "name": "b",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "empty",
+          "card": "value.is_empty",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "pick",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            120,
+            360
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.a",
+          "to": "empty.value"
+        },
+        {
+          "from": "empty.result",
+          "to": "pick.condition"
+        },
+        {
+          "from": "entry.a",
+          "to": "pick.if_false"
+        },
+        {
+          "from": "entry.b",
+          "to": "pick.if_true"
+        },
+        {
+          "from": "pick.value",
+          "to": "ret.text"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "valid",
+      "inputs": [
+        {
+          "name": "path",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "path",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "ok",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^/[A-Za-z0-9_\\-]+\\.(jpg|png|webp)$"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "pick",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": ""
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            120,
+            360
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.path",
+          "to": "ok.text"
+        },
+        {
+          "from": "ok.result",
+          "to": "pick.condition"
+        },
+        {
+          "from": "entry.path",
+          "to": "pick.if_true"
+        },
+        {
+          "from": "pick.value",
+          "to": "ret.path"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "year",
+      "inputs": [
+        {
+          "name": "date",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "year",
+          "type": "number"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "head",
+          "card": "text.slice",
+          "values": {
+            "count": 4,
+            "start": 0
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "len",
+          "card": "text.length",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "four",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 4
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "digits",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^[0-9]{4}$"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "both",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "n",
+          "card": "number.parse",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "pick",
+          "card": "value.select",
+          "config": {
+            "type": "number"
+          },
+          "values": {
+            "if_false": 0
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            320,
+            960
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.date",
+          "to": "head.text"
+        },
+        {
+          "from": "head.text",
+          "to": "len.text"
+        },
+        {
+          "from": "len.length",
+          "to": "four.a"
+        },
+        {
+          "from": "head.text",
+          "to": "digits.text"
+        },
+        {
+          "from": "four.result",
+          "to": "both.a"
+        },
+        {
+          "from": "digits.result",
+          "to": "both.b"
+        },
+        {
+          "from": "head.text",
+          "to": "n.text"
+        },
+        {
+          "from": "both.result",
+          "to": "pick.condition"
+        },
+        {
+          "from": "n.number",
+          "to": "pick.if_true"
+        },
+        {
+          "from": "pick.value",
+          "to": "ret.year"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "language",
+      "outputs": [
+        {
+          "name": "language",
+          "type": "text"
+        },
+        {
+          "name": "lang",
+          "type": "text"
+        },
+        {
+          "name": "country",
+          "type": "text"
+        },
+        {
+          "name": "french",
+          "type": "bool"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "set",
+          "card": "settings.get",
+          "config": {
+            "key": "language"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "given",
+          "card": "value.is_empty",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "language",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_true": "fr-FR"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "lang",
+          "card": "text.regex",
+          "config": {
+            "op": "find",
+            "pattern": "^[^-]*"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "cc",
+          "card": "text.regex",
+          "config": {
+            "op": "find",
+            "pattern": "^[^-]*-([A-Za-z]{2})$"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "cc_up",
+          "card": "text.transform",
+          "config": {
+            "op": "upper"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "country",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": "US"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "french",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^fr"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            360,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "set.value",
+          "to": "given.value"
+        },
+        {
+          "from": "given.result",
+          "to": "language.condition"
+        },
+        {
+          "from": "set.value",
+          "to": "language.if_false"
+        },
+        {
+          "from": "language.value",
+          "to": "lang.text"
+        },
+        {
+          "from": "language.value",
+          "to": "cc.text"
+        },
+        {
+          "from": "cc.found",
+          "to": "cc_up.text"
+        },
+        {
+          "from": "cc.ok",
+          "to": "country.condition"
+        },
+        {
+          "from": "cc_up.text",
+          "to": "country.if_true"
+        },
+        {
+          "from": "language.value",
+          "to": "french.text"
+        },
+        {
+          "from": "country.value",
+          "to": "ret.country"
+        },
+        {
+          "from": "french.result",
+          "to": "ret.french"
+        },
+        {
+          "from": "lang.found",
+          "to": "ret.lang"
+        },
+        {
+          "from": "language.value",
+          "to": "ret.language"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "pace",
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "last",
+          "card": "var.get",
+          "config": {
+            "name": "last"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "now",
+          "card": "date.now",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "since",
+          "card": "date.diff",
+          "config": {
+            "unit": "seconds"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "since_ms",
+          "card": "number.math",
+          "config": {
+            "op": "mul"
+          },
+          "values": {
+            "b": 1000
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "left",
+          "card": "number.math",
+          "config": {
+            "op": "sub"
+          },
+          "values": {
+            "a": 250
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "soon",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "if_soon",
+          "card": "flow.if",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "wait",
+          "card": "flow.wait",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "then",
+          "card": "date.now",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "keep",
+          "card": "var.set",
+          "config": {
+            "name": "last"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "last.value",
+          "to": "since.from"
+        },
+        {
+          "from": "now.date",
+          "to": "since.to"
+        },
+        {
+          "from": "since.amount",
+          "to": "since_ms.a"
+        },
+        {
+          "from": "since_ms.result",
+          "to": "left.b"
+        },
+        {
+          "from": "left.result",
+          "to": "soon.a"
+        },
+        {
+          "from": "soon.result",
+          "to": "if_soon.condition"
+        },
+        {
+          "from": "left.result",
+          "to": "wait.ms"
+        },
+        {
+          "from": "then.date",
+          "to": "keep.value"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_soon.exec"
+        },
+        {
+          "from": "if_soon.true",
+          "to": "wait.exec"
+        },
+        {
+          "from": "wait.then",
+          "to": "keep.exec"
+        },
+        {
+          "from": "keep.then",
+          "to": "ret.exec"
+        },
+        {
+          "from": "if_soon.false",
+          "to": "keep.exec"
+        }
+      ]
+    },
+    {
+      "name": "get",
+      "inputs": [
+        {
+          "name": "path",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "doc",
+          "type": "json"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "key",
+          "card": "settings.get",
+          "config": {
+            "key": "api_key"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "v3",
+          "card": "secret.matches",
+          "config": {
+            "pattern": "[0-9a-f]{32}"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "v4",
+          "card": "bool.not",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "param",
+          "card": "secret.if",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "bearer",
+          "card": "secret.format",
+          "config": {
+            "template": "Bearer {k}"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "auth",
+          "card": "secret.if",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "pace",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ask",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept",
+              "Authorization"
+            ],
+            "method": "GET",
+            "secret_params": [
+              "api_key"
+            ],
+            "url": "https://api.themoviedb.org/3{+path}"
+          },
+          "values": {
+            "header_1": "application/json"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "which",
+          "card": "flow.switch",
+          "config": {
+            "cases": [
+              "401",
+              "404",
+              "200"
+            ]
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "code",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "ret_401",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "unauthorized",
+            "message": "TMDB refuse la clé API",
+            "ok": false
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "ret_404",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "not_found",
+            "message": "TMDB ne connaît pas cette fiche",
+            "ok": false
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "other",
+          "card": "text.format",
+          "config": {
+            "template": "TMDB a répondu HTTP {c}"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "ret_other",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "unavailable",
+            "ok": false
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "doc",
+          "card": "json.parse",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "ret_ok",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "TMDB injoignable : {e}"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "doc": {},
+            "kind": "unavailable",
+            "ok": false
+          },
+          "at": [
+            760,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "key.value",
+          "to": "v3.secret"
+        },
+        {
+          "from": "v3.result",
+          "to": "v4.a"
+        },
+        {
+          "from": "v3.result",
+          "to": "param.condition"
+        },
+        {
+          "from": "key.value",
+          "to": "param.secret"
+        },
+        {
+          "from": "key.value",
+          "to": "bearer.k"
+        },
+        {
+          "from": "v4.result",
+          "to": "auth.condition"
+        },
+        {
+          "from": "bearer.secret",
+          "to": "auth.secret"
+        },
+        {
+          "from": "auth.secret",
+          "to": "ask.header_2"
+        },
+        {
+          "from": "param.secret",
+          "to": "ask.param_1"
+        },
+        {
+          "from": "entry.path",
+          "to": "ask.path"
+        },
+        {
+          "from": "code.text",
+          "to": "which.value"
+        },
+        {
+          "from": "ask.status",
+          "to": "code.number"
+        },
+        {
+          "from": "code.text",
+          "to": "other.c"
+        },
+        {
+          "from": "other.text",
+          "to": "ret_other.message"
+        },
+        {
+          "from": "ask.body",
+          "to": "doc.text"
+        },
+        {
+          "from": "doc.json",
+          "to": "ret_ok.doc"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "pace.exec"
+        },
+        {
+          "from": "pace.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "ask.exec"
+        },
+        {
+          "from": "ask.then",
+          "to": "which.exec"
+        },
+        {
+          "from": "which.case_1",
+          "to": "ret_401.exec"
+        },
+        {
+          "from": "which.case_2",
+          "to": "ret_404.exec"
+        },
+        {
+          "from": "which.case_3",
+          "to": "ret_ok.exec"
+        },
+        {
+          "from": "which.default",
+          "to": "ret_other.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "search_in",
+      "inputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "year",
+          "type": "number"
+        },
+        {
+          "name": "language",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "candidates",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "series",
+          "card": "text.equals",
+          "values": {
+            "b": "series"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "path",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": "/search/movie",
+            "if_true": "/search/tv"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "year_key",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": "year",
+            "if_true": "first_air_date_year"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "q_title",
+          "card": "text.transform",
+          "config": {
+            "op": "url"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "q_lang",
+          "card": "text.transform",
+          "config": {
+            "op": "url"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "has_year",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "year_t",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "year_p",
+          "card": "text.format",
+          "config": {
+            "template": "\u0026{k}={y}"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "year_q",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": ""
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "url",
+          "card": "text.format",
+          "config": {
+            "template": "{p}?include_adult=false\u0026language={l}\u0026query={t}{y}"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "get",
+          "card": "function.call",
+          "config": {
+            "function": "get"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "if_got",
+          "card": "flow.if",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "ret_fail",
+          "card": "function.return",
+          "values": {
+            "candidates": [],
+            "ok": false
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "results_j",
+          "card": "json.get",
+          "config": {
+            "path": "results"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "results",
+          "card": "json.items",
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "twenty",
+          "card": "list.slice",
+          "config": {
+            "type": "json"
+          },
+          "values": {
+            "count": 20,
+            "start": 0
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "clear",
+          "card": "var.set",
+          "config": {
+            "name": "list"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "none",
+          "card": "list.make",
+          "config": {
+            "count": 0,
+            "type": "record"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "c_id_j",
+          "card": "json.get",
+          "config": {
+            "path": "id"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "c_id",
+          "card": "json.text",
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "c_title_j",
+          "card": "json.get",
+          "config": {
+            "path": "title"
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "c_title",
+          "card": "json.text",
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "c_name_j",
+          "card": "json.get",
+          "config": {
+            "path": "name"
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "c_name",
+          "card": "json.text",
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "c_original_title_j",
+          "card": "json.get",
+          "config": {
+            "path": "original_title"
+          },
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "c_original_title",
+          "card": "json.text",
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "c_original_name_j",
+          "card": "json.get",
+          "config": {
+            "path": "original_name"
+          },
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "c_original_name",
+          "card": "json.text",
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "c_release_date_j",
+          "card": "json.get",
+          "config": {
+            "path": "release_date"
+          },
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "c_release_date",
+          "card": "json.text",
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "c_first_air_date_j",
+          "card": "json.get",
+          "config": {
+            "path": "first_air_date"
+          },
+          "at": [
+            1280,
+            960
+          ]
+        },
+        {
+          "id": "c_first_air_date",
+          "card": "json.text",
+          "at": [
+            1320,
+            1080
+          ]
+        },
+        {
+          "id": "c_popularity_j",
+          "card": "json.get",
+          "config": {
+            "path": "popularity"
+          },
+          "at": [
+            1360,
+            1200
+          ]
+        },
+        {
+          "id": "c_popularity",
+          "card": "json.text",
+          "at": [
+            1400,
+            1320
+          ]
+        },
+        {
+          "id": "c_overview_j",
+          "card": "json.get",
+          "config": {
+            "path": "overview"
+          },
+          "at": [
+            1440,
+            0
+          ]
+        },
+        {
+          "id": "c_overview",
+          "card": "json.text",
+          "at": [
+            1480,
+            120
+          ]
+        },
+        {
+          "id": "c_poster_path_j",
+          "card": "json.get",
+          "config": {
+            "path": "poster_path"
+          },
+          "at": [
+            1520,
+            240
+          ]
+        },
+        {
+          "id": "c_poster_path",
+          "card": "json.text",
+          "at": [
+            1560,
+            360
+          ]
+        },
+        {
+          "id": "t",
+          "card": "function.call",
+          "config": {
+            "function": "first"
+          },
+          "at": [
+            1600,
+            480
+          ]
+        },
+        {
+          "id": "o",
+          "card": "function.call",
+          "config": {
+            "function": "first"
+          },
+          "at": [
+            1640,
+            600
+          ]
+        },
+        {
+          "id": "d",
+          "card": "function.call",
+          "config": {
+            "function": "first"
+          },
+          "at": [
+            1680,
+            720
+          ]
+        },
+        {
+          "id": "y",
+          "card": "function.call",
+          "config": {
+            "function": "year"
+          },
+          "at": [
+            1720,
+            840
+          ]
+        },
+        {
+          "id": "p",
+          "card": "function.call",
+          "config": {
+            "function": "valid"
+          },
+          "at": [
+            1760,
+            960
+          ]
+        },
+        {
+          "id": "pop",
+          "card": "number.parse",
+          "at": [
+            1800,
+            1080
+          ]
+        },
+        {
+          "id": "rec",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "id",
+              "title",
+              "original_title",
+              "english_title",
+              "year",
+              "popularity",
+              "overview",
+              "poster_path"
+            ]
+          },
+          "values": {
+            "english_title": ""
+          },
+          "at": [
+            1840,
+            1200
+          ]
+        },
+        {
+          "id": "so_far",
+          "card": "var.get",
+          "config": {
+            "name": "list"
+          },
+          "at": [
+            1880,
+            1320
+          ]
+        },
+        {
+          "id": "more",
+          "card": "list.append",
+          "config": {
+            "type": "record"
+          },
+          "at": [
+            1920,
+            0
+          ]
+        },
+        {
+          "id": "add",
+          "card": "var.set",
+          "config": {
+            "name": "list"
+          },
+          "at": [
+            1960,
+            120
+          ]
+        },
+        {
+          "id": "all",
+          "card": "var.get",
+          "config": {
+            "name": "list"
+          },
+          "at": [
+            2000,
+            240
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            2040,
+            360
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.kind",
+          "to": "series.a"
+        },
+        {
+          "from": "series.result",
+          "to": "path.condition"
+        },
+        {
+          "from": "series.result",
+          "to": "year_key.condition"
+        },
+        {
+          "from": "entry.title",
+          "to": "q_title.text"
+        },
+        {
+          "from": "entry.language",
+          "to": "q_lang.text"
+        },
+        {
+          "from": "entry.year",
+          "to": "has_year.a"
+        },
+        {
+          "from": "entry.year",
+          "to": "year_t.number"
+        },
+        {
+          "from": "year_key.value",
+          "to": "year_p.k"
+        },
+        {
+          "from": "year_t.text",
+          "to": "year_p.y"
+        },
+        {
+          "from": "has_year.result",
+          "to": "year_q.condition"
+        },
+        {
+          "from": "year_p.text",
+          "to": "year_q.if_true"
+        },
+        {
+          "from": "q_lang.text",
+          "to": "url.l"
+        },
+        {
+          "from": "path.value",
+          "to": "url.p"
+        },
+        {
+          "from": "q_title.text",
+          "to": "url.t"
+        },
+        {
+          "from": "year_q.value",
+          "to": "url.y"
+        },
+        {
+          "from": "url.text",
+          "to": "get.path"
+        },
+        {
+          "from": "get.ok",
+          "to": "if_got.condition"
+        },
+        {
+          "from": "get.kind",
+          "to": "ret_fail.kind"
+        },
+        {
+          "from": "get.message",
+          "to": "ret_fail.message"
+        },
+        {
+          "from": "get.doc",
+          "to": "results_j.json"
+        },
+        {
+          "from": "results_j.json",
+          "to": "results.json"
+        },
+        {
+          "from": "results.list",
+          "to": "twenty.list"
+        },
+        {
+          "from": "none.list",
+          "to": "clear.value"
+        },
+        {
+          "from": "twenty.list",
+          "to": "each.list"
+        },
+        {
+          "from": "each.item",
+          "to": "c_id_j.json"
+        },
+        {
+          "from": "c_id_j.json",
+          "to": "c_id.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_title_j.json"
+        },
+        {
+          "from": "c_title_j.json",
+          "to": "c_title.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_name_j.json"
+        },
+        {
+          "from": "c_name_j.json",
+          "to": "c_name.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_original_title_j.json"
+        },
+        {
+          "from": "c_original_title_j.json",
+          "to": "c_original_title.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_original_name_j.json"
+        },
+        {
+          "from": "c_original_name_j.json",
+          "to": "c_original_name.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_release_date_j.json"
+        },
+        {
+          "from": "c_release_date_j.json",
+          "to": "c_release_date.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_first_air_date_j.json"
+        },
+        {
+          "from": "c_first_air_date_j.json",
+          "to": "c_first_air_date.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_popularity_j.json"
+        },
+        {
+          "from": "c_popularity_j.json",
+          "to": "c_popularity.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_overview_j.json"
+        },
+        {
+          "from": "c_overview_j.json",
+          "to": "c_overview.json"
+        },
+        {
+          "from": "each.item",
+          "to": "c_poster_path_j.json"
+        },
+        {
+          "from": "c_poster_path_j.json",
+          "to": "c_poster_path.json"
+        },
+        {
+          "from": "c_title.text",
+          "to": "t.a"
+        },
+        {
+          "from": "c_name.text",
+          "to": "t.b"
+        },
+        {
+          "from": "c_original_title.text",
+          "to": "o.a"
+        },
+        {
+          "from": "c_original_name.text",
+          "to": "o.b"
+        },
+        {
+          "from": "c_release_date.text",
+          "to": "d.a"
+        },
+        {
+          "from": "c_first_air_date.text",
+          "to": "d.b"
+        },
+        {
+          "from": "d.text",
+          "to": "y.date"
+        },
+        {
+          "from": "c_poster_path.text",
+          "to": "p.path"
+        },
+        {
+          "from": "c_popularity.text",
+          "to": "pop.text"
+        },
+        {
+          "from": "c_id.text",
+          "to": "rec.id"
+        },
+        {
+          "from": "o.text",
+          "to": "rec.original_title"
+        },
+        {
+          "from": "c_overview.text",
+          "to": "rec.overview"
+        },
+        {
+          "from": "pop.number",
+          "to": "rec.popularity"
+        },
+        {
+          "from": "p.path",
+          "to": "rec.poster_path"
+        },
+        {
+          "from": "t.text",
+          "to": "rec.title"
+        },
+        {
+          "from": "y.year",
+          "to": "rec.year"
+        },
+        {
+          "from": "rec.record",
+          "to": "more.item"
+        },
+        {
+          "from": "so_far.value",
+          "to": "more.list"
+        },
+        {
+          "from": "more.list",
+          "to": "add.value"
+        },
+        {
+          "from": "all.value",
+          "to": "ret.candidates"
+        },
+        {
+          "from": "entry.then",
+          "to": "get.exec"
+        },
+        {
+          "from": "get.then",
+          "to": "if_got.exec"
+        },
+        {
+          "from": "if_got.false",
+          "to": "ret_fail.exec"
+        },
+        {
+          "from": "if_got.true",
+          "to": "clear.exec"
+        },
+        {
+          "from": "clear.then",
+          "to": "each.exec"
+        },
+        {
+          "from": "each.body",
+          "to": "t.exec"
+        },
+        {
+          "from": "t.then",
+          "to": "o.exec"
+        },
+        {
+          "from": "o.then",
+          "to": "d.exec"
+        },
+        {
+          "from": "d.then",
+          "to": "y.exec"
+        },
+        {
+          "from": "y.then",
+          "to": "p.exec"
+        },
+        {
+          "from": "p.then",
+          "to": "add.exec"
+        },
+        {
+          "from": "each.done",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "without_empty",
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "clear",
+          "card": "var.set",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "none",
+          "card": "list.make",
+          "config": {
+            "count": 0,
+            "type": "record"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "record"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "y",
+          "card": "record.get",
+          "config": {
+            "field": "year",
+            "type": "number"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "p",
+          "card": "record.get",
+          "config": {
+            "field": "poster_path",
+            "type": "text"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "o",
+          "card": "record.get",
+          "config": {
+            "field": "overview",
+            "type": "text"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "y0",
+          "card": "value.is_empty",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "p0",
+          "card": "value.is_empty",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "o0",
+          "card": "value.is_empty",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "a",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "bare",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "if_bare",
+          "card": "flow.if",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "so_far",
+          "card": "var.get",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "more",
+          "card": "list.append",
+          "config": {
+            "type": "record"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "add",
+          "card": "var.set",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "kept",
+          "card": "var.get",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "nothing",
+          "card": "value.is_empty",
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "pick",
+          "card": "value.select",
+          "config": {
+            "type": "list\u003crecord\u003e"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            760,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "none.list",
+          "to": "clear.value"
+        },
+        {
+          "from": "entry.list",
+          "to": "each.list"
+        },
+        {
+          "from": "each.item",
+          "to": "y.record"
+        },
+        {
+          "from": "each.item",
+          "to": "p.record"
+        },
+        {
+          "from": "each.item",
+          "to": "o.record"
+        },
+        {
+          "from": "y.value",
+          "to": "y0.value"
+        },
+        {
+          "from": "p.value",
+          "to": "p0.value"
+        },
+        {
+          "from": "o.value",
+          "to": "o0.value"
+        },
+        {
+          "from": "y0.result",
+          "to": "a.a"
+        },
+        {
+          "from": "p0.result",
+          "to": "a.b"
+        },
+        {
+          "from": "a.result",
+          "to": "bare.a"
+        },
+        {
+          "from": "o0.result",
+          "to": "bare.b"
+        },
+        {
+          "from": "bare.result",
+          "to": "if_bare.condition"
+        },
+        {
+          "from": "each.item",
+          "to": "more.item"
+        },
+        {
+          "from": "so_far.value",
+          "to": "more.list"
+        },
+        {
+          "from": "more.list",
+          "to": "add.value"
+        },
+        {
+          "from": "kept.value",
+          "to": "nothing.value"
+        },
+        {
+          "from": "nothing.result",
+          "to": "pick.condition"
+        },
+        {
+          "from": "kept.value",
+          "to": "pick.if_false"
+        },
+        {
+          "from": "entry.list",
+          "to": "pick.if_true"
+        },
+        {
+          "from": "pick.value",
+          "to": "ret.list"
+        },
+        {
+          "from": "entry.then",
+          "to": "clear.exec"
+        },
+        {
+          "from": "clear.then",
+          "to": "each.exec"
+        },
+        {
+          "from": "each.body",
+          "to": "if_bare.exec"
+        },
+        {
+          "from": "if_bare.false",
+          "to": "add.exec"
+        },
+        {
+          "from": "each.done",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "cert",
+      "inputs": [
+        {
+          "name": "doc",
+          "type": "json"
+        },
+        {
+          "name": "country",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cert",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "clear",
+          "card": "var.set",
+          "config": {
+            "name": "text"
+          },
+          "values": {
+            "value": ""
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "tv_j",
+          "card": "json.get",
+          "config": {
+            "path": "content_ratings.results"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "tv",
+          "card": "json.items",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "tv_each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "tv_cc_j",
+          "card": "json.get",
+          "config": {
+            "path": "iso_3166_1"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "tv_cc",
+          "card": "json.text",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "tv_r_j",
+          "card": "json.get",
+          "config": {
+            "path": "rating"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "tv_r",
+          "card": "json.text",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "tv_here",
+          "card": "text.equals",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "tv_empty",
+          "card": "value.is_empty",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "tv_given",
+          "card": "bool.not",
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "tv_take",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "if_tv",
+          "card": "flow.if",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "tv_keep",
+          "card": "var.set",
+          "config": {
+            "name": "text"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "got",
+          "card": "var.get",
+          "config": {
+            "name": "text"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "have",
+          "card": "value.is_empty",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "if_have",
+          "card": "flow.if",
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "ret_tv",
+          "card": "function.return",
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "rd_j",
+          "card": "json.get",
+          "config": {
+            "path": "release_dates.results"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "rd",
+          "card": "json.items",
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "rd_each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "rd_cc_j",
+          "card": "json.get",
+          "config": {
+            "path": "iso_3166_1"
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "rd_cc",
+          "card": "json.text",
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "rd_here",
+          "card": "text.equals",
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "if_rd_here",
+          "card": "flow.if",
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "dates_j",
+          "card": "json.get",
+          "config": {
+            "path": "release_dates"
+          },
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "dates",
+          "card": "json.items",
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "d_each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "d_c_j",
+          "card": "json.get",
+          "config": {
+            "path": "certification"
+          },
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "d_c",
+          "card": "json.text",
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "d_now",
+          "card": "var.get",
+          "config": {
+            "name": "text"
+          },
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "d_none_yet",
+          "card": "value.is_empty",
+          "at": [
+            1280,
+            960
+          ]
+        },
+        {
+          "id": "d_empty",
+          "card": "value.is_empty",
+          "at": [
+            1320,
+            1080
+          ]
+        },
+        {
+          "id": "d_given",
+          "card": "bool.not",
+          "at": [
+            1360,
+            1200
+          ]
+        },
+        {
+          "id": "d_take",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            1400,
+            1320
+          ]
+        },
+        {
+          "id": "if_d",
+          "card": "flow.if",
+          "at": [
+            1440,
+            0
+          ]
+        },
+        {
+          "id": "d_keep",
+          "card": "var.set",
+          "config": {
+            "name": "text"
+          },
+          "at": [
+            1480,
+            120
+          ]
+        },
+        {
+          "id": "final",
+          "card": "var.get",
+          "config": {
+            "name": "text"
+          },
+          "at": [
+            1520,
+            240
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            1560,
+            360
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.doc",
+          "to": "tv_j.json"
+        },
+        {
+          "from": "tv_j.json",
+          "to": "tv.json"
+        },
+        {
+          "from": "tv.list",
+          "to": "tv_each.list"
+        },
+        {
+          "from": "tv_each.item",
+          "to": "tv_cc_j.json"
+        },
+        {
+          "from": "tv_cc_j.json",
+          "to": "tv_cc.json"
+        },
+        {
+          "from": "tv_each.item",
+          "to": "tv_r_j.json"
+        },
+        {
+          "from": "tv_r_j.json",
+          "to": "tv_r.json"
+        },
+        {
+          "from": "tv_cc.text",
+          "to": "tv_here.a"
+        },
+        {
+          "from": "entry.country",
+          "to": "tv_here.b"
+        },
+        {
+          "from": "tv_r.text",
+          "to": "tv_empty.value"
+        },
+        {
+          "from": "tv_empty.result",
+          "to": "tv_given.a"
+        },
+        {
+          "from": "tv_here.result",
+          "to": "tv_take.a"
+        },
+        {
+          "from": "tv_given.result",
+          "to": "tv_take.b"
+        },
+        {
+          "from": "tv_take.result",
+          "to": "if_tv.condition"
+        },
+        {
+          "from": "tv_r.text",
+          "to": "tv_keep.value"
+        },
+        {
+          "from": "got.value",
+          "to": "have.value"
+        },
+        {
+          "from": "have.result",
+          "to": "if_have.condition"
+        },
+        {
+          "from": "got.value",
+          "to": "ret_tv.cert"
+        },
+        {
+          "from": "entry.doc",
+          "to": "rd_j.json"
+        },
+        {
+          "from": "rd_j.json",
+          "to": "rd.json"
+        },
+        {
+          "from": "rd.list",
+          "to": "rd_each.list"
+        },
+        {
+          "from": "rd_each.item",
+          "to": "rd_cc_j.json"
+        },
+        {
+          "from": "rd_cc_j.json",
+          "to": "rd_cc.json"
+        },
+        {
+          "from": "rd_cc.text",
+          "to": "rd_here.a"
+        },
+        {
+          "from": "entry.country",
+          "to": "rd_here.b"
+        },
+        {
+          "from": "rd_here.result",
+          "to": "if_rd_here.condition"
+        },
+        {
+          "from": "rd_each.item",
+          "to": "dates_j.json"
+        },
+        {
+          "from": "dates_j.json",
+          "to": "dates.json"
+        },
+        {
+          "from": "dates.list",
+          "to": "d_each.list"
+        },
+        {
+          "from": "d_each.item",
+          "to": "d_c_j.json"
+        },
+        {
+          "from": "d_c_j.json",
+          "to": "d_c.json"
+        },
+        {
+          "from": "d_now.value",
+          "to": "d_none_yet.value"
+        },
+        {
+          "from": "d_c.text",
+          "to": "d_empty.value"
+        },
+        {
+          "from": "d_empty.result",
+          "to": "d_given.a"
+        },
+        {
+          "from": "d_none_yet.result",
+          "to": "d_take.a"
+        },
+        {
+          "from": "d_given.result",
+          "to": "d_take.b"
+        },
+        {
+          "from": "d_take.result",
+          "to": "if_d.condition"
+        },
+        {
+          "from": "d_c.text",
+          "to": "d_keep.value"
+        },
+        {
+          "from": "final.value",
+          "to": "ret.cert"
+        },
+        {
+          "from": "entry.then",
+          "to": "clear.exec"
+        },
+        {
+          "from": "clear.then",
+          "to": "tv_each.exec"
+        },
+        {
+          "from": "tv_each.body",
+          "to": "if_tv.exec"
+        },
+        {
+          "from": "if_tv.true",
+          "to": "tv_keep.exec"
+        },
+        {
+          "from": "tv_each.done",
+          "to": "if_have.exec"
+        },
+        {
+          "from": "if_have.false",
+          "to": "ret_tv.exec"
+        },
+        {
+          "from": "if_have.true",
+          "to": "rd_each.exec"
+        },
+        {
+          "from": "rd_each.body",
+          "to": "if_rd_here.exec"
+        },
+        {
+          "from": "if_rd_here.true",
+          "to": "d_each.exec"
+        },
+        {
+          "from": "d_each.body",
+          "to": "if_d.exec"
+        },
+        {
+          "from": "if_d.true",
+          "to": "d_keep.exec"
+        },
+        {
+          "from": "rd_each.done",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "pick",
+      "inputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "own",
+          "type": "text"
+        },
+        {
+          "name": "list",
+          "type": "json"
+        },
+        {
+          "name": "lang",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "all",
+          "card": "json.items",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "clear",
+          "card": "var.set",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "none",
+          "card": "list.make",
+          "config": {
+            "count": 0,
+            "type": "record"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "p_j",
+          "card": "json.get",
+          "config": {
+            "path": "file_path"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "p",
+          "card": "json.text",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ok",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^/[A-Za-z0-9_\\-]+\\.(jpg|png|webp)$"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "if_ok",
+          "card": "flow.if",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "l_j",
+          "card": "json.get",
+          "config": {
+            "path": "iso_639_1"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "l",
+          "card": "json.text",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "w_j",
+          "card": "json.get",
+          "config": {
+            "path": "width"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "w_t",
+          "card": "json.text",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "w",
+          "card": "number.parse",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "h_j",
+          "card": "json.get",
+          "config": {
+            "path": "height"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "h_t",
+          "card": "json.text",
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "h",
+          "card": "number.parse",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "rec",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "kind",
+              "path",
+              "language",
+              "width",
+              "height",
+              "null"
+            ]
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "l_none",
+          "card": "bool.not",
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "so_far",
+          "card": "var.get",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "more",
+          "card": "list.append",
+          "config": {
+            "type": "record"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "add",
+          "card": "var.set",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "kept",
+          "card": "var.get",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "wanted_lang",
+          "card": "list.filter",
+          "config": {
+            "field": "language",
+            "op": "eq",
+            "type": "record"
+          },
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "wanted_null",
+          "card": "list.filter",
+          "config": {
+            "field": "null",
+            "op": "eq",
+            "type": "record"
+          },
+          "values": {
+            "value": true
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "by_lang",
+          "card": "value.is_empty",
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "wanted",
+          "card": "value.select",
+          "config": {
+            "type": "list\u003crecord\u003e"
+          },
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "found",
+          "card": "list.get",
+          "config": {
+            "type": "record"
+          },
+          "values": {
+            "index": 0
+          },
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "one",
+          "card": "list.make",
+          "config": {
+            "count": 1,
+            "type": "record"
+          },
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "ret_found",
+          "card": "function.return",
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "own_ok",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^/[A-Za-z0-9_\\-]+\\.(jpg|png|webp)$"
+          },
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "if_own",
+          "card": "flow.if",
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "own",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "kind",
+              "path"
+            ]
+          },
+          "at": [
+            1280,
+            960
+          ]
+        },
+        {
+          "id": "own_list",
+          "card": "list.make",
+          "config": {
+            "count": 1,
+            "type": "record"
+          },
+          "at": [
+            1320,
+            1080
+          ]
+        },
+        {
+          "id": "ret_own",
+          "card": "function.return",
+          "at": [
+            1360,
+            1200
+          ]
+        },
+        {
+          "id": "logo",
+          "card": "text.equals",
+          "values": {
+            "b": "logo"
+          },
+          "at": [
+            1400,
+            1320
+          ]
+        },
+        {
+          "id": "any",
+          "card": "list.get",
+          "config": {
+            "type": "record"
+          },
+          "values": {
+            "index": 0
+          },
+          "at": [
+            1440,
+            0
+          ]
+        },
+        {
+          "id": "not_logo",
+          "card": "bool.not",
+          "at": [
+            1480,
+            120
+          ]
+        },
+        {
+          "id": "take_first",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            1520,
+            240
+          ]
+        },
+        {
+          "id": "if_first",
+          "card": "flow.if",
+          "at": [
+            1560,
+            360
+          ]
+        },
+        {
+          "id": "first_list",
+          "card": "list.make",
+          "config": {
+            "count": 1,
+            "type": "record"
+          },
+          "at": [
+            1600,
+            480
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "at": [
+            1640,
+            600
+          ]
+        },
+        {
+          "id": "ret_none",
+          "card": "function.return",
+          "values": {
+            "images": []
+          },
+          "at": [
+            1680,
+            720
+          ]
+        },
+        {
+          "id": "if_found",
+          "card": "flow.if",
+          "at": [
+            1720,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.list",
+          "to": "all.json"
+        },
+        {
+          "from": "none.list",
+          "to": "clear.value"
+        },
+        {
+          "from": "all.list",
+          "to": "each.list"
+        },
+        {
+          "from": "each.item",
+          "to": "p_j.json"
+        },
+        {
+          "from": "p_j.json",
+          "to": "p.json"
+        },
+        {
+          "from": "p.text",
+          "to": "ok.text"
+        },
+        {
+          "from": "ok.result",
+          "to": "if_ok.condition"
+        },
+        {
+          "from": "each.item",
+          "to": "l_j.json"
+        },
+        {
+          "from": "l_j.json",
+          "to": "l.json"
+        },
+        {
+          "from": "each.item",
+          "to": "w_j.json"
+        },
+        {
+          "from": "w_j.json",
+          "to": "w_t.json"
+        },
+        {
+          "from": "w_t.text",
+          "to": "w.text"
+        },
+        {
+          "from": "each.item",
+          "to": "h_j.json"
+        },
+        {
+          "from": "h_j.json",
+          "to": "h_t.json"
+        },
+        {
+          "from": "h_t.text",
+          "to": "h.text"
+        },
+        {
+          "from": "h.number",
+          "to": "rec.height"
+        },
+        {
+          "from": "entry.kind",
+          "to": "rec.kind"
+        },
+        {
+          "from": "l.text",
+          "to": "rec.language"
+        },
+        {
+          "from": "l_none.result",
+          "to": "rec.null"
+        },
+        {
+          "from": "p.text",
+          "to": "rec.path"
+        },
+        {
+          "from": "w.number",
+          "to": "rec.width"
+        },
+        {
+          "from": "l_j.ok",
+          "to": "l_none.a"
+        },
+        {
+          "from": "rec.record",
+          "to": "more.item"
+        },
+        {
+          "from": "so_far.value",
+          "to": "more.list"
+        },
+        {
+          "from": "more.list",
+          "to": "add.value"
+        },
+        {
+          "from": "kept.value",
+          "to": "wanted_lang.list"
+        },
+        {
+          "from": "entry.lang",
+          "to": "wanted_lang.value"
+        },
+        {
+          "from": "kept.value",
+          "to": "wanted_null.list"
+        },
+        {
+          "from": "entry.lang",
+          "to": "by_lang.value"
+        },
+        {
+          "from": "by_lang.result",
+          "to": "wanted.condition"
+        },
+        {
+          "from": "wanted_lang.list",
+          "to": "wanted.if_false"
+        },
+        {
+          "from": "wanted_null.list",
+          "to": "wanted.if_true"
+        },
+        {
+          "from": "wanted.value",
+          "to": "found.list"
+        },
+        {
+          "from": "found.item",
+          "to": "one.item_1"
+        },
+        {
+          "from": "one.list",
+          "to": "ret_found.images"
+        },
+        {
+          "from": "entry.own",
+          "to": "own_ok.text"
+        },
+        {
+          "from": "own_ok.result",
+          "to": "if_own.condition"
+        },
+        {
+          "from": "entry.kind",
+          "to": "own.kind"
+        },
+        {
+          "from": "entry.own",
+          "to": "own.path"
+        },
+        {
+          "from": "own.record",
+          "to": "own_list.item_1"
+        },
+        {
+          "from": "own_list.list",
+          "to": "ret_own.images"
+        },
+        {
+          "from": "entry.kind",
+          "to": "logo.a"
+        },
+        {
+          "from": "kept.value",
+          "to": "any.list"
+        },
+        {
+          "from": "logo.result",
+          "to": "not_logo.a"
+        },
+        {
+          "from": "any.ok",
+          "to": "take_first.a"
+        },
+        {
+          "from": "not_logo.result",
+          "to": "take_first.b"
+        },
+        {
+          "from": "take_first.result",
+          "to": "if_first.condition"
+        },
+        {
+          "from": "any.item",
+          "to": "first_list.item_1"
+        },
+        {
+          "from": "first_list.list",
+          "to": "ret_first.images"
+        },
+        {
+          "from": "found.ok",
+          "to": "if_found.condition"
+        },
+        {
+          "from": "entry.then",
+          "to": "clear.exec"
+        },
+        {
+          "from": "clear.then",
+          "to": "each.exec"
+        },
+        {
+          "from": "each.body",
+          "to": "if_ok.exec"
+        },
+        {
+          "from": "if_ok.true",
+          "to": "add.exec"
+        },
+        {
+          "from": "each.done",
+          "to": "if_found.exec"
+        },
+        {
+          "from": "if_found.true",
+          "to": "ret_found.exec"
+        },
+        {
+          "from": "if_found.false",
+          "to": "if_own.exec"
+        },
+        {
+          "from": "if_own.true",
+          "to": "ret_own.exec"
+        },
+        {
+          "from": "if_own.false",
+          "to": "if_first.exec"
+        },
+        {
+          "from": "if_first.true",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if_first.false",
+          "to": "ret_none.exec"
+        }
+      ]
+    },
+    {
+      "name": "credit",
+      "inputs": [
+        {
+          "name": "person",
+          "type": "json"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "character",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "credit",
+          "type": "record"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "id_j",
+          "card": "json.get",
+          "config": {
+            "path": "id"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "id",
+          "card": "json.text",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "name_j",
+          "card": "json.get",
+          "config": {
+            "path": "name"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "name",
+          "card": "json.text",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "photo_j",
+          "card": "json.get",
+          "config": {
+            "path": "profile_path"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "photo",
+          "card": "json.text",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "valid",
+          "card": "function.call",
+          "config": {
+            "function": "valid"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "rec",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "id",
+              "name",
+              "role",
+              "character",
+              "photo_path"
+            ]
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            360,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.person",
+          "to": "id_j.json"
+        },
+        {
+          "from": "id_j.json",
+          "to": "id.json"
+        },
+        {
+          "from": "entry.person",
+          "to": "name_j.json"
+        },
+        {
+          "from": "name_j.json",
+          "to": "name.json"
+        },
+        {
+          "from": "entry.person",
+          "to": "photo_j.json"
+        },
+        {
+          "from": "photo_j.json",
+          "to": "photo.json"
+        },
+        {
+          "from": "photo.text",
+          "to": "valid.path"
+        },
+        {
+          "from": "entry.character",
+          "to": "rec.character"
+        },
+        {
+          "from": "id.text",
+          "to": "rec.id"
+        },
+        {
+          "from": "name.text",
+          "to": "rec.name"
+        },
+        {
+          "from": "valid.path",
+          "to": "rec.photo_path"
+        },
+        {
+          "from": "entry.role",
+          "to": "rec.role"
+        },
+        {
+          "from": "rec.record",
+          "to": "ret.credit"
+        },
+        {
+          "from": "entry.then",
+          "to": "valid.exec"
+        },
+        {
+          "from": "valid.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "genre",
+      "inputs": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "french",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "name",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "if_fr",
+          "card": "flow.if",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "ret_same",
+          "card": "function.return",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "which",
+          "card": "flow.switch",
+          "config": {
+            "cases": [
+              "Action \u0026 Adventure",
+              "Sci-Fi \u0026 Fantasy",
+              "War \u0026 Politics",
+              "Kids",
+              "News",
+              "Reality",
+              "Soap",
+              "Talk"
+            ]
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "ret_1",
+          "card": "function.return",
+          "values": {
+            "name": "Action \u0026 Aventure"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "ret_2",
+          "card": "function.return",
+          "values": {
+            "name": "Science-Fiction \u0026 Fantastique"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ret_3",
+          "card": "function.return",
+          "values": {
+            "name": "Guerre \u0026 Politique"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret_4",
+          "card": "function.return",
+          "values": {
+            "name": "Enfants"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "ret_5",
+          "card": "function.return",
+          "values": {
+            "name": "Actualités"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret_6",
+          "card": "function.return",
+          "values": {
+            "name": "Téléréalité"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_7",
+          "card": "function.return",
+          "values": {
+            "name": "Feuilleton"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_8",
+          "card": "function.return",
+          "values": {
+            "name": "Talk-show"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "ret_other",
+          "card": "function.return",
+          "at": [
+            480,
+            0
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.french",
+          "to": "if_fr.condition"
+        },
+        {
+          "from": "entry.name",
+          "to": "ret_same.name"
+        },
+        {
+          "from": "entry.name",
+          "to": "which.value"
+        },
+        {
+          "from": "which.case_1",
+          "to": "ret_1.exec"
+        },
+        {
+          "from": "which.case_2",
+          "to": "ret_2.exec"
+        },
+        {
+          "from": "which.case_3",
+          "to": "ret_3.exec"
+        },
+        {
+          "from": "which.case_4",
+          "to": "ret_4.exec"
+        },
+        {
+          "from": "which.case_5",
+          "to": "ret_5.exec"
+        },
+        {
+          "from": "which.case_6",
+          "to": "ret_6.exec"
+        },
+        {
+          "from": "which.case_7",
+          "to": "ret_7.exec"
+        },
+        {
+          "from": "which.case_8",
+          "to": "ret_8.exec"
+        },
+        {
+          "from": "entry.name",
+          "to": "ret_other.name"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_fr.exec"
+        },
+        {
+          "from": "if_fr.false",
+          "to": "ret_same.exec"
+        },
+        {
+          "from": "if_fr.true",
+          "to": "which.exec"
+        },
+        {
+          "from": "which.default",
+          "to": "ret_other.exec"
+        }
+      ]
+    },
+    {
+      "name": "role",
+      "inputs": [
+        {
+          "name": "character",
+          "type": "text"
+        },
+        {
+          "name": "french",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "character",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "r1",
+          "card": "text.replace",
+          "values": {
+            "new": "(voix)",
+            "old": "(voice)"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "r2",
+          "card": "text.replace",
+          "values": {
+            "new": "(non crédité)",
+            "old": "(uncredited)"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "r3",
+          "card": "text.replace",
+          "values": {
+            "new": "(images d'archives)",
+            "old": "(archive footage)"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "pick",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            200,
+            600
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.character",
+          "to": "r1.text"
+        },
+        {
+          "from": "r1.text",
+          "to": "r2.text"
+        },
+        {
+          "from": "r2.text",
+          "to": "r3.text"
+        },
+        {
+          "from": "entry.french",
+          "to": "pick.condition"
+        },
+        {
+          "from": "entry.character",
+          "to": "pick.if_false"
+        },
+        {
+          "from": "r3.text",
+          "to": "pick.if_true"
+        },
+        {
+          "from": "pick.value",
+          "to": "ret.character"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "group",
+      "inputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "list",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "all",
+          "card": "json.items",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "clear",
+          "card": "var.set",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "none",
+          "card": "list.make",
+          "config": {
+            "count": 0,
+            "type": "record"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "p_j",
+          "card": "json.get",
+          "config": {
+            "path": "file_path"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "p",
+          "card": "json.text",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ok",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^/[A-Za-z0-9_\\-]+\\.(jpg|png|webp)$"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "so_far",
+          "card": "var.get",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "count",
+          "card": "list.count",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "room",
+          "card": "number.compare",
+          "config": {
+            "op": "lt"
+          },
+          "values": {
+            "b": 40
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "take",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "if_take",
+          "card": "flow.if",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "l_j",
+          "card": "json.get",
+          "config": {
+            "path": "iso_639_1"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "l",
+          "card": "json.text",
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "w_j",
+          "card": "json.get",
+          "config": {
+            "path": "width"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "w_t",
+          "card": "json.text",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "w",
+          "card": "number.parse",
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "h_j",
+          "card": "json.get",
+          "config": {
+            "path": "height"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "h_t",
+          "card": "json.text",
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "h",
+          "card": "number.parse",
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "rec",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "kind",
+              "path",
+              "language",
+              "width",
+              "height"
+            ]
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "more",
+          "card": "list.append",
+          "config": {
+            "type": "record"
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "add",
+          "card": "var.set",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "kept",
+          "card": "var.get",
+          "config": {
+            "name": "extra"
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            1000,
+            120
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.list",
+          "to": "all.json"
+        },
+        {
+          "from": "none.list",
+          "to": "clear.value"
+        },
+        {
+          "from": "all.list",
+          "to": "each.list"
+        },
+        {
+          "from": "each.item",
+          "to": "p_j.json"
+        },
+        {
+          "from": "p_j.json",
+          "to": "p.json"
+        },
+        {
+          "from": "p.text",
+          "to": "ok.text"
+        },
+        {
+          "from": "so_far.value",
+          "to": "count.list"
+        },
+        {
+          "from": "count.count",
+          "to": "room.a"
+        },
+        {
+          "from": "ok.result",
+          "to": "take.a"
+        },
+        {
+          "from": "room.result",
+          "to": "take.b"
+        },
+        {
+          "from": "take.result",
+          "to": "if_take.condition"
+        },
+        {
+          "from": "each.item",
+          "to": "l_j.json"
+        },
+        {
+          "from": "l_j.json",
+          "to": "l.json"
+        },
+        {
+          "from": "each.item",
+          "to": "w_j.json"
+        },
+        {
+          "from": "w_j.json",
+          "to": "w_t.json"
+        },
+        {
+          "from": "w_t.text",
+          "to": "w.text"
+        },
+        {
+          "from": "each.item",
+          "to": "h_j.json"
+        },
+        {
+          "from": "h_j.json",
+          "to": "h_t.json"
+        },
+        {
+          "from": "h_t.text",
+          "to": "h.text"
+        },
+        {
+          "from": "h.number",
+          "to": "rec.height"
+        },
+        {
+          "from": "entry.kind",
+          "to": "rec.kind"
+        },
+        {
+          "from": "l.text",
+          "to": "rec.language"
+        },
+        {
+          "from": "p.text",
+          "to": "rec.path"
+        },
+        {
+          "from": "w.number",
+          "to": "rec.width"
+        },
+        {
+          "from": "rec.record",
+          "to": "more.item"
+        },
+        {
+          "from": "so_far.value",
+          "to": "more.list"
+        },
+        {
+          "from": "more.list",
+          "to": "add.value"
+        },
+        {
+          "from": "kept.value",
+          "to": "ret.images"
+        },
+        {
+          "from": "entry.then",
+          "to": "clear.exec"
+        },
+        {
+          "from": "clear.then",
+          "to": "each.exec"
+        },
+        {
+          "from": "each.body",
+          "to": "if_take.exec"
+        },
+        {
+          "from": "if_take.true",
+          "to": "add.exec"
+        },
+        {
+          "from": "each.done",
+          "to": "ret.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ev_search",
+      "card": "event.metadata_search",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "s_lang",
+      "card": "function.call",
+      "config": {
+        "function": "language"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "s1",
+      "card": "function.call",
+      "config": {
+        "function": "search_in"
+      },
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "if_s1",
+      "card": "flow.if",
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "s1_failed",
+      "card": "return.refusal",
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "wanted",
+      "card": "text.title_key",
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "no_match",
+      "card": "var.set",
+      "config": {
+        "name": "flag"
+      },
+      "values": {
+        "value": false
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "s_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "s_t",
+      "card": "record.get",
+      "config": {
+        "field": "title",
+        "type": "text"
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "s_o",
+      "card": "record.get",
+      "config": {
+        "field": "original_title",
+        "type": "text"
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "s_tk",
+      "card": "text.title_key",
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "s_ok",
+      "card": "text.title_key",
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "s_te",
+      "card": "text.equals",
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "s_oe",
+      "card": "text.equals",
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "s_either",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "if_either",
+      "card": "flow.if",
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "matched",
+      "card": "var.set",
+      "config": {
+        "name": "flag"
+      },
+      "values": {
+        "value": true
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "flag",
+      "card": "var.get",
+      "config": {
+        "name": "flag"
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "english",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^en"
+      },
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "enough",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "if_enough",
+      "card": "flow.if",
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "w1",
+      "card": "function.call",
+      "config": {
+        "function": "without_empty"
+      },
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "s_ret1",
+      "card": "return.metadata_candidates",
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "s2",
+      "card": "function.call",
+      "config": {
+        "function": "search_in"
+      },
+      "values": {
+        "language": "en-US"
+      },
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "if_s2",
+      "card": "flow.if",
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "s2_failed",
+      "card": "return.refusal",
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "m_clear",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "m_none",
+      "card": "list.make",
+      "config": {
+        "count": 0,
+        "type": "record"
+      },
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "m_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "m_id",
+      "card": "record.get",
+      "config": {
+        "field": "id",
+        "type": "text"
+      },
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "m_same",
+      "card": "list.filter",
+      "config": {
+        "field": "id",
+        "op": "eq",
+        "type": "record"
+      },
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "m_en",
+      "card": "list.get",
+      "config": {
+        "type": "record"
+      },
+      "values": {
+        "index": 0
+      },
+      "at": [
+        1240,
+        840
+      ]
+    },
+    {
+      "id": "m_en_t",
+      "card": "record.get",
+      "config": {
+        "field": "title",
+        "type": "text"
+      },
+      "at": [
+        1280,
+        960
+      ]
+    },
+    {
+      "id": "m_set",
+      "card": "record.set",
+      "config": {
+        "field": "english_title"
+      },
+      "at": [
+        1320,
+        1080
+      ]
+    },
+    {
+      "id": "m_rec",
+      "card": "value.select",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        1360,
+        1200
+      ]
+    },
+    {
+      "id": "m_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        1400,
+        1320
+      ]
+    },
+    {
+      "id": "m_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        1440,
+        0
+      ]
+    },
+    {
+      "id": "m_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        1480,
+        120
+      ]
+    },
+    {
+      "id": "x_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        1520,
+        240
+      ]
+    },
+    {
+      "id": "x_id",
+      "card": "record.get",
+      "config": {
+        "field": "id",
+        "type": "text"
+      },
+      "at": [
+        1560,
+        360
+      ]
+    },
+    {
+      "id": "x_known",
+      "card": "list.filter",
+      "config": {
+        "field": "id",
+        "op": "eq",
+        "type": "record"
+      },
+      "at": [
+        1600,
+        480
+      ]
+    },
+    {
+      "id": "x_new",
+      "card": "value.is_empty",
+      "at": [
+        1640,
+        600
+      ]
+    },
+    {
+      "id": "if_x_new",
+      "card": "flow.if",
+      "at": [
+        1680,
+        720
+      ]
+    },
+    {
+      "id": "x_t",
+      "card": "record.get",
+      "config": {
+        "field": "title",
+        "type": "text"
+      },
+      "at": [
+        1720,
+        840
+      ]
+    },
+    {
+      "id": "x_o",
+      "card": "record.get",
+      "config": {
+        "field": "original_title",
+        "type": "text"
+      },
+      "at": [
+        1760,
+        960
+      ]
+    },
+    {
+      "id": "x_title",
+      "card": "function.call",
+      "config": {
+        "function": "first"
+      },
+      "at": [
+        1800,
+        1080
+      ]
+    },
+    {
+      "id": "x_en",
+      "card": "record.set",
+      "config": {
+        "field": "english_title"
+      },
+      "at": [
+        1840,
+        1200
+      ]
+    },
+    {
+      "id": "x_rec",
+      "card": "record.set",
+      "config": {
+        "field": "title"
+      },
+      "at": [
+        1880,
+        1320
+      ]
+    },
+    {
+      "id": "x_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        1920,
+        0
+      ]
+    },
+    {
+      "id": "x_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        1960,
+        120
+      ]
+    },
+    {
+      "id": "x_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        2000,
+        240
+      ]
+    },
+    {
+      "id": "merged",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        2040,
+        360
+      ]
+    },
+    {
+      "id": "w2",
+      "card": "function.call",
+      "config": {
+        "function": "without_empty"
+      },
+      "at": [
+        2080,
+        480
+      ]
+    },
+    {
+      "id": "s_ret2",
+      "card": "return.metadata_candidates",
+      "at": [
+        2120,
+        600
+      ]
+    },
+    {
+      "id": "ev_details",
+      "card": "event.metadata_details",
+      "at": [
+        2160,
+        720
+      ]
+    },
+    {
+      "id": "d_digits",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^[0-9]{1,18}$"
+      },
+      "at": [
+        2200,
+        840
+      ]
+    },
+    {
+      "id": "if_d_id",
+      "card": "flow.if",
+      "at": [
+        2240,
+        960
+      ]
+    },
+    {
+      "id": "d_unknown",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_found"
+      },
+      "values": {
+        "message": "TMDB ne connaît pas cette fiche"
+      },
+      "at": [
+        2280,
+        1080
+      ]
+    },
+    {
+      "id": "d_lang",
+      "card": "function.call",
+      "config": {
+        "function": "language"
+      },
+      "at": [
+        2320,
+        1200
+      ]
+    },
+    {
+      "id": "d_series",
+      "card": "text.equals",
+      "values": {
+        "b": "series"
+      },
+      "at": [
+        2360,
+        1320
+      ]
+    },
+    {
+      "id": "d_base",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": "/movie/",
+        "if_true": "/tv/"
+      },
+      "at": [
+        2400,
+        0
+      ]
+    },
+    {
+      "id": "d_append",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": "release_dates%2Cexternal_ids%2Cimages%2Ccredits",
+        "if_true": "content_ratings%2Cexternal_ids%2Cimages%2Ccredits"
+      },
+      "at": [
+        2440,
+        120
+      ]
+    },
+    {
+      "id": "d_images_lang",
+      "card": "text.format",
+      "config": {
+        "template": "{l},en,null"
+      },
+      "at": [
+        2480,
+        240
+      ]
+    },
+    {
+      "id": "d_esc_il",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        2520,
+        360
+      ]
+    },
+    {
+      "id": "d_esc_l",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        2560,
+        480
+      ]
+    },
+    {
+      "id": "d_url",
+      "card": "text.format",
+      "config": {
+        "template": "{b}{id}?append_to_response={a}\u0026include_image_language={il}\u0026language={l}"
+      },
+      "at": [
+        2600,
+        600
+      ]
+    },
+    {
+      "id": "d_get",
+      "card": "function.call",
+      "config": {
+        "function": "get"
+      },
+      "at": [
+        2640,
+        720
+      ]
+    },
+    {
+      "id": "if_d_get",
+      "card": "flow.if",
+      "at": [
+        2680,
+        840
+      ]
+    },
+    {
+      "id": "d_failed",
+      "card": "return.refusal",
+      "at": [
+        2720,
+        960
+      ]
+    },
+    {
+      "id": "w_id_j",
+      "card": "json.get",
+      "config": {
+        "path": "id"
+      },
+      "at": [
+        2760,
+        1080
+      ]
+    },
+    {
+      "id": "w_id",
+      "card": "json.text",
+      "at": [
+        2800,
+        1200
+      ]
+    },
+    {
+      "id": "w_title_j",
+      "card": "json.get",
+      "config": {
+        "path": "title"
+      },
+      "at": [
+        2840,
+        1320
+      ]
+    },
+    {
+      "id": "w_title",
+      "card": "json.text",
+      "at": [
+        2880,
+        0
+      ]
+    },
+    {
+      "id": "w_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "name"
+      },
+      "at": [
+        2920,
+        120
+      ]
+    },
+    {
+      "id": "w_name",
+      "card": "json.text",
+      "at": [
+        2960,
+        240
+      ]
+    },
+    {
+      "id": "w_original_title_j",
+      "card": "json.get",
+      "config": {
+        "path": "original_title"
+      },
+      "at": [
+        3000,
+        360
+      ]
+    },
+    {
+      "id": "w_original_title",
+      "card": "json.text",
+      "at": [
+        3040,
+        480
+      ]
+    },
+    {
+      "id": "w_original_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "original_name"
+      },
+      "at": [
+        3080,
+        600
+      ]
+    },
+    {
+      "id": "w_original_name",
+      "card": "json.text",
+      "at": [
+        3120,
+        720
+      ]
+    },
+    {
+      "id": "w_release_date_j",
+      "card": "json.get",
+      "config": {
+        "path": "release_date"
+      },
+      "at": [
+        3160,
+        840
+      ]
+    },
+    {
+      "id": "w_release_date",
+      "card": "json.text",
+      "at": [
+        3200,
+        960
+      ]
+    },
+    {
+      "id": "w_first_air_date_j",
+      "card": "json.get",
+      "config": {
+        "path": "first_air_date"
+      },
+      "at": [
+        3240,
+        1080
+      ]
+    },
+    {
+      "id": "w_first_air_date",
+      "card": "json.text",
+      "at": [
+        3280,
+        1200
+      ]
+    },
+    {
+      "id": "w_overview_j",
+      "card": "json.get",
+      "config": {
+        "path": "overview"
+      },
+      "at": [
+        3320,
+        1320
+      ]
+    },
+    {
+      "id": "w_overview",
+      "card": "json.text",
+      "at": [
+        3360,
+        0
+      ]
+    },
+    {
+      "id": "w_poster_path_j",
+      "card": "json.get",
+      "config": {
+        "path": "poster_path"
+      },
+      "at": [
+        3400,
+        120
+      ]
+    },
+    {
+      "id": "w_poster_path",
+      "card": "json.text",
+      "at": [
+        3440,
+        240
+      ]
+    },
+    {
+      "id": "w_backdrop_path_j",
+      "card": "json.get",
+      "config": {
+        "path": "backdrop_path"
+      },
+      "at": [
+        3480,
+        360
+      ]
+    },
+    {
+      "id": "w_backdrop_path",
+      "card": "json.text",
+      "at": [
+        3520,
+        480
+      ]
+    },
+    {
+      "id": "w_imdb_j",
+      "card": "json.get",
+      "config": {
+        "path": "external_ids.imdb_id"
+      },
+      "at": [
+        3560,
+        600
+      ]
+    },
+    {
+      "id": "w_imdb",
+      "card": "json.text",
+      "at": [
+        3600,
+        720
+      ]
+    },
+    {
+      "id": "w_tvdb_j",
+      "card": "json.get",
+      "config": {
+        "path": "external_ids.tvdb_id"
+      },
+      "at": [
+        3640,
+        840
+      ]
+    },
+    {
+      "id": "w_tvdb",
+      "card": "json.text",
+      "at": [
+        3680,
+        960
+      ]
+    },
+    {
+      "id": "w_t",
+      "card": "function.call",
+      "config": {
+        "function": "first"
+      },
+      "at": [
+        3720,
+        1080
+      ]
+    },
+    {
+      "id": "w_o",
+      "card": "function.call",
+      "config": {
+        "function": "first"
+      },
+      "at": [
+        3760,
+        1200
+      ]
+    },
+    {
+      "id": "w_d",
+      "card": "function.call",
+      "config": {
+        "function": "first"
+      },
+      "at": [
+        3800,
+        1320
+      ]
+    },
+    {
+      "id": "w_y",
+      "card": "function.call",
+      "config": {
+        "function": "year"
+      },
+      "at": [
+        3840,
+        0
+      ]
+    },
+    {
+      "id": "age1_cert",
+      "card": "function.call",
+      "config": {
+        "function": "cert"
+      },
+      "at": [
+        3880,
+        120
+      ]
+    },
+    {
+      "id": "age1",
+      "card": "text.age_min",
+      "at": [
+        3920,
+        240
+      ]
+    },
+    {
+      "id": "age2_cert",
+      "card": "function.call",
+      "config": {
+        "function": "cert"
+      },
+      "values": {
+        "country": "FR"
+      },
+      "at": [
+        3960,
+        360
+      ]
+    },
+    {
+      "id": "age2",
+      "card": "text.age_min",
+      "at": [
+        4000,
+        480
+      ]
+    },
+    {
+      "id": "age3_cert",
+      "card": "function.call",
+      "config": {
+        "function": "cert"
+      },
+      "values": {
+        "country": "US"
+      },
+      "at": [
+        4040,
+        600
+      ]
+    },
+    {
+      "id": "age3",
+      "card": "text.age_min",
+      "at": [
+        4080,
+        720
+      ]
+    },
+    {
+      "id": "a23",
+      "card": "value.select",
+      "config": {
+        "type": "number"
+      },
+      "at": [
+        4120,
+        840
+      ]
+    },
+    {
+      "id": "a3",
+      "card": "value.select",
+      "config": {
+        "type": "number"
+      },
+      "values": {
+        "if_false": -1
+      },
+      "at": [
+        4160,
+        960
+      ]
+    },
+    {
+      "id": "age",
+      "card": "value.select",
+      "config": {
+        "type": "number"
+      },
+      "at": [
+        4200,
+        1080
+      ]
+    },
+    {
+      "id": "g_clear",
+      "card": "var.set",
+      "config": {
+        "name": "text"
+      },
+      "values": {
+        "value": ""
+      },
+      "at": [
+        4240,
+        1200
+      ]
+    },
+    {
+      "id": "g_j",
+      "card": "json.get",
+      "config": {
+        "path": "genres"
+      },
+      "at": [
+        4280,
+        1320
+      ]
+    },
+    {
+      "id": "g_items",
+      "card": "json.items",
+      "at": [
+        4320,
+        0
+      ]
+    },
+    {
+      "id": "g_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        4360,
+        120
+      ]
+    },
+    {
+      "id": "g_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "name"
+      },
+      "at": [
+        4400,
+        240
+      ]
+    },
+    {
+      "id": "g_name",
+      "card": "json.text",
+      "at": [
+        4440,
+        360
+      ]
+    },
+    {
+      "id": "g_local",
+      "card": "function.call",
+      "config": {
+        "function": "genre"
+      },
+      "at": [
+        4480,
+        480
+      ]
+    },
+    {
+      "id": "g_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "genres"
+      },
+      "at": [
+        4520,
+        600
+      ]
+    },
+    {
+      "id": "g_more",
+      "card": "list.append",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        4560,
+        720
+      ]
+    },
+    {
+      "id": "g_add",
+      "card": "var.set",
+      "config": {
+        "name": "genres"
+      },
+      "at": [
+        4600,
+        840
+      ]
+    },
+    {
+      "id": "tvdb_n",
+      "card": "number.parse",
+      "at": [
+        4640,
+        960
+      ]
+    },
+    {
+      "id": "tvdb_pos",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        4680,
+        1080
+      ]
+    },
+    {
+      "id": "tvdb_t",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        4720,
+        1200
+      ]
+    },
+    {
+      "id": "tvdb",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        4760,
+        1320
+      ]
+    },
+    {
+      "id": "ids",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "imdb",
+          "tvdb"
+        ]
+      },
+      "at": [
+        4800,
+        0
+      ]
+    },
+    {
+      "id": "posters_j",
+      "card": "json.get",
+      "config": {
+        "path": "images.posters"
+      },
+      "at": [
+        4840,
+        120
+      ]
+    },
+    {
+      "id": "backdrops_j",
+      "card": "json.get",
+      "config": {
+        "path": "images.backdrops"
+      },
+      "at": [
+        4880,
+        240
+      ]
+    },
+    {
+      "id": "logos_j",
+      "card": "json.get",
+      "config": {
+        "path": "images.logos"
+      },
+      "at": [
+        4920,
+        360
+      ]
+    },
+    {
+      "id": "i_poster",
+      "card": "function.call",
+      "config": {
+        "function": "pick"
+      },
+      "values": {
+        "kind": "poster"
+      },
+      "at": [
+        4960,
+        480
+      ]
+    },
+    {
+      "id": "i_backdrop",
+      "card": "function.call",
+      "config": {
+        "function": "pick"
+      },
+      "values": {
+        "kind": "backdrop",
+        "lang": ""
+      },
+      "at": [
+        5000,
+        600
+      ]
+    },
+    {
+      "id": "i_logo",
+      "card": "function.call",
+      "config": {
+        "function": "pick"
+      },
+      "values": {
+        "kind": "logo",
+        "own": ""
+      },
+      "at": [
+        5040,
+        720
+      ]
+    },
+    {
+      "id": "i_12",
+      "card": "list.concat",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        5080,
+        840
+      ]
+    },
+    {
+      "id": "images",
+      "card": "list.concat",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        5120,
+        960
+      ]
+    },
+    {
+      "id": "c_clear",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        5160,
+        1080
+      ]
+    },
+    {
+      "id": "c_none",
+      "card": "list.make",
+      "config": {
+        "count": 0,
+        "type": "record"
+      },
+      "at": [
+        5200,
+        1200
+      ]
+    },
+    {
+      "id": "cr_j",
+      "card": "json.get",
+      "config": {
+        "path": "created_by"
+      },
+      "at": [
+        5240,
+        1320
+      ]
+    },
+    {
+      "id": "cr_items",
+      "card": "json.items",
+      "at": [
+        5280,
+        0
+      ]
+    },
+    {
+      "id": "cr_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        5320,
+        120
+      ]
+    },
+    {
+      "id": "cr_credit",
+      "card": "function.call",
+      "config": {
+        "function": "credit"
+      },
+      "values": {
+        "character": "",
+        "role": "creator"
+      },
+      "at": [
+        5360,
+        240
+      ]
+    },
+    {
+      "id": "cr_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        5400,
+        360
+      ]
+    },
+    {
+      "id": "cr_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        5440,
+        480
+      ]
+    },
+    {
+      "id": "cr_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        5480,
+        600
+      ]
+    },
+    {
+      "id": "n_clear1",
+      "card": "var.set",
+      "config": {
+        "name": "n1"
+      },
+      "values": {
+        "value": 0
+      },
+      "at": [
+        5520,
+        720
+      ]
+    },
+    {
+      "id": "n_clear2",
+      "card": "var.set",
+      "config": {
+        "name": "n2"
+      },
+      "values": {
+        "value": 0
+      },
+      "at": [
+        5560,
+        840
+      ]
+    },
+    {
+      "id": "crew_j",
+      "card": "json.get",
+      "config": {
+        "path": "credits.crew"
+      },
+      "at": [
+        5600,
+        960
+      ]
+    },
+    {
+      "id": "crew",
+      "card": "json.items",
+      "at": [
+        5640,
+        1080
+      ]
+    },
+    {
+      "id": "crew_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        5680,
+        1200
+      ]
+    },
+    {
+      "id": "job_j",
+      "card": "json.get",
+      "config": {
+        "path": "job"
+      },
+      "at": [
+        5720,
+        1320
+      ]
+    },
+    {
+      "id": "job",
+      "card": "json.text",
+      "at": [
+        5760,
+        0
+      ]
+    },
+    {
+      "id": "job_which",
+      "card": "flow.switch",
+      "config": {
+        "cases": [
+          "Director",
+          "Screenplay",
+          "Writer"
+        ]
+      },
+      "at": [
+        5800,
+        120
+      ]
+    },
+    {
+      "id": "dirs",
+      "card": "var.get",
+      "config": {
+        "name": "n1"
+      },
+      "at": [
+        5840,
+        240
+      ]
+    },
+    {
+      "id": "dirs_room",
+      "card": "number.compare",
+      "config": {
+        "op": "lt"
+      },
+      "values": {
+        "b": 5
+      },
+      "at": [
+        5880,
+        360
+      ]
+    },
+    {
+      "id": "if_dirs",
+      "card": "flow.if",
+      "at": [
+        5920,
+        480
+      ]
+    },
+    {
+      "id": "dirs_next",
+      "card": "number.math",
+      "config": {
+        "op": "add"
+      },
+      "values": {
+        "b": 1
+      },
+      "at": [
+        5960,
+        600
+      ]
+    },
+    {
+      "id": "dirs_count",
+      "card": "var.set",
+      "config": {
+        "name": "n1"
+      },
+      "at": [
+        6000,
+        720
+      ]
+    },
+    {
+      "id": "dir_credit",
+      "card": "function.call",
+      "config": {
+        "function": "credit"
+      },
+      "values": {
+        "character": "",
+        "role": "director"
+      },
+      "at": [
+        6040,
+        840
+      ]
+    },
+    {
+      "id": "dir_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        6080,
+        960
+      ]
+    },
+    {
+      "id": "dir_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        6120,
+        1080
+      ]
+    },
+    {
+      "id": "dir_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        6160,
+        1200
+      ]
+    },
+    {
+      "id": "wrs",
+      "card": "var.get",
+      "config": {
+        "name": "n2"
+      },
+      "at": [
+        6200,
+        1320
+      ]
+    },
+    {
+      "id": "wrs_room",
+      "card": "number.compare",
+      "config": {
+        "op": "lt"
+      },
+      "values": {
+        "b": 5
+      },
+      "at": [
+        6240,
+        0
+      ]
+    },
+    {
+      "id": "if_wrs",
+      "card": "flow.if",
+      "at": [
+        6280,
+        120
+      ]
+    },
+    {
+      "id": "wrs_next",
+      "card": "number.math",
+      "config": {
+        "op": "add"
+      },
+      "values": {
+        "b": 1
+      },
+      "at": [
+        6320,
+        240
+      ]
+    },
+    {
+      "id": "wrs_count",
+      "card": "var.set",
+      "config": {
+        "name": "n2"
+      },
+      "at": [
+        6360,
+        360
+      ]
+    },
+    {
+      "id": "wr_credit",
+      "card": "function.call",
+      "config": {
+        "function": "credit"
+      },
+      "values": {
+        "character": "",
+        "role": "writer"
+      },
+      "at": [
+        6400,
+        480
+      ]
+    },
+    {
+      "id": "wr_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        6440,
+        600
+      ]
+    },
+    {
+      "id": "wr_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        6480,
+        720
+      ]
+    },
+    {
+      "id": "wr_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        6520,
+        840
+      ]
+    },
+    {
+      "id": "cast_j",
+      "card": "json.get",
+      "config": {
+        "path": "credits.cast"
+      },
+      "at": [
+        6560,
+        960
+      ]
+    },
+    {
+      "id": "cast_all",
+      "card": "json.items",
+      "at": [
+        6600,
+        1080
+      ]
+    },
+    {
+      "id": "cast",
+      "card": "list.slice",
+      "config": {
+        "type": "json"
+      },
+      "values": {
+        "count": 20,
+        "start": 0
+      },
+      "at": [
+        6640,
+        1200
+      ]
+    },
+    {
+      "id": "cast_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        6680,
+        1320
+      ]
+    },
+    {
+      "id": "character_j",
+      "card": "json.get",
+      "config": {
+        "path": "character"
+      },
+      "at": [
+        6720,
+        0
+      ]
+    },
+    {
+      "id": "character",
+      "card": "json.text",
+      "at": [
+        6760,
+        120
+      ]
+    },
+    {
+      "id": "character_local",
+      "card": "function.call",
+      "config": {
+        "function": "role"
+      },
+      "at": [
+        6800,
+        240
+      ]
+    },
+    {
+      "id": "act_credit",
+      "card": "function.call",
+      "config": {
+        "function": "credit"
+      },
+      "values": {
+        "role": "actor"
+      },
+      "at": [
+        6840,
+        360
+      ]
+    },
+    {
+      "id": "act_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        6880,
+        480
+      ]
+    },
+    {
+      "id": "act_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        6920,
+        600
+      ]
+    },
+    {
+      "id": "act_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        6960,
+        720
+      ]
+    },
+    {
+      "id": "saga_id_j",
+      "card": "json.get",
+      "config": {
+        "path": "belongs_to_collection.id"
+      },
+      "at": [
+        7000,
+        840
+      ]
+    },
+    {
+      "id": "saga_id",
+      "card": "json.text",
+      "at": [
+        7040,
+        960
+      ]
+    },
+    {
+      "id": "saga_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "belongs_to_collection.name"
+      },
+      "at": [
+        7080,
+        1080
+      ]
+    },
+    {
+      "id": "saga_name",
+      "card": "json.text",
+      "at": [
+        7120,
+        1200
+      ]
+    },
+    {
+      "id": "saga_poster_j",
+      "card": "json.get",
+      "config": {
+        "path": "belongs_to_collection.poster_path"
+      },
+      "at": [
+        7160,
+        1320
+      ]
+    },
+    {
+      "id": "saga_poster",
+      "card": "json.text",
+      "at": [
+        7200,
+        0
+      ]
+    },
+    {
+      "id": "saga_backdrop_j",
+      "card": "json.get",
+      "config": {
+        "path": "belongs_to_collection.backdrop_path"
+      },
+      "at": [
+        7240,
+        120
+      ]
+    },
+    {
+      "id": "saga_backdrop",
+      "card": "json.text",
+      "at": [
+        7280,
+        240
+      ]
+    },
+    {
+      "id": "saga_n",
+      "card": "number.parse",
+      "at": [
+        7320,
+        360
+      ]
+    },
+    {
+      "id": "saga_pos",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        7360,
+        480
+      ]
+    },
+    {
+      "id": "saga_id_ok",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        7400,
+        600
+      ]
+    },
+    {
+      "id": "saga_p",
+      "card": "function.call",
+      "config": {
+        "function": "valid"
+      },
+      "at": [
+        7440,
+        720
+      ]
+    },
+    {
+      "id": "saga_b",
+      "card": "function.call",
+      "config": {
+        "function": "valid"
+      },
+      "at": [
+        7480,
+        840
+      ]
+    },
+    {
+      "id": "saga",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id",
+          "name",
+          "poster_path",
+          "backdrop_path"
+        ]
+      },
+      "at": [
+        7520,
+        960
+      ]
+    },
+    {
+      "id": "genres",
+      "card": "var.get",
+      "config": {
+        "name": "genres"
+      },
+      "at": [
+        7560,
+        1080
+      ]
+    },
+    {
+      "id": "credits",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        7600,
+        1200
+      ]
+    },
+    {
+      "id": "d_ret",
+      "card": "return.metadata_details",
+      "at": [
+        7640,
+        1320
+      ]
+    },
+    {
+      "id": "ev_season",
+      "card": "event.metadata_season",
+      "at": [
+        7680,
+        0
+      ]
+    },
+    {
+      "id": "se_digits",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^[0-9]{1,18}$"
+      },
+      "at": [
+        7720,
+        120
+      ]
+    },
+    {
+      "id": "if_se_id",
+      "card": "flow.if",
+      "at": [
+        7760,
+        240
+      ]
+    },
+    {
+      "id": "se_unknown",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_found"
+      },
+      "values": {
+        "message": "TMDB ne connaît pas cette série"
+      },
+      "at": [
+        7800,
+        360
+      ]
+    },
+    {
+      "id": "se_lang",
+      "card": "function.call",
+      "config": {
+        "function": "language"
+      },
+      "at": [
+        7840,
+        480
+      ]
+    },
+    {
+      "id": "se_n",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        7880,
+        600
+      ]
+    },
+    {
+      "id": "se_esc_l",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        7920,
+        720
+      ]
+    },
+    {
+      "id": "se_url",
+      "card": "text.format",
+      "config": {
+        "template": "/tv/{id}/season/{n}?language={l}"
+      },
+      "at": [
+        7960,
+        840
+      ]
+    },
+    {
+      "id": "se_get",
+      "card": "function.call",
+      "config": {
+        "function": "get"
+      },
+      "at": [
+        8000,
+        960
+      ]
+    },
+    {
+      "id": "if_se_get",
+      "card": "flow.if",
+      "at": [
+        8040,
+        1080
+      ]
+    },
+    {
+      "id": "se_failed",
+      "card": "return.refusal",
+      "at": [
+        8080,
+        1200
+      ]
+    },
+    {
+      "id": "se_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "name"
+      },
+      "at": [
+        8120,
+        1320
+      ]
+    },
+    {
+      "id": "se_name",
+      "card": "json.text",
+      "at": [
+        8160,
+        0
+      ]
+    },
+    {
+      "id": "se_overview_j",
+      "card": "json.get",
+      "config": {
+        "path": "overview"
+      },
+      "at": [
+        8200,
+        120
+      ]
+    },
+    {
+      "id": "se_overview",
+      "card": "json.text",
+      "at": [
+        8240,
+        240
+      ]
+    },
+    {
+      "id": "se_poster_j",
+      "card": "json.get",
+      "config": {
+        "path": "poster_path"
+      },
+      "at": [
+        8280,
+        360
+      ]
+    },
+    {
+      "id": "se_poster",
+      "card": "json.text",
+      "at": [
+        8320,
+        480
+      ]
+    },
+    {
+      "id": "se_poster_rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "path"
+        ]
+      },
+      "at": [
+        8360,
+        600
+      ]
+    },
+    {
+      "id": "ep_clear",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        8400,
+        720
+      ]
+    },
+    {
+      "id": "ep_none",
+      "card": "list.make",
+      "config": {
+        "count": 0,
+        "type": "record"
+      },
+      "at": [
+        8440,
+        840
+      ]
+    },
+    {
+      "id": "ep_j",
+      "card": "json.get",
+      "config": {
+        "path": "episodes"
+      },
+      "at": [
+        8480,
+        960
+      ]
+    },
+    {
+      "id": "ep_items",
+      "card": "json.items",
+      "at": [
+        8520,
+        1080
+      ]
+    },
+    {
+      "id": "ep_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        8560,
+        1200
+      ]
+    },
+    {
+      "id": "ep_number_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "episode_number"
+      },
+      "at": [
+        8600,
+        1320
+      ]
+    },
+    {
+      "id": "ep_number_t",
+      "card": "json.text",
+      "at": [
+        8640,
+        0
+      ]
+    },
+    {
+      "id": "ep_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "name"
+      },
+      "at": [
+        8680,
+        120
+      ]
+    },
+    {
+      "id": "ep_name",
+      "card": "json.text",
+      "at": [
+        8720,
+        240
+      ]
+    },
+    {
+      "id": "ep_overview_j",
+      "card": "json.get",
+      "config": {
+        "path": "overview"
+      },
+      "at": [
+        8760,
+        360
+      ]
+    },
+    {
+      "id": "ep_overview",
+      "card": "json.text",
+      "at": [
+        8800,
+        480
+      ]
+    },
+    {
+      "id": "ep_still_j",
+      "card": "json.get",
+      "config": {
+        "path": "still_path"
+      },
+      "at": [
+        8840,
+        600
+      ]
+    },
+    {
+      "id": "ep_still",
+      "card": "json.text",
+      "at": [
+        8880,
+        720
+      ]
+    },
+    {
+      "id": "ep_number",
+      "card": "number.parse",
+      "at": [
+        8920,
+        840
+      ]
+    },
+    {
+      "id": "ep_still_rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "path"
+        ]
+      },
+      "at": [
+        8960,
+        960
+      ]
+    },
+    {
+      "id": "ep_rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "number",
+          "title",
+          "overview",
+          "still"
+        ]
+      },
+      "at": [
+        9000,
+        1080
+      ]
+    },
+    {
+      "id": "ep_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        9040,
+        1200
+      ]
+    },
+    {
+      "id": "ep_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        9080,
+        1320
+      ]
+    },
+    {
+      "id": "ep_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        9120,
+        0
+      ]
+    },
+    {
+      "id": "episodes",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        9160,
+        120
+      ]
+    },
+    {
+      "id": "se_ret",
+      "card": "return.metadata_season",
+      "at": [
+        9200,
+        240
+      ]
+    },
+    {
+      "id": "ev_find",
+      "card": "event.metadata_find",
+      "at": [
+        9240,
+        360
+      ]
+    },
+    {
+      "id": "f_source",
+      "card": "flow.switch",
+      "config": {
+        "cases": [
+          "imdb",
+          "tvdb"
+        ]
+      },
+      "at": [
+        9280,
+        480
+      ]
+    },
+    {
+      "id": "f_none",
+      "card": "return.metadata_found",
+      "values": {
+        "id": ""
+      },
+      "at": [
+        9320,
+        600
+      ]
+    },
+    {
+      "id": "f_bad",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "[/?#]"
+      },
+      "at": [
+        9360,
+        720
+      ]
+    },
+    {
+      "id": "if_f_bad",
+      "card": "flow.if",
+      "at": [
+        9400,
+        840
+      ]
+    },
+    {
+      "id": "f_imdb",
+      "card": "var.set",
+      "config": {
+        "name": "text"
+      },
+      "values": {
+        "value": "imdb_id"
+      },
+      "at": [
+        9440,
+        960
+      ]
+    },
+    {
+      "id": "f_tvdb",
+      "card": "var.set",
+      "config": {
+        "name": "text"
+      },
+      "values": {
+        "value": "tvdb_id"
+      },
+      "at": [
+        9480,
+        1080
+      ]
+    },
+    {
+      "id": "f_src",
+      "card": "var.get",
+      "config": {
+        "name": "text"
+      },
+      "at": [
+        9520,
+        1200
+      ]
+    },
+    {
+      "id": "f_esc",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        9560,
+        1320
+      ]
+    },
+    {
+      "id": "f_url",
+      "card": "text.format",
+      "config": {
+        "template": "/find/{id}?external_source={s}"
+      },
+      "at": [
+        9600,
+        0
+      ]
+    },
+    {
+      "id": "f_get",
+      "card": "function.call",
+      "config": {
+        "function": "get"
+      },
+      "at": [
+        9640,
+        120
+      ]
+    },
+    {
+      "id": "if_f_get",
+      "card": "flow.if",
+      "at": [
+        9680,
+        240
+      ]
+    },
+    {
+      "id": "f_failed",
+      "card": "return.refusal",
+      "at": [
+        9720,
+        360
+      ]
+    },
+    {
+      "id": "f_series",
+      "card": "text.equals",
+      "values": {
+        "b": "series"
+      },
+      "at": [
+        9760,
+        480
+      ]
+    },
+    {
+      "id": "f_movie",
+      "card": "text.equals",
+      "values": {
+        "b": "movie"
+      },
+      "at": [
+        9800,
+        600
+      ]
+    },
+    {
+      "id": "f_tv_j",
+      "card": "json.get",
+      "config": {
+        "path": "tv_results.0.id"
+      },
+      "at": [
+        9840,
+        720
+      ]
+    },
+    {
+      "id": "f_mv_j",
+      "card": "json.get",
+      "config": {
+        "path": "movie_results.0.id"
+      },
+      "at": [
+        9880,
+        840
+      ]
+    },
+    {
+      "id": "f_tv",
+      "card": "json.text",
+      "at": [
+        9920,
+        960
+      ]
+    },
+    {
+      "id": "f_mv",
+      "card": "json.text",
+      "at": [
+        9960,
+        1080
+      ]
+    },
+    {
+      "id": "f_tv_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        10000,
+        1200
+      ]
+    },
+    {
+      "id": "f_mv_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        10040,
+        1320
+      ]
+    },
+    {
+      "id": "f_mv_id",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        10080,
+        0
+      ]
+    },
+    {
+      "id": "f_id",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        10120,
+        120
+      ]
+    },
+    {
+      "id": "f_ret",
+      "card": "return.metadata_found",
+      "at": [
+        10160,
+        240
+      ]
+    },
+    {
+      "id": "ev_images",
+      "card": "event.metadata_images",
+      "at": [
+        10200,
+        360
+      ]
+    },
+    {
+      "id": "im_digits",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^[0-9]{1,18}$"
+      },
+      "at": [
+        10240,
+        480
+      ]
+    },
+    {
+      "id": "if_im_id",
+      "card": "flow.if",
+      "at": [
+        10280,
+        600
+      ]
+    },
+    {
+      "id": "im_unknown",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_found"
+      },
+      "values": {
+        "message": "TMDB ne connaît pas cette fiche"
+      },
+      "at": [
+        10320,
+        720
+      ]
+    },
+    {
+      "id": "im_lang",
+      "card": "function.call",
+      "config": {
+        "function": "language"
+      },
+      "at": [
+        10360,
+        840
+      ]
+    },
+    {
+      "id": "im_series",
+      "card": "text.equals",
+      "values": {
+        "b": "series"
+      },
+      "at": [
+        10400,
+        960
+      ]
+    },
+    {
+      "id": "im_base",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": "/movie/",
+        "if_true": "/tv/"
+      },
+      "at": [
+        10440,
+        1080
+      ]
+    },
+    {
+      "id": "im_il",
+      "card": "text.format",
+      "config": {
+        "template": "{l},en,null"
+      },
+      "at": [
+        10480,
+        1200
+      ]
+    },
+    {
+      "id": "im_esc",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        10520,
+        1320
+      ]
+    },
+    {
+      "id": "im_url",
+      "card": "text.format",
+      "config": {
+        "template": "{b}{id}/images?include_image_language={il}"
+      },
+      "at": [
+        10560,
+        0
+      ]
+    },
+    {
+      "id": "im_get",
+      "card": "function.call",
+      "config": {
+        "function": "get"
+      },
+      "at": [
+        10600,
+        120
+      ]
+    },
+    {
+      "id": "if_im_get",
+      "card": "flow.if",
+      "at": [
+        10640,
+        240
+      ]
+    },
+    {
+      "id": "im_failed",
+      "card": "return.refusal",
+      "at": [
+        10680,
+        360
+      ]
+    },
+    {
+      "id": "im_p_j",
+      "card": "json.get",
+      "config": {
+        "path": "posters"
+      },
+      "at": [
+        10720,
+        480
+      ]
+    },
+    {
+      "id": "im_b_j",
+      "card": "json.get",
+      "config": {
+        "path": "backdrops"
+      },
+      "at": [
+        10760,
+        600
+      ]
+    },
+    {
+      "id": "im_l_j",
+      "card": "json.get",
+      "config": {
+        "path": "logos"
+      },
+      "at": [
+        10800,
+        720
+      ]
+    },
+    {
+      "id": "im_p",
+      "card": "function.call",
+      "config": {
+        "function": "group"
+      },
+      "values": {
+        "kind": "poster"
+      },
+      "at": [
+        10840,
+        840
+      ]
+    },
+    {
+      "id": "im_b",
+      "card": "function.call",
+      "config": {
+        "function": "group"
+      },
+      "values": {
+        "kind": "backdrop"
+      },
+      "at": [
+        10880,
+        960
+      ]
+    },
+    {
+      "id": "im_l",
+      "card": "function.call",
+      "config": {
+        "function": "group"
+      },
+      "values": {
+        "kind": "logo"
+      },
+      "at": [
+        10920,
+        1080
+      ]
+    },
+    {
+      "id": "im_pb",
+      "card": "list.concat",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        10960,
+        1200
+      ]
+    },
+    {
+      "id": "im_all",
+      "card": "list.concat",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        11000,
+        1320
+      ]
+    },
+    {
+      "id": "im_ret",
+      "card": "return.metadata_images",
+      "at": [
+        11040,
+        0
+      ]
+    },
+    {
+      "id": "ev_image",
+      "card": "event.metadata_image",
+      "at": [
+        11080,
+        120
+      ]
+    },
+    {
+      "id": "ig_path_ok",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^/[A-Za-z0-9_\\-]+\\.(jpg|png|webp)$"
+      },
+      "at": [
+        11120,
+        240
+      ]
+    },
+    {
+      "id": "ig_size_ok",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^(w\\d{2,4}|h\\d{2,4}|original)$"
+      },
+      "at": [
+        11160,
+        360
+      ]
+    },
+    {
+      "id": "ig_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        11200,
+        480
+      ]
+    },
+    {
+      "id": "if_ig_ok",
+      "card": "flow.if",
+      "at": [
+        11240,
+        600
+      ]
+    },
+    {
+      "id": "ig_unknown",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_found"
+      },
+      "values": {
+        "message": "image inconnue"
+      },
+      "at": [
+        11280,
+        720
+      ]
+    },
+    {
+      "id": "ig_pace",
+      "card": "function.call",
+      "config": {
+        "function": "pace"
+      },
+      "at": [
+        11320,
+        840
+      ]
+    },
+    {
+      "id": "ig_try",
+      "card": "flow.try",
+      "at": [
+        11360,
+        960
+      ]
+    },
+    {
+      "id": "ig_ask",
+      "card": "http.request",
+      "config": {
+        "method": "GET",
+        "url": "https://image.tmdb.org/t/p/{size}{+path}"
+      },
+      "at": [
+        11400,
+        1080
+      ]
+    },
+    {
+      "id": "ig_code",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        11440,
+        1200
+      ]
+    },
+    {
+      "id": "ig_which",
+      "card": "flow.switch",
+      "config": {
+        "cases": [
+          "404",
+          "200"
+        ]
+      },
+      "at": [
+        11480,
+        1320
+      ]
+    },
+    {
+      "id": "ig_404",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_found"
+      },
+      "values": {
+        "message": "image inconnue"
+      },
+      "at": [
+        11520,
+        0
+      ]
+    },
+    {
+      "id": "ig_other_why",
+      "card": "text.format",
+      "config": {
+        "template": "l'image a répondu HTTP {c}"
+      },
+      "at": [
+        11560,
+        120
+      ]
+    },
+    {
+      "id": "ig_other",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        11600,
+        240
+      ]
+    },
+    {
+      "id": "ig_h",
+      "card": "convert.to",
+      "config": {
+        "to": "json"
+      },
+      "at": [
+        11640,
+        360
+      ]
+    },
+    {
+      "id": "ig_ct_j",
+      "card": "json.get",
+      "config": {
+        "path": "content-type"
+      },
+      "at": [
+        11680,
+        480
+      ]
+    },
+    {
+      "id": "ig_ct",
+      "card": "json.text",
+      "at": [
+        11720,
+        600
+      ]
+    },
+    {
+      "id": "ig_ct_ok",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^image/(jpeg|png|webp)$"
+      },
+      "at": [
+        11760,
+        720
+      ]
+    },
+    {
+      "id": "if_ig_ct",
+      "card": "flow.if",
+      "at": [
+        11800,
+        840
+      ]
+    },
+    {
+      "id": "ig_not_why",
+      "card": "text.format",
+      "config": {
+        "template": "pas une image ({c})"
+      },
+      "at": [
+        11840,
+        960
+      ]
+    },
+    {
+      "id": "ig_not",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        11880,
+        1080
+      ]
+    },
+    {
+      "id": "ig_ret",
+      "card": "return.metadata_image",
+      "at": [
+        11920,
+        1200
+      ]
+    },
+    {
+      "id": "ig_down_why",
+      "card": "text.format",
+      "config": {
+        "template": "TMDB injoignable : {e}"
+      },
+      "at": [
+        11960,
+        1320
+      ]
+    },
+    {
+      "id": "ig_down",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        12000,
+        0
+      ]
+    },
+    {
+      "id": "ev_videos",
+      "card": "event.metadata_videos",
+      "at": [
+        12040,
+        120
+      ]
+    },
+    {
+      "id": "v_lang",
+      "card": "function.call",
+      "config": {
+        "function": "language"
+      },
+      "at": [
+        12080,
+        240
+      ]
+    },
+    {
+      "id": "v_series",
+      "card": "text.equals",
+      "values": {
+        "b": "series"
+      },
+      "at": [
+        12120,
+        360
+      ]
+    },
+    {
+      "id": "v_base",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": "/movie/",
+        "if_true": "/tv/"
+      },
+      "at": [
+        12160,
+        480
+      ]
+    },
+    {
+      "id": "v_id",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        12200,
+        600
+      ]
+    },
+    {
+      "id": "v_en",
+      "card": "text.equals",
+      "values": {
+        "b": "en-US"
+      },
+      "at": [
+        12240,
+        720
+      ]
+    },
+    {
+      "id": "v_two",
+      "card": "list.make",
+      "config": {
+        "count": 2,
+        "type": "text"
+      },
+      "values": {
+        "item_2": "en-US"
+      },
+      "at": [
+        12280,
+        840
+      ]
+    },
+    {
+      "id": "v_one",
+      "card": "list.make",
+      "config": {
+        "count": 1,
+        "type": "text"
+      },
+      "at": [
+        12320,
+        960
+      ]
+    },
+    {
+      "id": "v_langs",
+      "card": "value.select",
+      "config": {
+        "type": "list\u003ctext\u003e"
+      },
+      "at": [
+        12360,
+        1080
+      ]
+    },
+    {
+      "id": "v_clear",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        12400,
+        1200
+      ]
+    },
+    {
+      "id": "v_none",
+      "card": "list.make",
+      "config": {
+        "count": 0,
+        "type": "record"
+      },
+      "at": [
+        12440,
+        1320
+      ]
+    },
+    {
+      "id": "v_each_lang",
+      "card": "flow.for_each",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        12480,
+        0
+      ]
+    },
+    {
+      "id": "v_l",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        12520,
+        120
+      ]
+    },
+    {
+      "id": "v_url",
+      "card": "text.format",
+      "config": {
+        "template": "{b}{id}/videos?language={l}"
+      },
+      "at": [
+        12560,
+        240
+      ]
+    },
+    {
+      "id": "v_get",
+      "card": "function.call",
+      "config": {
+        "function": "get"
+      },
+      "at": [
+        12600,
+        360
+      ]
+    },
+    {
+      "id": "if_v_get",
+      "card": "flow.if",
+      "at": [
+        12640,
+        480
+      ]
+    },
+    {
+      "id": "v_failed",
+      "card": "return.refusal",
+      "at": [
+        12680,
+        600
+      ]
+    },
+    {
+      "id": "vx_clear",
+      "card": "var.set",
+      "config": {
+        "name": "extra"
+      },
+      "at": [
+        12720,
+        720
+      ]
+    },
+    {
+      "id": "v_results_j",
+      "card": "json.get",
+      "config": {
+        "path": "results"
+      },
+      "at": [
+        12760,
+        840
+      ]
+    },
+    {
+      "id": "v_results",
+      "card": "json.items",
+      "at": [
+        12800,
+        960
+      ]
+    },
+    {
+      "id": "v_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        12840,
+        1080
+      ]
+    },
+    {
+      "id": "v_site_j",
+      "card": "json.get",
+      "config": {
+        "path": "site"
+      },
+      "at": [
+        12880,
+        1200
+      ]
+    },
+    {
+      "id": "v_site",
+      "card": "json.text",
+      "at": [
+        12920,
+        1320
+      ]
+    },
+    {
+      "id": "v_type_j",
+      "card": "json.get",
+      "config": {
+        "path": "type"
+      },
+      "at": [
+        12960,
+        0
+      ]
+    },
+    {
+      "id": "v_type",
+      "card": "json.text",
+      "at": [
+        13000,
+        120
+      ]
+    },
+    {
+      "id": "v_key_j",
+      "card": "json.get",
+      "config": {
+        "path": "key"
+      },
+      "at": [
+        13040,
+        240
+      ]
+    },
+    {
+      "id": "v_key",
+      "card": "json.text",
+      "at": [
+        13080,
+        360
+      ]
+    },
+    {
+      "id": "v_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "name"
+      },
+      "at": [
+        13120,
+        480
+      ]
+    },
+    {
+      "id": "v_name",
+      "card": "json.text",
+      "at": [
+        13160,
+        600
+      ]
+    },
+    {
+      "id": "v_language_j",
+      "card": "json.get",
+      "config": {
+        "path": "iso_639_1"
+      },
+      "at": [
+        13200,
+        720
+      ]
+    },
+    {
+      "id": "v_language",
+      "card": "json.text",
+      "at": [
+        13240,
+        840
+      ]
+    },
+    {
+      "id": "v_official_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "official"
+      },
+      "at": [
+        13280,
+        960
+      ]
+    },
+    {
+      "id": "v_official_t",
+      "card": "json.text",
+      "at": [
+        13320,
+        1080
+      ]
+    },
+    {
+      "id": "v_youtube",
+      "card": "text.equals",
+      "values": {
+        "b": "YouTube"
+      },
+      "at": [
+        13360,
+        1200
+      ]
+    },
+    {
+      "id": "v_trailer",
+      "card": "text.equals",
+      "values": {
+        "b": "Trailer"
+      },
+      "at": [
+        13400,
+        1320
+      ]
+    },
+    {
+      "id": "v_teaser",
+      "card": "text.equals",
+      "values": {
+        "b": "Teaser"
+      },
+      "at": [
+        13440,
+        0
+      ]
+    },
+    {
+      "id": "v_kind_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        13480,
+        120
+      ]
+    },
+    {
+      "id": "v_take",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        13520,
+        240
+      ]
+    },
+    {
+      "id": "if_v_take",
+      "card": "flow.if",
+      "at": [
+        13560,
+        360
+      ]
+    },
+    {
+      "id": "v_official",
+      "card": "text.equals",
+      "values": {
+        "b": "true"
+      },
+      "at": [
+        13600,
+        480
+      ]
+    },
+    {
+      "id": "v_kind",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": "teaser",
+        "if_true": "trailer"
+      },
+      "at": [
+        13640,
+        600
+      ]
+    },
+    {
+      "id": "v_r_off",
+      "card": "value.select",
+      "config": {
+        "type": "number"
+      },
+      "values": {
+        "if_false": 2,
+        "if_true": 0
+      },
+      "at": [
+        13680,
+        720
+      ]
+    },
+    {
+      "id": "v_r_kind",
+      "card": "value.select",
+      "config": {
+        "type": "number"
+      },
+      "values": {
+        "if_false": 1,
+        "if_true": 0
+      },
+      "at": [
+        13720,
+        840
+      ]
+    },
+    {
+      "id": "v_rank",
+      "card": "number.math",
+      "config": {
+        "op": "add"
+      },
+      "at": [
+        13760,
+        960
+      ]
+    },
+    {
+      "id": "v_rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "key",
+          "kind",
+          "name",
+          "language",
+          "official",
+          "rank"
+        ]
+      },
+      "at": [
+        13800,
+        1080
+      ]
+    },
+    {
+      "id": "vx_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "extra"
+      },
+      "at": [
+        13840,
+        1200
+      ]
+    },
+    {
+      "id": "vx_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        13880,
+        1320
+      ]
+    },
+    {
+      "id": "vx_add",
+      "card": "var.set",
+      "config": {
+        "name": "extra"
+      },
+      "at": [
+        13920,
+        0
+      ]
+    },
+    {
+      "id": "vx_all",
+      "card": "var.get",
+      "config": {
+        "name": "extra"
+      },
+      "at": [
+        13960,
+        120
+      ]
+    },
+    {
+      "id": "vx_sorted",
+      "card": "list.sort",
+      "config": {
+        "field": "rank",
+        "order": "asc",
+        "type": "record"
+      },
+      "at": [
+        14000,
+        240
+      ]
+    },
+    {
+      "id": "v_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        14040,
+        360
+      ]
+    },
+    {
+      "id": "v_more",
+      "card": "list.concat",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        14080,
+        480
+      ]
+    },
+    {
+      "id": "v_add",
+      "card": "var.set",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        14120,
+        600
+      ]
+    },
+    {
+      "id": "videos",
+      "card": "var.get",
+      "config": {
+        "name": "list"
+      },
+      "at": [
+        14160,
+        720
+      ]
+    },
+    {
+      "id": "v_ret",
+      "card": "return.metadata_videos",
+      "at": [
+        14200,
+        840
+      ]
+    },
+    {
+      "id": "ev_check",
+      "card": "event.check",
+      "at": [
+        14240,
+        960
+      ]
+    },
+    {
+      "id": "ck_get",
+      "card": "function.call",
+      "config": {
+        "function": "get"
+      },
+      "values": {
+        "path": "/configuration"
+      },
+      "at": [
+        14280,
+        1080
+      ]
+    },
+    {
+      "id": "if_ck",
+      "card": "flow.if",
+      "at": [
+        14320,
+        1200
+      ]
+    },
+    {
+      "id": "ck_ok",
+      "card": "return.check",
+      "config": {
+        "state": "ok"
+      },
+      "at": [
+        14360,
+        1320
+      ]
+    },
+    {
+      "id": "ck_401",
+      "card": "text.equals",
+      "values": {
+        "b": "unauthorized"
+      },
+      "at": [
+        14400,
+        0
+      ]
+    },
+    {
+      "id": "if_ck_401",
+      "card": "flow.if",
+      "at": [
+        14440,
+        120
+      ]
+    },
+    {
+      "id": "ck_key",
+      "card": "return.check",
+      "config": {
+        "state": "error"
+      },
+      "values": {
+        "message": "Clé API refusée par TMDB"
+      },
+      "at": [
+        14480,
+        240
+      ]
+    },
+    {
+      "id": "ck_down_why",
+      "card": "text.format",
+      "config": {
+        "template": "TMDB injoignable : {e}"
+      },
+      "at": [
+        14520,
+        360
+      ]
+    },
+    {
+      "id": "ck_down",
+      "card": "return.check",
+      "config": {
+        "state": "error"
+      },
+      "at": [
+        14560,
+        480
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "ev_search.kind",
+      "to": "s1.kind"
+    },
+    {
+      "from": "s_lang.language",
+      "to": "s1.language"
+    },
+    {
+      "from": "ev_search.title",
+      "to": "s1.title"
+    },
+    {
+      "from": "ev_search.year",
+      "to": "s1.year"
+    },
+    {
+      "from": "s1.ok",
+      "to": "if_s1.condition"
+    },
+    {
+      "from": "s1.kind",
+      "to": "s1_failed.kind"
+    },
+    {
+      "from": "s1.message",
+      "to": "s1_failed.message"
+    },
+    {
+      "from": "ev_search.title",
+      "to": "wanted.title"
+    },
+    {
+      "from": "s1.candidates",
+      "to": "s_each.list"
+    },
+    {
+      "from": "s_each.item",
+      "to": "s_t.record"
+    },
+    {
+      "from": "s_each.item",
+      "to": "s_o.record"
+    },
+    {
+      "from": "s_t.value",
+      "to": "s_tk.title"
+    },
+    {
+      "from": "s_o.value",
+      "to": "s_ok.title"
+    },
+    {
+      "from": "s_tk.key",
+      "to": "s_te.a"
+    },
+    {
+      "from": "wanted.key",
+      "to": "s_te.b"
+    },
+    {
+      "from": "s_ok.key",
+      "to": "s_oe.a"
+    },
+    {
+      "from": "wanted.key",
+      "to": "s_oe.b"
+    },
+    {
+      "from": "s_te.result",
+      "to": "s_either.a"
+    },
+    {
+      "from": "s_oe.result",
+      "to": "s_either.b"
+    },
+    {
+      "from": "s_either.result",
+      "to": "if_either.condition"
+    },
+    {
+      "from": "s_lang.language",
+      "to": "english.text"
+    },
+    {
+      "from": "english.result",
+      "to": "enough.a"
+    },
+    {
+      "from": "flag.value",
+      "to": "enough.b"
+    },
+    {
+      "from": "enough.result",
+      "to": "if_enough.condition"
+    },
+    {
+      "from": "s1.candidates",
+      "to": "w1.list"
+    },
+    {
+      "from": "w1.list",
+      "to": "s_ret1.candidates"
+    },
+    {
+      "from": "ev_search.kind",
+      "to": "s2.kind"
+    },
+    {
+      "from": "ev_search.title",
+      "to": "s2.title"
+    },
+    {
+      "from": "ev_search.year",
+      "to": "s2.year"
+    },
+    {
+      "from": "s2.ok",
+      "to": "if_s2.condition"
+    },
+    {
+      "from": "s2.kind",
+      "to": "s2_failed.kind"
+    },
+    {
+      "from": "s2.message",
+      "to": "s2_failed.message"
+    },
+    {
+      "from": "m_none.list",
+      "to": "m_clear.value"
+    },
+    {
+      "from": "s1.candidates",
+      "to": "m_each.list"
+    },
+    {
+      "from": "m_each.item",
+      "to": "m_id.record"
+    },
+    {
+      "from": "s2.candidates",
+      "to": "m_same.list"
+    },
+    {
+      "from": "m_id.value",
+      "to": "m_same.value"
+    },
+    {
+      "from": "m_same.list",
+      "to": "m_en.list"
+    },
+    {
+      "from": "m_en.item",
+      "to": "m_en_t.record"
+    },
+    {
+      "from": "m_each.item",
+      "to": "m_set.record"
+    },
+    {
+      "from": "m_en_t.value",
+      "to": "m_set.value"
+    },
+    {
+      "from": "m_en.ok",
+      "to": "m_rec.condition"
+    },
+    {
+      "from": "m_each.item",
+      "to": "m_rec.if_false"
+    },
+    {
+      "from": "m_set.record",
+      "to": "m_rec.if_true"
+    },
+    {
+      "from": "m_rec.value",
+      "to": "m_more.item"
+    },
+    {
+      "from": "m_so_far.value",
+      "to": "m_more.list"
+    },
+    {
+      "from": "m_more.list",
+      "to": "m_add.value"
+    },
+    {
+      "from": "s2.candidates",
+      "to": "x_each.list"
+    },
+    {
+      "from": "x_each.item",
+      "to": "x_id.record"
+    },
+    {
+      "from": "s1.candidates",
+      "to": "x_known.list"
+    },
+    {
+      "from": "x_id.value",
+      "to": "x_known.value"
+    },
+    {
+      "from": "x_known.list",
+      "to": "x_new.value"
+    },
+    {
+      "from": "x_new.result",
+      "to": "if_x_new.condition"
+    },
+    {
+      "from": "x_each.item",
+      "to": "x_t.record"
+    },
+    {
+      "from": "x_each.item",
+      "to": "x_o.record"
+    },
+    {
+      "from": "x_o.value",
+      "to": "x_title.a"
+    },
+    {
+      "from": "x_t.value",
+      "to": "x_title.b"
+    },
+    {
+      "from": "x_each.item",
+      "to": "x_en.record"
+    },
+    {
+      "from": "x_t.value",
+      "to": "x_en.value"
+    },
+    {
+      "from": "x_en.record",
+      "to": "x_rec.record"
+    },
+    {
+      "from": "x_title.text",
+      "to": "x_rec.value"
+    },
+    {
+      "from": "x_rec.record",
+      "to": "x_more.item"
+    },
+    {
+      "from": "x_so_far.value",
+      "to": "x_more.list"
+    },
+    {
+      "from": "x_more.list",
+      "to": "x_add.value"
+    },
+    {
+      "from": "merged.value",
+      "to": "w2.list"
+    },
+    {
+      "from": "w2.list",
+      "to": "s_ret2.candidates"
+    },
+    {
+      "from": "ev_search.then",
+      "to": "s_lang.exec"
+    },
+    {
+      "from": "s_lang.then",
+      "to": "s1.exec"
+    },
+    {
+      "from": "s1.then",
+      "to": "if_s1.exec"
+    },
+    {
+      "from": "if_s1.false",
+      "to": "s1_failed.exec"
+    },
+    {
+      "from": "if_s1.true",
+      "to": "no_match.exec"
+    },
+    {
+      "from": "no_match.then",
+      "to": "s_each.exec"
+    },
+    {
+      "from": "s_each.body",
+      "to": "if_either.exec"
+    },
+    {
+      "from": "if_either.true",
+      "to": "matched.exec"
+    },
+    {
+      "from": "s_each.done",
+      "to": "if_enough.exec"
+    },
+    {
+      "from": "if_enough.true",
+      "to": "w1.exec"
+    },
+    {
+      "from": "w1.then",
+      "to": "s_ret1.exec"
+    },
+    {
+      "from": "if_enough.false",
+      "to": "s2.exec"
+    },
+    {
+      "from": "s2.then",
+      "to": "if_s2.exec"
+    },
+    {
+      "from": "if_s2.false",
+      "to": "s2_failed.exec"
+    },
+    {
+      "from": "if_s2.true",
+      "to": "m_clear.exec"
+    },
+    {
+      "from": "m_clear.then",
+      "to": "m_each.exec"
+    },
+    {
+      "from": "m_each.body",
+      "to": "m_add.exec"
+    },
+    {
+      "from": "m_each.done",
+      "to": "x_each.exec"
+    },
+    {
+      "from": "x_each.body",
+      "to": "if_x_new.exec"
+    },
+    {
+      "from": "if_x_new.true",
+      "to": "x_title.exec"
+    },
+    {
+      "from": "x_title.then",
+      "to": "x_add.exec"
+    },
+    {
+      "from": "x_each.done",
+      "to": "w2.exec"
+    },
+    {
+      "from": "w2.then",
+      "to": "s_ret2.exec"
+    },
+    {
+      "from": "ev_details.id",
+      "to": "d_digits.text"
+    },
+    {
+      "from": "d_digits.result",
+      "to": "if_d_id.condition"
+    },
+    {
+      "from": "ev_details.kind",
+      "to": "d_series.a"
+    },
+    {
+      "from": "d_series.result",
+      "to": "d_base.condition"
+    },
+    {
+      "from": "d_series.result",
+      "to": "d_append.condition"
+    },
+    {
+      "from": "d_lang.lang",
+      "to": "d_images_lang.l"
+    },
+    {
+      "from": "d_images_lang.text",
+      "to": "d_esc_il.text"
+    },
+    {
+      "from": "d_lang.language",
+      "to": "d_esc_l.text"
+    },
+    {
+      "from": "d_append.value",
+      "to": "d_url.a"
+    },
+    {
+      "from": "d_base.value",
+      "to": "d_url.b"
+    },
+    {
+      "from": "ev_details.id",
+      "to": "d_url.id"
+    },
+    {
+      "from": "d_esc_il.text",
+      "to": "d_url.il"
+    },
+    {
+      "from": "d_esc_l.text",
+      "to": "d_url.l"
+    },
+    {
+      "from": "d_url.text",
+      "to": "d_get.path"
+    },
+    {
+      "from": "d_get.ok",
+      "to": "if_d_get.condition"
+    },
+    {
+      "from": "d_get.kind",
+      "to": "d_failed.kind"
+    },
+    {
+      "from": "d_get.message",
+      "to": "d_failed.message"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_id_j.json"
+    },
+    {
+      "from": "w_id_j.json",
+      "to": "w_id.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_title_j.json"
+    },
+    {
+      "from": "w_title_j.json",
+      "to": "w_title.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_name_j.json"
+    },
+    {
+      "from": "w_name_j.json",
+      "to": "w_name.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_original_title_j.json"
+    },
+    {
+      "from": "w_original_title_j.json",
+      "to": "w_original_title.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_original_name_j.json"
+    },
+    {
+      "from": "w_original_name_j.json",
+      "to": "w_original_name.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_release_date_j.json"
+    },
+    {
+      "from": "w_release_date_j.json",
+      "to": "w_release_date.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_first_air_date_j.json"
+    },
+    {
+      "from": "w_first_air_date_j.json",
+      "to": "w_first_air_date.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_overview_j.json"
+    },
+    {
+      "from": "w_overview_j.json",
+      "to": "w_overview.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_poster_path_j.json"
+    },
+    {
+      "from": "w_poster_path_j.json",
+      "to": "w_poster_path.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_backdrop_path_j.json"
+    },
+    {
+      "from": "w_backdrop_path_j.json",
+      "to": "w_backdrop_path.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_imdb_j.json"
+    },
+    {
+      "from": "w_imdb_j.json",
+      "to": "w_imdb.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "w_tvdb_j.json"
+    },
+    {
+      "from": "w_tvdb_j.json",
+      "to": "w_tvdb.json"
+    },
+    {
+      "from": "w_title.text",
+      "to": "w_t.a"
+    },
+    {
+      "from": "w_name.text",
+      "to": "w_t.b"
+    },
+    {
+      "from": "w_original_title.text",
+      "to": "w_o.a"
+    },
+    {
+      "from": "w_original_name.text",
+      "to": "w_o.b"
+    },
+    {
+      "from": "w_release_date.text",
+      "to": "w_d.a"
+    },
+    {
+      "from": "w_first_air_date.text",
+      "to": "w_d.b"
+    },
+    {
+      "from": "w_d.text",
+      "to": "w_y.date"
+    },
+    {
+      "from": "d_lang.country",
+      "to": "age1_cert.country"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "age1_cert.doc"
+    },
+    {
+      "from": "age1_cert.cert",
+      "to": "age1.rating"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "age2_cert.doc"
+    },
+    {
+      "from": "age2_cert.cert",
+      "to": "age2.rating"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "age3_cert.doc"
+    },
+    {
+      "from": "age3_cert.cert",
+      "to": "age3.rating"
+    },
+    {
+      "from": "age2.ok",
+      "to": "a23.condition"
+    },
+    {
+      "from": "a3.value",
+      "to": "a23.if_false"
+    },
+    {
+      "from": "age2.age",
+      "to": "a23.if_true"
+    },
+    {
+      "from": "age3.ok",
+      "to": "a3.condition"
+    },
+    {
+      "from": "age3.age",
+      "to": "a3.if_true"
+    },
+    {
+      "from": "age1.ok",
+      "to": "age.condition"
+    },
+    {
+      "from": "a23.value",
+      "to": "age.if_false"
+    },
+    {
+      "from": "age1.age",
+      "to": "age.if_true"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "g_j.json"
+    },
+    {
+      "from": "g_j.json",
+      "to": "g_items.json"
+    },
+    {
+      "from": "g_items.list",
+      "to": "g_each.list"
+    },
+    {
+      "from": "g_each.item",
+      "to": "g_name_j.json"
+    },
+    {
+      "from": "g_name_j.json",
+      "to": "g_name.json"
+    },
+    {
+      "from": "d_lang.french",
+      "to": "g_local.french"
+    },
+    {
+      "from": "g_name.text",
+      "to": "g_local.name"
+    },
+    {
+      "from": "g_local.name",
+      "to": "g_more.item"
+    },
+    {
+      "from": "g_so_far.value",
+      "to": "g_more.list"
+    },
+    {
+      "from": "g_more.list",
+      "to": "g_add.value"
+    },
+    {
+      "from": "w_tvdb.text",
+      "to": "tvdb_n.text"
+    },
+    {
+      "from": "tvdb_n.number",
+      "to": "tvdb_pos.a"
+    },
+    {
+      "from": "tvdb_n.number",
+      "to": "tvdb_t.number"
+    },
+    {
+      "from": "tvdb_pos.result",
+      "to": "tvdb.condition"
+    },
+    {
+      "from": "tvdb_t.text",
+      "to": "tvdb.if_true"
+    },
+    {
+      "from": "w_imdb.text",
+      "to": "ids.imdb"
+    },
+    {
+      "from": "tvdb.value",
+      "to": "ids.tvdb"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "posters_j.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "backdrops_j.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "logos_j.json"
+    },
+    {
+      "from": "d_lang.lang",
+      "to": "i_poster.lang"
+    },
+    {
+      "from": "posters_j.json",
+      "to": "i_poster.list"
+    },
+    {
+      "from": "w_poster_path.text",
+      "to": "i_poster.own"
+    },
+    {
+      "from": "backdrops_j.json",
+      "to": "i_backdrop.list"
+    },
+    {
+      "from": "w_backdrop_path.text",
+      "to": "i_backdrop.own"
+    },
+    {
+      "from": "d_lang.lang",
+      "to": "i_logo.lang"
+    },
+    {
+      "from": "logos_j.json",
+      "to": "i_logo.list"
+    },
+    {
+      "from": "i_poster.images",
+      "to": "i_12.a"
+    },
+    {
+      "from": "i_backdrop.images",
+      "to": "i_12.b"
+    },
+    {
+      "from": "i_12.list",
+      "to": "images.a"
+    },
+    {
+      "from": "i_logo.images",
+      "to": "images.b"
+    },
+    {
+      "from": "c_none.list",
+      "to": "c_clear.value"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "cr_j.json"
+    },
+    {
+      "from": "cr_j.json",
+      "to": "cr_items.json"
+    },
+    {
+      "from": "cr_items.list",
+      "to": "cr_each.list"
+    },
+    {
+      "from": "cr_each.item",
+      "to": "cr_credit.person"
+    },
+    {
+      "from": "cr_credit.credit",
+      "to": "cr_more.item"
+    },
+    {
+      "from": "cr_so_far.value",
+      "to": "cr_more.list"
+    },
+    {
+      "from": "cr_more.list",
+      "to": "cr_add.value"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "crew_j.json"
+    },
+    {
+      "from": "crew_j.json",
+      "to": "crew.json"
+    },
+    {
+      "from": "crew.list",
+      "to": "crew_each.list"
+    },
+    {
+      "from": "crew_each.item",
+      "to": "job_j.json"
+    },
+    {
+      "from": "job_j.json",
+      "to": "job.json"
+    },
+    {
+      "from": "job.text",
+      "to": "job_which.value"
+    },
+    {
+      "from": "dirs.value",
+      "to": "dirs_room.a"
+    },
+    {
+      "from": "dirs_room.result",
+      "to": "if_dirs.condition"
+    },
+    {
+      "from": "dirs.value",
+      "to": "dirs_next.a"
+    },
+    {
+      "from": "dirs_next.result",
+      "to": "dirs_count.value"
+    },
+    {
+      "from": "crew_each.item",
+      "to": "dir_credit.person"
+    },
+    {
+      "from": "dir_credit.credit",
+      "to": "dir_more.item"
+    },
+    {
+      "from": "dir_so_far.value",
+      "to": "dir_more.list"
+    },
+    {
+      "from": "dir_more.list",
+      "to": "dir_add.value"
+    },
+    {
+      "from": "wrs.value",
+      "to": "wrs_room.a"
+    },
+    {
+      "from": "wrs_room.result",
+      "to": "if_wrs.condition"
+    },
+    {
+      "from": "wrs.value",
+      "to": "wrs_next.a"
+    },
+    {
+      "from": "wrs_next.result",
+      "to": "wrs_count.value"
+    },
+    {
+      "from": "crew_each.item",
+      "to": "wr_credit.person"
+    },
+    {
+      "from": "wr_credit.credit",
+      "to": "wr_more.item"
+    },
+    {
+      "from": "wr_so_far.value",
+      "to": "wr_more.list"
+    },
+    {
+      "from": "wr_more.list",
+      "to": "wr_add.value"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "cast_j.json"
+    },
+    {
+      "from": "cast_j.json",
+      "to": "cast_all.json"
+    },
+    {
+      "from": "cast_all.list",
+      "to": "cast.list"
+    },
+    {
+      "from": "cast.list",
+      "to": "cast_each.list"
+    },
+    {
+      "from": "cast_each.item",
+      "to": "character_j.json"
+    },
+    {
+      "from": "character_j.json",
+      "to": "character.json"
+    },
+    {
+      "from": "character.text",
+      "to": "character_local.character"
+    },
+    {
+      "from": "d_lang.french",
+      "to": "character_local.french"
+    },
+    {
+      "from": "character_local.character",
+      "to": "act_credit.character"
+    },
+    {
+      "from": "cast_each.item",
+      "to": "act_credit.person"
+    },
+    {
+      "from": "act_credit.credit",
+      "to": "act_more.item"
+    },
+    {
+      "from": "act_so_far.value",
+      "to": "act_more.list"
+    },
+    {
+      "from": "act_more.list",
+      "to": "act_add.value"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "saga_id_j.json"
+    },
+    {
+      "from": "saga_id_j.json",
+      "to": "saga_id.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "saga_name_j.json"
+    },
+    {
+      "from": "saga_name_j.json",
+      "to": "saga_name.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "saga_poster_j.json"
+    },
+    {
+      "from": "saga_poster_j.json",
+      "to": "saga_poster.json"
+    },
+    {
+      "from": "d_get.doc",
+      "to": "saga_backdrop_j.json"
+    },
+    {
+      "from": "saga_backdrop_j.json",
+      "to": "saga_backdrop.json"
+    },
+    {
+      "from": "saga_id.text",
+      "to": "saga_n.text"
+    },
+    {
+      "from": "saga_n.number",
+      "to": "saga_pos.a"
+    },
+    {
+      "from": "saga_pos.result",
+      "to": "saga_id_ok.condition"
+    },
+    {
+      "from": "saga_id.text",
+      "to": "saga_id_ok.if_true"
+    },
+    {
+      "from": "saga_poster.text",
+      "to": "saga_p.path"
+    },
+    {
+      "from": "saga_backdrop.text",
+      "to": "saga_b.path"
+    },
+    {
+      "from": "saga_b.path",
+      "to": "saga.backdrop_path"
+    },
+    {
+      "from": "saga_id_ok.value",
+      "to": "saga.id"
+    },
+    {
+      "from": "saga_name.text",
+      "to": "saga.name"
+    },
+    {
+      "from": "saga_p.path",
+      "to": "saga.poster_path"
+    },
+    {
+      "from": "age.value",
+      "to": "d_ret.age_min"
+    },
+    {
+      "from": "saga.record",
+      "to": "d_ret.collection"
+    },
+    {
+      "from": "credits.value",
+      "to": "d_ret.credits"
+    },
+    {
+      "from": "genres.value",
+      "to": "d_ret.genres"
+    },
+    {
+      "from": "w_id.text",
+      "to": "d_ret.id"
+    },
+    {
+      "from": "ids.record",
+      "to": "d_ret.ids"
+    },
+    {
+      "from": "images.list",
+      "to": "d_ret.images"
+    },
+    {
+      "from": "w_o.text",
+      "to": "d_ret.original_title"
+    },
+    {
+      "from": "w_overview.text",
+      "to": "d_ret.overview"
+    },
+    {
+      "from": "w_t.text",
+      "to": "d_ret.title"
+    },
+    {
+      "from": "w_y.year",
+      "to": "d_ret.year"
+    },
+    {
+      "from": "ev_details.then",
+      "to": "if_d_id.exec"
+    },
+    {
+      "from": "if_d_id.false",
+      "to": "d_unknown.exec"
+    },
+    {
+      "from": "if_d_id.true",
+      "to": "d_lang.exec"
+    },
+    {
+      "from": "d_lang.then",
+      "to": "d_get.exec"
+    },
+    {
+      "from": "d_get.then",
+      "to": "if_d_get.exec"
+    },
+    {
+      "from": "if_d_get.false",
+      "to": "d_failed.exec"
+    },
+    {
+      "from": "if_d_get.true",
+      "to": "w_t.exec"
+    },
+    {
+      "from": "w_t.then",
+      "to": "w_o.exec"
+    },
+    {
+      "from": "w_o.then",
+      "to": "w_d.exec"
+    },
+    {
+      "from": "w_d.then",
+      "to": "w_y.exec"
+    },
+    {
+      "from": "w_y.then",
+      "to": "age1_cert.exec"
+    },
+    {
+      "from": "age1_cert.then",
+      "to": "age2_cert.exec"
+    },
+    {
+      "from": "age2_cert.then",
+      "to": "age3_cert.exec"
+    },
+    {
+      "from": "age3_cert.then",
+      "to": "g_clear.exec"
+    },
+    {
+      "from": "g_clear.then",
+      "to": "g_each.exec"
+    },
+    {
+      "from": "g_each.body",
+      "to": "g_local.exec"
+    },
+    {
+      "from": "g_local.then",
+      "to": "g_add.exec"
+    },
+    {
+      "from": "g_each.done",
+      "to": "i_poster.exec"
+    },
+    {
+      "from": "i_poster.then",
+      "to": "i_backdrop.exec"
+    },
+    {
+      "from": "i_backdrop.then",
+      "to": "i_logo.exec"
+    },
+    {
+      "from": "i_logo.then",
+      "to": "c_clear.exec"
+    },
+    {
+      "from": "c_clear.then",
+      "to": "cr_each.exec"
+    },
+    {
+      "from": "cr_each.body",
+      "to": "cr_credit.exec"
+    },
+    {
+      "from": "cr_credit.then",
+      "to": "cr_add.exec"
+    },
+    {
+      "from": "cr_each.done",
+      "to": "n_clear1.exec"
+    },
+    {
+      "from": "n_clear1.then",
+      "to": "n_clear2.exec"
+    },
+    {
+      "from": "n_clear2.then",
+      "to": "crew_each.exec"
+    },
+    {
+      "from": "crew_each.body",
+      "to": "job_which.exec"
+    },
+    {
+      "from": "job_which.case_1",
+      "to": "if_dirs.exec"
+    },
+    {
+      "from": "if_dirs.true",
+      "to": "dirs_count.exec"
+    },
+    {
+      "from": "dirs_count.then",
+      "to": "dir_credit.exec"
+    },
+    {
+      "from": "dir_credit.then",
+      "to": "dir_add.exec"
+    },
+    {
+      "from": "job_which.case_2",
+      "to": "if_wrs.exec"
+    },
+    {
+      "from": "if_wrs.true",
+      "to": "wrs_count.exec"
+    },
+    {
+      "from": "wrs_count.then",
+      "to": "wr_credit.exec"
+    },
+    {
+      "from": "wr_credit.then",
+      "to": "wr_add.exec"
+    },
+    {
+      "from": "job_which.case_3",
+      "to": "if_wrs.exec"
+    },
+    {
+      "from": "crew_each.done",
+      "to": "cast_each.exec"
+    },
+    {
+      "from": "cast_each.body",
+      "to": "character_local.exec"
+    },
+    {
+      "from": "character_local.then",
+      "to": "act_credit.exec"
+    },
+    {
+      "from": "act_credit.then",
+      "to": "act_add.exec"
+    },
+    {
+      "from": "cast_each.done",
+      "to": "saga_p.exec"
+    },
+    {
+      "from": "saga_p.then",
+      "to": "saga_b.exec"
+    },
+    {
+      "from": "saga_b.then",
+      "to": "d_ret.exec"
+    },
+    {
+      "from": "ev_season.series_id",
+      "to": "se_digits.text"
+    },
+    {
+      "from": "se_digits.result",
+      "to": "if_se_id.condition"
+    },
+    {
+      "from": "ev_season.number",
+      "to": "se_n.number"
+    },
+    {
+      "from": "se_lang.language",
+      "to": "se_esc_l.text"
+    },
+    {
+      "from": "ev_season.series_id",
+      "to": "se_url.id"
+    },
+    {
+      "from": "se_esc_l.text",
+      "to": "se_url.l"
+    },
+    {
+      "from": "se_n.text",
+      "to": "se_url.n"
+    },
+    {
+      "from": "se_url.text",
+      "to": "se_get.path"
+    },
+    {
+      "from": "se_get.ok",
+      "to": "if_se_get.condition"
+    },
+    {
+      "from": "se_get.kind",
+      "to": "se_failed.kind"
+    },
+    {
+      "from": "se_get.message",
+      "to": "se_failed.message"
+    },
+    {
+      "from": "se_get.doc",
+      "to": "se_name_j.json"
+    },
+    {
+      "from": "se_name_j.json",
+      "to": "se_name.json"
+    },
+    {
+      "from": "se_get.doc",
+      "to": "se_overview_j.json"
+    },
+    {
+      "from": "se_overview_j.json",
+      "to": "se_overview.json"
+    },
+    {
+      "from": "se_get.doc",
+      "to": "se_poster_j.json"
+    },
+    {
+      "from": "se_poster_j.json",
+      "to": "se_poster.json"
+    },
+    {
+      "from": "se_poster.text",
+      "to": "se_poster_rec.path"
+    },
+    {
+      "from": "ep_none.list",
+      "to": "ep_clear.value"
+    },
+    {
+      "from": "se_get.doc",
+      "to": "ep_j.json"
+    },
+    {
+      "from": "ep_j.json",
+      "to": "ep_items.json"
+    },
+    {
+      "from": "ep_items.list",
+      "to": "ep_each.list"
+    },
+    {
+      "from": "ep_each.item",
+      "to": "ep_number_t_j.json"
+    },
+    {
+      "from": "ep_number_t_j.json",
+      "to": "ep_number_t.json"
+    },
+    {
+      "from": "ep_each.item",
+      "to": "ep_name_j.json"
+    },
+    {
+      "from": "ep_name_j.json",
+      "to": "ep_name.json"
+    },
+    {
+      "from": "ep_each.item",
+      "to": "ep_overview_j.json"
+    },
+    {
+      "from": "ep_overview_j.json",
+      "to": "ep_overview.json"
+    },
+    {
+      "from": "ep_each.item",
+      "to": "ep_still_j.json"
+    },
+    {
+      "from": "ep_still_j.json",
+      "to": "ep_still.json"
+    },
+    {
+      "from": "ep_number_t.text",
+      "to": "ep_number.text"
+    },
+    {
+      "from": "ep_still.text",
+      "to": "ep_still_rec.path"
+    },
+    {
+      "from": "ep_number.number",
+      "to": "ep_rec.number"
+    },
+    {
+      "from": "ep_overview.text",
+      "to": "ep_rec.overview"
+    },
+    {
+      "from": "ep_still_rec.record",
+      "to": "ep_rec.still"
+    },
+    {
+      "from": "ep_name.text",
+      "to": "ep_rec.title"
+    },
+    {
+      "from": "ep_rec.record",
+      "to": "ep_more.item"
+    },
+    {
+      "from": "ep_so_far.value",
+      "to": "ep_more.list"
+    },
+    {
+      "from": "ep_more.list",
+      "to": "ep_add.value"
+    },
+    {
+      "from": "episodes.value",
+      "to": "se_ret.episodes"
+    },
+    {
+      "from": "se_overview.text",
+      "to": "se_ret.overview"
+    },
+    {
+      "from": "se_poster_rec.record",
+      "to": "se_ret.poster"
+    },
+    {
+      "from": "se_name.text",
+      "to": "se_ret.title"
+    },
+    {
+      "from": "ev_season.then",
+      "to": "if_se_id.exec"
+    },
+    {
+      "from": "if_se_id.false",
+      "to": "se_unknown.exec"
+    },
+    {
+      "from": "if_se_id.true",
+      "to": "se_lang.exec"
+    },
+    {
+      "from": "se_lang.then",
+      "to": "se_get.exec"
+    },
+    {
+      "from": "se_get.then",
+      "to": "if_se_get.exec"
+    },
+    {
+      "from": "if_se_get.false",
+      "to": "se_failed.exec"
+    },
+    {
+      "from": "if_se_get.true",
+      "to": "ep_clear.exec"
+    },
+    {
+      "from": "ep_clear.then",
+      "to": "ep_each.exec"
+    },
+    {
+      "from": "ep_each.body",
+      "to": "ep_add.exec"
+    },
+    {
+      "from": "ep_each.done",
+      "to": "se_ret.exec"
+    },
+    {
+      "from": "ev_find.provider",
+      "to": "f_source.value"
+    },
+    {
+      "from": "ev_find.id",
+      "to": "f_bad.text"
+    },
+    {
+      "from": "f_bad.result",
+      "to": "if_f_bad.condition"
+    },
+    {
+      "from": "ev_find.id",
+      "to": "f_esc.text"
+    },
+    {
+      "from": "f_esc.text",
+      "to": "f_url.id"
+    },
+    {
+      "from": "f_src.value",
+      "to": "f_url.s"
+    },
+    {
+      "from": "f_url.text",
+      "to": "f_get.path"
+    },
+    {
+      "from": "f_get.ok",
+      "to": "if_f_get.condition"
+    },
+    {
+      "from": "f_get.kind",
+      "to": "f_failed.kind"
+    },
+    {
+      "from": "f_get.message",
+      "to": "f_failed.message"
+    },
+    {
+      "from": "ev_find.kind",
+      "to": "f_series.a"
+    },
+    {
+      "from": "ev_find.kind",
+      "to": "f_movie.a"
+    },
+    {
+      "from": "f_get.doc",
+      "to": "f_tv_j.json"
+    },
+    {
+      "from": "f_get.doc",
+      "to": "f_mv_j.json"
+    },
+    {
+      "from": "f_tv_j.json",
+      "to": "f_tv.json"
+    },
+    {
+      "from": "f_mv_j.json",
+      "to": "f_mv.json"
+    },
+    {
+      "from": "f_series.result",
+      "to": "f_tv_ok.a"
+    },
+    {
+      "from": "f_tv_j.ok",
+      "to": "f_tv_ok.b"
+    },
+    {
+      "from": "f_movie.result",
+      "to": "f_mv_ok.a"
+    },
+    {
+      "from": "f_mv_j.ok",
+      "to": "f_mv_ok.b"
+    },
+    {
+      "from": "f_mv_ok.result",
+      "to": "f_mv_id.condition"
+    },
+    {
+      "from": "f_mv.text",
+      "to": "f_mv_id.if_true"
+    },
+    {
+      "from": "f_tv_ok.result",
+      "to": "f_id.condition"
+    },
+    {
+      "from": "f_mv_id.value",
+      "to": "f_id.if_false"
+    },
+    {
+      "from": "f_tv.text",
+      "to": "f_id.if_true"
+    },
+    {
+      "from": "f_id.value",
+      "to": "f_ret.id"
+    },
+    {
+      "from": "ev_find.then",
+      "to": "f_source.exec"
+    },
+    {
+      "from": "f_source.case_1",
+      "to": "f_imdb.exec"
+    },
+    {
+      "from": "f_imdb.then",
+      "to": "if_f_bad.exec"
+    },
+    {
+      "from": "if_f_bad.true",
+      "to": "f_none.exec"
+    },
+    {
+      "from": "f_source.case_2",
+      "to": "f_tvdb.exec"
+    },
+    {
+      "from": "f_tvdb.then",
+      "to": "if_f_bad.exec"
+    },
+    {
+      "from": "f_source.default",
+      "to": "f_none.exec"
+    },
+    {
+      "from": "if_f_bad.false",
+      "to": "f_get.exec"
+    },
+    {
+      "from": "f_get.then",
+      "to": "if_f_get.exec"
+    },
+    {
+      "from": "if_f_get.false",
+      "to": "f_failed.exec"
+    },
+    {
+      "from": "if_f_get.true",
+      "to": "f_ret.exec"
+    },
+    {
+      "from": "ev_images.id",
+      "to": "im_digits.text"
+    },
+    {
+      "from": "im_digits.result",
+      "to": "if_im_id.condition"
+    },
+    {
+      "from": "ev_images.kind",
+      "to": "im_series.a"
+    },
+    {
+      "from": "im_series.result",
+      "to": "im_base.condition"
+    },
+    {
+      "from": "im_lang.lang",
+      "to": "im_il.l"
+    },
+    {
+      "from": "im_il.text",
+      "to": "im_esc.text"
+    },
+    {
+      "from": "im_base.value",
+      "to": "im_url.b"
+    },
+    {
+      "from": "ev_images.id",
+      "to": "im_url.id"
+    },
+    {
+      "from": "im_esc.text",
+      "to": "im_url.il"
+    },
+    {
+      "from": "im_url.text",
+      "to": "im_get.path"
+    },
+    {
+      "from": "im_get.ok",
+      "to": "if_im_get.condition"
+    },
+    {
+      "from": "im_get.kind",
+      "to": "im_failed.kind"
+    },
+    {
+      "from": "im_get.message",
+      "to": "im_failed.message"
+    },
+    {
+      "from": "im_get.doc",
+      "to": "im_p_j.json"
+    },
+    {
+      "from": "im_get.doc",
+      "to": "im_b_j.json"
+    },
+    {
+      "from": "im_get.doc",
+      "to": "im_l_j.json"
+    },
+    {
+      "from": "im_p_j.json",
+      "to": "im_p.list"
+    },
+    {
+      "from": "im_b_j.json",
+      "to": "im_b.list"
+    },
+    {
+      "from": "im_l_j.json",
+      "to": "im_l.list"
+    },
+    {
+      "from": "im_p.images",
+      "to": "im_pb.a"
+    },
+    {
+      "from": "im_b.images",
+      "to": "im_pb.b"
+    },
+    {
+      "from": "im_pb.list",
+      "to": "im_all.a"
+    },
+    {
+      "from": "im_l.images",
+      "to": "im_all.b"
+    },
+    {
+      "from": "im_all.list",
+      "to": "im_ret.images"
+    },
+    {
+      "from": "ev_images.then",
+      "to": "if_im_id.exec"
+    },
+    {
+      "from": "if_im_id.false",
+      "to": "im_unknown.exec"
+    },
+    {
+      "from": "if_im_id.true",
+      "to": "im_lang.exec"
+    },
+    {
+      "from": "im_lang.then",
+      "to": "im_get.exec"
+    },
+    {
+      "from": "im_get.then",
+      "to": "if_im_get.exec"
+    },
+    {
+      "from": "if_im_get.false",
+      "to": "im_failed.exec"
+    },
+    {
+      "from": "if_im_get.true",
+      "to": "im_p.exec"
+    },
+    {
+      "from": "im_p.then",
+      "to": "im_b.exec"
+    },
+    {
+      "from": "im_b.then",
+      "to": "im_l.exec"
+    },
+    {
+      "from": "im_l.then",
+      "to": "im_ret.exec"
+    },
+    {
+      "from": "ev_image.path",
+      "to": "ig_path_ok.text"
+    },
+    {
+      "from": "ev_image.size",
+      "to": "ig_size_ok.text"
+    },
+    {
+      "from": "ig_path_ok.result",
+      "to": "ig_ok.a"
+    },
+    {
+      "from": "ig_size_ok.result",
+      "to": "ig_ok.b"
+    },
+    {
+      "from": "ig_ok.result",
+      "to": "if_ig_ok.condition"
+    },
+    {
+      "from": "ev_image.path",
+      "to": "ig_ask.path"
+    },
+    {
+      "from": "ev_image.size",
+      "to": "ig_ask.size"
+    },
+    {
+      "from": "ig_ask.status",
+      "to": "ig_code.number"
+    },
+    {
+      "from": "ig_code.text",
+      "to": "ig_which.value"
+    },
+    {
+      "from": "ig_code.text",
+      "to": "ig_other_why.c"
+    },
+    {
+      "from": "ig_other_why.text",
+      "to": "ig_other.message"
+    },
+    {
+      "from": "ig_ask.headers",
+      "to": "ig_h.value"
+    },
+    {
+      "from": "ig_h.value",
+      "to": "ig_ct_j.json"
+    },
+    {
+      "from": "ig_ct_j.json",
+      "to": "ig_ct.json"
+    },
+    {
+      "from": "ig_ct.text",
+      "to": "ig_ct_ok.text"
+    },
+    {
+      "from": "ig_ct_ok.result",
+      "to": "if_ig_ct.condition"
+    },
+    {
+      "from": "ig_ct.text",
+      "to": "ig_not_why.c"
+    },
+    {
+      "from": "ig_not_why.text",
+      "to": "ig_not.message"
+    },
+    {
+      "from": "ig_ct.text",
+      "to": "ig_ret.content_type"
+    },
+    {
+      "from": "ig_ask.body",
+      "to": "ig_ret.data"
+    },
+    {
+      "from": "ig_try.error",
+      "to": "ig_down_why.e"
+    },
+    {
+      "from": "ig_down_why.text",
+      "to": "ig_down.message"
+    },
+    {
+      "from": "ev_image.then",
+      "to": "if_ig_ok.exec"
+    },
+    {
+      "from": "if_ig_ok.false",
+      "to": "ig_unknown.exec"
+    },
+    {
+      "from": "if_ig_ok.true",
+      "to": "ig_pace.exec"
+    },
+    {
+      "from": "ig_pace.then",
+      "to": "ig_try.exec"
+    },
+    {
+      "from": "ig_try.body",
+      "to": "ig_ask.exec"
+    },
+    {
+      "from": "ig_ask.then",
+      "to": "ig_which.exec"
+    },
+    {
+      "from": "ig_which.case_1",
+      "to": "ig_404.exec"
+    },
+    {
+      "from": "ig_which.case_2",
+      "to": "if_ig_ct.exec"
+    },
+    {
+      "from": "if_ig_ct.true",
+      "to": "ig_ret.exec"
+    },
+    {
+      "from": "if_ig_ct.false",
+      "to": "ig_not.exec"
+    },
+    {
+      "from": "ig_which.default",
+      "to": "ig_other.exec"
+    },
+    {
+      "from": "ig_try.catch",
+      "to": "ig_down.exec"
+    },
+    {
+      "from": "ev_videos.kind",
+      "to": "v_series.a"
+    },
+    {
+      "from": "v_series.result",
+      "to": "v_base.condition"
+    },
+    {
+      "from": "ev_videos.id",
+      "to": "v_id.text"
+    },
+    {
+      "from": "v_lang.language",
+      "to": "v_en.a"
+    },
+    {
+      "from": "v_lang.language",
+      "to": "v_two.item_1"
+    },
+    {
+      "from": "v_lang.language",
+      "to": "v_one.item_1"
+    },
+    {
+      "from": "v_en.result",
+      "to": "v_langs.condition"
+    },
+    {
+      "from": "v_two.list",
+      "to": "v_langs.if_false"
+    },
+    {
+      "from": "v_one.list",
+      "to": "v_langs.if_true"
+    },
+    {
+      "from": "v_none.list",
+      "to": "v_clear.value"
+    },
+    {
+      "from": "v_langs.value",
+      "to": "v_each_lang.list"
+    },
+    {
+      "from": "v_each_lang.item",
+      "to": "v_l.text"
+    },
+    {
+      "from": "v_base.value",
+      "to": "v_url.b"
+    },
+    {
+      "from": "v_id.text",
+      "to": "v_url.id"
+    },
+    {
+      "from": "v_l.text",
+      "to": "v_url.l"
+    },
+    {
+      "from": "v_url.text",
+      "to": "v_get.path"
+    },
+    {
+      "from": "v_get.ok",
+      "to": "if_v_get.condition"
+    },
+    {
+      "from": "v_get.kind",
+      "to": "v_failed.kind"
+    },
+    {
+      "from": "v_get.message",
+      "to": "v_failed.message"
+    },
+    {
+      "from": "v_none.list",
+      "to": "vx_clear.value"
+    },
+    {
+      "from": "v_get.doc",
+      "to": "v_results_j.json"
+    },
+    {
+      "from": "v_results_j.json",
+      "to": "v_results.json"
+    },
+    {
+      "from": "v_results.list",
+      "to": "v_each.list"
+    },
+    {
+      "from": "v_each.item",
+      "to": "v_site_j.json"
+    },
+    {
+      "from": "v_site_j.json",
+      "to": "v_site.json"
+    },
+    {
+      "from": "v_each.item",
+      "to": "v_type_j.json"
+    },
+    {
+      "from": "v_type_j.json",
+      "to": "v_type.json"
+    },
+    {
+      "from": "v_each.item",
+      "to": "v_key_j.json"
+    },
+    {
+      "from": "v_key_j.json",
+      "to": "v_key.json"
+    },
+    {
+      "from": "v_each.item",
+      "to": "v_name_j.json"
+    },
+    {
+      "from": "v_name_j.json",
+      "to": "v_name.json"
+    },
+    {
+      "from": "v_each.item",
+      "to": "v_language_j.json"
+    },
+    {
+      "from": "v_language_j.json",
+      "to": "v_language.json"
+    },
+    {
+      "from": "v_each.item",
+      "to": "v_official_t_j.json"
+    },
+    {
+      "from": "v_official_t_j.json",
+      "to": "v_official_t.json"
+    },
+    {
+      "from": "v_site.text",
+      "to": "v_youtube.a"
+    },
+    {
+      "from": "v_type.text",
+      "to": "v_trailer.a"
+    },
+    {
+      "from": "v_type.text",
+      "to": "v_teaser.a"
+    },
+    {
+      "from": "v_trailer.result",
+      "to": "v_kind_ok.a"
+    },
+    {
+      "from": "v_teaser.result",
+      "to": "v_kind_ok.b"
+    },
+    {
+      "from": "v_youtube.result",
+      "to": "v_take.a"
+    },
+    {
+      "from": "v_kind_ok.result",
+      "to": "v_take.b"
+    },
+    {
+      "from": "v_take.result",
+      "to": "if_v_take.condition"
+    },
+    {
+      "from": "v_official_t.text",
+      "to": "v_official.a"
+    },
+    {
+      "from": "v_trailer.result",
+      "to": "v_kind.condition"
+    },
+    {
+      "from": "v_official.result",
+      "to": "v_r_off.condition"
+    },
+    {
+      "from": "v_trailer.result",
+      "to": "v_r_kind.condition"
+    },
+    {
+      "from": "v_r_off.value",
+      "to": "v_rank.a"
+    },
+    {
+      "from": "v_r_kind.value",
+      "to": "v_rank.b"
+    },
+    {
+      "from": "v_key.text",
+      "to": "v_rec.key"
+    },
+    {
+      "from": "v_kind.value",
+      "to": "v_rec.kind"
+    },
+    {
+      "from": "v_language.text",
+      "to": "v_rec.language"
+    },
+    {
+      "from": "v_name.text",
+      "to": "v_rec.name"
+    },
+    {
+      "from": "v_official.result",
+      "to": "v_rec.official"
+    },
+    {
+      "from": "v_rank.result",
+      "to": "v_rec.rank"
+    },
+    {
+      "from": "v_rec.record",
+      "to": "vx_more.item"
+    },
+    {
+      "from": "vx_so_far.value",
+      "to": "vx_more.list"
+    },
+    {
+      "from": "vx_more.list",
+      "to": "vx_add.value"
+    },
+    {
+      "from": "vx_all.value",
+      "to": "vx_sorted.list"
+    },
+    {
+      "from": "v_so_far.value",
+      "to": "v_more.a"
+    },
+    {
+      "from": "vx_sorted.list",
+      "to": "v_more.b"
+    },
+    {
+      "from": "v_more.list",
+      "to": "v_add.value"
+    },
+    {
+      "from": "videos.value",
+      "to": "v_ret.videos"
+    },
+    {
+      "from": "ev_videos.then",
+      "to": "v_lang.exec"
+    },
+    {
+      "from": "v_lang.then",
+      "to": "v_clear.exec"
+    },
+    {
+      "from": "v_clear.then",
+      "to": "v_each_lang.exec"
+    },
+    {
+      "from": "v_each_lang.body",
+      "to": "v_get.exec"
+    },
+    {
+      "from": "v_get.then",
+      "to": "if_v_get.exec"
+    },
+    {
+      "from": "if_v_get.false",
+      "to": "v_failed.exec"
+    },
+    {
+      "from": "if_v_get.true",
+      "to": "vx_clear.exec"
+    },
+    {
+      "from": "vx_clear.then",
+      "to": "v_each.exec"
+    },
+    {
+      "from": "v_each.body",
+      "to": "if_v_take.exec"
+    },
+    {
+      "from": "if_v_take.true",
+      "to": "vx_add.exec"
+    },
+    {
+      "from": "v_each.done",
+      "to": "v_add.exec"
+    },
+    {
+      "from": "v_each_lang.done",
+      "to": "v_ret.exec"
+    },
+    {
+      "from": "ck_get.ok",
+      "to": "if_ck.condition"
+    },
+    {
+      "from": "ck_get.kind",
+      "to": "ck_401.a"
+    },
+    {
+      "from": "ck_401.result",
+      "to": "if_ck_401.condition"
+    },
+    {
+      "from": "ck_get.message",
+      "to": "ck_down_why.e"
+    },
+    {
+      "from": "ck_down_why.text",
+      "to": "ck_down.message"
+    },
+    {
+      "from": "ev_check.then",
+      "to": "ck_get.exec"
+    },
+    {
+      "from": "ck_get.then",
+      "to": "if_ck.exec"
+    },
+    {
+      "from": "if_ck.true",
+      "to": "ck_ok.exec"
+    },
+    {
+      "from": "if_ck.false",
+      "to": "if_ck_401.exec"
+    },
+    {
+      "from": "if_ck_401.true",
+      "to": "ck_key.exec"
+    },
+    {
+      "from": "if_ck_401.false",
+      "to": "ck_down.exec"
+    }
+  ]
+}

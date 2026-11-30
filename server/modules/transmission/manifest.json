@@ -1,0 +1,20 @@
+{
+  "protocol": 1,
+  "id": "client.transmission",
+  "version": "1.0.0",
+  "name": "Transmission",
+  "description": "Confie les liens magnet à un Transmission que vous faites tourner vous-même, puis copie les fichiers terminés dans la bibliothèque choisie. Le serveur ne rejoint jamais le réseau pair-à-pair : c'est votre client qui le fait, et il garde ses fichiers.",
+  "category": "acquisition",
+  "support": "experimental",
+  "requires": ["downloads"],
+  "program": "transmission",
+  "capabilities": {
+    "network_configured": { "setting": "url", "why": "l'interface de contrôle de votre Transmission" }
+  },
+  "settings": [
+    { "key": "url", "label": "Adresse de Transmission", "help": "Par exemple http://192.168.1.10:9091. Ce module ne peut joindre que cette adresse.", "type": "text", "required": true },
+    { "key": "username", "label": "Identifiant", "type": "text" },
+    { "key": "password", "label": "Mot de passe", "type": "secret" },
+    { "key": "local_folder", "label": "Dossier des téléchargements, vu par ce serveur", "help": "Le dossier où Transmission enregistre, tel que ce serveur le voit. ProtoFlix n'y lit que les fichiers terminés, et ne les modifie pas.", "type": "text", "required": true }
+  ]
+}

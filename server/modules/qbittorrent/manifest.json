@@ -1,0 +1,20 @@
+{
+  "protocol": 1,
+  "id": "client.qbittorrent",
+  "version": "1.0.0",
+  "name": "qBittorrent",
+  "description": "Confie les liens magnet à un qBittorrent que vous faites tourner vous-même, puis copie les fichiers terminés dans la bibliothèque choisie. Le serveur ne rejoint jamais le réseau pair-à-pair : c'est votre client qui le fait, et il garde ses fichiers.",
+  "category": "acquisition",
+  "support": "experimental",
+  "requires": ["downloads"],
+  "program": "qbittorrent",
+  "capabilities": {
+    "network_configured": { "setting": "url", "why": "l'interface web de votre qBittorrent" }
+  },
+  "settings": [
+    { "key": "url", "label": "Adresse de qBittorrent", "help": "Son interface web, par exemple http://192.168.1.10:8080. Ce module ne peut joindre que cette adresse.", "type": "text", "required": true },
+    { "key": "username", "label": "Identifiant", "type": "text" },
+    { "key": "password", "label": "Mot de passe", "type": "secret" },
+    { "key": "local_folder", "label": "Dossier des téléchargements, vu par ce serveur", "help": "Le dossier où qBittorrent enregistre, tel que ce serveur le voit. ProtoFlix n'y lit que les fichiers terminés, et ne les modifie pas.", "type": "text", "required": true }
+  ]
+}

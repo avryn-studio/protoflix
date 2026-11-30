@@ -1,0 +1,128 @@
+.panel {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+
+.ask {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.ask:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.ask:disabled {
+  color: var(--text-muted);
+  cursor: progress;
+}
+
+.view {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.verdict {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.verdict[data-verdict='stalled'] {
+  color: var(--warning);
+}
+
+.verdict[data-verdict='smooth'] {
+  color: var(--success);
+}
+
+.quiet {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.findings {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  font-size: var(--fs-sm);
+}
+
+.finding p {
+  margin: 0;
+}
+
+.icon {
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
+/* The severity colours the cause's icon, nothing else. */
+.finding[data-severity='problem'] .icon {
+  color: var(--danger);
+}
+
+.finding[data-severity='warning'] .icon {
+  color: var(--warning);
+}
+
+.finding[data-severity='info'] .icon {
+  color: var(--info);
+}
+
+.cause {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-bottom: 2px !important;
+}
+
+.fix {
+  margin-top: var(--sp-1) !important;
+  color: var(--text-secondary);
+}
+
+.measures {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.measures div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.measures dt {
+  color: var(--text-muted);
+}
+
+.measures dd {
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: right;
+}

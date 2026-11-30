@@ -1,0 +1,913 @@
+package transcoding
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/storage"
+)
+
+// Error is a refusal with a stable API code.
+type Error struct {
+	Code   string
+	Status int
+	Msg    string
+}
+
+func (e *Error) Error() string { return e.Msg }
+
+// ErrorCode is the API code.
+func (e *Error) ErrorCode() string { return e.Code }
+
+// HTTPStatus is the HTTP status.
+func (e *Error) HTTPStatus() int { return e.Status }
+
+// Refusals (never a silent queue for interactive playback, §5).
+var (
+	ErrBusy     = &Error{"resources_exhausted", 503, "too many conversions are running on the server"}
+	ErrDiskFull = &Error{"resources_exhausted", 503, "not enough free space for temporary segments"}
+	ErrStart    = &Error{"transcode_failed", 502, "the media conversion could not start"}
+	// ErrStopped: the session was stopped or replaced (a seek, another start)
+	// while its conversion was starting; the newer one serves the player.
+	ErrStopped = &Error{"session_stopped", 409, "the session was stopped while its conversion started"}
+)
+
+// Options configure a Manager.
+type Options struct {
+	Dir        string // working root, emptied at startup
+	MaxRuns    int    // concurrent runs; default 4
+	MaxEncodes int    // of which video encodes; default 1 per 4 CPUs, at least 1
+	// Hybrid: where the card allows it (Hardware.HybridDecode), encodes
+	// beyond MaxEncodes, decoded on the processor; a quarter of the logical
+	// processors at most, at least 1. Off by default: the administrator's
+	// choice (SetHybrid, playback.TranscodeSettings), or PROTOFLIX_TRANSCODE_HYBRID.
+	Hybrid      bool
+	MinFree     int64         // free bytes required to start; default 2 GiB
+	MaxRunBytes int64         // a run stops past this size; default 40 GiB
+	FirstOutput time.Duration // wait for the first segment; default 30 s
+	StallAfter  time.Duration // no progress: stopped; default 2 min
+	WatchEvery  time.Duration // supervision period; default 5 s
+	Logger      *slog.Logger
+	// Free reads the space left; default storage.FreeBytes (tests).
+	Free func(dir string) (int64, bool)
+}
+
+// How far a run works ahead of the player: past pauseAhead it waits, under
+// resumeAhead it goes on. The gap leaves it long stretches without working.
+const (
+	pauseAhead  = 60 * time.Second
+	resumeAhead = 30 * time.Second
+)
+
+type entry struct {
+	softwareFallback bool
+	// What the player last said: position, when, and whether it was moving.
+	// Without news, a moving player is assumed to go on at real time, so a
+	// client that reports nothing never starves.
+	clientPos   time.Duration
+	clientAt    time.Time
+	clientStill bool
+	clientKnown bool
+	encode      bool
+	soft        bool // its video is encoded on the processor
+	hybrid      bool // decoded on the processor, encoded by the card (Options.Hybrid)
+	// cpu: all on the processor because the card was full and its memory had
+	// no room for one more hybrid (Hardware.HybridMax, Hardware.HybridRoom).
+	cpu bool
+	// cost: its share of the card (Hardware.EncodeCost), 0 when not counted.
+	cost   float64
+	gen    int
+	dir    string
+	run    Run
+	capped bool
+	// "Never pause" (keepup.go): the spec of the current run, the media time
+	// the playlist starts at, the part of the playlist being written and the
+	// rung it is at, the parts before it, when the current part is measured
+	// from, its speed, and the playlist last joined (size, time, part).
+	spec    Spec
+	base    time.Duration
+	part    int
+	rung    int
+	kept    []playlistPart
+	settled time.Time
+	meter   speedMeter
+	plSize  int64
+	plTime  time.Time
+	plPart  int
+	closed  bool // stopped or replaced: no part may start
+	// switching: between two parts; the session's output is not over.
+	switching bool
+	// noGain: behind, but no smaller size would keep up (said once).
+	noGain bool
+	failed bool // a part could not start: the session's output ends there
+}
+
+// Manager owns the runs and their directories, one per playback session.
+type Manager struct {
+	engine Engine
+	o      Options
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	// ready closes when the self-test and the hardware detection are done:
+	// canEncode and hardware are set before, and never change after.
+	ready     chan struct{}
+	canEncode atomic.Bool
+	hybrid    atomic.Bool // Options.Hybrid, then SetHybrid
+	hardware  Hardware
+	// costed: the card's encodes are counted by Hardware.EncodeCost (its own
+	// MaxEncodes, not the administrator's).
+	costed bool
+	woken  atomic.Int64 // last Wake, in Unix nanoseconds
+
+	mu       sync.Mutex
+	sessions map[id.ID]*entry
+	wg       sync.WaitGroup
+	// plMu: one joined playlist written at a time (keepup.go).
+	plMu sync.Mutex
+}
+
+// NewManager prepares the working root and removes what a previous process
+// left there. Runs live until Stop or Shutdown, not until a request ends.
+// sessionFolder is the form of id.ID.String(), the name of a session's folder.
+var sessionFolder = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func NewManager(engine Engine, o Options) (*Manager, error) {
+	autoRuns := o.MaxRuns <= 0
+	if autoRuns {
+		o.MaxRuns = 4
+	}
+	autoEncodes := o.MaxEncodes <= 0
+	if autoEncodes {
+		o.MaxEncodes = max(runtime.NumCPU()/4, 1)
+	}
+	if o.MinFree <= 0 {
+		o.MinFree = 2 << 30
+	}
+	if o.MaxRunBytes <= 0 {
+		o.MaxRunBytes = 40 << 30
+	}
+	if o.FirstOutput <= 0 {
+		o.FirstOutput = 30 * time.Second
+	}
+	if o.StallAfter <= 0 {
+		o.StallAfter = 2 * time.Minute
+	}
+	if o.WatchEvery <= 0 {
+		o.WatchEvery = 5 * time.Second
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	if o.Free == nil {
+		o.Free = storage.FreeBytes
+	}
+	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
+		return nil, fmt.Errorf("transcoding: %w", err)
+	}
+	olds, err := os.ReadDir(o.Dir)
+	if err != nil {
+		return nil, fmt.Errorf("transcoding: %w", err)
+	}
+	for _, d := range olds {
+		// Only what the manager itself leaves behind: this folder is a setting,
+		// and may have been pointed at something else.
+		if !sessionFolder.MatchString(d.Name()) {
+			o.Logger.Warn("transcoding: unknown entry left in the conversion folder", slog.String("name", d.Name()))
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(o.Dir, d.Name())); err != nil {
+			o.Logger.Warn("transcoding: leftover not removed", slog.String("name", d.Name()), slog.Any("error", err))
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &Manager{engine: engine, o: o, ctx: ctx, cancel: cancel, sessions: map[id.ID]*entry{}, ready: make(chan struct{})}
+	m.hybrid.Store(o.Hybrid)
+	// In the background: timing the encoder takes up to 30 s, and the server
+	// should answer meanwhile (a first install opens its page at once). What
+	// needs the result waits for it (Hardware, CanEncodeVideo, Start).
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		defer close(m.ready)
+		m.detect(autoEncodes, autoRuns)
+	}()
+	return m, nil
+}
+
+// detect runs the encoder's self-test and finds the hardware chain.
+func (m *Manager) detect(autoEncodes, autoRuns bool) {
+	engine, o := m.engine, m.o
+	test, done := context.WithTimeout(m.ctx, 30*time.Second)
+	defer done()
+	if err := engine.SelfTest(test); err != nil {
+		o.Logger.Warn("transcoding: video encoding unavailable: files needing it will be refused", slog.Any("error", err))
+	} else {
+		m.canEncode.Store(true)
+	}
+	m.hardware = engine.Hardware(test)
+	if m.hardware.Name == "" && m.hardware.MaxHeight > 0 {
+		o.Logger.Info("transcoding: software encoder timed", slog.Int("max_height", m.hardware.MaxHeight),
+			slog.Float64("encode_mpx_s", math.Round(m.hardware.SoftwareEncode/1e5)/10),
+			slog.Float64("encode_faster1_mpx_s", math.Round(m.hardware.SoftwareEncodeFaster[0]/1e5)/10),
+			slog.Float64("encode_faster2_mpx_s", math.Round(m.hardware.SoftwareEncodeFaster[1]/1e5)/10),
+			slog.Float64("decode_h264_mpx_s", math.Round(m.hardware.SoftwareDecode["h264"]/1e5)/10),
+			slog.Float64("decode_hevc_mpx_s", math.Round(m.hardware.SoftwareDecode["hevc"]/1e5)/10),
+			slog.Float64("decode_hevc8_mpx_s", math.Round(m.hardware.SoftwareDecode["hevc8"]/1e5)/10),
+			slog.Float64("scale_mpx_s", math.Round(m.hardware.SoftwareScale/1e5)/10),
+			slog.Float64("tone_mpx_s", math.Round(m.hardware.SoftwareTone/1e5)/10))
+	}
+	if m.hardware.Name != "" {
+		o.Logger.Info("transcoding: hardware chain", slog.String("name", m.hardware.Name), slog.Bool("tone_map", m.hardware.ToneMap),
+			slog.Bool("tone_filter", m.hardware.ToneFilter), slog.Bool("tone_filter_hlg", m.hardware.ToneFilterHLG), slog.Bool("tone_filter_dynamic", m.hardware.ToneFilterDynamic),
+			slog.Bool("tone_filter_dovi", m.hardware.ToneFilterDoVi), slog.Bool("tone_filter_cuda", m.hardware.ToneFilterCUDA), slog.Bool("tone_filter_vulkan", m.hardware.ToneFilterVulkan), slog.Bool("tone_filter_vulkan_vaapi", m.hardware.ToneFilterVulkanVAAPI), slog.Bool("tone_filter_vulkan_vaapi_direct", m.hardware.ToneFilterVulkanVAAPIDirect), slog.String("va_drivers", m.hardware.VADrivers), slog.Bool("low_power", m.hardware.LowPower), slog.Bool("low_power_hevc", m.hardware.LowPowerHEVC), slog.Bool("deinterlace_card", m.hardware.DeinterlaceCard), slog.Bool("encoder_qsv", m.hardware.EncoderQSV), slog.Bool("card_tone_dovi", m.hardware.CardToneDoVi), slog.Bool("hevc_height16", m.hardware.HEVCHeight16), slog.Int64("hevc_max_bitrate", m.hardware.HEVCMaxBitrate), slog.Bool("encodes_hevc", m.hardware.EncodesHEVC), slog.Bool("keeps_hdr10", m.hardware.KeepsHDR10),
+			slog.Bool("decodes", m.hardware.Decodes != nil))
+		m.canEncode.Store(true)
+		if autoEncodes && m.hardware.MaxEncodes > 0 {
+			m.mu.Lock()
+			m.o.MaxEncodes = m.hardware.MaxEncodes
+			m.costed = m.hardware.EncodeCost != nil
+			// Room for the copies (audio converted only) beside the encodes.
+			// Hybrid's room is kept whether it is on now or not: it can be
+			// turned on while the server runs.
+			if autoRuns && m.o.MaxRuns < m.o.MaxEncodes+m.hybridCap()+2 {
+				m.o.MaxRuns = m.o.MaxEncodes + m.hybridCap() + 2
+			}
+			m.mu.Unlock()
+		}
+	}
+}
+
+// Start begins (or, for a seek or a track change, replaces) the run of a
+// session and waits for its first segment, so that the playlist is
+// playable when the client receives its URL.
+func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
+	select {
+	case <-m.ready:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if spec.Encode != nil {
+		enc := *spec.Encode
+		enc.Hardware = m.hardware.Name
+		enc.ZScale = m.hardware.SoftToneMap // the filters it tried are zscale's
+		enc.CardTones = m.hardware.ToneFilterCUDA || m.hardware.ToneFilterVulkan || m.hardware.ToneFilterVulkanVAAPI
+		enc.CardTonesVAAPI = m.hardware.ToneFilterVulkanVAAPI && !m.hardware.ToneFilterVulkan
+		enc.CardTonesVAAPIDirect = enc.CardTonesVAAPI && m.hardware.ToneFilterVulkanVAAPIDirect
+		enc.LowPower, enc.LowPowerHEVC = m.hardware.LowPower, m.hardware.LowPowerHEVC
+		enc.CardDeinterlace = m.hardware.DeinterlaceCard
+		enc.QSV = m.hardware.EncoderQSV
+		enc.CardTonesDoVi = m.hardware.CardToneDoVi
+		enc.FrameQueue1 = m.hardware.FrameQueue1
+		if m.hardware.HEVCHeight16 && (enc.HEVC || enc.KeepHDR) {
+			enc.Height -= enc.Height % 16 // Hardware.HEVCHeight16
+		}
+		spec.Encode = &enc
+	}
+	m.mu.Lock()
+	prev := m.sessions[sessionID]
+	if prev == nil && len(m.sessions) >= m.o.MaxRuns {
+		m.mu.Unlock()
+		return ErrBusy
+	}
+	hybridStart, cpuStart := false, false
+	if spec.Encode != nil && prev != nil && prev.hybrid {
+		// A seek in a hybrid run stays one: the card is still full.
+		enc := *spec.Encode
+		enc.HWDecode, enc.Hybrid = false, true
+		spec.Encode = &enc
+		hybridStart = true
+	}
+	if spec.Encode != nil && prev != nil && prev.cpu {
+		// And one all on the processor stays there.
+		if s, ok := m.cpuSpec(spec); ok {
+			spec, cpuStart = s, true
+		}
+	}
+	cost := m.encodeCost(spec)
+	if spec.Encode != nil && (prev == nil || !prev.encode) {
+		card, hybrid, proc, load := 0, 0, 0, 0.0
+		for _, e := range m.sessions {
+			switch {
+			case e.hybrid:
+				hybrid++
+				proc++
+			case e.cpu:
+				proc++
+			case e.encode:
+				card++
+			}
+			load += e.cost
+		}
+		if card >= m.o.MaxEncodes || load+cost > 1+costSlack {
+			// The card is full. With Options.Hybrid, this one is decoded on the
+			// processor, a quarter of the processors at most; and where the card
+			// counts its share (EncodeCost), only if that still fits.
+			if !m.canHybrid(spec) || proc >= m.hybridMax() || load+cost > 1+costSlack {
+				m.mu.Unlock()
+				return ErrBusy
+			}
+			if limit := m.hardware.HybridMax; limit > 0 && hybrid >= limit {
+				// Its memory has no room for another encoder either: all on
+				// the processor, rather than a conversion that fails.
+				s, ok := m.cpuSpec(spec)
+				if !ok {
+					m.mu.Unlock()
+					return ErrBusy
+				}
+				spec, cpuStart, cost = s, true, 0
+			} else {
+				enc := *spec.Encode
+				enc.HWDecode, enc.Hybrid = false, true
+				spec.Encode = &enc
+				hybridStart = true
+			}
+		}
+	}
+	// Several on the processor at once: x264's lighter setting for this one,
+	// so that each keeps up. Alone, the usual one: 30 s of 4K came out at
+	// 2.5 times real time on a Ryzen 5 5600H, and its picture is the best
+	// measured (subme=3:trellis=1:me=dia, engine/ffmpeg/README.md, 2026-11-29;
+	// rc-lookahead=20 since 2026-11-30).
+	soft := spec.Encode != nil && spec.Encode.Hardware == ""
+	if soft && spec.Encode.Faster < 1 {
+		for sid, o := range m.sessions {
+			if sid != sessionID && o.soft {
+				enc := *spec.Encode
+				enc.Faster = 1
+				spec.Encode = &enc
+				break
+			}
+		}
+	}
+	gen := 1
+	if prev != nil {
+		gen = prev.gen + 1
+	}
+	// A seek after the size was lowered keeps it lower (keepup.go).
+	rung := 0
+	if prev != nil && spec.KeepUp != nil && prev.rung > 0 && prev.rung < len(spec.KeepUp.Rungs) {
+		rung = prev.rung
+		spec = withRung(spec, rung)
+	}
+	e := &entry{encode: spec.Encode != nil, soft: soft, hybrid: hybridStart, cpu: cpuStart, cost: cost, softwareFallback: cpuStart,
+		gen: gen, dir: filepath.Join(m.o.Dir, sessionID.String(), strconv.Itoa(gen)), rung: rung}
+	m.sessions[sessionID] = e
+	m.mu.Unlock()
+
+	if hybridStart && prev == nil && m.hardware.HybridRoom != nil {
+		// Asked outside the lock (nvidia-smi takes tens of milliseconds); the
+		// place is already held, as a hybrid or, without room, on the processor.
+		room, cancel := context.WithTimeout(ctx, 2*time.Second)
+		ok := m.hardware.HybridRoom(room)
+		cancel()
+		if !ok {
+			s, soft := m.cpuSpec(spec)
+			m.mu.Lock()
+			if soft {
+				spec = s
+				e.hybrid, e.cpu, e.soft, e.cost, e.softwareFallback = false, true, true, 0, true
+			}
+			m.mu.Unlock()
+			if !soft {
+				m.mu.Lock()
+				if m.sessions[sessionID] == e {
+					delete(m.sessions, sessionID)
+				}
+				m.mu.Unlock()
+				return ErrBusy
+			}
+			m.o.Logger.InfoContext(ctx, "transcoding: no room on the card for a hybrid conversion, all on the processor")
+		}
+	}
+
+	if prev != nil {
+		m.mu.Lock()
+		old := prev.run
+		m.mu.Unlock()
+		if a, ok := old.(Abandoner); ok {
+			a.Abandon()
+		}
+		// Behind: the new run writes in a folder of its own, and a killed
+		// process takes 23 to 47 ms to end in 4K (its memory freed). A card's
+		// run is waited for first: its encoding sessions are counted.
+		m.finishThen(prev, true)
+	}
+	fail := func(err error) error {
+		m.mu.Lock()
+		current := m.sessions[sessionID] == e
+		if current {
+			delete(m.sessions, sessionID)
+		}
+		m.mu.Unlock()
+		// A run replaced by a newer seek takes only its own folder: the session's whole folder would
+		// take the newer run's playlist with it (audit V1, 11.3).
+		if current {
+			_ = os.RemoveAll(filepath.Join(m.o.Dir, sessionID.String()))
+		} else {
+			_ = os.RemoveAll(e.dir)
+		}
+		return err
+	}
+	if free, known := m.o.Free(m.o.Dir); known && free < m.o.MinFree {
+		return fail(ErrDiskFull)
+	}
+	if err := os.MkdirAll(e.dir, 0o700); err != nil {
+		return fail(fmt.Errorf("transcoding: %w", err))
+	}
+	err := m.launch(ctx, e, spec)
+	if err != nil && spec.Encode != nil && spec.Encode.QSV && ctx.Err() == nil && !errors.Is(err, ErrUnreadable) && !errors.Is(err, ErrStopped) {
+		// QSV first gives way to VAAPI's encoder on the same card, the chain
+		// otherwise unchanged: the processor is the last resort.
+		m.o.Logger.WarnContext(ctx, "transcoding: QSV failed, encoding through VAAPI", slog.Any("error", err))
+		enc := *spec.Encode
+		enc.QSV = false
+		spec.Encode = &enc
+		err = m.relaunch(ctx, sessionID, e, spec)
+	}
+	if soft, ok := m.softwareSpec(spec); err != nil && ok && ctx.Err() == nil && !errors.Is(err, ErrUnreadable) && !errors.Is(err, ErrStopped) {
+		// The film should still play: a driver, a busy block or an odd stream
+		// can stop the hardware where the processor goes through.
+		m.o.Logger.WarnContext(ctx, "transcoding: hardware chain failed, falling back to software", slog.Any("error", err))
+		if err = m.relaunch(ctx, sessionID, e, soft); err == nil {
+			m.mu.Lock()
+			e.softwareFallback = true
+			m.mu.Unlock()
+		}
+	}
+	if err != nil {
+		return fail(err)
+	}
+	return nil
+}
+
+// relaunch tries a run again in e's folder, emptied and made anew, if the
+// session still has e. Stopped or replaced meanwhile (Stop, a seek), its folder
+// is being removed: a run started there failed on the folder gone ("chdir: no
+// such file or directory", seen once on the laptop), or would be left running
+// with nobody to stop it.
+func (m *Manager) relaunch(ctx context.Context, sessionID id.ID, e *entry, spec Spec) error {
+	m.mu.Lock()
+	gone := m.sessions[sessionID] != e || e.closed
+	m.mu.Unlock()
+	if gone {
+		return ErrStopped
+	}
+	_ = os.RemoveAll(e.dir)
+	if err := os.MkdirAll(e.dir, 0o700); err != nil {
+		return fmt.Errorf("transcoding: %w", err)
+	}
+	return m.launch(ctx, e, spec)
+}
+
+// softwareSpec is the same conversion without the hardware chain, if the
+// processor can do all of it.
+func (m *Manager) softwareSpec(spec Spec) (Spec, bool) {
+	if spec.Encode == nil || spec.Encode.Hardware == "" || ((spec.Encode.ToneMap || spec.Encode.KeepHDR) && !m.hardware.SoftToneMap) {
+		return spec, false
+	}
+	enc := *spec.Encode
+	enc.Hardware, enc.HWDecode, enc.Hybrid = "", false, false
+	if enc.KeepHDR {
+		// HDR is only kept on the card: the processor maps it to SDR, or the
+		// H.264 it makes would show the HDR picture washed out.
+		enc.KeepHDR, enc.ToneMap, enc.ToneFilter = false, true, m.hardware.ToneFilter
+		enc.ToneDynamic = m.hardware.ToneFilterDynamic
+	}
+	enc.SoftToneMap = enc.ToneMap
+	spec.Encode = &enc
+	return spec, true
+}
+
+// launch starts a run and waits for its first segment.
+func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
+	run, err := m.engine.Start(m.ctx, spec, e.dir)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	if e.closed {
+		// Stopped or replaced while it started: finishThen saw the run before
+		// this one, and will not stop this one.
+		m.mu.Unlock()
+		run.Stop()
+		<-run.Done()
+		return ErrStopped
+	}
+	e.run, e.spec, e.base = run, spec, run.Offset()
+	m.mu.Unlock()
+	m.wg.Add(1)
+	go m.watch(e, run)
+	wait := m.o.FirstOutput
+	if spec.Encode != nil {
+		wait *= 3 // the first segment is encoded, not copied
+	}
+	if err := m.waitFirstOutput(ctx, e.dir, run, wait); err != nil {
+		run.Stop()
+		<-run.Done()
+		return err
+	}
+	return nil
+}
+
+// waitFirstOutput returns once a segment and the playlist exist.
+func (m *Manager) waitFirstOutput(ctx context.Context, dir string, run Run, wait time.Duration) error {
+	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
+	// Looked at every 5 ms: at 50, a start or a seek waited 25 ms on average
+	// for nothing, a sixth of the 160 ms a sound-only conversion takes to
+	// its first segment (engine/ffmpeg/README.md, 2026-11-29). A glob and a
+	// stat, for a second at most.
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if playable(dir) {
+			return nil
+		}
+		select {
+		case <-run.Done():
+			if playable(dir) {
+				return nil // a short file ended before the first look
+			}
+			if err := run.Err(); err != nil {
+				return err
+			}
+			return ErrStart
+		case <-deadline.C:
+			return ErrStart
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+func playable(dir string) bool {
+	matches, _ := filepath.Glob(filepath.Join(dir, "seg*.m4s"))
+	if len(matches) == 0 {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, PlaylistName))
+	return err == nil
+}
+
+// watch stops a run that stops progressing or outgrows its budget.
+func (m *Manager) watch(e *entry, run Run) {
+	defer m.wg.Done()
+	t := time.NewTicker(m.o.WatchEvery)
+	defer t.Stop()
+	last, since := time.Duration(-1), time.Now()
+	started := time.Now()
+	paused := false
+	for {
+		select {
+		case <-run.Done():
+			// A run that ends by itself with an error left its viewer waiting
+			// without a word in the log (a card out of memory, 2026-11-29): its
+			// command and FFmpeg's last words, said once.
+			if err := run.Err(); err != nil {
+				m.o.Logger.Warn("transcoding: the run ended with an error", slog.Any("error", err))
+			}
+			return
+		case <-t.C:
+		}
+		if p, ok := run.(Pauser); ok {
+			switch ahead := run.Offset() + run.Position() - m.playerAt(e, run, started); {
+			case !paused && ahead > pauseAhead:
+				p.Pause()
+				paused = true
+			case paused && ahead < resumeAhead:
+				p.Resume()
+				paused = false
+				since = time.Now()
+			}
+		}
+		if m.keepUpCheck(e, run, time.Now(), paused) {
+			return // replaced by a part at a lower size, watched in turn
+		}
+		if p := run.Position(); paused || p != last {
+			last, since = p, time.Now()
+		} else if time.Since(since) > m.o.StallAfter {
+			m.o.Logger.Warn("transcoding: no progress, stopping the run")
+			run.Stop()
+			return
+		}
+		// The disk may be far smaller than the budget, and shared: a small
+		// server must not fill up during a film.
+		if free, known := m.o.Free(m.o.Dir); known && free < m.o.MinFree {
+			m.o.Logger.Warn("transcoding: disk nearly full, stopping the run")
+			m.mu.Lock()
+			e.capped = true
+			m.mu.Unlock()
+			run.Stop()
+			return
+		}
+		if dirSize(e.dir) > m.o.MaxRunBytes {
+			// Segments so far stay playable; a seek starts a fresh run.
+			m.o.Logger.Warn("transcoding: run reached its size budget")
+			m.mu.Lock()
+			e.capped = true
+			m.mu.Unlock()
+			run.Stop()
+			return
+		}
+	}
+}
+
+// playerAt estimates where the player is in the film.
+func (m *Manager) playerAt(e *entry, run Run, started time.Time) time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !e.clientKnown {
+		return run.Offset() + time.Since(started)
+	}
+	if e.clientStill {
+		return e.clientPos
+	}
+	return e.clientPos + time.Since(e.clientAt)
+}
+
+// Report tells where a session's player is, and whether it is moving (paused or
+// buffering: it is not). The run works ahead of that position, no further.
+func (m *Manager) Report(sessionID id.ID, position time.Duration, moving bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.sessions[sessionID]; e != nil {
+		e.clientPos, e.clientAt, e.clientStill, e.clientKnown = position, time.Now(), !moving, true
+	}
+}
+
+func dirSize(dir string) int64 {
+	var n int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if info, err := d.Info(); err == nil {
+				n += info.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+// finish stops a run and removes its directory.
+func (m *Manager) finish(e *entry) { m.finishThen(e, false) }
+
+// finishThen stops a run and removes its folder, now or behind. Behind (a
+// seek): the folder always, and the end of the process too when no card is in
+// it (copy, or all on the processor), which took 23 to 47 ms of each 4K seek
+// (engine/ffmpeg/README.md, 2026-11-29). Shutdown waits for what is behind.
+func (m *Manager) finishThen(e *entry, behind bool) {
+	m.mu.Lock()
+	run := e.run
+	e.closed = true
+	m.mu.Unlock()
+	end := func() {
+		if run != nil {
+			<-run.Done()
+		}
+	}
+	remove := func() {
+		if err := os.RemoveAll(e.dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			m.o.Logger.Warn("transcoding: directory not removed", slog.Any("error", err))
+		}
+	}
+	if run != nil {
+		run.Stop()
+	}
+	if !behind {
+		end()
+		remove()
+		return
+	}
+	if e.encode && !e.soft {
+		end() // a card's session
+	}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		end()
+		remove()
+	}()
+}
+
+// Stop ends a session's run and removes everything it produced.
+func (m *Manager) Stop(sessionID id.ID) {
+	m.mu.Lock()
+	e := m.sessions[sessionID]
+	delete(m.sessions, sessionID)
+	m.mu.Unlock()
+	if e != nil {
+		m.finish(e)
+	}
+	_ = os.RemoveAll(filepath.Join(m.o.Dir, sessionID.String()))
+}
+
+// Info describes a session's current run.
+type Info struct {
+	Offset time.Duration // media time of the playlist's start
+	Ended  bool          // the process has ended
+	Capped bool          // stopped at its size budget: seek to continue
+	Failed bool
+	Speed  float64 // production speed, times real time; 0 when unknown
+	// Produced is the media time made so far: a player past it waits for the server.
+	Produced time.Duration
+	// SoftwareFallback: the hardware chain failed, the processor took over.
+	SoftwareFallback bool
+	// LoweredWidth, LoweredHeight: the picture's size since "never pause"
+	// lowered it (keepup.go); 0 while it is the planned one.
+	LoweredWidth, LoweredHeight int
+}
+
+// Info returns the state of a session's run; ok is false without a run.
+func (m *Manager) Info(sessionID id.ID) (Info, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.sessions[sessionID]
+	if e == nil || e.run == nil {
+		return Info{}, false
+	}
+	in := Info{Offset: e.base, Capped: e.capped, Speed: e.run.Speed(), Produced: e.run.Offset() + e.run.Position(), SoftwareFallback: e.softwareFallback}
+	if e.rung > 0 && e.spec.Encode != nil {
+		in.LoweredWidth, in.LoweredHeight = e.spec.Encode.Width, e.spec.Encode.Height
+	}
+	select {
+	case <-e.run.Done():
+		in.Ended, in.Failed = !e.switching, e.run.Err() != nil || e.failed
+	default:
+	}
+	return in, true
+}
+
+var outputName = regexp.MustCompile(`^(index\.m3u8|init[0-9]{0,3}\.mp4|seg[0-9]{1,6}\.m4s)$`)
+
+// File returns the path of an output of a session's current run. The name
+// is checked against the fixed output names: nothing else can be reached.
+func (m *Manager) File(sessionID id.ID, name string) (string, bool) {
+	if !outputName.MatchString(name) {
+		return "", false
+	}
+	m.mu.Lock()
+	e := m.sessions[sessionID]
+	parts := e != nil && e.part > 0
+	m.mu.Unlock()
+	if e == nil {
+		return "", false
+	}
+	if parts && name == PlaylistName {
+		m.joinedPlaylist(e)
+	}
+	p := filepath.Join(e.dir, name)
+	if _, err := os.Stat(p); err != nil {
+		return "", false
+	}
+	return p, true
+}
+
+// Hardware reports the hardware chain found at startup, once found: in the
+// first seconds after a start, it waits for the detection.
+func (m *Manager) Hardware() Hardware {
+	<-m.ready
+	return m.hardware
+}
+
+// Wake wakes the hardware ahead of a playback likely to come (a title's page
+// opened): in the background, at most once per wakeEvery, nothing when the
+// engine has no hardware that sleeps.
+func (m *Manager) Wake() {
+	w, ok := m.engine.(Waker)
+	if !ok {
+		return
+	}
+	select {
+	case <-m.ready:
+	default:
+		return // still detecting: the card is awake
+	}
+	if m.hardware.Name == "" {
+		return
+	}
+	now, last := time.Now().UnixNano(), m.woken.Load()
+	if now-last < int64(wakeEvery) || !m.woken.CompareAndSwap(last, now) {
+		return
+	}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
+		defer cancel()
+		w.Wake(ctx, m.hardware.Name)
+	}()
+}
+
+// wakeEvery: a card woken stays awake 10 to 20 s on the hybrid laptop, so a
+// second wake within this is not needed.
+const wakeEvery = 5 * time.Second
+
+// CanEncodeVideo reports whether the encoder passed its self-test, once run.
+func (m *Manager) CanEncodeVideo() bool {
+	<-m.ready
+	return m.canEncode.Load()
+}
+
+// Active lists the sessions with a run.
+func (m *Manager) Active() []id.ID {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]id.ID, 0, len(m.sessions))
+	for s := range m.sessions {
+		out = append(out, s)
+	}
+	return out
+}
+
+// Shutdown stops every run and removes the working directories.
+func (m *Manager) Shutdown() {
+	for _, s := range m.Active() {
+		m.Stop(s)
+	}
+	m.cancel()
+	m.wg.Wait()
+}
+
+// hybridMax: how many encodes may be decoded on the processor beyond the
+// card's own (Options.Hybrid), 0 when off.
+func (m *Manager) hybridMax() int {
+	if !m.hybrid.Load() {
+		return 0
+	}
+	return m.hybridCap()
+}
+
+// hybridCap: how many the card's chain could take decoded on the processor,
+// on or off (Hardware.HybridDecode).
+func (m *Manager) hybridCap() int {
+	if !m.hardware.HybridDecode {
+		return 0
+	}
+	return max(runtime.NumCPU()/4, 1)
+}
+
+// SetHybrid turns the hybrid conversions on or off (Options.Hybrid). Those
+// running go on; a seek in one keeps it decoded on the processor.
+func (m *Manager) SetHybrid(on bool) {
+	m.hybrid.Store(on)
+}
+
+// HybridState: whether hybrid conversions are on, and whether this machine's
+// card can take any (false until the hardware is known).
+func (m *Manager) HybridState() (on, available bool) {
+	on = m.hybrid.Load()
+	select {
+	case <-m.ready:
+		return on, m.hardware.HybridDecode
+	default:
+		return on, false
+	}
+}
+
+// costSlack: a sum of shares (Hardware.EncodeCost) over the card by a
+// rounding still fits: five of a fifth make one.
+const costSlack = 1e-9
+
+// encodeCost: this conversion's share of the card (Hardware.EncodeCost), 0
+// when the card's encodes are only counted.
+func (m *Manager) encodeCost(spec Spec) float64 {
+	if !m.costed || spec.Encode == nil || spec.Encode.Hardware == "" {
+		return 0
+	}
+	return m.hardware.EncodeCost(spec)
+}
+
+// cpuSpec: the conversion all on the processor, beside a full card, with
+// x264's lighter setting: the processor already feeds the card's conversions.
+func (m *Manager) cpuSpec(spec Spec) (Spec, bool) {
+	s, ok := m.softwareSpec(spec)
+	if !ok {
+		return spec, false
+	}
+	if s.Encode.Faster < 1 {
+		enc := *s.Encode
+		enc.Faster = 1
+		s.Encode = &enc
+	}
+	return s, true
+}
+
+// canHybrid: this encode may be decoded on the processor instead.
+func (m *Manager) canHybrid(spec Spec) bool {
+	return m.hybridMax() > 0 && spec.Encode != nil && spec.Encode.HWDecode && spec.Encode.BurnSubtitle == nil
+}

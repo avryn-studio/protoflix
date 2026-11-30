@@ -1,0 +1,73 @@
+# ProtoFlix media server: systemd unit of the package and of install.sh
+# (deploy/package), which set the path of the binary.
+#
+# Media libraries are read-only for the service: ProtectSystem=strict makes the
+# whole tree so. The protoflix user must be able to read them.
+#
+# Hardware transcoding: the service reaches Nvidia cards and render nodes, and
+# nothing else of /dev. A chain is only used once it has worked here at startup.
+
+[Unit]
+Description=ProtoFlix media server
+Documentation=https://protoflix.invalid/docs/operations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=protoflix
+Group=protoflix
+EnvironmentFile=/etc/protoflix/protoflix.env
+# protoflix-update.path is installed with this unit (ADR 0027).
+Environment=PROTOFLIX_SELF_UPDATE=1
+ExecStart=/usr/local/bin/protoflix serve
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+
+StateDirectory=protoflix
+StateDirectoryMode=0750
+# DATA_DIR: SQLite database (protoflix.db, -wal, -shm), caches, backups.
+# Must be a local disk: SQLite locking is not reliable on SMB/NFS.
+ReadWritePaths=/var/lib/protoflix
+
+# Hardening
+# A hostile file must not exhaust the machine's processes.
+TasksMax=4096
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-nvidia-frontend rw
+DeviceAllow=char-nvidia-uvm rw
+DeviceAllow=char-drm rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateIPC=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# AF_NETLINK: Go lists the interfaces through it (local discovery, the server's addresses) (audit V1, 10.1).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# Modules confine themselves with Landlock (ADR 0024): not in @system-service on
+# every systemd, and a module would otherwise run with the warning for no reason.
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+# FFmpeg and the Go runtime ask for priorities and CPU affinity: a refusal, not a kill.
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+{
+  "protocol": 1,
+  "kind": "engine",
+  "id": "engine.blueprint",
+  "version": "1.0.0",
+  "name": "Moteur des modules décrits",
+  "description": "Exécute les modules faits sans code : leurs graphes de cartes, dans les limites de l'ADR 0038. Il n'a ni réglage ni capacité propre, et ne tourne qu'au nom d'un module décrit, avec les capacités de celui-ci.",
+  "category": "metadata",
+  "support": "experimental",
+  "requires": [],
+  "program": "blueprint",
+  "formats": [1, 2],
+  "capabilities": {},
+  "settings": []
+}

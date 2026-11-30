@@ -1,0 +1,99 @@
+package playback
+
+import (
+	"context"
+	"log/slog"
+
+	"protoflix/server/internal/identity"
+	"protoflix/server/internal/platform/id"
+)
+
+// HybridSwitch turns hybrid conversions on and off (transcoding.Manager):
+// once the card holds all the conversions it can, the next ones are decoded
+// on the processor and still encoded by the card.
+type HybridSwitch interface {
+	SetHybrid(on bool)
+	// HybridState: on, and whether this machine's card can take any.
+	HybridState() (on, available bool)
+}
+
+// TranscodeSettings are the administrator's choices for conversions.
+type TranscodeSettings struct {
+	// HybridDecode: once the card is full, decode further conversions on the
+	// processor. Off by default: it takes processor from everything else.
+	HybridDecode bool `json:"hybrid_decode"`
+	// HybridAvailable: this machine's card can encode what the processor
+	// decodes (read only).
+	HybridAvailable bool `json:"hybrid_available"`
+	// WhenTooSlow: what a conversion that cannot keep up does
+	// (WhenSlowBestQuality, the default, or WhenSlowNeverPause; keepup.go).
+	WhenTooSlow string `json:"when_too_slow"`
+}
+
+// TranscodeChange is what an administrator changes; nil: left as it is.
+type TranscodeChange struct {
+	HybridDecode *bool
+	WhenTooSlow  *string
+}
+
+// TranscodeSettings returns the choices (admin).
+func (s *Service) TranscodeSettings(ctx context.Context, p identity.Principal) (TranscodeSettings, error) {
+	if !p.IsAdmin() {
+		return TranscodeSettings{}, ErrForbidden
+	}
+	on, err := s.store.TranscodeHybrid(ctx)
+	if err != nil {
+		return TranscodeSettings{}, err
+	}
+	slow, err := s.store.WhenTooSlow(ctx)
+	if err != nil {
+		return TranscodeSettings{}, err
+	}
+	set := TranscodeSettings{HybridDecode: on != nil && *on, WhenTooSlow: cmpOr(slow, WhenSlowBestQuality)}
+	if s.hybrid != nil {
+		_, set.HybridAvailable = s.hybrid.HybridState()
+	}
+	return set, nil
+}
+
+// SetTranscodeSettings records the choices and applies them at once to the
+// conversions that start (admin). Those running are left as they are.
+func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal, set TranscodeChange) (TranscodeSettings, error) {
+	if !p.IsAdmin() {
+		return TranscodeSettings{}, ErrForbidden
+	}
+	if w := set.WhenTooSlow; w != nil && *w != WhenSlowBestQuality && *w != WhenSlowNeverPause {
+		return TranscodeSettings{}, errBadWhenSlow
+	}
+	if set.HybridDecode != nil {
+		if err := s.store.SetTranscodeHybrid(ctx, *set.HybridDecode, p.AccountID, s.now().UTC()); err != nil {
+			return TranscodeSettings{}, err
+		}
+		if s.hybrid != nil {
+			s.hybrid.SetHybrid(*set.HybridDecode)
+		}
+		s.log.InfoContext(ctx, "transcoding settings changed", slog.String("by", id.Encode(id.Account, p.AccountID)), slog.Bool("hybrid_decode", *set.HybridDecode))
+	}
+	if set.WhenTooSlow != nil {
+		if err := s.store.SetWhenTooSlow(ctx, *set.WhenTooSlow, p.AccountID, s.now().UTC()); err != nil {
+			return TranscodeSettings{}, err
+		}
+		s.log.InfoContext(ctx, "transcoding settings changed", slog.String("by", id.Encode(id.Account, p.AccountID)), slog.String("when_too_slow", *set.WhenTooSlow))
+	}
+	return s.TranscodeSettings(ctx, p)
+}
+
+// ApplyTranscodeSettings gives the conversions the recorded choices, at
+// startup. Never set: left as the server's configuration says
+// (PROTOFLIX_TRANSCODE_HYBRID, off by default).
+func (s *Service) ApplyTranscodeSettings(ctx context.Context) error {
+	if s.hybrid == nil {
+		return nil
+	}
+	on, err := s.store.TranscodeHybrid(ctx)
+	if err != nil || on == nil {
+		return err
+	}
+	s.hybrid.SetHybrid(*on)
+	return nil
+}

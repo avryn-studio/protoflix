@@ -1,0 +1,64 @@
+{
+  "protocol": 1,
+  "id": "x.tv_freebox",
+  "version": "1.0.0",
+  "name": "Freebox (TV)",
+  "description": "Ajoute à la TV en direct les chaînes de votre abonnement Freebox que la box partage avec les autres appareils du foyer (multiposte), avec leurs qualités et leurs logos, puis, une fois la box associée sur son écran, ses enregistrements. Le jeton de la box est gardé scellé par le serveur. La Freebox intégrée, refaite sans code.",
+  "category": "live_tv",
+  "support": "experimental",
+  "requires": [],
+  "engine": {
+    "id": "engine.blueprint",
+    "format": 2
+  },
+  "roles": [
+    "recordings",
+    "tv"
+  ],
+  "capabilities": {
+    "network_configured": {
+      "setting": "box",
+      "why": "votre Freebox, sur votre réseau"
+    },
+    "storage": true
+  },
+  "settings": [
+    {
+      "key": "box",
+      "label": "Adresse de la Freebox",
+      "help": "En général http://mafreebox.freebox.fr ; ou son adresse sur votre réseau (cochez alors le réseau local ci-dessous).",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "guide",
+      "label": "Guide XMLTV",
+      "help": "Facultatif : l'adresse d'un guide des programmes.",
+      "type": "text"
+    },
+    {
+      "key": "recordings",
+      "label": "Enregistrements",
+      "help": "Lire les enregistrements de la box : il faut l'associer depuis la page du module.",
+      "type": "bool",
+      "default": false
+    }
+  ],
+  "surfaces": [
+    {
+      "name": "pairing",
+      "placement": "nav",
+      "clients": {
+        "tv": false,
+        "web": true
+      },
+      "audience": "admins",
+      "refresh_s": 0,
+      "label": {
+        "fr": "Association Freebox",
+        "en": "Freebox pairing"
+      },
+      "icon": "tv"
+    }
+  ]
+}

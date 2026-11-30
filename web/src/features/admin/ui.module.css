@@ -1,0 +1,237 @@
+/* ---------- Page header ---------- */
+.pageHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.pageTitle {
+  font-size: var(--fs-2xl);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.pageDesc {
+  margin-top: 6px;
+  color: var(--text-muted);
+  max-width: 64ch;
+}
+
+/* The page's actions go to the next line rather than off a narrow screen. */
+.pageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ---------- Panel ---------- */
+.panel {
+  background: linear-gradient(180deg, var(--surface-1) 0%, var(--bg-elevated) 100%);
+  border-radius: var(--r-xl);
+  box-shadow:
+    0 0 0 1px var(--border-subtle) inset,
+    var(--shadow-card);
+  min-width: 0;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 0;
+}
+
+.panelTitle {
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+
+.panelBody {
+  padding: 18px 22px 22px;
+}
+
+/* ---------- Pill ---------- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.pillDot {
+  position: relative;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.live::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  animation: live 1.8s var(--ease-cine) infinite;
+}
+
+@keyframes live {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+.success {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.warning {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.danger {
+  /* A touch lighter than the alert red: 4.5:1 on its own soft ground. */
+  color: color-mix(in oklab, var(--danger) 82%, white);
+  background: var(--danger-soft);
+}
+.info {
+  color: var(--info);
+  background: var(--info-soft);
+}
+.violet {
+  color: var(--violet);
+  background: var(--violet-soft);
+}
+.accent {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.1);
+}
+.neutral {
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.07);
+}
+
+/* ---------- Stat ---------- */
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.statLabel {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.statValue {
+  font-size: 2.125rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.statUnit {
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  margin-left: 4px;
+  letter-spacing: 0;
+}
+
+.statFoot {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* ---------- Meter ---------- */
+.meter {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.08);
+  overflow: hidden;
+}
+
+.meterFill {
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+  transition: transform 900ms var(--ease-cine);
+  animation: meter-in 1200ms var(--ease-cine) backwards;
+  animation-delay: 200ms;
+}
+
+@keyframes meter-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.bg_info {
+  background: var(--info);
+}
+.bg_success {
+  background: var(--success);
+}
+.bg_warning {
+  background: var(--warning);
+}
+.bg_danger {
+  background: var(--danger);
+}
+.bg_violet {
+  background: var(--violet);
+}
+.bg_accent {
+  background: var(--tone-mark);
+}
+.bg_neutral {
+  background: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .meterFill,
+  .live::after {
+    animation: none;
+  }
+}
+
+/* ---------- Segmented control: a pill slides to the chosen option ---------- */
+
+
+.copy {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+}
+
+.copy:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.copy:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}

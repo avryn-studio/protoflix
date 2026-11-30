@@ -1,0 +1,60 @@
+{
+  "description": "A setting the manifest does not show to the administrator.",
+  "code": "setting",
+  "graph": {
+    "format": 1,
+    "nodes": [
+      {
+        "id": "ev",
+        "card": "event.surface_render",
+        "config": {
+          "surface": "page"
+        },
+        "at": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "txt",
+        "card": "ui.text",
+        "values": {
+          "text": "x"
+        },
+        "at": [
+          40,
+          120
+        ]
+      },
+      {
+        "id": "ret",
+        "card": "return.page",
+        "at": [
+          80,
+          240
+        ]
+      },
+      {
+        "id": "s",
+        "card": "settings.get",
+        "config": {
+          "key": "hidden"
+        },
+        "at": [
+          120,
+          360
+        ]
+      }
+    ],
+    "links": [
+      {
+        "from": "txt.blocks",
+        "to": "ret.blocks"
+      },
+      {
+        "from": "ev.then",
+        "to": "ret.exec"
+      }
+    ]
+  }
+}

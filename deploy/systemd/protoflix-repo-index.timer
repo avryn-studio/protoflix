@@ -1,0 +1,12 @@
+[Unit]
+Description=Sign the ProtoFlix module repository index every day
+
+[Timer]
+# Every day, and at boot if a day was missed (Persistent works with OnCalendar only, audit V1 9.2).
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+OnBootSec=10min
+
+[Install]
+WantedBy=timers.target

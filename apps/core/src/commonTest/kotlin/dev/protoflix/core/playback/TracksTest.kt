@@ -1,0 +1,91 @@
+package dev.protoflix.core.playback
+
+import dev.protoflix.core.api.Preferences
+import dev.protoflix.core.api.Track
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class TracksTest {
+    private fun audio(id: String, lang: String?, default: Boolean = false) = Track(id = id, kind = "audio", language = lang, default = default)
+    private fun sub(id: String, lang: String?, forced: Boolean = false, format: String = "text", sdh: Boolean = false) =
+        Track(id = id, kind = "subtitle", language = lang, forced = forced, subtitle_format = format, hearing_impaired = sdh)
+
+    @Test
+    fun namesAreTheWebsOnes() {
+        assertEquals("Dolby Digital Plus Atmos 5.1", audioDetail(Track(id = "a", codec = "eac3", profile = "Dolby Digital Plus + Dolby Atmos", channel_layout = "5.1(side)")))
+        assertEquals("DTS 5.1", audioDetail(Track(id = "a", codec = "dts", channels = 6)))
+        assertEquals("DTS-HD MA 7.1", audioDetail(Track(id = "a", codec = "dts", profile = "DTS-HD MA", channel_layout = "7.1")))
+        assertEquals("VFF", trackVariant("VFF : French", "commentaire"))
+        assertEquals("VO", trackVariant("VO : English", "commentaire"))
+        assertEquals("commentaire", trackVariant("Director's commentary", "commentaire"))
+        assertNull(trackVariant("FR Forced : SRT", "commentaire"))
+        assertEquals("Dolby Digital Plus Atmos 5.1", playedAudioName("audio/eac3-joc", 6))
+        assertEquals("HEVC", playedVideoName("video/dolby-vision"))
+    }
+
+    @Test
+    fun languagesAreOneForm() {
+        assertEquals("fr", normLanguage("fre"))
+        assertEquals("fr", normLanguage("fra"))
+        assertEquals("fr", normLanguage("fr"))
+        assertEquals("pt", normLanguage("pt-BR"))
+        assertNull(normLanguage("und"))
+        assertNull(normLanguage(""))
+    }
+
+    @Test
+    fun audioFollowsPreferenceThenTheFilesDefault() {
+        val tracks = listOf(audio("a1", "eng", default = true), audio("a2", "fre"))
+        assertEquals("a2", pickTracks(tracks, emptyList(), Preferences(audio_languages = listOf("fr"))).audio?.id)
+        assertEquals("a1", pickTracks(tracks, emptyList(), Preferences(audio_languages = listOf("ja"))).audio?.id)
+    }
+
+    @Test
+    fun forcedOnlyMatchesTheSpokenLanguage() {
+        val a = listOf(audio("a1", "fre", default = true))
+        val s = listOf(sub("s1", "eng", forced = true), sub("s2", "fre", forced = true))
+        assertEquals("s2", pickTracks(a, s, Preferences(subtitle_mode = "forced_only")).subtitle?.id)
+    }
+
+    @Test
+    fun alwaysSkipsTheSpokenLanguageAndPrefersText() {
+        val a = listOf(audio("a1", "eng", default = true))
+        val s = listOf(sub("s1", "fre", format = "bitmap"), sub("s2", "fre"), sub("s3", "eng"))
+        assertEquals("s2", pickTracks(a, s, Preferences(subtitle_mode = "always", subtitle_languages = listOf("fr"))).subtitle?.id)
+        assertNull(pickTracks(a, s, Preferences(subtitle_mode = "always", subtitle_languages = listOf("en"))).subtitle)
+        assertNull(pickTracks(a, s, Preferences(subtitle_mode = "off", subtitle_languages = listOf("fr"))).subtitle)
+    }
+
+    @Test
+    fun hearingImpairedPrefersSdh() {
+        val a = listOf(audio("a1", "eng", default = true))
+        val s = listOf(sub("s1", "fre"), sub("s2", "fre", sdh = true))
+        assertEquals("s2", pickTracks(a, s, Preferences(subtitle_mode = "hearing_impaired", subtitle_languages = listOf("fr"))).subtitle?.id)
+        assertEquals("s1", pickTracks(a, s, Preferences(subtitle_mode = "always", subtitle_languages = listOf("fr"))).subtitle?.id)
+    }
+
+    @Test
+    fun vttIsReadAndFound() {
+        val cues = parseVtt(
+            """
+            WEBVTT
+
+            1
+            00:00:01.000 --> 00:00:02.500
+            <i>Bonjour</i>
+
+            00:01:00.000 --> 00:01:02.000 align:middle
+            Deux
+            lignes &amp; plus
+            """.trimIndent(),
+        )
+        assertEquals(2, cues.size)
+        assertEquals("Bonjour", cues[0].text)
+        assertEquals("Deux\nlignes & plus", cues[1].text)
+        assertEquals("Bonjour", cueAt(cues, 1500)?.text)
+        assertNull(cueAt(cues, 2500))
+        assertNull(cueAt(cues, 30_000))
+        assertEquals(60_000L, cueAt(cues, 61_000)?.startMs)
+    }
+}

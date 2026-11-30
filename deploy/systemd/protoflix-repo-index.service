@@ -1,0 +1,35 @@
+# Signs the official module repository's index again (docs/operations/module-repository.md).
+# The index expires: without this, servers refuse the repository after a week.
+[Unit]
+Description=Sign the ProtoFlix module repository index
+
+[Service]
+Type=oneshot
+User=protoflix-repo
+Group=protoflix-repo
+ExecStart=/srv/protoflix-repo/pfrepo index -key /srv/protoflix-repo/keys/index.key -life 168h -repo /srv/protoflix-repo/depot
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/protoflix-repo/depot
+# It reads a key and writes one file: nothing else (audit V1, 9.2).
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictAddressFamilies=none
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+UMask=0022

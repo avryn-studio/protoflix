@@ -1,0 +1,17 @@
+# Mails what the FFmpeg watch found (protoflix-ffmpeg-watch.service, OnFailure=):
+# a newer release, or a source it could not read (engine/ffmpeg/watch-mail.sh).
+# The address is in /etc/protoflix-watch/mail.env (WATCH_MAIL_TO=…, root:root
+# 0644), outside the repository. Sent through the machine's own mail system
+# (sendmail), which needs its setgid helper: no NoNewPrivileges here.
+[Unit]
+Description=Mail the FFmpeg watch's findings
+
+[Service]
+Type=oneshot
+User=protoflix-watch
+Group=protoflix-watch
+EnvironmentFile=/etc/protoflix-watch/mail.env
+ExecStart=/bin/sh /srv/protoflix-watch/protoflix/engine/ffmpeg/watch-mail.sh /srv/protoflix-watch/state/watch.json
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full

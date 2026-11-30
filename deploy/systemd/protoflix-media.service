@@ -1,0 +1,63 @@
+# The media service (ADR 0028): starts FFmpeg and ffprobe under an account of
+# their own, for kernels without Landlock. The server reaches it by the socket
+# and passes what an engine needs as descriptors: this account needs none of the
+# server's folders, and gets none.
+#
+# Not enabled by default. Where the kernel lacks Landlock:
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin protoflix-media
+#   sudo usermod -a -G video,render protoflix-media
+#   sudo usermod -a -G protoflix-media protoflix    (the server alone may reach the socket)
+#   sudo systemctl enable --now protoflix-media
+#   and in /etc/protoflix/protoflix.env: PROTOFLIX_MEDIA_SERVICE=/run/protoflix-media/socket
+#
+# Both accounts must be plain system accounts: a DynamicUser= server has its
+# folders mounted for its own account only, and the engines could not write there.
+
+[Unit]
+Description=ProtoFlix media engines
+Before=protoflix.service
+
+[Service]
+Type=exec
+User=protoflix-media
+EnvironmentFile=/etc/protoflix/protoflix.env
+ExecStart=/usr/local/bin/protoflix media-service --socket /run/protoflix-media/socket --ffmpeg ${PROTOFLIX_FFMPEG_PATH} --ffprobe ${PROTOFLIX_FFPROBE_PATH} --allow protoflix --group protoflix-media
+RuntimeDirectory=protoflix-media
+RuntimeDirectoryMode=0755
+Restart=on-failure
+
+# Nothing of the server's, no network: what a hostile file could reach.
+InaccessiblePaths=/var/lib/protoflix /etc/protoflix
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+# On a kernel without Landlock it is FFmpeg's last wall: the same system calls as the server, no
+# capability, nothing but its socket (audit V1, 10.1). The devices stay those of its groups (video,
+# render): a list here would have to follow every graphics card.
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateIPC=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+TasksMax=4096
+CPUWeight=50
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,242 @@
+/*
+ * A server title's people (Credits) and its saga (SagaCard). Only what the
+ * server reports: a person without photo gets their initials on a plain
+ * veil of their own colour, never a stand-in face or a landscape.
+ */
+
+/* ---------- Makers: short lines of linked names ---------- */
+.makers {
+  margin: 0 0 var(--sp-6);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-10);
+}
+
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.line dt {
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.line dd {
+  margin: 0;
+}
+
+.names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.35em;
+  font-size: var(--fs-base);
+  font-weight: 550;
+}
+
+.names li:not(:last-child)::after {
+  content: ',';
+  color: var(--text-muted);
+}
+
+.name {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.25);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast);
+}
+
+.name:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---------- Actors: a row of portraits ---------- */
+.cast {
+  list-style: none;
+  margin: 0 calc(-1 * var(--sp-2));
+  padding: var(--sp-2) var(--sp-2) var(--sp-3);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 136px;
+  gap: var(--sp-4);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--sp-2);
+  scrollbar-width: thin;
+}
+
+.castItem {
+  composes: rise from '../../design/motion.module.css';
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.actor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: var(--r-lg);
+}
+
+.portrait {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  margin-bottom: var(--sp-2);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition:
+    transform var(--dur) var(--ease-cine),
+    box-shadow var(--dur-fast);
+}
+
+.portrait .photo {
+  position: absolute;
+  inset: 0;
+}
+
+.initials {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-shadow: 0 2px 16px rgb(0 0 0 / 0.55);
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.35));
+}
+
+.actor:hover .portrait {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    var(--shadow-card);
+}
+
+.actorName {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.character {
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- The saga ---------- */
+.saga {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-4);
+  min-height: 180px;
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.sagaArt {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  transition: transform var(--dur-slow) var(--ease-cine);
+}
+
+.saga:hover .sagaArt {
+  transform: scale(1.03);
+}
+
+.sagaShade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.35) 55%, rgb(0 0 0 / 0.1) 100%);
+}
+
+.sagaBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sagaKicker {
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.sagaName {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.5);
+}
+
+.sagaCount {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.sagaGo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--text);
+  background: rgb(255 255 255 / 0.12);
+  transition:
+    background var(--dur-fast),
+    transform var(--dur) var(--ease-cine);
+}
+
+.saga:hover .sagaGo {
+  background: rgb(255 255 255 / 0.2);
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cast li {
+    animation: none;
+  }
+  .portrait,
+  .sagaArt,
+  .sagaGo {
+    transition: none;
+  }
+  .actor:hover .portrait,
+  .saga:hover .sagaArt,
+  .saga:hover .sagaGo {
+    transform: none;
+  }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le téléphone comme télécommande (ADR 0044). -->
+<resources>
+    <string name="remote_channel">Télécommande depuis le téléphone</string>
+    <string name="remote_request_title">%1$s veut piloter cette TV</string>
+    <string name="remote_request_detail">Depuis %1$s. Une fois accepté, ce compte pourra lancer des titres et piloter la lecture ici.</string>
+    <string name="remote_request_toast">%1$s veut piloter cette TV : ouvrez ProtoFlix pour répondre.</string>
+    <string name="remote_accept">Accepter</string>
+    <string name="remote_refuse">Refuser</string>
+    <string name="remote_driven_by">Piloté par %1$s</string>
+    <string name="remote_subtitles_off">Aucun</string>
+    <string name="remote_settings_title">Télécommande depuis le téléphone</string>
+    <string name="remote_settings_on">Piloter depuis le téléphone</string>
+    <string name="remote_settings_on_detail">Un téléphone peut envoyer un titre sur cette TV et la piloter, même ProtoFlix fermé.</string>
+    <string name="remote_settings_launch">Ouvrir ProtoFlix à la demande</string>
+    <string name="remote_settings_launch_on">Autorisé : un titre envoyé du téléphone ouvre ProtoFlix.</string>
+    <string name="remote_settings_launch_off">Demande « Afficher par-dessus les autres applications » : appuyez pour l’autoriser.</string>
+    <string name="remote_settings_launch_adb">Cette TV n’a pas l’écran pour ça. Par ADB : appops set dev.protoflix.tv SYSTEM_ALERT_WINDOW allow</string>
+    <string name="remote_settings_grants">Autres comptes autorisés sur cette TV</string>
+    <string name="remote_settings_revoke">Appuyez pour retirer</string>
+    <string name="remote_forced">forcés</string>
+    <string name="remote_settings_wake">Réveiller la TV de son économiseur</string>
+    <string name="remote_settings_wake_on">Autorisé : un titre envoyé du téléphone réveille la TV.</string>
+    <string name="remote_settings_wake_off">Demande l’accès « Allumer l’écran », souvent absent des TV. Par ADB : appops set dev.protoflix.tv TURN_SCREEN_ON allow</string>
+</resources>

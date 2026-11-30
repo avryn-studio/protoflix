@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Titles another ProtoFlix shares through a link (ADR 0050). -->
+<resources>
+    <string name="links_shared_by">Shared by %1$s</string>
+    <string name="links_also_here">Also on this server</string>
+    <string name="links_also_shared">Also shared by %1$s</string>
+    <string name="links_copy">Copy to my server</string>
+    <string name="links_copy_into">Into which library</string>
+    <string name="links_copy_started">Copy started: follow it in Downloads.</string>
+    <string name="links_copy_denied">The server sharing this title does not allow copying it.</string>
+    <string name="links_copy_no_room">Not enough room on the disk of this library.</string>
+    <string name="links_copy_failed">The copy could not start.</string>
+    <string name="links_copy_no_library">No library of this server can take this title.</string>
+</resources>

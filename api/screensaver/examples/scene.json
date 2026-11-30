@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "refresh_s": 300,
+  "settings": { "idle_min": 5, "seconds": true, "slide_s": 40, "night": { "from": "23:00", "to": "07:00" } },
+  "backdrops": [
+    { "url": "/api/v1/artwork/art_01M6VBACWGEM896VJWZ97SZRC1", "source": "library", "title": "Interstellar", "item_id": "itm_01M6VBACWGEM896VJWZ97SZRC2" },
+    { "url": "/api/v1/artwork/art_01M6VBACWGEM896VJWZ97SZRC3", "source": "library", "title": "L'Odyssée", "item_id": "itm_01M6VBACWGEM896VJWZ97SZRC4" }
+  ],
+  "cards": [
+    { "kind": "weather", "place": "Lyon", "now": { "temp_c": 12.4, "code": 3, "is_day": true },
+      "today": { "min_c": 8, "max_c": 15, "rain_mm": 0.4, "sunrise": "07:41", "sunset": "17:12" },
+      "hours": [ { "at": "15:00", "temp_c": 14, "code": 2 }, { "at": "18:00", "temp_c": 11, "code": 61 }, { "at": "21:00", "temp_c": 9, "code": 3 } ] },
+    { "kind": "entities", "title": "Maison", "items": [
+      { "label": "Consommation", "value": "1,2 kW", "icon": "zap" },
+      { "label": "Léa", "value": "À la maison", "icon": "user", "tone": "good" },
+      { "label": "Porte d'entrée", "value": "Fermée", "icon": "lock" } ] },
+    { "kind": "tasks", "title": "Courses", "items": [ { "text": "Pain", "done": false }, { "text": "Lait", "done": true } ], "more": 3 },
+    { "kind": "tonight", "next": { "item_id": "itm_01M6VBACWGEM896VJWZ97SZRC5", "title": "Tulsa King", "subtitle": "S04E05" },
+      "new": [ { "item_id": "itm_01M6VBACWGEM896VJWZ97SZRC4", "title": "L'Odyssée", "subtitle": "2026" } ] }
+  ]
+}

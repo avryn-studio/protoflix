@@ -1,0 +1,1074 @@
+/* The workbench: a dotted ground that follows the view, so the place is always read. */
+.canvas {
+  position: relative;
+  /* clip, not hidden: a focused card off-screen must not scroll the box (the map and zoom would slide away). */
+  overflow: clip;
+  min-height: 0;
+  height: 100%;
+  background-color: var(--bg-elevated);
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1.2px);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  touch-action: none;
+  cursor: grab;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.canvas[data-linking] {
+  cursor: crosshair;
+}
+
+.plane {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
+.links {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Data runs in thin strokes of its type's colour; the execution in a thick light one. */
+.link {
+  --pin: var(--pin-any);
+  fill: none;
+  stroke: var(--pin);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  opacity: 0.75;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    stroke-width var(--dur-fast) var(--ease-out);
+}
+
+.link[data-type='exec'] {
+  stroke-width: 3;
+  opacity: 0.9;
+}
+
+.link[data-lit='on'] {
+  opacity: 1;
+  stroke-width: 2.5;
+}
+
+.link[data-type='exec'][data-lit='on'] {
+  stroke-width: 3.5;
+}
+
+.link[data-lit='off'] {
+  opacity: 0.18;
+}
+
+/* The colour of each type, for a pin and the links that leave it. */
+.canvas [data-type='exec'],
+.tipBody [data-type='exec'] {
+  --pin: var(--pin-exec);
+}
+.canvas [data-type='text'],
+.tipBody [data-type='text'] {
+  --pin: var(--pin-text);
+}
+.canvas [data-type='number'],
+.tipBody [data-type='number'] {
+  --pin: var(--pin-number);
+}
+.canvas [data-type='bool'],
+.tipBody [data-type='bool'] {
+  --pin: var(--pin-bool);
+}
+.canvas [data-type='date'],
+.tipBody [data-type='date'] {
+  --pin: var(--pin-date);
+}
+.canvas [data-type='record'],
+.tipBody [data-type='record'] {
+  --pin: var(--pin-record);
+}
+.canvas [data-type='item'],
+.tipBody [data-type='item'] {
+  --pin: var(--pin-item);
+}
+.canvas [data-type='blocks'],
+.tipBody [data-type='blocks'] {
+  --pin: var(--pin-blocks);
+}
+.canvas [data-type='secret'],
+.tipBody [data-type='secret'] {
+  --pin: var(--pin-secret);
+}
+.canvas [data-type='any'],
+.tipBody [data-type='any'] {
+  --pin: var(--pin-any);
+}
+
+/* A card. Its role gives its shape: an event opens a run, a step has a tinted
+ * header, a value worked out on demand is a lighter, rounder chip. */
+.card {
+  composes: rise from '../../../design/motion.module.css';
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    var(--shadow-card);
+  cursor: default;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.plane[data-gliding] .card {
+  transition:
+    left var(--dur-slow) var(--ease-cine),
+    top var(--dur-slow) var(--ease-cine),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.card[data-role='event'] {
+  border-radius: var(--r-lg) var(--r-md) var(--r-md) var(--r-lg);
+}
+
+.card[data-role='pure'] {
+  background: color-mix(in oklab, var(--surface-2) 70%, var(--surface-3));
+  border-radius: var(--r-lg);
+}
+
+.card[data-dim] {
+  opacity: 0.4;
+}
+
+.card[data-selected] {
+  box-shadow:
+    inset 0 0 0 2px var(--hue),
+    0 0 0 4px color-mix(in oklab, var(--hue) 22%, transparent),
+    var(--shadow-card);
+}
+
+.card[data-current] {
+  box-shadow:
+    inset 0 0 0 2px var(--info),
+    0 0 0 4px var(--info-soft),
+    var(--shadow-card);
+}
+
+.card[data-error] {
+  box-shadow:
+    inset 0 0 0 2px var(--danger),
+    0 0 0 4px var(--danger-soft),
+    var(--shadow-card);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: color-mix(in oklab, var(--hue) 9%, transparent);
+  box-shadow: inset 0 -1px 0 0 color-mix(in oklab, var(--hue) 22%, transparent);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: move;
+}
+
+.card[data-role='event'] .header {
+  background: color-mix(in oklab, var(--hue) 30%, var(--surface-2));
+  box-shadow: none;
+}
+
+.card[data-role='pure'] .header {
+  background: none;
+  box-shadow: none;
+}
+
+.header:focus-visible,
+.pin:focus-visible,
+.zoom button:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--hue) 20%, transparent);
+  color: var(--hue);
+}
+
+.card[data-role='event'] .icon {
+  background: color-mix(in oklab, var(--hue) 40%, transparent);
+  color: var(--text);
+}
+
+.card[data-role='pure'] .icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card[data-role='pure'] .title {
+  font-size: var(--fs-xs);
+  font-weight: 550;
+}
+
+.badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--hue-card-network);
+}
+
+.alert {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.pins {
+  display: flex;
+  justify-content: space-between;
+  padding-top: var(--sp-1);
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.col[data-side='out'] {
+  align-items: flex-end;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 24px;
+}
+
+/* A pin: a dot for a value, a ring when it may stay empty, a square for a list,
+ * a diamond for the execution, a lock for a secret. */
+.pin {
+  --pin: var(--pin-any);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  margin: 0 -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 2px var(--pin);
+  color: var(--surface-1);
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.pin:hover:not(:disabled) {
+  transform: scale(1.3);
+}
+
+.pin[data-list] {
+  border-radius: 3px;
+}
+
+.pin[data-type='exec'] {
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.pin[data-type='exec']:hover:not(:disabled) {
+  transform: rotate(45deg) scale(1.25);
+}
+
+.pin[data-type='secret'] {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-sm);
+}
+
+.pin[data-linked],
+.pin[data-active] {
+  background: var(--pin);
+}
+
+.pin[data-optional]:not([data-linked]) {
+  box-shadow: inset 0 0 0 1.5px var(--pin);
+  opacity: 0.85;
+}
+
+/* While a link is being made, what can take it glows in the link's colour. */
+.pin[data-fits] {
+  background: var(--pin);
+  box-shadow:
+    inset 0 0 0 2px var(--pin),
+    0 0 0 4px color-mix(in oklab, var(--pin) 30%, transparent);
+  animation: fit 1.4s var(--ease-cine) infinite;
+}
+
+@keyframes fit {
+  50% {
+    box-shadow:
+      inset 0 0 0 2px var(--pin),
+      0 0 0 7px color-mix(in oklab, var(--pin) 12%, transparent);
+  }
+}
+
+.pin:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.name {
+  padding: 0 var(--sp-2);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name[data-optional] {
+  color: var(--text-muted);
+}
+
+.name[data-exec] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.literal {
+  margin-left: var(--sp-1);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.value {
+  position: absolute;
+  right: 100%;
+  max-width: 220px;
+  margin-right: var(--sp-2);
+  padding: 1px var(--sp-2);
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--info-soft);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The zoom, in one floating pill. */
+.zoom {
+  position: absolute;
+  right: var(--sp-3);
+  bottom: var(--sp-3);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--float-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    var(--float-shadow);
+}
+
+.zoom button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 var(--sp-1);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.zoom button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.zoom button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.zoom .level {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoomSep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+/* The map of the graph, bottom left. */
+.map {
+  position: absolute;
+  left: var(--sp-3);
+  bottom: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--float-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    var(--float-shadow);
+  cursor: pointer;
+}
+
+.mapCard {
+  opacity: 0.7;
+}
+
+.mapView {
+  fill: color-mix(in oklab, var(--text) 6%, transparent);
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin[data-fits] {
+    animation: none;
+  }
+}
+
+/* The wire being drawn: dashed, flowing, in its type's colour, with a dot at the hand. */
+.wire {
+  --pin: var(--pin-any);
+  fill: none;
+  stroke: var(--pin);
+  stroke-width: 2.5;
+  stroke-dasharray: 8 6;
+  stroke-linecap: round;
+  animation: flow 600ms linear infinite;
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--pin) 60%, transparent));
+}
+
+.wire[data-type='exec'] {
+  stroke-width: 3;
+}
+
+.wireEnd {
+  --pin: var(--pin-any);
+  fill: var(--pin);
+  filter: drop-shadow(0 0 6px var(--pin));
+}
+
+/* The links draw themselves in on opening, one after the other. */
+.link {
+  animation: draw var(--dur-slow) var(--ease-cine) backwards;
+  animation-delay: calc(var(--i, 0) * 25ms + 120ms);
+}
+
+/* During a trial, the links into and out of the step shown carry the run. */
+.link[data-flow] {
+  opacity: 1;
+  stroke-width: 3;
+  stroke-dasharray: 10 8;
+  animation: flow 700ms linear infinite;
+  filter: drop-shadow(0 0 5px color-mix(in oklab, var(--pin) 70%, transparent));
+}
+
+@keyframes draw {
+  from {
+    stroke-dasharray: 3000;
+    stroke-dashoffset: 3000;
+  }
+  to {
+    stroke-dasharray: 3000;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+/* A card that can take the wire being drawn lifts a little. */
+.card[data-takes] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--text) 30%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--text) 8%, transparent),
+    var(--shadow-card);
+}
+
+.card[data-dragging] {
+  z-index: var(--z-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    var(--shadow-pop);
+  transform: scale(1.015);
+}
+
+.card:hover:not([data-dragging]):not([data-dim]) {
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    var(--shadow-card);
+}
+
+/* A card marked as a stop for the trial: a red notch on its corner. */
+.stop {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--bg-elevated);
+}
+
+/* What can be done now, in one line over the ground. */
+.hint {
+  position: absolute;
+  top: var(--sp-3);
+  left: 50%;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--float-bg) 85%, transparent);
+  box-shadow: inset 0 0 0 1px var(--float-ring);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  backdrop-filter: blur(6px);
+}
+
+.canvas[data-linking] .hint {
+  color: var(--text);
+}
+
+/* A blank page says where to start. */
+.empty {
+  composes: rise from '../../../design/motion.module.css';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  width: min(360px, 90%);
+  height: max-content;
+  margin: auto;
+  text-align: center;
+}
+
+.empty h3 {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.empty p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-lg);
+  background: color-mix(in oklab, var(--hue-card-event) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-card-event) 40%, transparent);
+  color: var(--hue-card-event);
+}
+
+.emptyButton {
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  color: var(--on-contrast);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.emptyButton:hover {
+  transform: translateY(-1px);
+}
+
+.emptyButton:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 3px;
+}
+
+/* The short tooltip of a pin or a card. */
+.tipBody {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tipHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.tipDot {
+  --pin: var(--pin-any);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pin);
+}
+
+.tipType {
+  --pin: var(--pin-any);
+  color: var(--pin);
+  font-size: var(--fs-2xs);
+}
+
+.tipLine {
+  color: var(--text-secondary);
+}
+
+.tipHint {
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire,
+  .link,
+  .link[data-flow] {
+    animation: none;
+  }
+}
+
+/* A comment rides above its card, like a note pinned to it. */
+.note {
+  position: absolute;
+  bottom: calc(100% + var(--sp-2));
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  max-width: 100%;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-md) var(--r-md) var(--r-md) 2px;
+  background: color-mix(in oklab, var(--gold) 16%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--gold) 35%, transparent);
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+  cursor: text;
+}
+
+.note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--gold);
+}
+
+.note span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* The list of shortcuts. */
+.keys {
+  padding: var(--sp-4);
+}
+
+.keys h3 {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+
+.keys dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.keys dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.keys dt {
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.keys dd {
+  margin: 0;
+}
+
+.keys kbd {
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    inset 0 -2px 0 0 var(--border-subtle);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.tipError {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* The rectangle that chooses cards, and the cards chosen together. */
+.lasso {
+  position: absolute;
+  z-index: var(--z-raised);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--tone-mark) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone-mark) 60%, transparent);
+  pointer-events: none;
+}
+
+.card[data-grouped] {
+  box-shadow:
+    inset 0 0 0 2px var(--tone-mark),
+    0 0 0 4px color-mix(in oklab, var(--tone-mark) 18%, transparent),
+    var(--shadow-card);
+}
+
+/* A comment frame: a title bar over a tinted area; the cards inside move with it. */
+.frame {
+  position: absolute;
+  border-radius: var(--r-lg);
+  background: color-mix(in oklab, var(--text) 3%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 12%, transparent);
+  pointer-events: none;
+}
+
+.frame[data-chosen] {
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--tone-mark) 70%, transparent);
+}
+
+.frameHead {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: color-mix(in oklab, var(--text) 7%, transparent);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 650;
+  pointer-events: auto;
+  cursor: move;
+  user-select: none;
+}
+
+.frameHead span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frameInput {
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--tone-mark);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.frameResize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 0 0 var(--r-lg) 0;
+  background: linear-gradient(135deg, transparent 50%, color-mix(in oklab, var(--text) 25%, transparent) 50%);
+  pointer-events: auto;
+  cursor: nwse-resize;
+}
+
+/* The line a dragged card lines up on. */
+.guide {
+  position: absolute;
+  z-index: var(--z-raised);
+  background: var(--tone-mark);
+  pointer-events: none;
+}
+
+.guide[data-axis='x'] {
+  top: -100000px;
+  width: 1px;
+  height: 200000px;
+}
+
+.guide[data-axis='y'] {
+  left: -100000px;
+  width: 200000px;
+  height: 1px;
+}
+
+.mapFrame {
+  fill: color-mix(in oklab, var(--text) 5%, transparent);
+  stroke: color-mix(in oklab, var(--text) 25%, transparent);
+  stroke-width: 1;
+}
+
+/* Far away, a card is its colour and its title, larger; a frame, its title, larger still. */
+.canvas[data-far] .card {
+  background: color-mix(in oklab, var(--hue) 22%, var(--surface-2));
+  transition: none;
+}
+
+.canvas[data-far] .pins,
+.canvas[data-far] .note,
+.canvas[data-far] .badge,
+.canvas[data-far] .icon {
+  display: none;
+}
+
+.canvas[data-far] .header {
+  justify-content: center;
+  padding: 0 var(--sp-2);
+}
+
+.canvas[data-far] .title {
+  flex: none;
+  max-width: 100%;
+  font-size: min(calc(var(--fs-sm) * 0.9 / var(--z, 1)), calc(var(--fs-sm) * 2.6));
+  line-height: 1.05;
+  text-align: center;
+  white-space: normal;
+}
+
+.canvas[data-far] .frameHead {
+  position: relative;
+  z-index: var(--z-raised);
+  height: auto;
+  min-height: 40px;
+  background: var(--surface-1);
+  padding: var(--sp-2) var(--sp-4);
+  font-size: calc(var(--fs-md) * 1.1 / var(--z, 1));
+  line-height: 1.1;
+}
+
+.canvas[data-far] .link {
+  stroke-width: calc(1.75px / var(--z, 1) * 0.5);
+}
+
+/* Farther still, the cards are their colour: the frames' titles say what is where. */
+.canvas[data-farther] .title {
+  visibility: hidden;
+}
+
+.canvas[data-farther] .frame {
+  background: color-mix(in oklab, var(--text) 4%, transparent);
+}
+
+/* A wire is caught a little beside it, to put a point on it. */
+.linkHit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+  cursor: copy;
+}
+
+/* A point a wire passes through: moved by dragging, taken away by a double-click. */
+.via {
+  position: absolute;
+  z-index: var(--z-raised);
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  box-shadow:
+    inset 0 0 0 2px var(--text-secondary),
+    var(--shadow-card);
+  cursor: grab;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.via:hover {
+  transform: scale(1.25);
+}
+
+.via:active {
+  cursor: grabbing;
+}
+
+.mapLabel {
+  fill: var(--text-secondary);
+  font-size: calc(var(--fs-2xs) * 0.75);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* The wires that stand out, above the cards for as long as they do. */
+.linksTop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-raised);
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.link[data-top] {
+  stroke-width: 3;
+  filter: drop-shadow(0 0 4px color-mix(in oklab, var(--pin) 70%, transparent));
+  animation: none;
+}
+
+.link[data-top][data-type='exec'] {
+  stroke-width: 4;
+}
+
+/* The two ends of the wire under the pointer. */
+.pin[data-hot] {
+  transform: scale(1.45);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--pin, var(--text)) 35%, transparent);
+}
+
+/* Out of the chosen card's run, or of what is searched: still there, quieter. */
+.card[data-faint] {
+  opacity: 0.45;
+}
+
+.card[data-match] {
+  box-shadow:
+    inset 0 0 0 2px var(--warning),
+    0 0 0 4px var(--warning-soft),
+    var(--shadow-card);
+}
+
+/* Ctrl+F: the search over the canvas, at its top. */
+.find {
+  position: absolute;
+  top: var(--sp-3);
+  left: 50%;
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--float-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    var(--float-shadow);
+  transform: translateX(-50%);
+}
+
+.find input {
+  width: 220px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.find input:focus {
+  outline: none;
+}
+
+.findCount {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.find button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.find button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}

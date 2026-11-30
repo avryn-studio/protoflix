@@ -1,0 +1,83 @@
+import type fr from '../fr/tv'
+import { count } from '../plural'
+
+const tv: typeof fr = {
+  title: 'Live TV',
+  off: 'Module turned off by the administrator.',
+  notAllowed: 'Live TV isn’t open to this account: ask the administrator.',
+  loading: 'Loading channels…',
+  noChannels: 'No channels yet: they will show here as soon as the server has imported some.',
+  categories: {
+    all: 'All',
+    tnt: 'TNT',
+    general: 'General',
+    movies: 'Movies',
+    series: 'Series',
+    news: 'News',
+    sport: 'Sport',
+    docs: 'Documentary',
+    kids: 'Kids',
+    music: 'Music',
+    regional: 'Regional',
+    international: 'International',
+    iptv: 'IPTV lists',
+  },
+  themes: 'Themes',
+  channels: 'Channels',
+  searchPlaceholder: 'Channel or number',
+  searchLabel: 'Search for a channel',
+  clearSearch: 'Clear search',
+  noMatch: 'No channel matches.',
+  noProgramme: 'No programme information',
+
+  lineup: (n: number) => count('en', n, 'channel', 'channels'),
+  freebox: 'Freebox (multiposte)',
+  demo: 'demo',
+  zapHint: '↑ ↓ to change channel',
+  noTF1: 'TF1, M6 and their channels: Freebox Player only, Free doesn’t share them over multiposte.',
+  demoNotice: 'Demo channels: link a Freebox in Server admin › Server to watch TV.',
+  releasing: 'Releasing the previous channel…',
+
+  onAir: 'Live',
+  at: (time: string) => `At ${time}`,
+  watch: 'Watch',
+  watchChannel: 'Watch the channel',
+  upNextOn: (channel: string) => `Up next on ${channel}`,
+  nextOn: (channel: string) => `Next on ${channel}`,
+
+  onNow: 'On now',
+  count: (n: number) => count('en', n, 'channel', 'channels'),
+  forQuery: (query: string) => `for “${query}”`,
+  guide: 'TV guide',
+  now: 'Now',
+
+  drawer: {
+    close: 'Close the channel list',
+    current: 'Watching',
+  },
+
+  player: {
+    label: (channel: string) => `${channel} live`,
+    failed: 'The stream isn’t coming through. The channel may not be available over multiposte, or the source is busy.',
+    behindLabel: (lag: string) => `${lag} behind live, go back to live`,
+    live: 'Live',
+    behind: 'Delayed',
+    backToLive: 'Back to live',
+    autoQuality: 'Automatic quality',
+    close: 'Close live TV',
+    pickChannel: 'Choose a channel',
+    play: 'Play',
+    pause: 'Pause',
+    mute: 'Mute',
+    unmute: 'Unmute',
+    volume: 'Volume',
+    next: 'Next',
+    previousChannel: 'Previous channel',
+    nextChannel: 'Next channel',
+    fullscreen: 'Full screen',
+    exitFullscreen: 'Exit full screen',
+    soundOn: 'Turn sound on',
+  },
+}
+
+export default tv

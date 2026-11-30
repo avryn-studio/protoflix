@@ -1,0 +1,46 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { loadLocale, setLocale } from '../i18n'
+import type { Module } from './catalog'
+import { noticeText, translateModule } from './moduleText'
+
+beforeAll(() => loadLocale('en'))
+afterEach(() => setLocale('fr'))
+
+const tmdb = {
+  id: 'metadata.tmdb',
+  name: 'TMDB (films et séries)',
+  description: 'Complète les films…',
+  settings: [
+    { key: 'language', label: 'Langue des fiches', help: 'Titres…', type: 'choice' },
+    { key: 'new_field', label: 'Nouveau réglage', type: 'bool' },
+  ],
+} as unknown as Module
+
+describe('notices of a module', () => {
+  it('warn of the risk and of who is responsible, with the reason', () => {
+    // A reason the interface knows is said in its language; another is kept as the server gave it.
+    const text = noticeText({ code: 'no_confinement', detail: 'this kernel was built without Landlock' })
+    expect(text).toContain('n’a pas Landlock')
+    expect(text).toContain('responsable')
+    expect(noticeText({ code: 'no_confinement', detail: 'seccomp missing' })).toContain('seccomp missing')
+  })
+  it('show an unknown code rather than hide what may be a risk', () => {
+    expect(noticeText({ code: 'something_new', detail: 'why' })).toContain('something_new')
+  })
+})
+
+describe('server modules in the interface’s language', () => {
+  it('name the module and its settings from their ids', async () => {
+    await setLocale('en')
+    const m = translateModule(tmdb)
+    expect(m.name).toBe('TMDB (movies and series)')
+    expect(m.settings[0]).toMatchObject({ key: 'language', label: 'Details language' })
+  })
+
+  it('keep the server’s text for what is not known here', async () => {
+    await setLocale('en')
+    expect(translateModule(tmdb).settings[1].label).toBe('Nouveau réglage')
+    const other = { ...tmdb, id: 'future.module' } as Module
+    expect(translateModule(other)).toBe(other)
+  })
+})

@@ -1,0 +1,619 @@
+/*
+ * The hero blends into the page's ambient tint (--page-tint, set from the
+ * featured title's colour) instead of plain black, so the home takes on
+ * the film's light.
+ *
+ * Motion grammar, kept deliberately small:
+ * - scenes dissolve into each other with a slight camera pull-back
+ *   (opacity + scale only: no blur or clip on full-bleed images);
+ * - the title mark comes into focus, the copy fades up once;
+ * - controls never re-enter: only labels and values change.
+ */
+.hero {
+  --tint-ground: var(--page-tint, var(--bg));
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  margin-left: calc(-1 * var(--sidenav-w));
+  /* Fixed height: slides with longer synopses must not shift the rows below. */
+  height: clamp(560px, 70vh, 780px);
+  display: flex;
+  align-items: center;
+  /* The bottom padding reserves the band the rows overlap; the image itself stays full height. */
+  padding: calc(var(--topbar-h) - 10px) var(--page-gutter) 244px calc(var(--sidenav-w) + var(--inset));
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* ---------- Scenes ---------- */
+.backdrops {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--tint-ground);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  /* Anchored to the top edge: the image is cropped from the bottom, never through faces. */
+  transform-origin: 50% 0;
+}
+
+.backdrop[data-state='active'] {
+  visibility: visible;
+  z-index: 2;
+}
+
+.backdrop[data-state='leaving'] {
+  z-index: 1;
+  /* Visible only for the dissolve, then out of the paint: one full-bleed layer, not two. */
+  animation: leave 1400ms step-end forwards;
+}
+
+@keyframes leave {
+  from {
+    visibility: visible;
+  }
+  to {
+    visibility: hidden;
+  }
+}
+
+/* Incoming scene: dissolves in while the camera eases back to rest. */
+.backdrop[data-state='active'][data-animate] {
+  animation: scene-in 1400ms var(--ease-cine) both;
+}
+
+@keyframes scene-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.zoom {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+}
+
+/* A very slow drift while a scene holds the screen. */
+.backdrop[data-state='active'] .zoom {
+  animation: drift 16s linear both;
+}
+
+@keyframes drift {
+  from {
+    transform: scale(1.045);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.art {
+  width: 100%;
+  height: 100%;
+}
+
+/* Legibility first: a deep, even shade behind the copy column. */
+.scrimLeft {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--tint-ground) 90%, transparent) 0%,
+      color-mix(in oklab, var(--tint-ground) 78%, transparent) 26%,
+      color-mix(in oklab, var(--tint-ground) 30%, transparent) 50%,
+      transparent 68%
+    ),
+    linear-gradient(180deg, color-mix(in oklab, var(--tint-ground) 55%, transparent) 0%, transparent 18%);
+}
+
+.scrimBottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 48%;
+  z-index: 3;
+  background: linear-gradient(0deg, var(--tint-ground) 6%, transparent 100%);
+}
+
+/* ---------- Copy ---------- */
+.copy {
+  width: min(640px, 48vw);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Outgoing and incoming copy share one cell, so they cross over in place. */
+.stage {
+  display: grid;
+  align-items: end;
+  width: 100%;
+}
+
+.stage > .content {
+  grid-area: 1 / 1;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  animation: copy-in 800ms var(--ease-cine) 180ms both;
+}
+
+@keyframes copy-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.ghost {
+  pointer-events: none;
+  animation: ghost-out 320ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes ghost-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.ghost .logo {
+  animation: none;
+}
+
+.titleMark {
+  margin-bottom: 14px;
+}
+
+/* The title logo comes into focus, like a lens finding it. Small element: blur is cheap here. */
+.logo {
+  display: block;
+  width: auto;
+  max-width: min(460px, 32vw);
+  max-height: 96px;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 6px 24px rgb(0 0 0 / 0.55));
+  animation: focus-in 1100ms var(--ease-cine) 120ms both;
+}
+
+@keyframes focus-in {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+    filter: blur(10px) drop-shadow(0 6px 24px rgb(0 0 0 / 0.55));
+  }
+}
+
+.textTitle {
+  display: block;
+  /* Without a logo: the title on the marquee, as on the title page and in the player. */
+  max-width: 16ch;
+  font-family: var(--font-title);
+  font-size: calc(var(--fs-display) * 1.3);
+  font-weight: 800;
+  line-height: 0.88;
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  animation: focus-in 1100ms var(--ease-cine) 120ms both;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+
+.sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.badges {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.synopsis {
+  max-width: 58ch;
+  margin-bottom: 18px;
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: rgb(245 245 246 / 0.9);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.65);
+  text-wrap: pretty;
+}
+
+/* ---------- Actions (persistent) ---------- */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* "Ma liste": the plus turns into a check. */
+.listIcon {
+  position: relative;
+  display: grid;
+  width: 22px;
+  height: 22px;
+}
+
+.plus,
+.check {
+  grid-area: 1 / 1;
+  transition:
+    transform 420ms var(--ease-cine),
+    opacity 200ms;
+}
+
+.check {
+  opacity: 0;
+  transform: scale(0.4) rotate(-45deg);
+}
+
+.listIcon[data-on] .plus {
+  opacity: 0;
+  transform: scale(0.4) rotate(90deg);
+}
+
+.listIcon[data-on] .check {
+  opacity: 1;
+  transform: none;
+}
+
+/* Where you stopped: the bar glides between titles rather than redrawing. */
+.resume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.6);
+  transition: opacity 400ms;
+}
+
+.resume[data-hidden] {
+  opacity: 0;
+}
+
+.resumeTrack {
+  width: 148px;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.22);
+  overflow: hidden;
+}
+
+.resumeTrack span {
+  display: block;
+  height: 100%;
+  background: var(--tone-mark);
+  transform-origin: left;
+  transition: transform 900ms var(--ease-cine);
+}
+
+/* ---------- Up next ---------- */
+.upNext {
+  position: absolute;
+  right: var(--page-gutter);
+  bottom: 258px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.upNextHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.upNextLabel {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.6);
+}
+
+.upNextCount {
+  font-size: var(--fs-xs);
+  font-weight: 450;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.thumbs {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/*
+ * Frames open on hover to reveal the title's logo; the playing one is a
+ * little wider and fully lit. Width animates on five small boxes only.
+ */
+.thumb {
+  position: relative;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-md);
+  filter: saturate(0.5) brightness(0.72);
+  transition:
+    width 520ms var(--ease-cine),
+    filter 400ms;
+}
+
+.thumb[data-active] {
+  width: 112px;
+  filter: none;
+}
+
+.thumb:hover,
+.thumb:focus-visible {
+  width: 136px;
+  filter: none;
+}
+
+.thumbImg {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: 0 8px 22px -10px rgb(0 0 0 / 0.8);
+}
+
+.thumbImg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Gradient for the logo, only when it shows. */
+.thumbImg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(0deg, rgb(10 10 11 / 0.88) 0%, rgb(10 10 11 / 0.35) 60%, transparent 100%);
+  opacity: 0;
+  transition: opacity 300ms;
+}
+
+.thumbImg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  transition: box-shadow 300ms;
+}
+
+.thumb[data-active] .thumbImg::after {
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.92);
+}
+
+.thumbLogo {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 11px;
+  z-index: 3;
+  width: calc(100% - 16px);
+  height: 30px;
+  object-fit: contain;
+  object-position: left bottom;
+  /* Thin logos (Dune) need lift to read at this size. */
+  filter: brightness(1.25) drop-shadow(0 1px 4px rgb(0 0 0 / 0.9));
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 200ms,
+    transform 420ms var(--ease-cine);
+}
+
+.thumb:hover .thumbImg::before,
+.thumb:focus-visible .thumbImg::before {
+  opacity: 1;
+}
+
+.thumb:hover .thumbLogo,
+.thumb:focus-visible .thumbLogo {
+  opacity: 1;
+  transform: none;
+  transition-delay: 120ms;
+}
+
+/* Countdown along the playing frame's foot. */
+.timer {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 5px;
+  z-index: 3;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.3);
+  overflow: hidden;
+}
+
+.timer span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.timer span[data-run] {
+  animation: countdown linear both;
+}
+
+.timer span[data-paused] {
+  animation-play-state: paused;
+}
+
+@keyframes countdown {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (max-width: 1180px) {
+  .upNext {
+    left: calc(var(--sidenav-w) + var(--inset));
+    right: auto;
+    bottom: 168px;
+    align-items: flex-start;
+  }
+  .hero {
+    padding-bottom: 260px;
+  }
+}
+
+/*
+ * Tablets and phones: the copy sits at the foot of the picture, over a deep
+ * bottom shade instead of the side one; the synopsis keeps three lines and
+ * the strip of titles runs under the buttons. Rows start below the hero.
+ */
+@media (max-width: 1024px) {
+  .hero {
+    height: clamp(560px, 86svh, 720px);
+    align-items: flex-end;
+    padding: var(--topbar-h) var(--page-gutter) 112px calc(var(--sidenav-w) + var(--inset));
+  }
+  .scrimLeft {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--tint-ground) 55%, transparent) 0%, transparent 22%);
+  }
+  .scrimBottom {
+    height: 78%;
+    background: linear-gradient(
+      0deg,
+      var(--tint-ground) 4%,
+      color-mix(in oklab, var(--tint-ground) 82%, transparent) 40%,
+      transparent 100%
+    );
+  }
+  .copy {
+    width: min(100%, 560px);
+  }
+  .logo {
+    max-width: min(300px, 72vw);
+    max-height: 72px;
+  }
+  .meta,
+  .synopsis {
+    font-size: var(--fs-sm);
+  }
+  .badges {
+    margin-bottom: 12px;
+  }
+  .synopsis {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  /* The two buttons share the line with the list toggle. */
+  .actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+    width: 100%;
+  }
+  .actions > :not(:last-child) {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .upNext {
+    left: calc(var(--sidenav-w) + var(--inset));
+    right: var(--page-gutter);
+    bottom: 28px;
+    align-items: flex-start;
+  }
+  .thumbs {
+    gap: 6px;
+  }
+  .thumb {
+    width: 60px;
+  }
+  .thumb[data-active],
+  .thumb:hover,
+  .thumb:focus-visible {
+    width: 76px;
+  }
+  .thumbLogo {
+    display: none;
+  }
+}
+
+/* Phones: six titles fit 375 px (5 × 48 + 64 + gaps). */
+@media (max-width: 700px) {
+  .thumb {
+    width: 48px;
+  }
+  .thumb[data-active],
+  .thumb:hover,
+  .thumb:focus-visible {
+    width: 64px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop[data-state='active'][data-animate],
+  .backdrop .zoom,
+  .content,
+  .logo,
+  .textTitle {
+    animation: none !important;
+  }
+  .backdrop[data-state='leaving'] {
+    visibility: hidden;
+  }
+  .thumb,
+  .resumeTrack span {
+    transition: none;
+  }
+}
+
+.metaPart {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+

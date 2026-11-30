@@ -1,0 +1,22 @@
+{
+  "protocol": 1,
+  "id": "x.routes_telechargements",
+  "version": "1.0.0",
+  "name": "Routes des téléchargements",
+  "description": "Choisit la route d'un lien ajouté aux téléchargements quand personne ne la choisit : le débrideur pour les hébergeurs de fichiers et les torrents si vous le lui confiez, un client pour les autres liens magnet, sinon le téléchargement direct ; et le nom du fichier. Le serveur garde toutes ses vérifications. Le choix intégré au serveur, refait sans code : changez-le à votre goût.",
+  "category": "acquisition",
+  "support": "experimental",
+  "requires": [
+    "downloads"
+  ],
+  "engine": {
+    "id": "engine.blueprint",
+    "format": 2
+  },
+  "roles": [
+    "downloads"
+  ],
+  "capabilities": {},
+  "settings": [],
+  "surfaces": []
+}

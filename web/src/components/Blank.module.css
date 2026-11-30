@@ -1,0 +1,43 @@
+/* A picture's place, before it arrives or when there is none. */
+.blank {
+  --blank: var(--surface-2);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in oklab, var(--blank) 70%, white 8%), transparent 70%),
+    color-mix(in oklab, var(--blank) 78%, var(--bg));
+}
+
+/* Loading: a slow band of light crosses it (moved, not repainted: cheap on a weak device). */
+.blank[data-loading]::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 60%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.07), transparent);
+  transform: translateX(-100%);
+  animation: sweep 1.8s ease-in-out infinite;
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(270%);
+  }
+}
+
+/* Nothing to show: the kind of thing, small and quiet. */
+.mark {
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blank[data-loading]::after {
+    display: none;
+  }
+}

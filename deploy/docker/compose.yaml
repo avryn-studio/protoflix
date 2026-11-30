@@ -1,0 +1,114 @@
+# ProtoFlix on a home server.
+#   docker compose -f deploy/docker/compose.yaml up -d   (from this repository)
+#   docker compose up -d                                 (this file alone, downloaded
+#                                                         from protoflix.club/compose.yaml)
+# then open http://this-server:8097 to create the administrator account, with the
+# code shown by: docker compose -f deploy/docker/compose.yaml logs server
+#
+# Set the folder of your films below. Put a reverse proxy with TLS in front for
+# access from outside your home (docs/operations).
+#
+# The database is an embedded SQLite file (ADR 0019): no separate database service.
+# It lives in the protoflix-data volume, on a local disk (never SMB or NFS).
+#
+# Updates (ADR 0027): the server checks for signed releases and, once allowed
+# in Administration > Mises à jour, asks the updater for one. With the Docker
+# socket (below), the updater pulls the release's image by the digest the
+# release signs and makes the server's container again on it, then its own:
+# everything updates, the system of the image included. It goes back to the
+# old container, and the database as it was, if the server does not answer.
+# Without the socket, it installs the server, interface and FFmpeg into the
+# protoflix-app volume instead; the image's system then changes only by
+# pulling it ("docker compose pull && docker compose up -d").
+#
+# To build the image from this repository instead of pulling it:
+#   docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.build.yaml up -d --build
+
+name: protoflix
+
+x-image: &image
+  image: updates.protoflix.club/protoflix:latest
+
+services:
+  server:
+    <<: *image
+    restart: unless-stopped
+    # Bounded: every request writes a line, each video segment too (audit V1, 7.3).
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+    # Nothing here needs more; a hostile media file gets no more either.
+    cap_drop: [ALL]
+    # A server in PID 1 would not reap what an ended module leaves (ADR 0024).
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 4096
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PROTOFLIX_LOG_LEVEL: ${PROTOFLIX_LOG_LEVEL:-info}
+      # The updater below runs: updates are installed. Remove both to update
+      # only by pulling a new image.
+      PROTOFLIX_SELF_UPDATE: "true"
+      # Nvidia card: uncomment this and "gpus" below. Needs the NVIDIA Container Toolkit.
+      # NVIDIA_DRIVER_CAPABILITIES: compute,video,graphics,utility
+    # gpus: all
+    # Intel or AMD graphics (VAAPI): uncomment, with the host's group of
+    # /dev/dri/renderD128 (getent group render).
+    # devices: ["/dev/dri:/dev/dri"]
+    # group_add: ["993"]
+    ports:
+      # Not 8096, the port of Jellyfin, so both can run side by side.
+      # Links between servers need nothing open here (ADR 0050). This
+      # container does not see the host's VPN: add its address, with this
+      # port, to an invitation ("Ajouter une adresse" in Liens).
+      - "8097:8097"
+    networks: [default, updates]
+    volumes:
+      # Database, artwork cache, backups.
+      - protoflix-data:/var/lib/protoflix
+      # The installed updates, read-only here: only the updater writes them.
+      - protoflix-app:/opt/protoflix/app:ro
+      # Media libraries, read-only. Add the folder in the interface as /media/films.
+      # - /srv/films:/media/films:ro
+      # - /srv/series:/media/series:ro
+
+  updater:
+    <<: *image
+    command: ["update-agent"]
+    restart: unless-stopped
+    # Bounded: every request writes a line, each video segment too (audit V1, 7.3).
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+    # Root in its own container, to write the app volume and give the
+    # database back to the server's account; nothing beyond files, and the
+    # socket.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    # It downloads nothing (the server does) and reaches only the server.
+    networks: [updates]
+    volumes:
+      - protoflix-data:/var/lib/protoflix
+      - protoflix-app:/opt/protoflix/app
+      # The Docker socket: the updater replaces the image itself. It is root
+      # on this machine, as the update service of a package is: the updater
+      # reads only the server's request, checks its signature with its own
+      # keys, and pulls only the image the release signs. Remove this line to
+      # keep the socket out: updates then go into the app volume.
+      # Rootless Docker or Podman: ${XDG_RUNTIME_DIR}/docker.sock (or
+      # podman/podman.sock) on the left.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+networks:
+  updates:
+    internal: true
+
+volumes:
+  protoflix-data:
+  protoflix-app:

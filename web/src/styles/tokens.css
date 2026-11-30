@@ -1,0 +1,224 @@
+/*
+ * ProtoFlix design tokens.
+ * Single source of truth for colour, type, spacing and motion.
+ * Components must reference these variables, never raw values.
+ */
+:root {
+  /* Surfaces — neutral dark greys, layered by elevation (no blue cast) */
+  --bg: #0a0a0b;
+  --bg-elevated: #0f0f10;
+  --surface-1: #141416;
+  --surface-2: #19191b;
+  --surface-3: #212124;
+  --surface-hover: #29292c;
+
+  --border-subtle: rgb(255 255 255 / 0.06);
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.18);
+
+  /* Text */
+  --text: #f5f5f6;
+  --text-secondary: #c9c9cd;
+  --text-muted: #a3a3aa;
+  /* The faintest text that is still read: 4.5:1 on every surface up to --surface-3. */
+  --text-dim: #8a8a91;
+
+  /* Brand */
+  --accent: #e8142c;
+  --accent-hover: #ff2a42;
+  --accent-strong: #c20b1f;
+  --accent-soft: rgb(232 20 44 / 0.16);
+
+  /*
+   * Interactive tone, in two roles:
+   * - --tone / --tone-hover fill controls that carry white text;
+   * - --tone-mark draws thin marks on the dark ground (active bar,
+   *   progress, focus ring, caret), so it must stay light.
+   * Neutral grey by default. Where a film leads the page (the home), they
+   * follow the film's colour instead (see index.css, HomePage.module.css).
+   * Brand red is kept for the logo and alert dots only.
+   */
+  --tone: #34343a;
+  --tone-hover: #404047;
+  --tone-mark: #d4d4d8;
+  /* Scrollbar thumb, the same on every surface. */
+  --scrollbar: rgb(255 255 255 / 0.16);
+
+  /* Semantic */
+  --gold: #f5b623;
+  --gold-soft: rgb(245 182 35 / 0.16);
+  --success: #2fca7d;
+  --success-soft: rgb(47 202 125 / 0.14);
+  --warning: #f2a93b;
+  --warning-soft: rgb(242 169 59 / 0.14);
+  --danger: #ff4d5e;
+  --danger-soft: rgb(255 77 94 / 0.14);
+  /* A red that white text reads on (5:1): count badges, alerts with a number. */
+  --danger-fill: #d22f40;
+  --info: #5aa2ff;
+  --info-soft: rgb(90 162 255 / 0.14);
+  --violet: #a78bfa;
+  --violet-soft: rgb(167 139 250 / 0.14);
+
+  /* Typography */
+  --font-sans: 'Geist Variable', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Titles without a logo: a condensed grotesque, the marquee's and the poster's billing. */
+  --font-title: 'Big Shoulders Display Variable', 'Arial Narrow', 'Geist Variable', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 0.9375rem;
+  --fs-md: 1.0625rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 2rem;
+  --fs-display: clamp(2.5rem, 4.6vw, 4.25rem);
+
+  /* Spacing (4px base) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+
+  /* Radius */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --r-pill: 999px;
+
+  /* Elevation */
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --shadow-pop: 0 24px 60px -20px rgb(0 0 0 / 0.75);
+
+  /* Floating surfaces: tooltips, popovers */
+  --float-bg: #1c1c1f;
+  /* The side rail's own ground in the management console. */
+  --rail-bg: #141416;
+  --float-ring: rgb(255 255 255 / 0.09);
+  --float-shadow: 0 10px 28px -8px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.3);
+
+  /*
+   * Ambient ground: the featured title's colour (--ambient, registered in
+   * index.css) mixed into the page. Equals --bg when nothing sets it.
+   */
+  --page-tint: color-mix(in oklab, var(--bg) 92%, var(--ambient));
+  --page-raise: color-mix(in oklab, var(--page-tint), rgb(255 255 255) 5%);
+  --page-raise-2: color-mix(in oklab, var(--page-tint), rgb(255 255 255) 8%);
+
+  /* Layout */
+  --topbar-h: 80px;
+  --sidenav-w: 68px;
+  --page-gutter: clamp(20px, 2.6vw, 40px);
+  /* Gap between the side rail and page content: one value everywhere. */
+  --inset: 20px;
+  /* What a phone's tab bar takes at the bottom: floating panels sit above it. */
+  --dock: 0px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+  --dur-slow: 700ms;
+  /* The house curve: fast out, long settle (cards, panels, cascades). */
+  --ease-cine: cubic-bezier(0.16, 1, 0.3, 1);
+  /* For things leaving the screen. */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* Entrances of cards and rows (with a cascade delay of --i × 50 ms). */
+  --dur-enter: 560ms;
+
+  /* Small print: badges, counters; --fs-3xs for tiny uppercase labels. */
+  --fs-2xs: 0.6875rem;
+  --fs-3xs: 0.625rem;
+
+  /* Text on a coloured fill, and on the white "contrast" fill. */
+  --on-fill: #fff;
+  --on-contrast: var(--bg);
+
+  /*
+   * Layers, one scale for the whole client. Values in between are not
+   * allowed: a new layer takes a name here.
+   */
+  --z-raised: 2;
+  --z-sticky: 20;
+  --z-rail: 30;
+  --z-overlay: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+
+  /* The colour of each kind of content and module (cards, icons, tiles). */
+  --hue-movies: #ff5a5f;
+  --hue-series: #7c8cff;
+  --hue-music: #d66bc4;
+  --hue-personal: #2fca7d;
+  --hue-private: #8b8b93;
+  --hue-downloads: #5b84ff;
+  --hue-debrid: #f2a93b;
+  --hue-freebox: #e52421;
+  --hue-iptv: #17b8a6;
+  --hue-tmdb: #01b4e4;
+  --hue-musicbrainz: #ba478f;
+  /* The server's own functions (updates…), and a module whose kind is unknown. */
+  --hue-system: #3fbf7f;
+
+  /* Kinds of background work (Tâches): light, to read on the dark ground. */
+  --hue-job-analysis: #b9a6ff;
+  --hue-job-metadata: #f5c26b;
+  --hue-job-fingerprint: #7fd6c2;
+  --hue-job-artwork: #f29bb8;
+  --hue-job-probe: #9fb7cf;
+  --hue-job-tv: #ff7a6b;
+
+  /* The module editor (ADR 0038). A card's family colours its header and its icon. */
+  --hue-card-event: #ede3c4; /* warm ivory: where a run starts, never read as an error */
+  --hue-card-flow: #a3adc2;
+  --hue-card-data: #4fb6dc;
+  --hue-card-network: #8c96ff;
+  --hue-card-storage: #b892ff;
+  --hue-card-settings: #e6ad4f;
+  --hue-card-interface: #e07acb;
+  --hue-card-log: #9b9ba3;
+  --hue-card-function: #43c98a;
+  /* A pin's type colours the pin and the links that leave it; light, for thin strokes on the dark ground. */
+  --pin-exec: #ededf0;
+  --pin-text: #f0c87a;
+  --pin-number: #7fdcae;
+  --pin-bool: #ff97aa;
+  --pin-date: #8ab4ff;
+  --pin-record: #c8adff;
+  --pin-item: #ffab76;
+  --pin-blocks: #6fdbe9;
+  --pin-secret: #ffd95c;
+  --pin-any: #a6a6ae;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+    --dur-enter: 0ms;
+  }
+}
+
+/*
+ * Phones: the side rail becomes a tab bar along the bottom edge (SideNav),
+ * so pages lose their left offset and floating panels rise above the bar.
+ */
+@media (max-width: 700px) {
+  :root {
+    --topbar-h: 64px;
+    --sidenav-w: 0px;
+    --page-gutter: 16px;
+    --inset: 16px;
+    --tabbar-h: 60px;
+    --dock: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  }
+}

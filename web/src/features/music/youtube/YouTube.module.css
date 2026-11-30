@@ -1,0 +1,577 @@
+/*
+ * YouTube Music in the music page (ADR 0051): the same cards and light as
+ * the library's, a search above, songs as rows that can be played before
+ * they are here.
+ */
+
+.view {
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ---------- Search ---------- */
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 560px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 16px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 48px;
+  padding: 0 44px 0 46px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  color: var(--text);
+  font-size: var(--fs-md, 1rem);
+  background: color-mix(in oklab, var(--surface-1) 80%, transparent);
+  transition:
+    border-color var(--dur-fast),
+    background var(--dur-fast);
+}
+
+.searchInput::-webkit-search-cancel-button {
+  display: none;
+}
+
+.searchInput:focus-visible {
+  outline: none;
+  border-color: var(--tone-mark);
+  background: var(--surface-1);
+}
+
+.searchClear {
+  position: absolute;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+
+.searchClear:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+}
+
+/* ---------- Words around the rows ---------- */
+
+.introRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.intro {
+  max-width: 68ch;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 24px 0;
+  color: var(--text-muted);
+}
+
+.why,
+.whyAbove {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.whyAbove {
+  margin-bottom: -14px;
+  color: var(--tone-mark);
+}
+
+/* Video stills are wider than tall: cropped, never squeezed. */
+.cover {
+  object-fit: cover;
+}
+
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* ---------- Waiting for the suggestions ---------- */
+
+.waiting {
+  display: flex;
+  flex-direction: column;
+}
+
+.ghosts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 20px;
+}
+
+.ghost {
+  aspect-ratio: 1;
+  border-radius: var(--r-lg);
+  background: linear-gradient(
+      100deg,
+      var(--surface-1) 30%,
+      color-mix(in oklab, var(--surface-1) 60%, white 6%) 50%,
+      var(--surface-1) 70%
+    )
+    0 0 / 300% 100%;
+  animation: shimmer 1.6s linear infinite;
+  animation-delay: calc(var(--i) * 90ms);
+}
+
+/* ---------- Quick picks: the first row ---------- */
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.leadHead .h2,
+.leadHead h2 {
+  margin-bottom: 4px;
+}
+
+.picks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(4, auto);
+  grid-auto-columns: minmax(320px, calc((100% - 2 * 24px) / 3));
+  gap: 4px 24px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+
+.picks::-webkit-scrollbar {
+  display: none;
+}
+
+.picks > .row {
+  scroll-snap-align: start;
+}
+
+/* ---------- A song as a row ---------- */
+
+.list,
+.picks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 980px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 12px;
+  transition: background var(--dur-fast);
+  animation: rise 460ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 25ms);
+}
+
+.row:hover,
+.row:focus-within,
+.row[data-current] {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.rowArt {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--surface-1);
+}
+
+.rowArt img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rowN {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowPlay {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 34px;
+  height: 34px;
+  opacity: 0;
+  transform: scale(0.85);
+  transition:
+    opacity 200ms,
+    transform 320ms var(--ease-cine);
+}
+
+.row:hover .rowPlay,
+.row:focus-within .rowPlay,
+.rowPlay[data-coming] {
+  opacity: 1;
+  transform: none;
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-current] .rowTitle {
+  color: var(--tone-mark);
+}
+
+.rowSub {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTime {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.picks .rowTime,
+.picks .add {
+  display: none;
+}
+
+.picks .row {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
+/* ---------- Play, arriving, add ---------- */
+
+.disc {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #0a0a0b;
+  background: var(--text);
+  box-shadow: 0 8px 20px -8px rgb(0 0 0 / 0.8);
+}
+
+.disc[data-coming] {
+  color: var(--text);
+  background: rgb(10 10 11 / 0.72);
+}
+
+.ring {
+  width: 70%;
+  height: 70%;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--tone-mark) calc(var(--progress) * 360deg),
+    rgb(255 255 255 / 0.18) 0
+  );
+  mask: radial-gradient(circle, transparent 58%, black 60%);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast),
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.row:hover .add,
+.row:focus-within .add,
+.add[data-done],
+.add:disabled {
+  opacity: 1;
+}
+
+.add:hover:not(:disabled) {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.add[data-done] {
+  color: var(--tone-mark);
+}
+
+.blank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--accent, var(--tone)) 55%, black),
+    var(--surface-1)
+  );
+}
+
+/* ---------- An album, an artist, a playlist ---------- */
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 20px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.hero {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 28px 36px;
+}
+
+.heroArt {
+  width: clamp(180px, 22vw, 260px);
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: 0 30px 60px -28px rgb(0 0 0 / 0.95);
+}
+
+.heroArt[data-round] {
+  border-radius: 50%;
+}
+
+.heroArt img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.heroBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: min(100%, 320px);
+  flex: 1;
+}
+
+.heroTitle {
+  font-size: clamp(2rem, 4vw, 3.4rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.heroMeta {
+  color: var(--text-muted);
+}
+
+.heroActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.external {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.external:hover {
+  color: var(--text);
+}
+
+/* ---------- The tabs of the music page ---------- */
+
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 28px;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--surface-1) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.tab {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: var(--r-pill);
+  color: var(--text-muted);
+  font-weight: 550;
+  transition:
+    color var(--dur-fast),
+    background var(--dur-fast);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected="true"] {
+  color: #0a0a0b;
+  background: var(--text);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -300% 0;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .ghost,
+  .ring,
+  .spin {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .row {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+  }
+
+  .rowTime {
+    display: none;
+  }
+
+  .add {
+    opacity: 1;
+    padding: 0 8px;
+  }
+
+  .picks {
+    grid-auto-columns: 86%;
+  }
+}
+
+/* ---------- The listener's own account (ADR 0059) ---------- */
+
+.own {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+}
+
+.own h2 {
+  font-size: var(--fs-lg);
+}
+
+.own footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.ownCode {
+  align-self: center;
+  padding: 12px 22px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md, 12px);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 1.9rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  background: var(--surface-1);
+  user-select: all;
+}
+
+.ownError {
+  color: var(--danger);
+}
+
+.ownTerms {
+  color: var(--text-muted);
+  font-size: var(--fs-xs, 0.8rem);
+}

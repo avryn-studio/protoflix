@@ -1,0 +1,23 @@
+# Local server state: databases, keys, backups (never versioned)
+*.db
+*.db-wal
+*.db-shm
+*.lock
+protoflix.key
+.env
+server/bin/
+dist/
+server/data/
+
+# Demo artwork from TMDB: development only, owned by their rights holders,
+# never distributed (PRODUCT.md). Regenerate with web/scripts/fetch-demo-media.mjs.
+web/public/media/
+
+# Tool caches and per-user settings
+**/.impeccable/hook.cache.json
+.impeccable/config.local.json
+.impeccable/review/
+.claude/settings.local.json
+
+# Module binaries built in place
+server/modules/*/*.exe

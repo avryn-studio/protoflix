@@ -1,0 +1,12 @@
+# sqlc configuration (ADR 0019). Regenerate with scripts/sqlc.sh.
+version: "2"
+sql:
+  - engine: sqlite
+    schema: migrations
+    queries: queries
+    gen:
+      go:
+        package: dbgen
+        out: internal/sqlitedb/dbgen
+        emit_empty_slices: true
+        emit_methods_with_db_argument: true

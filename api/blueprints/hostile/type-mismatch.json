@@ -1,0 +1,69 @@
+{
+  "description": "A link between types that do not fit.",
+  "code": "type",
+  "graph": {
+    "format": 1,
+    "nodes": [
+      {
+        "id": "ev",
+        "card": "event.surface_render",
+        "config": {
+          "surface": "page"
+        },
+        "at": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "txt",
+        "card": "ui.text",
+        "values": {
+          "text": "x"
+        },
+        "at": [
+          40,
+          120
+        ]
+      },
+      {
+        "id": "ret",
+        "card": "return.page",
+        "at": [
+          80,
+          240
+        ]
+      },
+      {
+        "id": "n",
+        "card": "date.now",
+        "at": [
+          120,
+          360
+        ]
+      },
+      {
+        "id": "show",
+        "card": "ui.text",
+        "at": [
+          160,
+          480
+        ]
+      }
+    ],
+    "links": [
+      {
+        "from": "txt.blocks",
+        "to": "ret.blocks"
+      },
+      {
+        "from": "n.date",
+        "to": "show.text"
+      },
+      {
+        "from": "ev.then",
+        "to": "ret.exec"
+      }
+    ]
+  }
+}

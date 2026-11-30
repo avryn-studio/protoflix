@@ -1,0 +1,43 @@
+/* Quality badges: soft pills that sit well over photography. */
+.badge,
+.dolbyBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text);
+  /* Solid-ish ground, no backdrop blur: the hero image is always moving under it. */
+  background: rgb(30 30 33 / 0.72);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  text-shadow: none;
+}
+
+.uhd {
+  color: #ffd166;
+  background: rgb(245 182 35 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(245 182 35 / 0.38);
+}
+
+.dolbyBadge {
+  gap: 5px;
+  padding-left: 10px;
+}
+
+.dolbyBadge b {
+  font-weight: 600;
+}
+
+.dolby {
+  width: 15px;
+  height: 11px;
+}
+
+.light {
+  font-weight: 300;
+  color: var(--text-secondary);
+}

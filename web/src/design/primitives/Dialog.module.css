@@ -1,0 +1,83 @@
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(6px);
+  animation: fade 280ms ease both;
+}
+
+.scrim[data-placement='side'] {
+  place-items: stretch end;
+  padding: 0;
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(4px);
+}
+
+.box {
+  position: relative;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+  background: var(--surface-1);
+}
+
+.box[data-placement='centre'] {
+  width: min(560px, 100%);
+  max-height: min(860px, 100%);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 0 0 1px var(--border-subtle),
+    0 40px 120px -30px rgb(0 0 0 / 0.95);
+  animation: pop 520ms var(--ease-cine) both;
+}
+
+.box[data-placement='centre'][data-size='wide'] {
+  width: min(1080px, 100%);
+  height: min(780px, 100%);
+}
+
+.box[data-placement='side'] {
+  width: min(560px, 100vw);
+  height: 100%;
+  box-shadow:
+    inset 1px 0 0 var(--border-subtle),
+    -40px 0 80px -30px rgb(0 0 0 / 0.9);
+  animation: slide 520ms var(--ease-cine) both;
+}
+
+.box[data-placement='side'][data-size='wide'] {
+  width: min(880px, 100vw);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .box {
+    animation: none;
+  }
+}

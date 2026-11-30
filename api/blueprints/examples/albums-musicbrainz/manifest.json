@@ -1,0 +1,30 @@
+{
+  "protocol": 1,
+  "id": "x.albums_musicbrainz",
+  "version": "1.0.0",
+  "name": "MusicBrainz (albums)",
+  "description": "Complète les albums de vos bibliothèques de musique : année, nombre de pistes et pochette, depuis MusicBrainz et la Cover Art Archive. Prend la place du MusicBrainz intégré quand celui-ci n'est pas activé. La source intégrée du même nom, refaite sans code.",
+  "category": "music",
+  "support": "experimental",
+  "requires": [],
+  "engine": {
+    "id": "engine.blueprint",
+    "format": 2
+  },
+  "roles": [
+    "music"
+  ],
+  "capabilities": {
+    "network_hosts": [
+      {
+        "host": "musicbrainz.org",
+        "why": "la recherche des albums"
+      }
+    ],
+    "network_public": {
+      "why": "les pochettes : la Cover Art Archive les renvoie vers les machines d'archive.org"
+    }
+  },
+  "settings": [],
+  "surfaces": []
+}

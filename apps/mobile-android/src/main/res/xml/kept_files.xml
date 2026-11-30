@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the file provider may hand to another app: the kept copies only (AndroidKeeper), never the rest. -->
+<paths>
+    <!-- Android 10 and later: the app's own Movies folder. -->
+    <external-files-path name="kept" path="Movies/" />
+    <!-- Android 8 and 9: the app's private folder. -->
+    <files-path name="kept_private" path="offline/" />
+</paths>

@@ -1,0 +1,364 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px 12px 20px;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* The count bounces each time it changes (keyed on its value). */
+.count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+  animation: bump 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes bump {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+.readAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-muted);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.readAll:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.07);
+}
+
+.readAll:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ---------- Segmented filter with a sliding pill ---------- */
+.tabs[hidden] {
+  display: none;
+}
+
+.tabs {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  margin: 0 16px 6px 20px;
+  padding: 3px;
+  align-self: flex-start;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+.pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.11);
+  box-shadow: 0 2px 8px -2px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    width 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  color: var(--text-muted);
+  transition: color var(--dur-fast);
+}
+
+.tab:hover,
+.tab[aria-selected='true'] {
+  color: var(--text);
+}
+
+.tabCount {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--tone-mark);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- List ---------- */
+.scroll {
+  overflow-y: auto;
+  max-height: 460px;
+  padding: 0 8px 10px;
+}
+
+.group + .group {
+  margin-top: 10px;
+}
+
+.groupLabel {
+  padding: 12px 12px 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  position: relative;
+  animation: item-in 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(70ms + var(--i) * 34ms);
+}
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.item {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 40px 12px 12px;
+  border-radius: 16px;
+  text-align: left;
+  transition: background 220ms;
+}
+
+/* Unread items sit on a faint tone wash; reading clears it. */
+.item[data-unread] {
+  background: color-mix(in oklab, var(--tone-mark) 6%, transparent);
+}
+
+.item:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+
+.visual {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.item:hover .visual img {
+  transform: scale(1.08);
+}
+
+/* Infrastructure notices read as such: warm for storage, calm for scans. */
+.visual[data-kind='storage'] {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.visual[data-kind='library'] {
+  color: var(--info);
+  background: var(--info-soft);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.itemTitle {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: color 220ms;
+}
+
+.item[data-unread] .itemTitle {
+  color: var(--text);
+}
+
+.body {
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.time {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+/* Unread dot: one soft pulse when the panel opens, then still. */
+.dot {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone-mark);
+  pointer-events: none;
+  transition: opacity 160ms;
+}
+
+.dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--tone-mark);
+  animation: ping 1600ms cubic-bezier(0.16, 1, 0.3, 1) 500ms 2;
+}
+
+@keyframes ping {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+/* On hover, the dot gives way to a "mark as read" check. */
+.markRead {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text);
+  background: rgb(255 255 255 / 0.1);
+  opacity: 0;
+  transform: scale(0.7);
+  transition:
+    opacity 160ms,
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    background var(--dur-fast);
+}
+
+.row:hover .markRead,
+.markRead:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.row:hover .dot {
+  opacity: 0;
+}
+
+.markRead:hover {
+  background: color-mix(in oklab, var(--tone) 60%, rgb(255 255 255 / 0.1));
+}
+
+/* ---------- Empty ---------- */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 24px 36px;
+  text-align: center;
+  color: var(--text-muted);
+  animation: item-in 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.emptyMark {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  color: var(--tone-mark);
+  background: color-mix(in oklab, var(--tone-mark) 12%, transparent);
+  animation: bump 520ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards;
+}
+
+.empty p {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.empty span:last-child {
+  font-size: var(--fs-sm);
+  max-width: 30ch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .empty,
+  .emptyMark,
+  .count,
+  .dot::after {
+    animation: none;
+  }
+}

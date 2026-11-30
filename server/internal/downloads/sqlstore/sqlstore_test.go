@@ -1,0 +1,60 @@
+package sqlstore_test
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"protoflix/server/internal/downloads"
+	"protoflix/server/internal/downloads/sqlstore"
+	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/sqlitedb"
+	"protoflix/server/migrations"
+)
+
+// Every state the service writes must pass the table's CHECK: an in-memory store
+// does not see it (extracting was refused on a real server, 2026-11-08).
+func TestEveryStateIsStored(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "d.db")
+	mg, err := sqlitedb.NewMigrator(path, migrations.FS, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mg.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mg.Close()
+	db, err := sqlitedb.Open(ctx, path, sqlitedb.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	owner, lib := id.New(), id.New()
+	if _, err := db.Writer().ExecContext(ctx, `INSERT INTO accounts (id, email, email_normalized, display_name, role, color, locale, password_hash, created_at, updated_at, password_changed_at)
+		VALUES (?, 'a@x.test', 'a@x.test', 'x', 'admin', '#112233', 'fr', '$argon2id$x', 0, 0, 0)`, owner.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Writer().ExecContext(ctx, `INSERT INTO libraries (id, name, kind, created_at, updated_at) VALUES (?, 'Films', 'movies', 0, 0)`, lib.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	s := sqlstore.New(db)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	d := downloads.Download{ID: id.New(), Owner: owner, Library: lib, Name: "a.zip", SourceKind: "url", Route: "direct",
+		State: downloads.Queued, CreatedAt: now, UpdatedAt: now}
+	if err := s.Insert(ctx, d, []byte("sealed")); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []downloads.State{downloads.Caching, downloads.Downloading, downloads.Paused, downloads.Extracting,
+		downloads.Importing, downloads.Completed, downloads.Failed} {
+		d.State, d.ImportDone, d.TMDB, d.DestinationAuto = st, 3, 10378, true
+		if err := s.Update(ctx, d); err != nil {
+			t.Fatalf("%s: %v", st, err)
+		}
+		got, _, err := s.Get(ctx, d.ID)
+		if err != nil || got.State != st || got.ImportDone != 3 || got.TMDB != 10378 || !got.DestinationAuto {
+			t.Fatalf("%s: %+v, %v", st, got, err)
+		}
+	}
+}

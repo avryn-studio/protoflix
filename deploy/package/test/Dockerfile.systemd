@@ -1,0 +1,9 @@
+# A blank system with a real systemd, to try the packages as a user would.
+#   docker build --build-arg BASE=debian:13 -f deploy/package/test/Dockerfile.systemd deploy/package/test
+ARG BASE=debian:13
+FROM ${BASE}
+ENV container=docker DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends systemd systemd-sysv python3 ca-certificates iproute2 procps >/dev/null
+RUN systemctl mask getty.target console-getty.service systemd-firstboot.service >/dev/null 2>&1 || true
+STOPSIGNAL SIGRTMIN+3
+CMD ["/lib/systemd/systemd"]

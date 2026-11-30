@@ -1,0 +1,636 @@
+// Package app assembles the process: it wires configuration, logging and
+// transports, starts the enabled roles and stops them gracefully.
+//
+// Every goroutine started here is owned by Run: Run does not return before
+// all of them have exited.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"protoflix/server/internal/migration"
+	migsqlstore "protoflix/server/internal/migration/sqlstore"
+	"sync"
+	"time"
+
+	"protoflix/server/internal/blueprint/studio"
+	"protoflix/server/internal/catalog"
+	catsqlstore "protoflix/server/internal/catalog/sqlstore"
+	"protoflix/server/internal/discovery"
+	"protoflix/server/internal/downloads"
+	"protoflix/server/internal/events"
+	"protoflix/server/internal/guardian"
+	"protoflix/server/internal/identity"
+	"protoflix/server/internal/identity/sqlstore"
+	"protoflix/server/internal/jobs"
+	"protoflix/server/internal/library"
+	libsqlstore "protoflix/server/internal/library/sqlstore"
+	"protoflix/server/internal/livetv"
+	"protoflix/server/internal/mediaanalysis"
+	"protoflix/server/internal/mediaanalysis/ffprobe"
+	masqlstore "protoflix/server/internal/mediaanalysis/sqlstore"
+	modstore "protoflix/server/internal/modules/store"
+	"protoflix/server/internal/musicplayer"
+	mpsqlstore "protoflix/server/internal/musicplayer/sqlstore"
+	"protoflix/server/internal/offline"
+	"protoflix/server/internal/platform/buildinfo"
+	"protoflix/server/internal/platform/config"
+	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/logging"
+	"protoflix/server/internal/platform/outbound"
+	"protoflix/server/internal/platform/readahead"
+	"protoflix/server/internal/platform/secretbox"
+	"protoflix/server/internal/platform/telemetry"
+	"protoflix/server/internal/playback"
+	playbacksqlstore "protoflix/server/internal/playback/sqlstore"
+	"protoflix/server/internal/privatespace"
+	privstore "protoflix/server/internal/privatespace/sqlstore"
+	"protoflix/server/internal/remote"
+	remotestore "protoflix/server/internal/remote/sqlstore"
+	"protoflix/server/internal/scanner"
+	scansqlstore "protoflix/server/internal/scanner/sqlstore"
+	"protoflix/server/internal/system"
+	"protoflix/server/internal/transcoding"
+	"protoflix/server/internal/transcoding/ffmpeg"
+	"protoflix/server/internal/transport/httpapi"
+)
+
+// Options holds what tests or the command line can inject.
+type Options struct {
+	// Listener, when set, is used by the api role instead of cfg.HTTPAddr.
+	Listener net.Listener
+	// AdminListener, when set, enables the admin endpoints on it even if
+	// cfg.AdminAddr is empty (tests).
+	AdminListener net.Listener
+}
+
+// Run starts the roles enabled in cfg and blocks until ctx is cancelled or
+// a role fails. On return every role has stopped.
+func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	keepMemoryPrivate(log)
+
+	var wg sync.WaitGroup
+	start := func(name string, fn func(context.Context) error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := fn(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				cancel(fmt.Errorf("role %s: %w", name, err))
+			}
+		}()
+	}
+
+	roles := make([]string, len(cfg.Roles))
+	for i, r := range cfg.Roles {
+		roles[i] = string(r)
+	}
+	log.InfoContext(ctx, "protoflix starting", slog.Any("roles", roles), slog.String("version", buildinfo.Get().Version))
+
+	tel, err := telemetry.Setup(ctx, telemetry.Options{
+		Version: buildinfo.Get().Version, Roles: roles, OTLPEndpoint: cfg.OTLPEndpoint,
+	}, log)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// Flush pending spans even when ctx is already cancelled.
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := tel.Shutdown(sctx); err != nil {
+			log.WarnContext(ctx, "telemetry shutdown", slog.Any("error", err))
+		}
+	}()
+
+	// The api role makes this process the coordinator: the only one that
+	// opens the database (ADR 0020). It is prepared before any role starts
+	// so that a locked, outdated or misplaced database stops startup cleanly.
+	var (
+		cdb   *coordinatorDB
+		queue *jobs.Queue
+		bus   *events.Bus
+		tv    *liveTV
+		libs  *library.Service
+		scan  *scanner.Scanner
+		an    *mediaanalysis.Analyzer
+		anDB  *masqlstore.Store
+		catDB *catsqlstore.Store
+		ident *catalog.Identifier
+		meta  *metadataParts
+		// previews stays nil without FFmpeg: this server cannot make any.
+		previews *transcoding.PreviewStore
+		guard    *guardian.Service
+	)
+	cfg = withoutOldEngines(ctx, cfg, log)
+	if cfg.HasRole(config.RoleAPI) {
+		var err error
+		if cdb, err = openCoordinatorDB(ctx, cfg, log); err != nil {
+			return err
+		}
+		defer func() {
+			if err := cdb.Close(); err != nil {
+				log.WarnContext(ctx, "database close", slog.Any("error", err))
+			}
+		}()
+		bus = events.NewBus(1024)
+		if queue, err = jobs.NewQueue(cdb.db, jobs.QueueOptions{Bus: bus, Logger: log}); err != nil {
+			return fmt.Errorf("job queue: %w", err)
+		}
+		defer queue.Close()
+		if err := queue.EnsureRecurring(ctx, jobPurgeJobs, "Nettoyage de l'historique des tâches", 24*time.Hour); err != nil {
+			return fmt.Errorf("job queue: %w", err)
+		}
+		// Live TV: after the database in this function, so its FFmpeg
+		// processes stop before the database closes (defers run in reverse).
+		if tv, err = newLiveTV(cfg, log, cdb, bus); err != nil {
+			return fmt.Errorf("live tv: %w", err)
+		}
+		defer tv.close()
+		for _, r := range livetv.Recurring() {
+			if err := queue.EnsureRecurring(ctx, r.Type, r.Label, r.Every); err != nil {
+				return fmt.Errorf("job queue: %w", err)
+			}
+		}
+		libOpts := library.Options{DataDir: cfg.DataDir, PrivateDir: cfg.PrivateDir, Bus: bus, Logger: log, Scan: scanRequester(queue), IsMedia: scanner.Indexable}
+		if cfg.FFmpegPath != "" {
+			if previews, err = transcoding.NewPreviewStore(ffmpeg.Engine{Path: cfg.FFmpegPath},
+				transcoding.PreviewOptions{Dir: filepath.Join(cfg.CacheDir, "previews"), Logger: log.With(slog.String("component", "previews"))}); err != nil {
+				return err
+			}
+			libOpts.Previews = func(ctx context.Context, src library.Source) error { return enqueuePreviews(ctx, queue, src) }
+		}
+		libs = library.NewService(libsqlstore.New(cdb.db), libOpts)
+		guard = newGuardian(cfg, cdb.db, libs, bus, log)
+		scan = scanner.New(scansqlstore.New(cdb.db), scanner.Options{Logger: log.With(slog.String("component", "scanner"))})
+		anDB = masqlstore.New(cdb.db)
+		catDB = catsqlstore.New(cdb.db)
+		if _, err := catDB.RefreshSortKeys(ctx); err != nil {
+			return fmt.Errorf("catalogue: %w", err)
+		}
+		ident = catalog.NewIdentifier(catDB, catalog.IdentifierOptions{Analyses: cfg.FFprobePath != "", Logger: log.With(slog.String("component", "catalog"))})
+		if meta, err = newMetadata(ctx, cfg, log, cdb, bus, queue, libs, catDB, tv.svc); err != nil {
+			return err
+		}
+		defer meta.closeExternal()
+		if cfg.FFprobePath == "" {
+			log.WarnContext(ctx, "ffprobe not found: files are indexed but not analysed (set PROTOFLIX_FFPROBE_PATH)")
+		} else {
+			pr := ffprobe.New(ctx, cfg.FFprobePath)
+			if pr.Engine() == "" {
+				log.WarnContext(ctx, "ffprobe did not answer -version: media analysis disabled", slog.String("path", cfg.FFprobePath))
+			} else {
+				an = mediaanalysis.NewAnalyzer(anDB, pr, mediaanalysis.Options{Logger: log.With(slog.String("component", "analysis"))})
+				log.InfoContext(ctx, "media analysis engine", slog.String("engine", pr.Engine()))
+			}
+		}
+		for _, r := range []struct {
+			typ, label string
+			every      time.Duration
+		}{
+			{jobProbeSources, "Vérification des sources des bibliothèques", probeSourcesEvery},
+			{jobScanAll, "Réconciliation complète des bibliothèques", scanAllEvery},
+		} {
+			if err := queue.EnsureRecurring(ctx, r.typ, r.label, r.every); err != nil {
+				return fmt.Errorf("job queue: %w", err)
+			}
+		}
+		if err := ensureGuardianJobs(ctx, queue, guard); err != nil {
+			return fmt.Errorf("job queue: %w", err)
+		}
+		start("livetv", tv.svc.Run)
+		start("api", func(ctx context.Context) error {
+			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard)
+		})
+		start("reaper", func(ctx context.Context) error { return runReaper(ctx, queue, log) })
+	}
+	if cfg.AdminAddr != "" || o.AdminListener != nil {
+		start("admin", func(ctx context.Context) error { return runAdmin(ctx, cfg.AdminAddr, o.AdminListener, tel, log) })
+	}
+	if cfg.HasRole(config.RoleWorker) {
+		if queue != nil {
+			specs := append(maintenanceHandlers(queue), libraryHandlers(libs)...)
+			specs = append(specs, scanHandlers(libs, scan, queue, an != nil)...)
+			specs = append(specs, analysisHandlers(libs, an, anDB, queue, previews != nil)...)
+			specs = append(specs, previewHandlers(libs, catDB, previews)...)
+			specs = append(specs, guardianHandlers(guard)...)
+			specs = append(specs, offlineHandlers(cfg, cdb.db)...)
+			if previews != nil {
+				specs = append(specs, markerHandlers(libs, catDB, ffmpeg.Engine{Path: cfg.FFmpegPath}.AudioFingerprint, recapCues(ffmpeg.Engine{Path: cfg.FFmpegPath}), log.With(slog.String("component", "markers")))...)
+			}
+			specs = append(specs, catalogHandlers(libs, ident, catDB, func(ctx context.Context, l library.Library) {
+				meta.afterIdentify(ctx, queue, l)
+			})...)
+			specs = append(specs, meta.handlers(libs, queue)...)
+			if meta.downloads != nil {
+				specs = append(specs, meta.downloads.Handlers()...)
+			}
+			if tv != nil {
+				specs = append(specs, tv.svc.JobHandlers()...)
+			}
+			start("worker", func(ctx context.Context) error { return runLocalWorker(ctx, queue, specs, log) })
+		} else {
+			// A worker without the api role would be a remote worker: it needs
+			// the internal API of ADR 0020, not implemented yet.
+			log.WarnContext(ctx, "worker role without the api role: remote workers are not implemented yet (ADR 0020); idling")
+			start("worker", func(ctx context.Context) error { return idleRole(ctx, log, config.RoleWorker) })
+		}
+	}
+	if cfg.HasRole(config.RoleScanner) {
+		if libs != nil && queue != nil {
+			start("scanner", newSourceWatcher(libs, queue, log).Run)
+		} else {
+			start("scanner", func(ctx context.Context) error { return idleRole(ctx, log, config.RoleScanner) })
+		}
+	}
+
+	<-ctx.Done()
+	wg.Wait()
+
+	if err := context.Cause(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		return err
+	}
+	log.InfoContext(ctx, "protoflix stopped")
+	return nil
+}
+
+// SetupCodeFile is the file, in the data folder, that holds the code asked to
+// create the first administrator while none exists.
+const SetupCodeFile = "setup-code"
+
+func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []string, ln net.Listener, cdb *coordinatorDB, queue *jobs.Queue, bus *events.Bus, tv *livetv.Service, libs *library.Service, catDB *catsqlstore.Store, meta *metadataParts, previews *transcoding.PreviewStore, guard *guardian.Service) error {
+	started := time.Now()
+	setupToken := cfg.SetupToken
+	if setupToken == "" {
+		setupToken = identity.NewSetupToken()
+	}
+	// The code also goes to a file readable by the server's user and root only,
+	// for a newcomer who does not know journalctl (install.sh and postinst
+	// print it): removed once the administrator exists.
+	codeFile := filepath.Join(cfg.DataDir, SetupCodeFile)
+	// The server's key seals the second factors (ADR 0060), like the other secrets kept in the base.
+	idKey, err := secretbox.LoadOrCreateKey(cfg.DataDir)
+	if err != nil {
+		return fmt.Errorf("identity: %w", err)
+	}
+	idBox, err := secretbox.New(idKey)
+	if err != nil {
+		return fmt.Errorf("identity: %w", err)
+	}
+	ids, err := identity.NewService(sqlstore.New(cdb.db).WithBox(idBox), identity.Options{Logger: log, LibrariesExist: libs.Exist, SetupToken: setupToken,
+		OnSetup: func() { _ = os.Remove(codeFile) }})
+	if err != nil {
+		return fmt.Errorf("identity: %w", err)
+	}
+	// `protoflix account reset-password` writes there (ADR 0056).
+	ids.SetLocalResetFile(filepath.Join(cfg.DataDir, identity.LocalResetFile))
+	if meta != nil && meta.store != nil {
+		audit := func(ctx context.Context) {
+			if err := httpapi.WriteModuleEvents(ctx, meta.store, ids); err != nil {
+				log.ErrorContext(ctx, "modules: audit", slog.Any("error", err))
+			}
+		}
+		audit(ctx)
+		go meta.store.RunAuto(ctx, func() modstore.AutoPolicy {
+			check, install := meta.updates.ModulePolicy()
+			return modstore.AutoPolicy{Check: check, Install: install}
+		}, audit)
+	}
+	_ = os.Remove(codeFile) // last start's: a code changes at each start
+	if need, err := ids.SetupRequired(ctx); err == nil && need {
+		if cfg.SetupToken != "" {
+			log.WarnContext(ctx, "no account yet: create the administrator in the web interface, with the code set in PROTOFLIX_SETUP_TOKEN")
+		} else {
+			// Shown only while it is of use: it serves once, and changes at each start.
+			log.WarnContext(ctx, "no account yet: create the administrator in the web interface, with this code",
+				slog.String("setup_code", setupToken), slog.String("setup_code_file", codeFile))
+			if err := os.WriteFile(codeFile, []byte(setupToken+"\n"), 0o600); err != nil {
+				log.WarnContext(ctx, "setup code: file not written", slog.Any("error", err))
+			}
+		}
+	}
+	cat := catalog.NewService(catDB, libs.VisibleIDs)
+	cat.SetPrivate(func(ctx context.Context, p identity.Principal) (id.ID, bool) {
+		l, _, ok, err := libs.PrivateOf(ctx, p.AccountID)
+		return l.ID, err == nil && ok
+	})
+	music := catalog.MusicOptions{Store: catDB, CoverDir: filepath.Join(cfg.CacheDir, "covers")}
+	if cfg.FFmpegPath != "" {
+		music.ExtractCover = ffmpeg.Engine{Path: cfg.FFmpegPath}.ExtractCover
+	}
+	cat.EnableMusic(music)
+	cat.EnableTrailers(catalog.TrailerOptions{Store: catDB,
+		Languages: func(ctx context.Context, p identity.Principal) []string {
+			var langs []string
+			if prefs, err := ids.Preferences(ctx, p); err == nil {
+				langs = prefs.AudioLanguages
+			}
+			if acc, _, _, err := ids.Me(ctx, p); err == nil {
+				langs = append(langs[:len(langs):len(langs)], acc.Locale)
+			}
+			return langs
+		},
+		ExternalAllowed: func() bool { return meta != nil && meta.tmdb.VideosAllowed() }})
+	go meta.runMusicBrainz(ctx, libs, cat, log)
+	cat.SetReview(catDB, meta.choose)
+	cat.SetCuration(catDB, meta.provider)
+	cat.SetSavedSubtitles(meta.subtitles.Store.Saved)
+	meta.subtitles.SetCatalog(cat)
+	go sweepSubtitles(ctx, meta.subtitles.Store, catDB, log)
+	plays := playbacksqlstore.New(cdb.db)
+	cat.SetProgress(func(ctx context.Context, accountID id.ID, items []id.ID) (map[id.ID]catalog.Progress, error) {
+		rs, err := plays.ProgressOf(ctx, accountID, items)
+		out := make(map[id.ID]catalog.Progress, len(rs))
+		for k, r := range rs {
+			out[k] = catalog.Progress{PositionMs: r.PositionMs, Completed: r.Completed}
+		}
+		return out, err
+	})
+	var canEncode func() bool // set when the media engine runs
+	var hardwareEncoder func() string
+	var readAhead *readahead.Manager // nil: off
+	if cfg.ReadAheadMiB > 0 {
+		readAhead = readahead.New(readahead.Options{Budget: int64(cfg.ReadAheadMiB) << 20, Logger: log.With(slog.String("component", "readahead"))})
+		cat.SetWake(readAhead.Wake)
+	}
+	popts := playback.Options{AllowExperimental: cfg.PlaybackExperimental, ReadAhead: readAhead, Logger: log.With(slog.String("component", "playback")),
+		VoiceBoost: func(ctx context.Context, p identity.Principal) bool {
+			prefs, err := ids.Preferences(ctx, p)
+			return err == nil && prefs.VoiceBoost != nil && *prefs.VoiceBoost
+		},
+		// A film watched while it downloads (ADR 0048).
+		Arrival: catDB.Arrival}
+	if cfg.FFmpegPath == "" {
+		log.WarnContext(ctx, "ffmpeg not found: only files playable as they are will play (set PROTOFLIX_FFMPEG_PATH)")
+	} else {
+		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath, ReadAhead: readAhead},
+			transcoding.Options{Dir: cfg.TranscodeDir, Hybrid: cfg.TranscodeHybrid, Logger: log.With(slog.String("component", "transcoding"))})
+		if err != nil {
+			return err
+		}
+		defer mgr.Shutdown()
+		popts.Runner = mgr
+		popts.Hybrid = mgr // the administrator's choice (playback.TranscodeSettings)
+		canEncode = mgr.CanEncodeVideo
+		hardwareEncoder = func() string { return mgr.Hardware().Encoder }
+		subs, err := transcoding.NewSubtitleCache(ffmpeg.Engine{Path: cfg.FFmpegPath},
+			transcoding.SubtitleOptions{Dir: filepath.Join(cfg.CacheDir, "subtitles"), Logger: log.With(slog.String("component", "subtitles"))})
+		if err != nil {
+			return err
+		}
+		defer subs.Shutdown()
+		popts.Subtitles = subs
+	}
+	fed, err := newFederation(cfg, cdb, libs, ids, meta.welcome, log)
+	if err != nil {
+		return fmt.Errorf("federation: %w", err)
+	}
+	cat.SetOrigins(fed.Origins) // what linked servers share, on the cards
+	cat.SetTwins(fed.Twins)     // a film held twice shows once
+	fed.SetImported(cat.ForgetTwins)
+	go forgetTwinsOnChange(ctx, bus, cat) // a scan may bring a film a link shares too
+	popts.Remote = fed.Remote()
+	popts.Runner = fed.Runner(popts.Runner) // the conversions of linked servers too
+	cat.SetOnChange(libs.CatalogChanged)
+	if previews != nil {
+		cat.SetPreviews(previewLayouts{store: previews, fed: fed})
+		fed.SetPreviews(fedPreviews{previews}) // seek bar images go across links
+	}
+	popts.Events = bus
+	if meta != nil {
+		popts.Doctor = meta.doctor
+	}
+	play := playback.NewService(plays, cat.Playable, playback.NewSigner(meta.secret), popts)
+	if err := play.ApplyTranscodeSettings(ctx); err != nil {
+		log.WarnContext(ctx, "transcoding settings unreadable: hybrid conversions as configured", slog.Any("error", err))
+	}
+	fed.SetPlayback(play)
+	if meta.cache != nil {
+		meta.cache.Provider = federatedArtwork(fed, meta.cache.Provider)
+		fed.SetArtworkFetch(artworkFetch(cat, meta.cache))
+	}
+	go fed.Run(ctx)
+	go fed.RunTunnels(ctx) // the reverse connection: reachable without an open port
+	if meta.meet != nil {
+		meta.meet.attach(fed)
+	}
+	go fed.RunMeet(ctx) // through two boxes, when the meeting point is on (ADR 0052)
+	if n, err := play.Recover(ctx); err != nil {
+		return fmt.Errorf("playback: %w", err)
+	} else if n > 0 {
+		log.InfoContext(ctx, "playback: conversions of the previous run ended", slog.Int("sessions", n))
+	}
+	go runPlaybackReaper(ctx, play, log)
+	busy := func(ctx context.Context) (bool, error) {
+		if tv != nil && tv.Streaming() > 0 {
+			return true, nil
+		}
+		return play.HasLive(ctx)
+	}
+	meta.updates.SetBusy(busy)
+	guard.SetBusy(busy) // the guardian reads nothing while someone watches (ADR 0032)
+	go meta.updates.Run(ctx)
+	var prober mediaanalysis.Prober
+	if cfg.FFprobePath != "" {
+		prober = ffprobe.New(ctx, cfg.FFprobePath)
+	}
+	spaces, err := privatespace.New(privstore.New(cdb.db), libs, privatespace.Options{Dir: cfg.PrivateDir, MaxTotal: cfg.PrivateMaxBytes, Prober: prober, IsMedia: scanner.Indexable,
+		ThumbDir: filepath.Join(cfg.CacheDir, "photos"), MakeThumbnail: ffmpeg.Engine{Path: cfg.FFmpegPath}.Thumbnail,
+		Logger: log.With(slog.String("component", "private"))})
+	if err != nil {
+		return err
+	}
+	// New rights end the account's playbacks, which start again under them (audit V1, 11.1).
+	ids.SetPolicyChanged(func(ctx context.Context, account id.ID) {
+		if err := play.RightsChanged(context.WithoutCancel(ctx), account); err != nil {
+			log.WarnContext(ctx, "playback: ending after new rights", slog.Any("error", err))
+		}
+	})
+	ids.SetAccountCleanup(func(ctx context.Context, account id.ID) error {
+		if err := play.EndAccount(ctx, account); err != nil {
+			return err
+		}
+		// Modules kept data under its pseudonyms: each is asked to drop them.
+		if meta != nil && meta.subjects != nil {
+			if err := meta.subjects.ForgetAccount(ctx, account); err != nil {
+				return err
+			}
+		}
+		if meta.downloads != nil {
+			if err := meta.downloads.ForgetAccount(ctx, account); err != nil {
+				return err
+			}
+		}
+		// Its links and what they brought (audit V1, 7.6).
+		if err := fed.ForgetAccount(ctx, account); err != nil {
+			return err
+		}
+		return spaces.RemoveAccount(ctx, account)
+	})
+	if meta.downloads != nil {
+		go meta.downloads.RunExpiry(ctx) // a failure leaves the list after a while
+		accounts := sqlstore.New(cdb.db)
+		meta.downloads.SetPrivate(downloads.PrivateSpace{Target: spaces.DownloadTarget,
+			Room: func(ctx context.Context, account id.ID) (int64, error) {
+				pol, err := accounts.GetPolicy(ctx, account)
+				if err != nil {
+					return 0, err
+				}
+				return spaces.Room(ctx, account, pol.PrivateQuotaBytes)
+			}})
+	}
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if n, err := spaces.Purge(ctx); err != nil && ctx.Err() == nil {
+					log.WarnContext(ctx, "private space: abandoned uploads", slog.Any("error", err))
+				} else if n > 0 {
+					log.InfoContext(ctx, "private space: abandoned uploads removed", slog.Int("uploads", n))
+				}
+			}
+		}
+	}()
+	go func() {
+		if n, err := cat.AnalyzeCachedArtwork(ctx, meta.cache); err != nil && ctx.Err() == nil {
+			log.WarnContext(ctx, "artwork: tones of cached images", slog.Any("error", err))
+		} else if n > 0 {
+			log.InfoContext(ctx, "artwork: tones of cached images", slog.Int("images", n))
+		}
+	}()
+	if catDB != nil {
+		// Titles read from file names before naming learnt dashes and capitals (revue V1, 2.9).
+		go func() {
+			if n, err := catDB.RetitleFromFileNames(ctx, time.Now().UTC()); err != nil && ctx.Err() == nil {
+				log.WarnContext(ctx, "catalog: titles from file names", slog.Any("error", err))
+			} else if n > 0 {
+				log.InfoContext(ctx, "catalog: titles from file names read again", slog.Int("films", n))
+			}
+		}()
+	}
+	meta.screensaver.SetSources(screensaverSources(cat, spaces))
+	notes, err := newNotify(cfg, cdb.db, bus, guard, meta, log)
+	if err != nil {
+		return fmt.Errorf("notifications: %w", err)
+	}
+	go notes.Run(ctx)
+	fed.SetCopyDone(copyNotifier(notes, log))
+	copies := newOffline(cfg, cdb.db, queue, offline.Options{Media: cat.Playable, Plan: play.Preview,
+		// A title a link shares goes to a phone only if it may be copied (ADR 0050).
+		Linked: func(ctx context.Context, f id.ID) (bool, string, error) {
+			linked, lv, err := fed.LinkedFile(ctx, f)
+			return linked, string(lv), err
+		},
+		OpenLinked: fed.OpenLinkedFile}, log)
+	go copies.Run(ctx)
+	sys := system.New(system.Options{DataDir: cfg.DataDir, CacheDir: cfg.CacheDir, TranscodeDir: cfg.TranscodeDir,
+		FFmpegPath: cfg.FFmpegPath, EngineVersion: ffmpeg.Engine{Path: cfg.FFmpegPath}.Version, DBVersion: cdb.db.SQLiteVersion, CanEncode: canEncode, HardwareEncoder: hardwareEncoder, Started: started})
+	tvs := remote.New(remotestore.New(cdb.db), bus, log.With(slog.String("component", "remote")))
+	var player *musicplayer.Service
+	if cat.MusicEnabled() {
+		po := musicplayer.Options{Store: mpsqlstore.New(cdb.db), Library: cat, Bus: bus, TVs: tvs,
+			Logger: log.With(slog.String("component", "musicplayer"))}
+		if meta.downloads != nil {
+			po.YouTube = playerYouTube{dl: meta.downloads, log: po.Logger}
+		}
+		player = musicplayer.New(po)
+	}
+	handler := httpapi.NewHandler(httpapi.Options{
+		Logger:          log,
+		RecentErrors:    logging.RecentOf(log),
+		LogLevel:        logging.LevelOf(log),
+		ErrorReports:    errorReports(cfg, log, bus, sys),
+		Build:           buildinfo.Get(),
+		Roles:           roles,
+		TrustedProxies:  cfg.TrustedProxies,
+		ReadyChecks:     []httpapi.Check{{Name: "database", Func: cdb.db.Ping}},
+		Identity:        ids,
+		WebDir:          cfg.WebDir,
+		ClientsDir:      cfg.ClientsDir,
+		LocalNetworks:   cfg.LocalNetworks,
+		AllowedOrigins:  cfg.AllowedOrigins,
+		Jobs:            queue,
+		Events:          bus,
+		LiveTV:          tv,
+		Libraries:       libs,
+		Catalog:         cat,
+		Artwork:         meta.cache,
+		Modules:         meta.mods,
+		MetadataSources: metadataSourceIDs,
+		Surfaces:        newSurfaces(meta, ids, cat),
+		Updates:         meta.updates,
+		ModuleStore:     meta.store,
+		Studio:          studio.New(cfg.DataDir),
+		Playback:        play,
+		Private:         spaces,
+		Downloads:       meta.downloads,
+		Subtitles:       meta.subtitles,
+		Guardian:        guard,
+		Welcome:         meta.welcome,
+		GuardianVerify:  guardianRequester(queue),
+		Notify:          notes,
+		Offline:         copies,
+		Screensaver:     meta.screensaver,
+		Federation:      fed,
+		Remote:          tvs,
+		MusicPlayer:     player,
+		Migration:       migration.NewService(migsqlstore.New(cdb.db), migration.Options{}),
+		System:          sys,
+	})
+	srv := httpapi.NewServer(cfg.HTTPAddr, handler, log)
+
+	if ln == nil {
+		var err error
+		ln, err = net.Listen("tcp", cfg.HTTPAddr)
+		if err != nil {
+			return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)
+		}
+	}
+	outbound.AddOwnPort(ln.Addr())
+	log.InfoContext(ctx, "http listening", slog.String("addr", ln.Addr().String()))
+	if !cfg.DiscoveryOff {
+		if addr, ok := ln.Addr().(*net.TCPAddr); ok {
+			go discovery.Run(ctx, discoveryRecords(serverName(ctx, cdb), addr.Port), log.With(slog.String("component", "discovery")))
+		}
+	}
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("http serve: %w", err)
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
+	defer cancel()
+	err = srv.Shutdown(shutdownCtx)
+	if err != nil {
+		log.WarnContext(ctx, "http shutdown incomplete, closing connections", slog.Any("error", err))
+		_ = srv.Close()
+	}
+	if serr := <-serveErr; serr != nil && !errors.Is(serr, http.ErrServerClosed) {
+		return fmt.Errorf("http serve: %w", serr)
+	}
+	return err
+}
+
+// idleRole is a placeholder until job and scan handlers exist: it reports
+// that the role runs with nothing registered, then waits for shutdown.
+func idleRole(ctx context.Context, log *slog.Logger, r config.Role) error {
+	log.InfoContext(ctx, "role started, no handler registered", slog.String("role", string(r)))
+	<-ctx.Done()
+	log.InfoContext(ctx, "role stopped", slog.String("role", string(r)))
+	return nil
+}

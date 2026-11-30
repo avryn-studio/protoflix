@@ -1,0 +1,320 @@
+{
+  "description": "Functions nested nine deep, eight at most.",
+  "code": "recursion",
+  "graph": {
+    "format": 1,
+    "functions": [
+      {
+        "name": "f1",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f2"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f2",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f3"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f3",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f4"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f4",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f5"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f5",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f6"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f6",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f7"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f7",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f8"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f8",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "f9"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      },
+      {
+        "name": "f9",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          }
+        ],
+        "links": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": "ev",
+        "card": "event.surface_render",
+        "config": {
+          "surface": "page"
+        },
+        "at": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "txt",
+        "card": "ui.text",
+        "values": {
+          "text": "x"
+        },
+        "at": [
+          40,
+          120
+        ]
+      },
+      {
+        "id": "ret",
+        "card": "return.page",
+        "at": [
+          80,
+          240
+        ]
+      },
+      {
+        "id": "call",
+        "card": "function.call",
+        "config": {
+          "function": "f1"
+        },
+        "at": [
+          120,
+          360
+        ]
+      }
+    ],
+    "links": [
+      {
+        "from": "txt.blocks",
+        "to": "ret.blocks"
+      },
+      {
+        "from": "ev.then",
+        "to": "call.exec"
+      },
+      {
+        "from": "call.then",
+        "to": "ret.exec"
+      }
+    ]
+  }
+}

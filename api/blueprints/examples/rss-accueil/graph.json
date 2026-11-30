@@ -1,0 +1,1032 @@
+{
+  "format": 2,
+  "variables": [
+    {
+      "name": "cards",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    }
+  ],
+  "functions": [
+    {
+      "name": "fetch_feed",
+      "outputs": [
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "items",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "get",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept"
+            ],
+            "method": "GET",
+            "setting": "feed_url"
+          },
+          "values": {
+            "header_1": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.1"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if_ok",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "status",
+          "card": "number.format",
+          "config": {
+            "style": "integer"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "why",
+          "card": "text.format",
+          "config": {
+            "template": {
+              "en": "the feed answers {status}",
+              "fr": "le flux répond {status}"
+            }
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "fail",
+          "card": "flow.fail",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "feed",
+          "card": "rss.parse",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "count",
+          "card": "settings.get",
+          "config": {
+            "key": "count"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "first",
+          "card": "list.slice",
+          "values": {
+            "start": 0
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            360,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "get.ok",
+          "to": "if_ok.condition"
+        },
+        {
+          "from": "get.status",
+          "to": "status.number"
+        },
+        {
+          "from": "status.text",
+          "to": "why.status"
+        },
+        {
+          "from": "why.text",
+          "to": "fail.message"
+        },
+        {
+          "from": "get.body",
+          "to": "feed.text"
+        },
+        {
+          "from": "count.value",
+          "to": "first.count"
+        },
+        {
+          "from": "feed.items",
+          "to": "first.list"
+        },
+        {
+          "from": "first.list",
+          "to": "ret.items"
+        },
+        {
+          "from": "feed.title",
+          "to": "ret.title"
+        },
+        {
+          "from": "entry.then",
+          "to": "get.exec"
+        },
+        {
+          "from": "get.then",
+          "to": "if_ok.exec"
+        },
+        {
+          "from": "if_ok.true",
+          "to": "ret.exec"
+        },
+        {
+          "from": "if_ok.false",
+          "to": "fail.exec"
+        }
+      ]
+    },
+    {
+      "name": "article",
+      "inputs": [
+        {
+          "name": "item",
+          "type": "record"
+        },
+        {
+          "name": "feed",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "when",
+          "type": "text"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "id",
+          "card": "record.get",
+          "config": {
+            "field": "id",
+            "type": "text"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "title",
+          "card": "record.get",
+          "config": {
+            "field": "title",
+            "type": "text"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "summary",
+          "card": "record.get",
+          "config": {
+            "field": "summary",
+            "type": "text"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "date",
+          "card": "record.get",
+          "config": {
+            "field": "published",
+            "type": "date"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "day",
+          "card": "date.format",
+          "config": {
+            "format": "date"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "when",
+          "card": "value.select",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.item",
+          "to": "id.record"
+        },
+        {
+          "from": "entry.item",
+          "to": "title.record"
+        },
+        {
+          "from": "entry.item",
+          "to": "summary.record"
+        },
+        {
+          "from": "entry.item",
+          "to": "date.record"
+        },
+        {
+          "from": "date.value",
+          "to": "day.date"
+        },
+        {
+          "from": "date.ok",
+          "to": "when.condition"
+        },
+        {
+          "from": "entry.feed",
+          "to": "when.if_false"
+        },
+        {
+          "from": "day.text",
+          "to": "when.if_true"
+        },
+        {
+          "from": "id.value",
+          "to": "ret.id"
+        },
+        {
+          "from": "summary.value",
+          "to": "ret.summary"
+        },
+        {
+          "from": "title.value",
+          "to": "ret.title"
+        },
+        {
+          "from": "when.value",
+          "to": "ret.when"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "cards",
+      "card": "var.get",
+      "config": {
+        "name": "cards"
+      },
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "ev_row",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "row"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "try",
+      "card": "flow.try",
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "load",
+      "card": "function.call",
+      "config": {
+        "function": "fetch_feed"
+      },
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "each",
+      "card": "flow.for_each",
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "art",
+      "card": "function.call",
+      "config": {
+        "function": "article"
+      },
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id",
+          "title",
+          "when",
+          "summary"
+        ]
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "more",
+      "card": "list.append",
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "keep",
+      "card": "var.set",
+      "config": {
+        "name": "cards"
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "ret_row",
+      "card": "return.screen",
+      "config": {
+        "surface": "row"
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "broken",
+      "card": "ui.notice",
+      "values": {
+        "text": {
+          "en": "The feed does not answer.",
+          "fr": "Le flux ne répond pas."
+        },
+        "tone": "warning"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "log",
+      "card": "log.write",
+      "config": {
+        "level": "warn"
+      },
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "ret_broken",
+      "card": "return.page",
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "ev_page",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "page"
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "p_load",
+      "card": "function.call",
+      "config": {
+        "function": "fetch_feed"
+      },
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "p_each",
+      "card": "flow.for_each",
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "p_art",
+      "card": "function.call",
+      "config": {
+        "function": "article"
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "p_rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id",
+          "title",
+          "when",
+          "summary"
+        ]
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "p_more",
+      "card": "list.append",
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "p_keep",
+      "card": "var.set",
+      "config": {
+        "name": "cards"
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "ret_page",
+      "card": "return.screen",
+      "config": {
+        "surface": "page"
+      },
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "on_reload",
+      "card": "event.surface_action",
+      "config": {
+        "action": "reload",
+        "surface": "page"
+      },
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "ret_reload",
+      "card": "return.refresh",
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "ev_check",
+      "card": "event.check",
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "url",
+      "card": "settings.get",
+      "config": {
+        "key": "feed_url"
+      },
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "no_url",
+      "card": "value.is_empty",
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "if_url",
+      "card": "flow.if",
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "setup",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "values": {
+        "message": "Réglez l'adresse du flux"
+      },
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "c_try",
+      "card": "flow.try",
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "c_load",
+      "card": "function.call",
+      "config": {
+        "function": "fetch_feed"
+      },
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "c_ok",
+      "card": "return.check",
+      "config": {
+        "state": "ok"
+      },
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "c_bad",
+      "card": "return.check",
+      "config": {
+        "state": "error"
+      },
+      "at": [
+        1240,
+        840
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "load.items",
+      "to": "each.list"
+    },
+    {
+      "from": "load.title",
+      "to": "art.feed"
+    },
+    {
+      "from": "each.item",
+      "to": "art.item"
+    },
+    {
+      "from": "art.id",
+      "to": "rec.id"
+    },
+    {
+      "from": "art.summary",
+      "to": "rec.summary"
+    },
+    {
+      "from": "art.title",
+      "to": "rec.title"
+    },
+    {
+      "from": "art.when",
+      "to": "rec.when"
+    },
+    {
+      "from": "rec.record",
+      "to": "more.item"
+    },
+    {
+      "from": "cards.value",
+      "to": "more.list"
+    },
+    {
+      "from": "more.list",
+      "to": "keep.value"
+    },
+    {
+      "from": "art.then",
+      "to": "keep.exec"
+    },
+    {
+      "from": "cards.value",
+      "to": "ret_row.articles"
+    },
+    {
+      "from": "try.error",
+      "to": "log.message"
+    },
+    {
+      "from": "broken.blocks",
+      "to": "ret_broken.blocks"
+    },
+    {
+      "from": "ev_row.then",
+      "to": "try.exec"
+    },
+    {
+      "from": "try.body",
+      "to": "load.exec"
+    },
+    {
+      "from": "load.then",
+      "to": "each.exec"
+    },
+    {
+      "from": "each.body",
+      "to": "art.exec"
+    },
+    {
+      "from": "each.done",
+      "to": "ret_row.exec"
+    },
+    {
+      "from": "try.catch",
+      "to": "log.exec"
+    },
+    {
+      "from": "log.then",
+      "to": "ret_broken.exec"
+    },
+    {
+      "from": "p_load.items",
+      "to": "p_each.list"
+    },
+    {
+      "from": "p_load.title",
+      "to": "p_art.feed"
+    },
+    {
+      "from": "p_each.item",
+      "to": "p_art.item"
+    },
+    {
+      "from": "p_art.id",
+      "to": "p_rec.id"
+    },
+    {
+      "from": "p_art.summary",
+      "to": "p_rec.summary"
+    },
+    {
+      "from": "p_art.title",
+      "to": "p_rec.title"
+    },
+    {
+      "from": "p_art.when",
+      "to": "p_rec.when"
+    },
+    {
+      "from": "p_rec.record",
+      "to": "p_more.item"
+    },
+    {
+      "from": "cards.value",
+      "to": "p_more.list"
+    },
+    {
+      "from": "p_more.list",
+      "to": "p_keep.value"
+    },
+    {
+      "from": "p_art.then",
+      "to": "p_keep.exec"
+    },
+    {
+      "from": "cards.value",
+      "to": "ret_page.articles"
+    },
+    {
+      "from": "p_load.title",
+      "to": "ret_page.titre"
+    },
+    {
+      "from": "ev_page.then",
+      "to": "p_load.exec"
+    },
+    {
+      "from": "p_load.then",
+      "to": "p_each.exec"
+    },
+    {
+      "from": "p_each.body",
+      "to": "p_art.exec"
+    },
+    {
+      "from": "p_each.done",
+      "to": "ret_page.exec"
+    },
+    {
+      "from": "on_reload.then",
+      "to": "ret_reload.exec"
+    },
+    {
+      "from": "url.value",
+      "to": "no_url.value"
+    },
+    {
+      "from": "no_url.result",
+      "to": "if_url.condition"
+    },
+    {
+      "from": "c_try.error",
+      "to": "c_bad.message"
+    },
+    {
+      "from": "ev_check.then",
+      "to": "if_url.exec"
+    },
+    {
+      "from": "if_url.true",
+      "to": "setup.exec"
+    },
+    {
+      "from": "if_url.false",
+      "to": "c_try.exec"
+    },
+    {
+      "from": "c_try.body",
+      "to": "c_load.exec"
+    },
+    {
+      "from": "c_load.then",
+      "to": "c_ok.exec"
+    },
+    {
+      "from": "c_try.catch",
+      "to": "c_bad.exec"
+    }
+  ],
+  "screens": {
+    "page": {
+      "values": [
+        {
+          "name": "titre",
+          "type": "text"
+        },
+        {
+          "name": "articles",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "title": {
+        "bind": "titre"
+      },
+      "blocks": [
+        {
+          "id": "actions_1",
+          "kind": "actions",
+          "children": [
+            {
+              "id": "button_1",
+              "kind": "button",
+              "props": {
+                "action": {
+                  "invoke": "reload"
+                },
+                "icon": "refresh-cw",
+                "label": {
+                  "en": "Reload",
+                  "fr": "Relire"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "list_1",
+          "kind": "list",
+          "children": [
+            {
+              "id": "row_1",
+              "kind": "row",
+              "props": {
+                "detail": {
+                  "bind": "article.summary"
+                },
+                "id": {
+                  "bind": "article.id"
+                },
+                "title": {
+                  "bind": "article.title"
+                },
+                "value": {
+                  "bind": "article.when"
+                }
+              },
+              "repeat": {
+                "over": "articles",
+                "as": "article"
+              }
+            }
+          ],
+          "visible": {
+            "bind": "articles"
+          }
+        },
+        {
+          "id": "empty_1",
+          "kind": "empty",
+          "props": {
+            "title": {
+              "en": "No article",
+              "fr": "Aucun article"
+            }
+          },
+          "visible": {
+            "bind": "articles",
+            "not": true
+          }
+        }
+      ]
+    },
+    "row": {
+      "values": [
+        {
+          "name": "articles",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "cards_1",
+          "kind": "cards",
+          "props": {
+            "shape": "wide"
+          },
+          "children": [
+            {
+              "id": "card_1",
+              "kind": "card",
+              "props": {
+                "action": {
+                  "open_surface": "page"
+                },
+                "id": {
+                  "bind": "article.id"
+                },
+                "subtitle": {
+                  "bind": "article.when"
+                },
+                "title": {
+                  "bind": "article.title"
+                }
+              },
+              "repeat": {
+                "over": "articles",
+                "as": "article"
+              }
+            }
+          ],
+          "visible": {
+            "bind": "articles"
+          }
+        },
+        {
+          "id": "empty_1",
+          "kind": "empty",
+          "props": {
+            "title": {
+              "en": "No article",
+              "fr": "Aucun article"
+            }
+          },
+          "visible": {
+            "bind": "articles",
+            "not": true
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,246 @@
+.anchor {
+  position: relative;
+}
+
+/* The check's state, next to the module's name. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 26px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pill[data-state='ok'] {
+  background: var(--success-soft);
+  box-shadow: none;
+  color: var(--success);
+}
+
+.pill[data-state='problem'] {
+  background: var(--warning-soft);
+  box-shadow: none;
+  color: var(--warning);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.pill[data-state='problem']:hover,
+.pill[data-state='problem'][aria-expanded='true'] {
+  background: color-mix(in oklab, var(--warning) 24%, transparent);
+}
+
+.pill:focus-visible,
+.menuButton:focus-visible,
+.item:focus-visible,
+.go:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}
+
+/* A bubble under the header: the problems, or the menu. */
+.bubble,
+.menu {
+  position: absolute;
+  top: calc(100% + var(--sp-2));
+  z-index: var(--z-overlay);
+  border-radius: var(--r-lg);
+  background: var(--float-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    var(--float-shadow);
+  transform-origin: top left;
+}
+
+.popIn {
+  composes: pop from '../../../design/motion.module.css';
+}
+
+.pulse {
+  composes: ping from '../../../design/motion.module.css';
+}
+
+.bubble {
+  left: 0;
+  width: min(420px, 80vw);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+}
+
+.bubbleTitle {
+  margin: 0 0 var(--sp-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.problems li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+
+.go {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Saved, being saved, not saved. */
+.saved {
+  /* Short, and never the one to give up its width: the title does. */
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.saved[data-state='saving'] .dot {
+  background: var(--info);
+}
+
+.saved[data-state='dirty'] .dot {
+  background: var(--warning);
+}
+
+.saved[data-state='error'] {
+  color: var(--danger);
+}
+
+.saved[data-state='error'] .dot {
+  background: var(--danger);
+}
+
+.menuButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 32px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.iconOnly {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.menuButton:hover,
+.menuButton[aria-expanded='true'] {
+  background: var(--surface-hover);
+}
+
+.menu {
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  padding: var(--sp-1);
+  transform-origin: top right;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--surface-hover);
+}
+
+.item[aria-disabled='true'] {
+  color: var(--text-dim);
+  cursor: not-allowed;
+}
+
+.item[aria-disabled='true']:hover {
+  background: none;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+}
+
+.why {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.fix {
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+/* A tight header keeps the dot alone (its words stay in the tooltip and for screen readers). */
+@container heading (max-width: 640px) {
+  .savedText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

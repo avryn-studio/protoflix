@@ -1,0 +1,433 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* One session: the film on the left, its playback plan on the right. */
+.card {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.95fr) minmax(0, 1.25fr);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  background: var(--surface-1);
+  box-shadow:
+    inset 0 0 0 1px var(--border-subtle),
+    0 16px 40px -24px rgb(0 0 0 / 0.9);
+  animation: card-in 560ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ---------- Visual ---------- */
+.visual {
+  position: relative;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 20px;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.media {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  transition: transform 1200ms var(--ease-cine);
+}
+
+.card:hover .media {
+  transform: scale(1.04);
+}
+
+.art {
+  width: 100%;
+  height: 100%;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, rgb(10 10 11 / 0.96) 0%, rgb(10 10 11 / 0.55) 45%, rgb(10 10 11 / 0.15) 75%),
+    linear-gradient(90deg, transparent 70%, var(--surface-1) 100%);
+}
+
+.visualTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  color: var(--text-secondary);
+  background: rgb(10 10 11 / 0.65);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.visualBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.title {
+  font-size: var(--fs-xl);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.subtitle {
+  font-weight: 450;
+  color: var(--text-secondary);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+
+.whoText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.user {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.device {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.bar {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.18);
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--text);
+  transform-origin: left;
+}
+
+.bar[data-live] > span {
+  transition: transform 1000ms linear;
+}
+
+/* ---------- Plan ---------- */
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 18px;
+  min-width: 0;
+}
+
+.planHead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.planTitle {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.planHint {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* Each track reads as a flow: source → output, green when untouched. */
+.tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track {
+  --flow: var(--warning);
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  animation: track-in 520ms var(--ease-cine) backwards;
+  animation-delay: calc(180ms + var(--i) * 70ms);
+}
+
+.track[data-kept] {
+  --flow: var(--success);
+}
+
+@keyframes track-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+.trackLabel {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.trackSource {
+  font-size: var(--fs-sm);
+  min-width: 0;
+}
+
+.flow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 14px;
+}
+
+.flowLine {
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--flow));
+  transform-origin: left;
+  animation: draw 700ms var(--ease-cine) backwards;
+  animation-delay: calc(320ms + var(--i) * 70ms);
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.flowArrow {
+  flex: none;
+  margin-left: -4px;
+  color: var(--flow);
+}
+
+.trackOutput {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-sm);
+  min-width: 0;
+}
+
+.trackState {
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--flow);
+}
+
+.why {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--info) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--info) 18%, transparent);
+}
+
+.whyTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--info);
+}
+
+.reasons {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.reasons li::marker {
+  color: var(--text-dim);
+}
+
+.planFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.speed {
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.stop {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast),
+    transform 120ms var(--ease-out);
+}
+
+.stop:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.stop:active {
+  transform: scale(0.96);
+}
+
+.empty {
+  padding: 48px 0;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1100px) {
+  .card {
+    grid-template-columns: 1fr;
+  }
+  .shade {
+    background: linear-gradient(0deg, rgb(10 10 11 / 0.96) 0%, rgb(10 10 11 / 0.55) 45%, rgb(10 10 11 / 0.15) 75%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .track,
+  .flowLine {
+    animation: none;
+  }
+}
+
+/* The title's own image from the catalogue, over the drawn scene. */
+.realArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+  animation: art-in 600ms ease both;
+}
+
+@keyframes art-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.speed[data-slow] {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+/* A film playing: its page. */
+.titleLink {
+  color: inherit;
+}
+
+.titleLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.titleLink:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Finished plays, under the live ones. */
+.history {
+  margin-top: var(--sp-10);
+}

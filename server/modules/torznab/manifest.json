@@ -1,0 +1,18 @@
+{
+  "protocol": 1,
+  "id": "search.torznab",
+  "version": "1.0.0",
+  "name": "Recherche par indexeurs",
+  "description": "Ajoute une recherche à la page des téléchargements, à travers les indexeurs Torznab que vous ajoutez vous-même, par exemple avec Jackett ou Prowlarr. ProtoFlix n'en fournit ni n'en suggère aucun, et n'indexe rien. Vous êtes responsable de vos sources et de ce que vous en faites.",
+  "category": "acquisition",
+  "support": "experimental",
+  "requires": ["downloads"],
+  "program": "torznab",
+  "capabilities": {
+    "network_configured": { "setting": "indexers", "why": "les indexeurs que vous ajoutez" }
+  },
+  "settings": [
+    { "key": "indexers", "label": "Adresses des indexeurs", "help": "Adresses Torznab, séparées par des espaces. Ce module ne peut joindre que celles-ci.", "type": "text", "required": true },
+    { "key": "api_key", "label": "Clé API", "help": "Celle de Jackett ou de Prowlarr, envoyée à ces adresses.", "type": "secret" }
+  ]
+}

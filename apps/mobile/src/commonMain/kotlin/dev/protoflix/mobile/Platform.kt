@@ -1,0 +1,74 @@
+package dev.protoflix.mobile
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import dev.protoflix.core.api.Capabilities
+import dev.protoflix.core.api.Http
+import dev.protoflix.core.discovery.FoundServer
+import dev.protoflix.core.offline.Keeper
+import dev.protoflix.mobile.music.MusicPlayer
+import dev.protoflix.core.playback.MediaPlayer
+
+/** What only the platform can give the shared screens. Android: `AndroidPlatform`; iOS: to come (ADR 0033, step 8). */
+interface Platform {
+    /** The transport of the API client. */
+    val http: Http
+
+    /** Small values kept on the device: the server, the session, the device secret. */
+    val settings: Settings
+
+    /** The name the server shows in the account's devices: "Google Pixel 8". */
+    val deviceName: String
+
+    /** The name the server knows this app by, and its version. */
+    val client: String
+    val clientVersion: String
+
+    /** Servers announced on the local network until the returned function is called; [onFound] on the main thread. */
+    fun findServers(onFound: (FoundServer) -> Unit): () -> Unit
+
+    /** A new player for one playback; [Playback] releases it. */
+    fun newPlayer(): MediaPlayer
+
+    /** The music that plays in the background, with the system's controls; null where the platform has none yet. */
+    val music: MusicPlayer?
+
+    /** Installs a newer version of the app from the server (step 9); null where the platform's store does it. */
+    val installer: AppInstaller?
+
+    /** Keeps files on the device for offline copies: Android's download manager. */
+    val keeper: Keeper
+
+    /** Hands [text] to the system's share sheet: an invitation sent by message, mail… */
+    fun share(text: String)
+
+    /** The licence texts the app carries (assets/licenses), by file name: FFmpeg's, when it carries its decoders. */
+    fun licenses(): List<Pair<String, String>>
+
+    /** A language's name in the device's language ("Anglais" for "en"); null for an unknown code. */
+    fun languageName(code: String): String?
+
+    /** The device's language, as the subtitle search takes it: "fr". */
+    val language: String
+
+    /** What this device plays, under the app's server profile, without [withoutCodecs] (decoders that failed). */
+    fun capabilities(withoutCodecs: Set<String>): Capabilities
+
+    /** The person signed out: the platform stops what it did for the account (periodic checks, push). */
+    fun signedOut() {}
+
+    /**
+     * Reads a QR code with the system's scanner and gives its text, null when put away. Null itself where there is no
+     * scanner to call (iOS until step 8): the screens then do not offer it.
+     */
+    val scanQrCode: (suspend () -> String?)? get() = null
+}
+
+/** The platform has a scanner, but this device cannot run it (no Google Play services, say). */
+class ScannerUnavailable(cause: Throwable? = null) : Exception(cause)
+
+val LocalPlatform = staticCompositionLocalOf<Platform> { error("no platform") }
+
+interface Settings {
+    operator fun get(key: String): String?
+    operator fun set(key: String, value: String?)
+}

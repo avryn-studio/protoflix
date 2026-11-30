@@ -1,0 +1,62 @@
+.switch {
+  --switch-on: var(--success);
+  --w: 44px;
+  --h: 26px;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: var(--w);
+  height: var(--h);
+  margin: 0;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.16);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease-out);
+}
+
+.switch[data-size='sm'] {
+  --w: 36px;
+  --h: 22px;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(var(--h) - 6px);
+  height: calc(var(--h) - 6px);
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  transition:
+    transform var(--dur) var(--ease-cine),
+    width var(--dur-fast);
+}
+
+/* The knob stretches under the finger, toward where it will go. */
+.switch:active:not(:disabled)::after {
+  width: calc(var(--h) - 2px);
+}
+
+.switch:checked:active:not(:disabled)::after {
+  transform: translateX(calc(var(--w) - var(--h) - 4px));
+}
+
+.switch:checked {
+  background: color-mix(in oklab, var(--switch-on) 82%, black);
+}
+
+.switch:checked::after {
+  transform: translateX(calc(var(--w) - var(--h)));
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}

@@ -1,0 +1,276 @@
+package dev.protoflix.mobile.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import dev.protoflix.core.api.ApiError
+import dev.protoflix.core.api.Download
+import dev.protoflix.core.api.DownloadRequest
+import dev.protoflix.core.api.Library
+import dev.protoflix.core.api.addDownload
+import dev.protoflix.core.api.downloadSource
+import dev.protoflix.core.api.downloads
+import dev.protoflix.core.api.libraries
+import dev.protoflix.core.api.pauseDownload
+import dev.protoflix.core.api.removeDownload
+import dev.protoflix.mobile.res.Res
+import dev.protoflix.mobile.res.back
+import dev.protoflix.mobile.res.dl_add
+import dev.protoflix.mobile.res.dl_added
+import dev.protoflix.mobile.res.dl_caching
+import dev.protoflix.mobile.res.dl_completed
+import dev.protoflix.mobile.res.dl_destination
+import dev.protoflix.mobile.res.dl_downloading
+import dev.protoflix.mobile.res.dl_empty
+import dev.protoflix.mobile.res.dl_error_debrid
+import dev.protoflix.mobile.res.dl_error_disabled
+import dev.protoflix.mobile.res.dl_error_link
+import dev.protoflix.mobile.res.dl_error_not_media
+import dev.protoflix.mobile.res.dl_error_torrents
+import dev.protoflix.mobile.res.dl_failed
+import dev.protoflix.mobile.res.dl_importing
+import dev.protoflix.mobile.res.dl_invalid
+import dev.protoflix.mobile.res.dl_link
+import dev.protoflix.mobile.res.dl_pause
+import dev.protoflix.mobile.res.dl_paused
+import dev.protoflix.mobile.res.dl_queued
+import dev.protoflix.mobile.res.dl_remove
+import dev.protoflix.mobile.res.dl_remove_detail
+import dev.protoflix.mobile.res.dl_resume
+import dev.protoflix.mobile.res.dl_title
+import dev.protoflix.mobile.ui.Button
+import dev.protoflix.mobile.ui.ButtonKind
+import dev.protoflix.mobile.ui.Confirm
+import dev.protoflix.mobile.ui.Field
+import dev.protoflix.mobile.ui.IconButton
+import dev.protoflix.mobile.ui.Icons
+import dev.protoflix.mobile.ui.LocalNav
+import dev.protoflix.mobile.ui.LocalSession
+import dev.protoflix.mobile.ui.Notice
+import dev.protoflix.mobile.ui.ProgressLine
+import dev.protoflix.mobile.ui.T
+import dev.protoflix.mobile.ui.Tok
+import dev.protoflix.mobile.ui.Type
+import dev.protoflix.mobile.ui.bytes
+import dev.protoflix.mobile.ui.duration
+import dev.protoflix.mobile.ui.errorMessage
+import dev.protoflix.mobile.ui.errorText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The server's download queue (ADR 0017): the account's own, every one for an administrator. A link or a magnet
+ * comes typed, pasted, or shared to the app from another one ([prefill]). The server fetches; the phone only asks.
+ */
+@Composable
+fun DownloadsScreen(prefill: String?) {
+    val session = LocalSession.current
+    val api = session.api ?: return
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    val notice = remember { Notice() }
+    var list by remember { mutableStateOf<List<Download>?>(null) }
+    var failure by remember { mutableStateOf<Throwable?>(null) }
+    var targets by remember { mutableStateOf<List<Library>>(emptyList()) }
+    var target by remember { mutableStateOf<String?>(null) }
+    var link by remember(prefill) { mutableStateOf(prefill.orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    var removing by remember { mutableStateOf<Download?>(null) }
+
+    LaunchedEffect(Unit) {
+        val admin = session.account?.isAdmin == true
+        targets = runCatching { api.libraries() }.getOrDefault(emptyList())
+            .filter { (admin || it.accepts_downloads) && it.kind in setOf("movies", "series", "music", "personal") }
+        if (target == null) target = targets.firstOrNull()?.id
+    }
+    LaunchedEffect(reload) {
+        while (true) {
+            try {
+                list = api.downloads()
+                failure = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+            delay(3000)
+        }
+    }
+
+    fun act(run: suspend () -> String?) {
+        scope.launch {
+            try {
+                run()?.let(notice::show)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice.show(downloadError(e))
+            }
+            reload++
+        }
+    }
+
+    val source = downloadSource(link)
+    val add: () -> Unit = {
+        if (source != null && !busy) {
+            busy = true
+            act {
+                try {
+                    api.addDownload(DownloadRequest(source, destination_library_id = target))
+                    link = ""
+                    getString(Res.string.dl_added)
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), contentPadding = PaddingValues(bottom = Tok.Sp10)) {
+            item(key = "head") {
+                Row(Modifier.fillMaxWidth().padding(start = Tok.Sp2, end = Tok.Gutter, top = Tok.Sp2), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(Icons.ArrowLeft, stringResource(Res.string.back), { nav.back() })
+                    T(stringResource(Res.string.dl_title), Type.Title)
+                }
+            }
+            item(key = "add") {
+                Column(Modifier.padding(horizontal = Tok.Gutter, vertical = Tok.Sp3)) {
+                    Field(
+                        stringResource(Res.string.dl_link), link, { link = it }, keyboard = KeyboardType.Uri, ime = ImeAction.Done, onDone = add,
+                        placeholder = "https://… · magnet:?…",
+                        error = if (link.isNotBlank() && source == null) stringResource(Res.string.dl_invalid) else null,
+                    )
+                    if (targets.size > 1) {
+                        Spacer(Modifier.height(Tok.Sp3))
+                        T(stringResource(Res.string.dl_destination), Type.Small, Tok.TextSecondary)
+                        Spacer(Modifier.height(Tok.Sp2))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Tok.Sp2)) {
+                            targets.forEach { l ->
+                                val on = l.id == target
+                                T(
+                                    l.name, Type.Label, if (on) Tok.OnContrast else Tok.TextSecondary,
+                                    Modifier.background(if (on) Tok.Text else Tok.Surface2, Tok.RPill).clickable(role = Role.RadioButton) { target = l.id }
+                                        .padding(horizontal = Tok.Sp4, vertical = Tok.Sp2),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(Tok.Sp4))
+                    Button(stringResource(Res.string.dl_add), add, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast, icon = Icons.Plus, enabled = source != null, busy = busy)
+                }
+            }
+            val l = list
+            when {
+                l == null -> item(key = "wait") { failure?.let { T(errorText(it), Type.Body, Tok.TextSecondary, Modifier.padding(Tok.Gutter)) } }
+                l.isEmpty() -> item(key = "empty") { T(stringResource(Res.string.dl_empty), Type.Body, Tok.TextMuted, Modifier.padding(Tok.Gutter)) }
+                else -> items(l, key = { it.id }) { d ->
+                    DownloadRow(d, onPause = { act { api.pauseDownload(d.id, pause = d.state != "paused"); null } }, onRemove = { removing = d })
+                }
+            }
+        }
+        notice.Host(Modifier.align(Alignment.BottomCenter))
+        removing?.let { d ->
+            Confirm(
+                stringResource(Res.string.dl_remove), stringResource(Res.string.dl_remove_detail, d.name), stringResource(Res.string.dl_remove),
+                onConfirm = { act { api.removeDownload(d.id); null } }, onDismiss = { removing = null },
+            )
+        }
+    }
+}
+
+private fun stateText(state: String): StringResource = when (state) {
+    "queued" -> Res.string.dl_queued
+    "caching" -> Res.string.dl_caching
+    "downloading" -> Res.string.dl_downloading
+    "paused" -> Res.string.dl_paused
+    "importing" -> Res.string.dl_importing
+    "completed" -> Res.string.dl_completed
+    else -> Res.string.dl_failed
+}
+
+/** A download's failure the app can explain, by the server's code; null for the others. */
+private fun failureText(code: String?): StringResource? = when (code) {
+    "module_disabled" -> Res.string.dl_error_disabled
+    "torrents_unavailable" -> Res.string.dl_error_torrents
+    "debrid_not_linked", "debrid_token_expired", "debrid_not_premium", "debrid_refused" -> Res.string.dl_error_debrid
+    "link_dead", "link_refused", "not_a_file" -> Res.string.dl_error_link
+    "not_media" -> Res.string.dl_error_not_media
+    else -> null
+}
+
+/** The server's refusals that a phone can explain; the rest as everywhere else. */
+private suspend fun downloadError(e: Exception): String =
+    failureText((e as? ApiError)?.code)?.let { getString(it) } ?: errorMessage(e)
+
+@Composable
+private fun DownloadRow(d: Download, onPause: () -> Unit, onRemove: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Tok.Gutter, vertical = 4.dp).background(Tok.Surface1, Tok.RLg)
+            .border(1.dp, Tok.BorderSubtle, Tok.RLg).padding(Tok.Sp4),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(d.name.ifEmpty { "—" }, Type.Label, maxLines = 2)
+                val parts = buildList {
+                    add(stringResource(stateText(d.state)))
+                    d.bytes_total?.let { add(bytes(it)) }
+                    if (d.state == "downloading" && d.rate_bps > 0) add("${bytes(d.rate_bps / 8)}/s")
+                    d.eta_ms?.takeIf { d.state == "downloading" && it > 0 }?.let { add(duration(it)) }
+                }
+                T(parts.joinToString(" · "), Type.Caption, if (d.state == "failed") Tok.Danger else Tok.TextMuted, maxLines = 1)
+                if (d.state == "failed") {
+                    val why = failureText(d.error?.code)
+                    if (why != null) T(stringResource(why), Type.Caption, Tok.TextSecondary, maxLines = 2)
+                }
+            }
+            if (d.state in setOf("queued", "caching", "downloading", "paused")) {
+                IconButton(if (d.state == "paused") Icons.Play else Icons.Pause, stringResource(if (d.state == "paused") Res.string.dl_resume else Res.string.dl_pause), onPause)
+            }
+            if (d.state != "importing") IconButton(Icons.X, stringResource(Res.string.dl_remove), onRemove)
+        }
+        val fraction = if (d.state == "caching") d.cached_ratio else d.progress
+        if (d.state != "completed" && d.state != "failed" && fraction != null) {
+            Spacer(Modifier.height(Tok.Sp3))
+            ProgressLine(fraction.toFloat())
+        }
+    }
+}

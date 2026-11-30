@@ -1,0 +1,415 @@
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  composes: fade from '../../../design/motion.module.css';
+}
+
+/* The card's own header, in its family's colours, as on the canvas. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: calc(-1 * var(--sp-1)) 0 0;
+  padding: var(--sp-3);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in oklab, var(--hue) 26%, transparent), transparent 70%),
+    var(--surface-1);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue) 24%, transparent);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--hue) 26%, transparent);
+  color: var(--hue);
+}
+
+.titles {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 2px 0 0;
+}
+
+.chip {
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--hue) 18%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.id {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.problem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 40%, transparent);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.section h3 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* An input: the dot of its type before its field. */
+.input {
+  --pin: var(--pin-any);
+  position: relative;
+  padding-left: var(--sp-4);
+}
+
+.input::before {
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pin);
+  content: '';
+}
+
+/* A linked input: where its value comes from, and a way to detach it. */
+.linked {
+  --pin: var(--pin-any);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 34px;
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+  border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--pin) 8%, var(--surface-1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pin) 25%, transparent);
+  font-size: var(--fs-sm);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pin);
+}
+
+.linkText {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.unlink {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.unlink:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.unlink:focus-visible,
+.remove:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  box-shadow: inset 0 1px 0 0 var(--border-subtle);
+}
+
+.stop {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.remove {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* The colours of the types. */
+.inspector [data-type='text'] {
+  --pin: var(--pin-text);
+}
+.inspector [data-type='number'] {
+  --pin: var(--pin-number);
+}
+.inspector [data-type='bool'] {
+  --pin: var(--pin-bool);
+}
+.inspector [data-type='date'] {
+  --pin: var(--pin-date);
+}
+.inspector [data-type='record'] {
+  --pin: var(--pin-record);
+}
+.inspector [data-type='item'] {
+  --pin: var(--pin-item);
+}
+.inspector [data-type='blocks'] {
+  --pin: var(--pin-blocks);
+}
+.inspector [data-type='secret'] {
+  --pin: var(--pin-secret);
+}
+
+/* The module at a glance, when no card is chosen. */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  composes: fade from '../../../design/motion.module.css';
+}
+
+.summary header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.bad {
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+
+.block h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.none {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.starts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.start {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.start:hover {
+  background: color-mix(in oklab, var(--hue) 12%, var(--surface-2));
+}
+
+.start:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.start > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.startIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--hue) 22%, transparent);
+  color: var(--hue);
+}
+
+.detail {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.problem span {
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+.problem small {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+}
+
+/* The module by screen: its name and place, then the chips of what starts it. */
+.screensList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  list-style: none;
+}
+
+.screenLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.screenName {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.screenStarts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.startChip {
+  padding: 2px var(--sp-2);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--hue-card-event) 16%, var(--surface-3));
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.startChip:hover {
+  background: color-mix(in oklab, var(--hue-card-event) 30%, var(--surface-3));
+}
+
+.startChip:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.place {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}

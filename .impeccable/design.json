@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-10T12:30:00Z",
+  "title": "Design System: ProtoFlix",
+  "mobile": {
+    "scope": "Application mobile (apps/mobile, Compose Multiplatform). Sources: ui/Theme.kt, ui/Scene.kt, ui/Tone.kt, ui/Components.kt, screens/Home.kt, App.kt. Section « Application mobile » de DESIGN.md.",
+    "tokens": {
+      "colors": {
+        "bg": "#0a0a0b",
+        "bg-elevated": "#0f0f10",
+        "surface-1": "#141416",
+        "surface-2": "#19191b",
+        "surface-3": "#212124",
+        "surface-hover": "#29292c",
+        "float-bg": "#1c1c1f",
+        "border-subtle": "rgba(255,255,255,0.06)",
+        "border": "rgba(255,255,255,0.10)",
+        "border-strong": "rgba(255,255,255,0.18)",
+        "text": "#f5f5f6",
+        "text-secondary": "#c9c9cd",
+        "text-muted": "#a3a3aa",
+        "text-dim": "#8a8a91",
+        "on-contrast": "#0a0a0b",
+        "accent": "#e8142c",
+        "tone-mark": "#d4d4d8",
+        "gold": "#f5b623",
+        "success": "#2fca7d",
+        "warning": "#f2a93b",
+        "danger": "#ff4d5e",
+        "info": "#5aa2ff",
+        "hue-movies": "#ff5a5f",
+        "hue-series": "#7c8cff"
+      },
+      "typography": {
+        "hero": { "fontFamily": "Geist", "fontSize": "40sp", "lineHeight": "42sp", "fontWeight": 700, "letterSpacing": "-1.4sp" },
+        "display": { "fontFamily": "Geist", "fontSize": "32sp", "lineHeight": "36sp", "fontWeight": 700, "letterSpacing": "-0.9sp" },
+        "title": { "fontFamily": "Geist", "fontSize": "24sp", "lineHeight": "30sp", "fontWeight": 600, "letterSpacing": "-0.3sp" },
+        "heading": { "fontFamily": "Geist", "fontSize": "20sp", "lineHeight": "26sp", "fontWeight": 600, "letterSpacing": "-0.3sp" },
+        "section": { "fontFamily": "Geist", "fontSize": "19sp", "lineHeight": "24sp", "fontWeight": 700, "letterSpacing": "-0.4sp" },
+        "large": { "fontFamily": "Geist", "fontSize": "17sp", "lineHeight": "24sp", "fontWeight": 500 },
+        "body": { "fontFamily": "Geist", "fontSize": "15sp", "lineHeight": "22sp", "fontWeight": 400 },
+        "label": { "fontFamily": "Geist", "fontSize": "14sp", "lineHeight": "20sp", "fontWeight": 500 },
+        "small": { "fontFamily": "Geist", "fontSize": "13sp", "lineHeight": "18sp", "fontWeight": 400 },
+        "caption": { "fontFamily": "Geist", "fontSize": "12sp", "lineHeight": "16sp", "fontWeight": 400 },
+        "tiny": { "fontFamily": "Geist", "fontSize": "10sp", "lineHeight": "14sp", "fontWeight": 600, "letterSpacing": "0.6sp" }
+      },
+      "rounded": {
+        "sm": "6dp",
+        "md": "10dp",
+        "lg": "14dp",
+        "xl": "18dp",
+        "card": "16dp",
+        "hero": "22dp",
+        "sheet": "28dp",
+        "pill": "999dp"
+      },
+      "spacing": {
+        "sp-1": "4dp",
+        "sp-2": "8dp",
+        "sp-3": "12dp",
+        "sp-4": "16dp",
+        "sp-5": "20dp",
+        "sp-6": "24dp",
+        "sp-8": "32dp",
+        "sp-10": "40dp",
+        "gutter": "16dp"
+      }
+    },
+    "extensions": {
+      "colorMeta": {
+        "bg": { "role": "neutral", "displayName": "La salle", "canonical": "#0a0a0b" },
+        "accent": { "role": "primary", "displayName": "Rouge ProtoFlix", "canonical": "#e8142c", "usage": "Triangle et « Flix » de la marque, pastille de mise à jour. Rien d'autre." },
+        "tone": { "role": "dynamic", "displayName": "Ton du titre", "canonical": "rememberTone(url, key): image échantillonnée en 24x24 (pixels vifs, pondérés), HSL saturation 0.38-0.72, luminosité 0.32 ; sinon sceneTone(key) = hsl(teinte - 12, 0.62, 0.34)" }
+      },
+      "typographyMeta": {
+        "hero": { "displayName": "Hero", "purpose": "Un par écran : le nom de l'œuvre ou de la page." },
+        "section": { "displayName": "Section", "purpose": "Le nom d'une rangée sur un écran de navigation." },
+        "tiny": { "displayName": "Tiny", "purpose": "Badges techniques et puces de mode seulement." }
+      },
+      "shadows": [
+        { "name": "card", "value": "elevation 10dp, black, RCard", "purpose": "Affiches, vignettes, pochettes." },
+        { "name": "stack-front", "value": "elevation 24dp, black, RHero", "purpose": "Carte de tête de la pile de reprise (8dp pour celles de derrière)." },
+        { "name": "cover-large", "value": "elevation 28-32dp, black, RLg", "purpose": "Pochette en grand (album, lecture en cours)." }
+      ],
+      "motion": [
+        { "name": "cine", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Courbe de la maison : entrées, feuille du bas, changement de ton." },
+        { "name": "out", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Retours d'état courts." },
+        { "name": "in", "value": "cubic-bezier(0.4, 0, 1, 1)", "purpose": "Ce qui quitte l'écran (carte jetée, feuille qui descend)." },
+        { "name": "fast", "value": "140ms" },
+        { "name": "normal", "value": "240ms" },
+        { "name": "enter", "value": "560ms" },
+        { "name": "slow", "value": "700ms", "purpose": "Changement du ton de la salle." },
+        { "name": "step", "value": "50ms", "purpose": "Entre deux éléments d'une cascade (rise), huit rangs au plus." },
+        { "name": "press", "value": "spring(dampingRatio 0.6, stiffness 700), scale 0.97 bouton / 0.96 carte", "purpose": "Le toucher a porté." }
+      ],
+      "scenes": {
+        "kinds": ["Peaks", "Sea", "City", "Dunes", "Forest", "Aurora"],
+        "hues": [28, 14, 188, 214, 262, 330, 40, 200],
+        "rule": "Graine FNV du titre : même titre, même scène, même ton. Jamais de vert plat."
+      }
+    },
+    "components": [
+      {
+        "name": "Bouton Contrast",
+        "kind": "button",
+        "refersTo": "Button(kind = Contrast)",
+        "description": "L'action principale d'un écran : pilule blanche de 50 dp, cède sous le doigt.",
+        "html": "<button class=\"ds-m-btn-contrast\">Lecture</button>",
+        "css": ".ds-m-btn-contrast { min-height: 50px; padding: 0 20px; border: none; border-radius: 999px; background: #f5f5f6; color: #0a0a0b; font: 600 14px/20px Geist, sans-serif; transition: transform 140ms cubic-bezier(0.22,1,0.36,1), opacity 140ms; } .ds-m-btn-contrast:active { transform: scale(0.97); opacity: 0.88; } .ds-m-btn-contrast:focus-visible { outline: 2px solid #d4d4d8; outline-offset: 2px; }"
+      },
+      {
+        "name": "Bouton Secondary",
+        "kind": "button",
+        "refersTo": "Button(kind = Secondary)",
+        "description": "Voile blanc qui se lit sur toute salle, sombre ou colorée.",
+        "html": "<button class=\"ds-m-btn-secondary\">Réessayer</button>",
+        "css": ".ds-m-btn-secondary { min-height: 50px; padding: 0 20px; border: none; border-radius: 999px; background: rgba(255,255,255,0.11); color: #f5f5f6; font: 600 14px/20px Geist, sans-serif; transition: transform 140ms, background 140ms; } .ds-m-btn-secondary:active { transform: scale(0.97); background: rgba(255,255,255,0.18); } .ds-m-btn-secondary:focus-visible { outline: 2px solid #d4d4d8; outline-offset: 2px; }"
+      },
+      {
+        "name": "Champ",
+        "kind": "input",
+        "refersTo": "Field",
+        "description": "54 dp sur Surface2, icône en tête ; le bord s'allume au focus.",
+        "html": "<label class=\"ds-m-field\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#a3a3aa\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><input placeholder=\"Titre, acteur\"></label>",
+        "css": ".ds-m-field { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 16px 0 12px; border-radius: 14px; background: #19191b; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.10); transition: box-shadow 240ms; } .ds-m-field:focus-within { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.55); } .ds-m-field input { flex: 1; background: none; border: none; outline: none; color: #f5f5f6; font: 500 17px/24px Geist, sans-serif; } .ds-m-field input::placeholder { color: #8a8a91; }"
+      },
+      {
+        "name": "Barre d'onglets",
+        "kind": "nav",
+        "refersTo": "TabBar (App.kt)",
+        "description": "68 dp en bas ; l'onglet choisi fait pousser une pilule derrière son icône.",
+        "html": "<nav class=\"ds-m-tabs\"><a class=\"on\"><span class=\"pill\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/></svg></span>Accueil</a><a><span class=\"pill\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M7 3v18M17 3v18M3 12h18\"/></svg></span>Films</a></nav>",
+        "css": ".ds-m-tabs { display: flex; height: 68px; background: rgba(10,10,11,0.97); box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); } .ds-m-tabs a { flex: 1; min-width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #8a8a91; font: 500 12px/16px Geist, sans-serif; transition: color 240ms; } .ds-m-tabs .pill { display: grid; place-items: center; width: 52px; height: 32px; border-radius: 999px; transition: background 240ms cubic-bezier(0.16,1,0.3,1); } .ds-m-tabs a.on { color: #f5f5f6; font-weight: 600; } .ds-m-tabs a.on .pill { background: rgba(255,255,255,0.14); }"
+      },
+      {
+        "name": "Affiche",
+        "kind": "card",
+        "refersTo": "PosterCard (screens/Common.kt)",
+        "description": "Affiche 2:3, rayon RCard, ombre noire floue, scène dessinée dessous ; titre en Label.",
+        "html": "<div class=\"ds-m-poster\"><div class=\"art\"></div><div class=\"t\">Grain</div></div>",
+        "css": ".ds-m-poster { width: 124px; transition: transform 140ms; } .ds-m-poster:active { transform: scale(0.96); } .ds-m-poster .art { aspect-ratio: 2/3; border-radius: 16px; background: linear-gradient(#3a0f3f, #b02a8c 55%, #1a0b1c); box-shadow: 0 6px 14px rgba(0,0,0,0.55); } .ds-m-poster .t { margin-top: 8px; color: #f5f5f6; font: 500 14px/20px Geist, sans-serif; }"
+      },
+      {
+        "name": "Salle colorée et pile de reprise",
+        "kind": "custom",
+        "refersTo": "Room + Stack (screens/Home.kt)",
+        "description": "Le ton du titre inonde le haut et tombe sur le noir ; nom en Hero ; carte 16:10 RHero, un rond blanc de 56 dp pour lire.",
+        "html": "<section class=\"ds-m-room\"><h1>Les Mires</h1><p>S1 · É2 · Épisode 2</p><div class=\"card\"><button aria-label=\"Lire\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#0a0a0b\" stroke-width=\"2\"><path d=\"M7 4v16l13-8z\"/></svg></button><strong>Reprendre</strong><i></i></div></section>",
+        "css": ".ds-m-room { padding: 72px 16px 16px; background: linear-gradient(#3b2a8f, rgba(59,42,143,0.55) 55%, #0a0a0b); font-family: Geist, sans-serif; color: #f5f5f6; } .ds-m-room h1 { margin: 0 2px; font-size: 40px; line-height: 42px; font-weight: 700; letter-spacing: -1.4px; } .ds-m-room p { margin: 8px 2px 24px; font-size: 15px; color: rgba(255,255,255,0.82); } .ds-m-room .card { position: relative; aspect-ratio: 16/10; border-radius: 22px; background: linear-gradient(transparent 35%, rgba(0,0,0,0.78)), linear-gradient(#2a1a5e, #120c22); box-shadow: 0 16px 32px rgba(0,0,0,0.6); display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; } .ds-m-room .card button { position: absolute; top: 12px; right: 12px; width: 56px; height: 56px; border: none; border-radius: 999px; background: #f5f5f6; display: grid; place-items: center; } .ds-m-room .card strong { font-size: 24px; font-weight: 700; } .ds-m-room .card i { display: block; height: 4px; margin-top: 12px; border-radius: 999px; background: linear-gradient(90deg, #fff 70%, rgba(255,255,255,0.28) 70%); }"
+      }
+    ],
+    "narrative": {
+      "northStar": "La salle qui prend la couleur",
+      "rules": [
+        { "name": "La salle sombre", "body": "Fond #0a0a0b ; les jetons du web, un pour un.", "section": "colors" },
+        { "name": "La couleur vient du titre", "body": "Le ton est échantillonné de l'image du titre, sinon tiré de sa scène, et s'éteint vers le noir.", "section": "colors" },
+        { "name": "Le rouge dans la marque", "body": "Le rouge seulement dans le logo (et la pastille de mise à jour) ; les couleurs de compte sont choisies par l'utilisateur.", "section": "colors" },
+        { "name": "Geist partout", "body": "Tout texte passe par T, en Geist.", "section": "typography" },
+        { "name": "Mouvement réduit", "body": "Les animations suivent l'échelle d'animation d'Android ; à zéro, elles arrivent sans transition.", "section": "motion" },
+        { "name": "Serveur précis", "body": "L'onglet Serveur favorise la précision sur le spectacle : pas de ton ni de scène.", "section": "layout" },
+        { "name": "Lecteur à part", "body": "Le lecteur vidéo n'est pas encore dans cette langue ; il est repris ailleurs.", "section": "components" }
+      ]
+    }
+  }
+}

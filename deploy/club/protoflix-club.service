@@ -1,0 +1,50 @@
+# The service of the protoflix.club site (ADR 0045): accounts, roles, follows,
+# ratings, reports and the community submissions (ADR 0039). Deployed on the OVH
+# server since 2026-11-28; changed there only with the user's agreement, each time. It holds no signing
+# key and has no access to the repository's folders nor to Klarvi's services,
+# except sending mail through its own SMTP account.
+[Unit]
+Description=ProtoFlix site service (protoflix.club)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=protoflix-club
+Group=protoflix-club
+ExecStart=/srv/protoflix-club/pfclub
+EnvironmentFile=/srv/protoflix-club/pfclub.env
+Restart=on-failure
+RestartSec=5s
+# Confinement: the received graphs run in the review's engine, offline.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+ReadWritePaths=/srv/protoflix-club/data
+# Nothing of the other services on this host: their keys, their data (audit V1, 9.2).
+InaccessiblePaths=-/srv/protoflix-repo -/etc/protoflix-relay -/var/lib/protoflix-relay
+ProtectKernelLogs=true
+ProtectProc=invisible
+ProcSubset=pid
+UMask=0077
+MemoryMax=512M
+CPUQuota=100%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

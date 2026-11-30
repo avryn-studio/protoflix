@@ -1,0 +1,14 @@
+.layout {
+  /*
+   * The console uses the full width and height: the logo lives in the rail's
+   * column now, so the page no longer reserves the top bar's height.
+   */
+  padding: 28px var(--page-gutter) 64px var(--inset);
+}
+
+/* Phones: the brand and account buttons sit across the top again, above the page. */
+@media (max-width: 700px) {
+  .layout {
+    padding-top: var(--topbar-h);
+  }
+}

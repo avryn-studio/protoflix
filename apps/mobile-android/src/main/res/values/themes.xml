@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same ground as the first Compose frame, so the launch never flashes. Edge to edge: Compose pads for the bars. -->
+    <style name="Theme.ProtoFlix" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActivityTransitions">false</item>
+    </style>
+    <color name="bg">#0A0A0B</color>
+    <string name="app_name" translatable="false">ProtoFlix</string>
+    <string name="share_label">Download with ProtoFlix</string>
+    <string name="channel_server">Server</string>
+    <string name="channel_downloads">Downloads</string>
+    <string name="n_guardian_critical">Serious alert on the server</string>
+    <string name="n_guardian_warning">Alert on the server</string>
+    <string name="n_g_corrupted">A file is corrupted.</string>
+    <string name="n_g_unreadable">A file can no longer be read.</string>
+    <string name="n_g_unstable">A file changes for no reason.</string>
+    <string name="n_g_disk_absent">A disk is gone.</string>
+    <string name="n_g_read_only">A disk turned read-only.</string>
+    <string name="n_g_low_space">A disk is almost full.</string>
+    <string name="n_g_smart_failing">A disk is failing.</string>
+    <string name="n_g_smart_degrading">A disk is degrading.</string>
+    <string name="n_g_other">The library guardian saw something.</string>
+    <string name="n_job_failed">A task failed</string>
+    <string name="n_update">Update available</string>
+    <string name="n_update_text">ProtoFlix %1$s can be installed.</string>
+    <string name="channel_updates">App updates</string>
+    <string name="n_app_update">New version of the app</string>
+    <string name="n_app_update_text">ProtoFlix %1$s is available: tap to install it.</string>
+    <string name="n_download_done">Download finished</string>
+    <string name="n_download_failed">Download failed</string>
+    <string name="music_recent">Recently played</string>
+    <string name="music_playlists">My playlists</string>
+    <string name="music_albums">Albums</string>
+</resources>

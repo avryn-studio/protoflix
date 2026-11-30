@@ -1,0 +1,229 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"protoflix/server/internal/downloads"
+	"protoflix/server/internal/identity"
+	"protoflix/server/internal/platform/id"
+)
+
+type downloadsAPI struct {
+	*authAPI
+	svc *downloads.Service
+}
+
+func (a *downloadsAPI) register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/downloads", a.authed(a.handleList))
+	mux.HandleFunc("POST /api/v1/downloads", a.authed(a.handleAdd))
+	mux.HandleFunc("PATCH /api/v1/downloads/{downloadId}", a.authed(a.handlePatch))
+	mux.HandleFunc("DELETE /api/v1/downloads/{downloadId}", a.authed(a.handleDelete))
+	mux.HandleFunc("POST /api/v1/downloads/search", a.authed(a.handleSearch))
+	a.registerUploads(mux)
+	mux.HandleFunc("POST /api/v1/downloads/pause-all", a.authed(a.handleAll(true)))
+	mux.HandleFunc("POST /api/v1/downloads/resume-all", a.authed(a.handleAll(false)))
+	mux.HandleFunc("GET /api/v1/admin/downloads/debrid", a.authed(a.handleDebrid))
+	mux.HandleFunc("PUT /api/v1/admin/downloads/debrid", a.authed(a.handleRoutes))
+	mux.HandleFunc("DELETE /api/v1/admin/downloads/debrid", a.authed(a.handleUnlink))
+	mux.HandleFunc("POST /api/v1/admin/downloads/debrid/connect", a.authed(a.handleConnect))
+}
+
+func (a *downloadsAPI) handleList(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	ds, err := a.svc.List(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.svc.Views(r.Context(), p, ds))
+}
+
+func (a *downloadsAPI) handleSearch(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Query string `json:"query"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	out, err := a.svc.Search(r.Context(), p, in.Query)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (a *downloadsAPI) handleAdd(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Source struct {
+			Kind     string `json:"kind"`
+			URL      string `json:"url"`
+			URI      string `json:"uri"`
+			UploadID string `json:"upload_id"`
+		} `json:"source"`
+		Library     string `json:"destination_library_id"`
+		Destination string `json:"destination"`
+		Route       string `json:"route"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	private, auto := in.Destination == "private", in.Destination == "auto"
+	if in.Destination != "" && !private && !auto {
+		writeProblem(w, r, badRequest("destination: private or auto"))
+		return
+	}
+	var libID id.ID
+	if !private && !auto {
+		var err error
+		if libID, err = id.Decode(id.Library, in.Library); err != nil {
+			writeProblem(w, r, badRequest("destination_library_id: invalid id"))
+			return
+		}
+	}
+	req := downloads.Request{Kind: in.Source.Kind, Source: in.Source.URL, Library: libID, Private: private, Auto: auto, Route: in.Route}
+	switch in.Source.Kind {
+	case "magnet":
+		req.Source = in.Source.URI
+	case "torrent_file":
+		writeProblem(w, r, badRequest("source.kind: torrent files are not supported yet, use the magnet link"))
+		return
+	}
+	d, err := a.svc.Add(r.Context(), p, req)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, downloads.ToView(d))
+}
+
+func (a *downloadsAPI) handlePatch(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	dID, ok := pathID(w, r, "downloadId", id.Download)
+	if !ok {
+		return
+	}
+	var in struct {
+		Action string `json:"action"`
+		Kind   string `json:"kind"`
+		TMDB   string `json:"tmdb"`
+		Artist string `json:"artist"`
+		Album  string `json:"album"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	var (
+		d   downloads.Download
+		err error
+	)
+	switch in.Action {
+	case "pause":
+		d, err = a.svc.Pause(r.Context(), p, dID)
+	case "resume":
+		d, err = a.svc.Resume(r.Context(), p, dID)
+	case "classify":
+		if in.Kind == "music" {
+			d, err = a.svc.ClassifyAlbum(r.Context(), p, dID, in.Artist, in.Album)
+		} else {
+			d, err = a.svc.Classify(r.Context(), p, dID, in.Kind, in.TMDB)
+		}
+	default:
+		writeProblem(w, r, badRequest(`action: "pause", "resume" or "classify"`))
+		return
+	}
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, downloads.ToView(d))
+}
+
+func (a *downloadsAPI) handleDelete(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	dID, ok := pathID(w, r, "downloadId", id.Download)
+	if !ok {
+		return
+	}
+	if err := a.svc.Delete(r.Context(), p, dID); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *downloadsAPI) handleAll(pause bool) func(http.ResponseWriter, *http.Request, identity.Principal) {
+	return func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+		owner := p.AccountID
+		if v := r.URL.Query().Get("account_id"); v != "" {
+			o, err := id.Decode(id.Account, v)
+			if err != nil {
+				writeProblem(w, r, badRequest("account_id: invalid id"))
+				return
+			}
+			owner = o
+		}
+		var err error
+		if pause {
+			err = a.svc.PauseAll(r.Context(), p, owner)
+		} else {
+			err = a.svc.ResumeAll(r.Context(), p, owner)
+		}
+		if err != nil {
+			a.writeError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *downloadsAPI) handleDebrid(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	v, err := a.svc.DebridAccount(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (a *downloadsAPI) handleRoutes(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Torrents *bool `json:"route_torrents"`
+		Hosters  *bool `json:"route_hosters"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	v, err := a.svc.SetRoutes(r.Context(), p, in.Torrents, in.Hosters)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (a *downloadsAPI) handleUnlink(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	if err := a.svc.Unlink(r.Context(), p); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *downloadsAPI) handleConnect(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Provider string `json:"provider"`
+		Login    string `json:"login"`
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if in.Provider != "megadebrid" {
+		writeProblem(w, r, badRequest(`provider: "megadebrid"`))
+		return
+	}
+	v, err := a.svc.Connect(r.Context(), p, in.Login, in.Password)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}

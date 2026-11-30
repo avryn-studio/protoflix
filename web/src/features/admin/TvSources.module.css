@@ -1,0 +1,337 @@
+.wrap {
+  --free: var(--hue-freebox);
+  margin-bottom: 32px;
+  scroll-margin-top: 24px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 14px;
+}
+
+.head h2 {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.head p {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+/* ---------- Freebox ---------- */
+.freebox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.freebox[data-state='linked'] {
+  background:
+    radial-gradient(70% 120% at 0% 0%, rgb(255 255 255 / 0.05), transparent 70%),
+    var(--surface-1);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+.fbHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fbMark {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.freebox[data-state='linked'] .fbMark {
+  color: var(--on-fill);
+  background: color-mix(in oklab, var(--free) 85%, black);
+}
+
+.fbTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fbTitle b {
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+
+.fbTitle small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.freebox[data-state='linked'] .fbTitle small {
+  color: var(--text-secondary);
+}
+
+.freebox[data-state='denied'] .fbTitle small {
+  color: var(--danger);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.text {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* Pairing: a small likeness of the Freebox Server's display, waiting for ✓. */
+.pending {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.pending p {
+  flex: 1;
+  min-width: 240px;
+}
+
+.lcd {
+  flex: none;
+  width: 220px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: color-mix(in oklab, var(--success) 55%, white);
+  background: color-mix(in oklab, var(--success) 5%, var(--bg));
+  box-shadow:
+    inset 0 0 0 1px rgb(159 230 200 / 0.2),
+    0 0 30px -10px rgb(159 230 200 / 0.35);
+}
+
+.lcdText {
+  animation: blink 1.2s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.lcdKeys {
+  display: flex;
+  justify-content: space-between;
+}
+
+.lcdKeys span {
+  padding: 1px 8px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgb(159 230 200 / 0.4);
+}
+
+.rows {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  cursor: default;
+}
+
+.row + .row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+label.row {
+  cursor: pointer;
+}
+
+.rowIcon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rowText b {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.rowText small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.limit {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.04);
+}
+
+/* ---------- Other sources ---------- */
+.others {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 18px 14px;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.source {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.field span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.field b {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.field small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.input {
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  outline: 0;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.input:focus {
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.3);
+}
+
+.ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--success);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hint {
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.error {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--danger);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
+}
+
+@media (max-width: 1300px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lcdText {
+    animation: none;
+  }
+}
+
+.lcdDemo {
+  font-size: var(--fs-3xs);
+  opacity: 0.6;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}

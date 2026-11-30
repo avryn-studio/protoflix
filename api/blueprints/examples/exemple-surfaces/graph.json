@@ -1,0 +1,2476 @@
+{
+  "format": 2,
+  "variables": [
+    {
+      "name": "count",
+      "type": "number",
+      "scope": "subject",
+      "default": 0
+    },
+    {
+      "name": "notes",
+      "type": "list\u003crecord\u003e",
+      "scope": "subject",
+      "default": []
+    },
+    {
+      "name": "items",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    }
+  ],
+  "functions": [
+    {
+      "name": "note_form",
+      "outputs": [
+        {
+          "name": "form",
+          "type": "blocks"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "f_text",
+          "card": "ui.field",
+          "config": {
+            "key": "text",
+            "max_length": 120,
+            "required": true,
+            "type": "text"
+          },
+          "values": {
+            "label": {
+              "en": "Note",
+              "fr": "Note"
+            }
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "calm",
+          "card": "ui.choice",
+          "values": {
+            "label": {
+              "en": "Calm",
+              "fr": "Calme"
+            },
+            "value": "calm"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "happy",
+          "card": "ui.choice",
+          "values": {
+            "label": {
+              "en": "Happy",
+              "fr": "Joyeuse"
+            },
+            "value": "happy"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "moods",
+          "card": "list.make",
+          "config": {
+            "count": 2
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "f_mood",
+          "card": "ui.field",
+          "config": {
+            "key": "mood",
+            "type": "choice"
+          },
+          "values": {
+            "label": {
+              "en": "Mood",
+              "fr": "Humeur"
+            },
+            "value": "calm"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "f_stars",
+          "card": "ui.field",
+          "config": {
+            "key": "stars",
+            "max": 5,
+            "min": 0,
+            "type": "int"
+          },
+          "values": {
+            "label": {
+              "en": "Stars",
+              "fr": "Étoiles"
+            },
+            "value": 3
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "f_pinned",
+          "card": "ui.field",
+          "config": {
+            "key": "pinned",
+            "type": "bool"
+          },
+          "values": {
+            "label": {
+              "en": "Pinned",
+              "fr": "Épinglée"
+            },
+            "value": false
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "fields",
+          "card": "list.make",
+          "config": {
+            "count": 4
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "submit",
+          "card": "ui.action_invoke",
+          "config": {
+            "action": "add_note"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "form",
+          "card": "ui.form",
+          "config": {
+            "id": "note"
+          },
+          "values": {
+            "submit_label": {
+              "en": "Keep",
+              "fr": "Garder"
+            }
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "calm.choice",
+          "to": "moods.item_1"
+        },
+        {
+          "from": "happy.choice",
+          "to": "moods.item_2"
+        },
+        {
+          "from": "moods.list",
+          "to": "f_mood.choices"
+        },
+        {
+          "from": "f_text.field",
+          "to": "fields.item_1"
+        },
+        {
+          "from": "f_mood.field",
+          "to": "fields.item_2"
+        },
+        {
+          "from": "f_stars.field",
+          "to": "fields.item_3"
+        },
+        {
+          "from": "f_pinned.field",
+          "to": "fields.item_4"
+        },
+        {
+          "from": "fields.list",
+          "to": "form.fields"
+        },
+        {
+          "from": "submit.action",
+          "to": "form.submit_action"
+        },
+        {
+          "from": "form.blocks",
+          "to": "ret.form"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "toggle_mark",
+      "inputs": [
+        {
+          "name": "item",
+          "type": "item"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "key",
+          "card": "text.format",
+          "config": {
+            "template": "mark:{item}"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "mark",
+          "card": "store.get",
+          "config": {
+            "scope": "subject",
+            "type": "text"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "none",
+          "card": "value.is_empty",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "if",
+          "card": "flow.if",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "put",
+          "card": "store.set",
+          "config": {
+            "scope": "subject"
+          },
+          "values": {
+            "value": "★"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "take",
+          "card": "store.delete",
+          "config": {
+            "scope": "subject"
+          },
+          "at": [
+            240,
+            720
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.item",
+          "to": "key.item"
+        },
+        {
+          "from": "key.text",
+          "to": "mark.key"
+        },
+        {
+          "from": "mark.value",
+          "to": "none.value"
+        },
+        {
+          "from": "none.result",
+          "to": "if.condition"
+        },
+        {
+          "from": "key.text",
+          "to": "put.key"
+        },
+        {
+          "from": "key.text",
+          "to": "take.key"
+        },
+        {
+          "from": "entry.then",
+          "to": "if.exec"
+        },
+        {
+          "from": "if.true",
+          "to": "put.exec"
+        },
+        {
+          "from": "if.false",
+          "to": "take.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "count",
+      "card": "var.get",
+      "config": {
+        "name": "count"
+      },
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "notes",
+      "card": "var.get",
+      "config": {
+        "name": "notes"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "count_text",
+      "card": "number.format",
+      "config": {
+        "style": "integer"
+      },
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "newest",
+      "card": "list.reverse",
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "ev_page",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "page"
+      },
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "each_note",
+      "card": "flow.for_each",
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "n_id",
+      "card": "record.get",
+      "config": {
+        "field": "id",
+        "type": "text"
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "n_text",
+      "card": "record.get",
+      "config": {
+        "field": "text",
+        "type": "text"
+      },
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "n_mood",
+      "card": "record.get",
+      "config": {
+        "field": "mood",
+        "type": "text"
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "n_at",
+      "card": "record.get",
+      "config": {
+        "field": "at",
+        "type": "text"
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "n_stars",
+      "card": "record.get",
+      "config": {
+        "field": "stars",
+        "type": "number"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "n_detail",
+      "card": "text.format",
+      "config": {
+        "template": "{mood} · {at}"
+      },
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "n_value",
+      "card": "text.repeat",
+      "values": {
+        "text": "★"
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "n_progress",
+      "card": "number.math",
+      "config": {
+        "op": "div"
+      },
+      "values": {
+        "b": 5
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "n_high",
+      "card": "number.compare",
+      "config": {
+        "op": "ge"
+      },
+      "values": {
+        "b": 4
+      },
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "n_low",
+      "card": "number.compare",
+      "config": {
+        "op": "le"
+      },
+      "values": {
+        "b": 1
+      },
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "n_tone_low",
+      "card": "value.select",
+      "values": {
+        "if_false": "neutral",
+        "if_true": "warning"
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "n_tone",
+      "card": "value.select",
+      "values": {
+        "if_true": "ok"
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "n_params",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id"
+        ]
+      },
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "n_rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id",
+          "text",
+          "detail",
+          "stars",
+          "progress",
+          "tone",
+          "params"
+        ]
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "items",
+      "card": "var.get",
+      "config": {
+        "name": "items"
+      },
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "items_more",
+      "card": "list.append",
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "keep_row",
+      "card": "var.set",
+      "config": {
+        "name": "items"
+      },
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "notes_count",
+      "card": "list.count",
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "notes_text",
+      "card": "number.format",
+      "config": {
+        "style": "integer"
+      },
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "ten",
+      "card": "number.math",
+      "config": {
+        "op": "div"
+      },
+      "values": {
+        "b": 10
+      },
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "ten_max",
+      "card": "number.math",
+      "config": {
+        "op": "min"
+      },
+      "values": {
+        "b": 1
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "ret_page",
+      "card": "return.screen",
+      "config": {
+        "surface": "page"
+      },
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "ev_notes",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "notes"
+      },
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "ret_notes",
+      "card": "return.screen",
+      "config": {
+        "surface": "notes"
+      },
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "ev_row",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "row"
+      },
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "ten_newest",
+      "card": "list.slice",
+      "values": {
+        "count": 10,
+        "start": 0
+      },
+      "at": [
+        1240,
+        840
+      ]
+    },
+    {
+      "id": "ret_row",
+      "card": "return.screen",
+      "config": {
+        "surface": "row"
+      },
+      "at": [
+        1280,
+        960
+      ]
+    },
+    {
+      "id": "ev_title",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "title"
+      },
+      "at": [
+        1320,
+        1080
+      ]
+    },
+    {
+      "id": "mark_key",
+      "card": "text.format",
+      "config": {
+        "template": "mark:{item}"
+      },
+      "at": [
+        1360,
+        1200
+      ]
+    },
+    {
+      "id": "mark",
+      "card": "store.get",
+      "config": {
+        "scope": "subject",
+        "type": "text"
+      },
+      "at": [
+        1400,
+        1320
+      ]
+    },
+    {
+      "id": "no_mark",
+      "card": "value.is_empty",
+      "at": [
+        1440,
+        0
+      ]
+    },
+    {
+      "id": "mark_shown",
+      "card": "value.select",
+      "values": {
+        "if_true": {
+          "en": "none",
+          "fr": "aucune"
+        }
+      },
+      "at": [
+        1480,
+        120
+      ]
+    },
+    {
+      "id": "mark_text",
+      "card": "text.format",
+      "config": {
+        "template": {
+          "en": "Mark for this work: {mark}",
+          "fr": "Marque pour cette œuvre : {mark}"
+        }
+      },
+      "at": [
+        1520,
+        240
+      ]
+    },
+    {
+      "id": "ret_title",
+      "card": "return.screen",
+      "config": {
+        "surface": "title"
+      },
+      "at": [
+        1560,
+        360
+      ]
+    },
+    {
+      "id": "ev_button",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "button"
+      },
+      "at": [
+        1600,
+        480
+      ]
+    },
+    {
+      "id": "ret_button",
+      "card": "return.screen",
+      "config": {
+        "surface": "button"
+      },
+      "at": [
+        1640,
+        600
+      ]
+    },
+    {
+      "id": "ev_player",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "player"
+      },
+      "at": [
+        1680,
+        720
+      ]
+    },
+    {
+      "id": "at",
+      "card": "number.format",
+      "config": {
+        "style": "duration"
+      },
+      "at": [
+        1720,
+        840
+      ]
+    },
+    {
+      "id": "ret_player",
+      "card": "return.screen",
+      "config": {
+        "surface": "player"
+      },
+      "at": [
+        1760,
+        960
+      ]
+    },
+    {
+      "id": "on_count",
+      "card": "event.surface_action",
+      "config": {
+        "action": "count",
+        "surface": "page"
+      },
+      "at": [
+        1800,
+        1080
+      ]
+    },
+    {
+      "id": "plus_one",
+      "card": "number.math",
+      "config": {
+        "op": "add"
+      },
+      "values": {
+        "b": 1
+      },
+      "at": [
+        1840,
+        1200
+      ]
+    },
+    {
+      "id": "set_count",
+      "card": "var.set",
+      "config": {
+        "name": "count"
+      },
+      "at": [
+        1880,
+        1320
+      ]
+    },
+    {
+      "id": "new_count",
+      "card": "number.format",
+      "config": {
+        "style": "integer"
+      },
+      "at": [
+        1920,
+        0
+      ]
+    },
+    {
+      "id": "count_msg",
+      "card": "text.format",
+      "config": {
+        "template": {
+          "en": "Counter: {n}",
+          "fr": "Compteur : {n}"
+        }
+      },
+      "at": [
+        1960,
+        120
+      ]
+    },
+    {
+      "id": "ret_count",
+      "card": "return.toast",
+      "values": {
+        "tone": "ok"
+      },
+      "at": [
+        2000,
+        240
+      ]
+    },
+    {
+      "id": "on_erase",
+      "card": "event.surface_action",
+      "config": {
+        "action": "erase",
+        "surface": "page"
+      },
+      "at": [
+        2040,
+        360
+      ]
+    },
+    {
+      "id": "zero",
+      "card": "var.set",
+      "config": {
+        "name": "count"
+      },
+      "values": {
+        "value": 0
+      },
+      "at": [
+        2080,
+        480
+      ]
+    },
+    {
+      "id": "no_more",
+      "card": "var.set",
+      "config": {
+        "name": "notes"
+      },
+      "values": {
+        "value": []
+      },
+      "at": [
+        2120,
+        600
+      ]
+    },
+    {
+      "id": "mark_keys",
+      "card": "store.keys",
+      "config": {
+        "scope": "subject"
+      },
+      "values": {
+        "prefix": "mark:"
+      },
+      "at": [
+        2160,
+        720
+      ]
+    },
+    {
+      "id": "each_mark",
+      "card": "flow.for_each",
+      "at": [
+        2200,
+        840
+      ]
+    },
+    {
+      "id": "unmark",
+      "card": "store.delete",
+      "config": {
+        "scope": "subject"
+      },
+      "at": [
+        2240,
+        960
+      ]
+    },
+    {
+      "id": "ret_erase",
+      "card": "return.refresh",
+      "at": [
+        2280,
+        1080
+      ]
+    },
+    {
+      "id": "on_add",
+      "card": "event.surface_action",
+      "config": {
+        "action": "add_note",
+        "surface": "notes"
+      },
+      "at": [
+        2320,
+        1200
+      ]
+    },
+    {
+      "id": "v_text",
+      "card": "record.get",
+      "config": {
+        "field": "text",
+        "type": "text"
+      },
+      "at": [
+        2360,
+        1320
+      ]
+    },
+    {
+      "id": "v_mood",
+      "card": "record.get",
+      "config": {
+        "field": "mood",
+        "type": "text"
+      },
+      "at": [
+        2400,
+        0
+      ]
+    },
+    {
+      "id": "v_stars",
+      "card": "record.get",
+      "config": {
+        "field": "stars",
+        "type": "number"
+      },
+      "at": [
+        2440,
+        120
+      ]
+    },
+    {
+      "id": "trimmed",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        2480,
+        240
+      ]
+    },
+    {
+      "id": "blank",
+      "card": "value.is_empty",
+      "at": [
+        2520,
+        360
+      ]
+    },
+    {
+      "id": "if_blank",
+      "card": "flow.if",
+      "at": [
+        2560,
+        480
+      ]
+    },
+    {
+      "id": "again",
+      "card": "function.call",
+      "config": {
+        "function": "note_form"
+      },
+      "at": [
+        2600,
+        600
+      ]
+    },
+    {
+      "id": "ret_again",
+      "card": "return.form",
+      "at": [
+        2640,
+        720
+      ]
+    },
+    {
+      "id": "now",
+      "card": "date.now",
+      "at": [
+        2680,
+        840
+      ]
+    },
+    {
+      "id": "now_ns",
+      "card": "date.format",
+      "config": {
+        "format": "unix_ns"
+      },
+      "at": [
+        2720,
+        960
+      ]
+    },
+    {
+      "id": "now_at",
+      "card": "date.format",
+      "config": {
+        "format": "datetime"
+      },
+      "at": [
+        2760,
+        1080
+      ]
+    },
+    {
+      "id": "note_id",
+      "card": "text.format",
+      "config": {
+        "template": "n{ns}"
+      },
+      "at": [
+        2800,
+        1200
+      ]
+    },
+    {
+      "id": "whole",
+      "card": "number.round",
+      "config": {
+        "op": "floor"
+      },
+      "at": [
+        2840,
+        1320
+      ]
+    },
+    {
+      "id": "note",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id",
+          "text",
+          "mood",
+          "stars",
+          "at"
+        ]
+      },
+      "at": [
+        2880,
+        0
+      ]
+    },
+    {
+      "id": "with_note",
+      "card": "list.append",
+      "at": [
+        2920,
+        120
+      ]
+    },
+    {
+      "id": "last_200",
+      "card": "list.slice",
+      "values": {
+        "start": -200
+      },
+      "at": [
+        2960,
+        240
+      ]
+    },
+    {
+      "id": "keep_notes",
+      "card": "var.set",
+      "config": {
+        "name": "notes"
+      },
+      "at": [
+        3000,
+        360
+      ]
+    },
+    {
+      "id": "ret_added",
+      "card": "return.open_surface",
+      "config": {
+        "surface": "page"
+      },
+      "at": [
+        3040,
+        480
+      ]
+    },
+    {
+      "id": "on_delete",
+      "card": "event.surface_action",
+      "config": {
+        "action": "delete_note",
+        "surface": "page"
+      },
+      "at": [
+        3080,
+        600
+      ]
+    },
+    {
+      "id": "p_id",
+      "card": "record.get",
+      "config": {
+        "field": "id",
+        "type": "text"
+      },
+      "at": [
+        3120,
+        720
+      ]
+    },
+    {
+      "id": "others",
+      "card": "list.filter",
+      "config": {
+        "field": "id",
+        "op": "ne"
+      },
+      "at": [
+        3160,
+        840
+      ]
+    },
+    {
+      "id": "keep_others",
+      "card": "var.set",
+      "config": {
+        "name": "notes"
+      },
+      "at": [
+        3200,
+        960
+      ]
+    },
+    {
+      "id": "ret_deleted",
+      "card": "return.refresh",
+      "at": [
+        3240,
+        1080
+      ]
+    },
+    {
+      "id": "on_mark_title",
+      "card": "event.surface_action",
+      "config": {
+        "action": "mark",
+        "surface": "title"
+      },
+      "at": [
+        3280,
+        1200
+      ]
+    },
+    {
+      "id": "on_mark_title_none",
+      "card": "value.is_empty",
+      "at": [
+        3320,
+        1320
+      ]
+    },
+    {
+      "id": "on_mark_title_if",
+      "card": "flow.if",
+      "at": [
+        3360,
+        0
+      ]
+    },
+    {
+      "id": "on_mark_title_no",
+      "card": "return.toast",
+      "values": {
+        "text": {
+          "en": "No work",
+          "fr": "Aucune œuvre"
+        },
+        "tone": "warning"
+      },
+      "at": [
+        3400,
+        120
+      ]
+    },
+    {
+      "id": "on_mark_title_toggle",
+      "card": "function.call",
+      "config": {
+        "function": "toggle_mark"
+      },
+      "at": [
+        3440,
+        240
+      ]
+    },
+    {
+      "id": "on_mark_title_ret",
+      "card": "return.refresh",
+      "at": [
+        3480,
+        360
+      ]
+    },
+    {
+      "id": "on_mark_button",
+      "card": "event.surface_action",
+      "config": {
+        "action": "mark",
+        "surface": "button"
+      },
+      "at": [
+        3520,
+        480
+      ]
+    },
+    {
+      "id": "on_mark_button_none",
+      "card": "value.is_empty",
+      "at": [
+        3560,
+        600
+      ]
+    },
+    {
+      "id": "on_mark_button_if",
+      "card": "flow.if",
+      "at": [
+        3600,
+        720
+      ]
+    },
+    {
+      "id": "on_mark_button_no",
+      "card": "return.toast",
+      "values": {
+        "text": {
+          "en": "No work",
+          "fr": "Aucune œuvre"
+        },
+        "tone": "warning"
+      },
+      "at": [
+        3640,
+        840
+      ]
+    },
+    {
+      "id": "on_mark_button_toggle",
+      "card": "function.call",
+      "config": {
+        "function": "toggle_mark"
+      },
+      "at": [
+        3680,
+        960
+      ]
+    },
+    {
+      "id": "on_mark_button_ret",
+      "card": "return.open_item",
+      "at": [
+        3720,
+        1080
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "count.value",
+      "to": "count_text.number"
+    },
+    {
+      "from": "notes.value",
+      "to": "newest.list"
+    },
+    {
+      "from": "newest.list",
+      "to": "each_note.list"
+    },
+    {
+      "from": "each_note.item",
+      "to": "n_id.record"
+    },
+    {
+      "from": "each_note.item",
+      "to": "n_text.record"
+    },
+    {
+      "from": "each_note.item",
+      "to": "n_mood.record"
+    },
+    {
+      "from": "each_note.item",
+      "to": "n_at.record"
+    },
+    {
+      "from": "each_note.item",
+      "to": "n_stars.record"
+    },
+    {
+      "from": "n_at.value",
+      "to": "n_detail.at"
+    },
+    {
+      "from": "n_mood.value",
+      "to": "n_detail.mood"
+    },
+    {
+      "from": "n_stars.value",
+      "to": "n_value.count"
+    },
+    {
+      "from": "n_stars.value",
+      "to": "n_progress.a"
+    },
+    {
+      "from": "n_stars.value",
+      "to": "n_high.a"
+    },
+    {
+      "from": "n_stars.value",
+      "to": "n_low.a"
+    },
+    {
+      "from": "n_low.result",
+      "to": "n_tone_low.condition"
+    },
+    {
+      "from": "n_high.result",
+      "to": "n_tone.condition"
+    },
+    {
+      "from": "n_tone_low.value",
+      "to": "n_tone.if_false"
+    },
+    {
+      "from": "n_id.value",
+      "to": "n_params.id"
+    },
+    {
+      "from": "n_detail.text",
+      "to": "n_rec.detail"
+    },
+    {
+      "from": "n_id.value",
+      "to": "n_rec.id"
+    },
+    {
+      "from": "n_params.record",
+      "to": "n_rec.params"
+    },
+    {
+      "from": "n_progress.result",
+      "to": "n_rec.progress"
+    },
+    {
+      "from": "n_value.text",
+      "to": "n_rec.stars"
+    },
+    {
+      "from": "n_text.value",
+      "to": "n_rec.text"
+    },
+    {
+      "from": "n_tone.value",
+      "to": "n_rec.tone"
+    },
+    {
+      "from": "n_rec.record",
+      "to": "items_more.item"
+    },
+    {
+      "from": "items.value",
+      "to": "items_more.list"
+    },
+    {
+      "from": "items_more.list",
+      "to": "keep_row.value"
+    },
+    {
+      "from": "notes.value",
+      "to": "notes_count.list"
+    },
+    {
+      "from": "notes_count.count",
+      "to": "notes_text.number"
+    },
+    {
+      "from": "count.value",
+      "to": "ten.a"
+    },
+    {
+      "from": "ten.result",
+      "to": "ten_max.a"
+    },
+    {
+      "from": "count_text.text",
+      "to": "ret_page.compteur"
+    },
+    {
+      "from": "notes_text.text",
+      "to": "ret_page.nb_notes"
+    },
+    {
+      "from": "items.value",
+      "to": "ret_page.notes"
+    },
+    {
+      "from": "ten_max.result",
+      "to": "ret_page.progres"
+    },
+    {
+      "from": "ev_page.audience",
+      "to": "ret_page.public"
+    },
+    {
+      "from": "ev_page.then",
+      "to": "each_note.exec"
+    },
+    {
+      "from": "each_note.body",
+      "to": "keep_row.exec"
+    },
+    {
+      "from": "each_note.done",
+      "to": "ret_page.exec"
+    },
+    {
+      "from": "ev_notes.then",
+      "to": "ret_notes.exec"
+    },
+    {
+      "from": "newest.list",
+      "to": "ten_newest.list"
+    },
+    {
+      "from": "ten_newest.list",
+      "to": "ret_row.notes"
+    },
+    {
+      "from": "ev_row.then",
+      "to": "ret_row.exec"
+    },
+    {
+      "from": "ev_title.item",
+      "to": "mark_key.item"
+    },
+    {
+      "from": "mark_key.text",
+      "to": "mark.key"
+    },
+    {
+      "from": "mark.value",
+      "to": "no_mark.value"
+    },
+    {
+      "from": "no_mark.result",
+      "to": "mark_shown.condition"
+    },
+    {
+      "from": "mark.value",
+      "to": "mark_shown.if_false"
+    },
+    {
+      "from": "mark_shown.value",
+      "to": "mark_text.mark"
+    },
+    {
+      "from": "mark_text.text",
+      "to": "ret_title.marque"
+    },
+    {
+      "from": "ev_title.then",
+      "to": "ret_title.exec"
+    },
+    {
+      "from": "ev_button.then",
+      "to": "ret_button.exec"
+    },
+    {
+      "from": "ev_player.position_ms",
+      "to": "at.number"
+    },
+    {
+      "from": "at.text",
+      "to": "ret_player.position"
+    },
+    {
+      "from": "ev_player.then",
+      "to": "ret_player.exec"
+    },
+    {
+      "from": "count.value",
+      "to": "plus_one.a"
+    },
+    {
+      "from": "plus_one.result",
+      "to": "set_count.value"
+    },
+    {
+      "from": "set_count.value",
+      "to": "new_count.number"
+    },
+    {
+      "from": "new_count.text",
+      "to": "count_msg.n"
+    },
+    {
+      "from": "count_msg.text",
+      "to": "ret_count.text"
+    },
+    {
+      "from": "on_count.then",
+      "to": "set_count.exec"
+    },
+    {
+      "from": "set_count.then",
+      "to": "ret_count.exec"
+    },
+    {
+      "from": "mark_keys.keys",
+      "to": "each_mark.list"
+    },
+    {
+      "from": "each_mark.item",
+      "to": "unmark.key"
+    },
+    {
+      "from": "on_erase.then",
+      "to": "zero.exec"
+    },
+    {
+      "from": "zero.then",
+      "to": "no_more.exec"
+    },
+    {
+      "from": "no_more.then",
+      "to": "each_mark.exec"
+    },
+    {
+      "from": "each_mark.body",
+      "to": "unmark.exec"
+    },
+    {
+      "from": "each_mark.done",
+      "to": "ret_erase.exec"
+    },
+    {
+      "from": "on_add.values",
+      "to": "v_text.record"
+    },
+    {
+      "from": "on_add.values",
+      "to": "v_mood.record"
+    },
+    {
+      "from": "on_add.values",
+      "to": "v_stars.record"
+    },
+    {
+      "from": "v_text.value",
+      "to": "trimmed.text"
+    },
+    {
+      "from": "trimmed.text",
+      "to": "blank.value"
+    },
+    {
+      "from": "blank.result",
+      "to": "if_blank.condition"
+    },
+    {
+      "from": "again.form",
+      "to": "ret_again.form"
+    },
+    {
+      "from": "now.date",
+      "to": "now_ns.date"
+    },
+    {
+      "from": "now.date",
+      "to": "now_at.date"
+    },
+    {
+      "from": "now_ns.text",
+      "to": "note_id.ns"
+    },
+    {
+      "from": "v_stars.value",
+      "to": "whole.a"
+    },
+    {
+      "from": "now_at.text",
+      "to": "note.at"
+    },
+    {
+      "from": "note_id.text",
+      "to": "note.id"
+    },
+    {
+      "from": "v_mood.value",
+      "to": "note.mood"
+    },
+    {
+      "from": "whole.result",
+      "to": "note.stars"
+    },
+    {
+      "from": "trimmed.text",
+      "to": "note.text"
+    },
+    {
+      "from": "note.record",
+      "to": "with_note.item"
+    },
+    {
+      "from": "notes.value",
+      "to": "with_note.list"
+    },
+    {
+      "from": "with_note.list",
+      "to": "last_200.list"
+    },
+    {
+      "from": "last_200.list",
+      "to": "keep_notes.value"
+    },
+    {
+      "from": "on_add.then",
+      "to": "if_blank.exec"
+    },
+    {
+      "from": "if_blank.true",
+      "to": "again.exec"
+    },
+    {
+      "from": "again.then",
+      "to": "ret_again.exec"
+    },
+    {
+      "from": "if_blank.false",
+      "to": "keep_notes.exec"
+    },
+    {
+      "from": "keep_notes.then",
+      "to": "ret_added.exec"
+    },
+    {
+      "from": "on_delete.params",
+      "to": "p_id.record"
+    },
+    {
+      "from": "notes.value",
+      "to": "others.list"
+    },
+    {
+      "from": "p_id.value",
+      "to": "others.value"
+    },
+    {
+      "from": "others.list",
+      "to": "keep_others.value"
+    },
+    {
+      "from": "on_delete.then",
+      "to": "keep_others.exec"
+    },
+    {
+      "from": "keep_others.then",
+      "to": "ret_deleted.exec"
+    },
+    {
+      "from": "on_mark_title.item",
+      "to": "on_mark_title_none.value"
+    },
+    {
+      "from": "on_mark_title_none.result",
+      "to": "on_mark_title_if.condition"
+    },
+    {
+      "from": "on_mark_title.item",
+      "to": "on_mark_title_toggle.item"
+    },
+    {
+      "from": "on_mark_title.then",
+      "to": "on_mark_title_if.exec"
+    },
+    {
+      "from": "on_mark_title_if.true",
+      "to": "on_mark_title_no.exec"
+    },
+    {
+      "from": "on_mark_title_if.false",
+      "to": "on_mark_title_toggle.exec"
+    },
+    {
+      "from": "on_mark_title_toggle.then",
+      "to": "on_mark_title_ret.exec"
+    },
+    {
+      "from": "on_mark_button.item",
+      "to": "on_mark_button_none.value"
+    },
+    {
+      "from": "on_mark_button_none.result",
+      "to": "on_mark_button_if.condition"
+    },
+    {
+      "from": "on_mark_button.item",
+      "to": "on_mark_button_toggle.item"
+    },
+    {
+      "from": "on_mark_button.item",
+      "to": "on_mark_button_ret.item"
+    },
+    {
+      "from": "on_mark_button.then",
+      "to": "on_mark_button_if.exec"
+    },
+    {
+      "from": "on_mark_button_if.true",
+      "to": "on_mark_button_no.exec"
+    },
+    {
+      "from": "on_mark_button_if.false",
+      "to": "on_mark_button_toggle.exec"
+    },
+    {
+      "from": "on_mark_button_toggle.then",
+      "to": "on_mark_button_ret.exec"
+    }
+  ],
+  "screens": {
+    "button": {
+      "blocks": [
+        {
+          "id": "actions_1",
+          "kind": "actions",
+          "children": [
+            {
+              "id": "button_1",
+              "kind": "button",
+              "props": {
+                "action": {
+                  "invoke": "mark"
+                },
+                "icon": "star",
+                "label": {
+                  "en": "Mark",
+                  "fr": "Marquer"
+                },
+                "style": "secondary"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "notes": {
+      "title": {
+        "en": "New note",
+        "fr": "Nouvelle note"
+      },
+      "blocks": [
+        {
+          "id": "form_1",
+          "kind": "form",
+          "props": {
+            "id": "note",
+            "submit_action": {
+              "invoke": "add_note"
+            },
+            "submit_label": {
+              "en": "Keep",
+              "fr": "Garder"
+            }
+          },
+          "children": [
+            {
+              "id": "field_1",
+              "kind": "field",
+              "props": {
+                "key": "text",
+                "label": {
+                  "en": "Note",
+                  "fr": "Note"
+                },
+                "max_length": 120,
+                "required": true,
+                "type": "text"
+              }
+            },
+            {
+              "id": "field_2",
+              "kind": "field",
+              "props": {
+                "key": "mood",
+                "label": {
+                  "en": "Mood",
+                  "fr": "Humeur"
+                },
+                "type": "choice",
+                "value": "calm"
+              },
+              "children": [
+                {
+                  "id": "choice_1",
+                  "kind": "choice",
+                  "props": {
+                    "label": {
+                      "en": "Calm",
+                      "fr": "Calme"
+                    },
+                    "value": "calm"
+                  }
+                },
+                {
+                  "id": "choice_2",
+                  "kind": "choice",
+                  "props": {
+                    "label": {
+                      "en": "Happy",
+                      "fr": "Joyeuse"
+                    },
+                    "value": "happy"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "field_3",
+              "kind": "field",
+              "props": {
+                "key": "stars",
+                "label": {
+                  "en": "Stars",
+                  "fr": "Étoiles"
+                },
+                "max": 5,
+                "min": 0,
+                "type": "int",
+                "value": 3
+              }
+            },
+            {
+              "id": "field_4",
+              "kind": "field",
+              "props": {
+                "key": "pinned",
+                "label": {
+                  "en": "Pinned",
+                  "fr": "Épinglée"
+                },
+                "type": "bool",
+                "value": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "page": {
+      "values": [
+        {
+          "name": "compteur",
+          "type": "text"
+        },
+        {
+          "name": "nb_notes",
+          "type": "text"
+        },
+        {
+          "name": "public",
+          "type": "text"
+        },
+        {
+          "name": "progres",
+          "type": "number"
+        },
+        {
+          "name": "notes",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "title": {
+        "en": "Demo",
+        "fr": "Démonstration"
+      },
+      "blocks": [
+        {
+          "id": "stats_1",
+          "kind": "stats",
+          "children": [
+            {
+              "id": "stat_1",
+              "kind": "stat",
+              "props": {
+                "label": {
+                  "en": "Counter",
+                  "fr": "Compteur"
+                },
+                "tone": "neutral",
+                "value": {
+                  "bind": "compteur"
+                }
+              }
+            },
+            {
+              "id": "stat_2",
+              "kind": "stat",
+              "props": {
+                "label": {
+                  "en": "Notes",
+                  "fr": "Notes"
+                },
+                "tone": "ok",
+                "value": {
+                  "bind": "nb_notes"
+                }
+              }
+            },
+            {
+              "id": "stat_3",
+              "kind": "stat",
+              "props": {
+                "label": {
+                  "en": "Audience",
+                  "fr": "Public"
+                },
+                "tone": "progress",
+                "value": {
+                  "bind": "public"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "text_1",
+          "kind": "text",
+          "props": {
+            "text": {
+              "en": "This demo module shows every block. What it keeps is yours alone, under a pseudonym.",
+              "fr": "Ce module de démonstration montre chaque bloc. Ce qu'il garde est à vous seul, sous un pseudonyme."
+            }
+          }
+        },
+        {
+          "id": "actions_1",
+          "kind": "actions",
+          "children": [
+            {
+              "id": "button_1",
+              "kind": "button",
+              "props": {
+                "action": {
+                  "invoke": "count"
+                },
+                "icon": "plus",
+                "label": {
+                  "en": "Count",
+                  "fr": "Compter"
+                },
+                "style": "primary"
+              }
+            },
+            {
+              "id": "button_2",
+              "kind": "button",
+              "props": {
+                "action": {
+                  "open_surface": "notes"
+                },
+                "icon": "book-open",
+                "label": {
+                  "en": "Write a note",
+                  "fr": "Écrire une note"
+                }
+              }
+            },
+            {
+              "id": "button_3",
+              "kind": "button",
+              "props": {
+                "action": {
+                  "confirm": {
+                    "en": "Erase the counter and the notes?",
+                    "fr": "Effacer le compteur et les notes ?"
+                  },
+                  "destructive": true,
+                  "invoke": "erase"
+                },
+                "icon": "trash-2",
+                "label": {
+                  "en": "Erase everything",
+                  "fr": "Tout effacer"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "notice_1",
+          "kind": "notice",
+          "props": {
+            "text": {
+              "en": "A demo: nothing here touches your libraries.",
+              "fr": "Une démonstration : rien ici ne touche à vos bibliothèques."
+            },
+            "tone": "warning"
+          }
+        },
+        {
+          "id": "section_1",
+          "kind": "section",
+          "props": {
+            "subtitle": {
+              "en": "Newest first",
+              "fr": "Les plus récentes d'abord"
+            },
+            "title": {
+              "en": "Notes",
+              "fr": "Notes"
+            }
+          },
+          "children": [
+            {
+              "id": "empty_1",
+              "kind": "empty",
+              "props": {
+                "text": {
+                  "en": "Write one to see it here.",
+                  "fr": "Écrivez-en une pour la voir ici."
+                },
+                "title": {
+                  "en": "No notes",
+                  "fr": "Aucune note"
+                }
+              },
+              "visible": {
+                "bind": "notes",
+                "not": true
+              }
+            },
+            {
+              "id": "list_1",
+              "kind": "list",
+              "children": [
+                {
+                  "id": "row_1",
+                  "kind": "row",
+                  "props": {
+                    "action": {
+                      "confirm": {
+                        "en": "Erase this note?",
+                        "fr": "Effacer cette note ?"
+                      },
+                      "destructive": true,
+                      "invoke": "delete_note",
+                      "params": {
+                        "bind": "note.params"
+                      }
+                    },
+                    "detail": {
+                      "bind": "note.detail"
+                    },
+                    "id": {
+                      "bind": "note.id"
+                    },
+                    "image": {
+                      "asset": "note.png"
+                    },
+                    "progress": {
+                      "bind": "note.progress"
+                    },
+                    "title": {
+                      "bind": "note.text"
+                    },
+                    "tone": {
+                      "bind": "note.tone"
+                    },
+                    "value": {
+                      "bind": "note.stars"
+                    }
+                  },
+                  "repeat": {
+                    "over": "notes",
+                    "as": "note"
+                  }
+                }
+              ],
+              "visible": {
+                "bind": "notes"
+              }
+            }
+          ]
+        },
+        {
+          "id": "section_2",
+          "kind": "section",
+          "props": {
+            "title": {
+              "en": "Cards",
+              "fr": "Cartes"
+            }
+          },
+          "children": [
+            {
+              "id": "cards_1",
+              "kind": "cards",
+              "props": {
+                "shape": "square"
+              },
+              "children": [
+                {
+                  "id": "card_1",
+                  "kind": "card",
+                  "props": {
+                    "action": {
+                      "invoke": "count"
+                    },
+                    "badge": "1",
+                    "id": "a",
+                    "image": {
+                      "asset": "logo.png"
+                    },
+                    "progress": {
+                      "bind": "progres"
+                    },
+                    "subtitle": {
+                      "bind": "compteur"
+                    },
+                    "title": {
+                      "en": "Counter",
+                      "fr": "Compteur"
+                    },
+                    "tone": "progress"
+                  }
+                },
+                {
+                  "id": "card_2",
+                  "kind": "card",
+                  "props": {
+                    "action": {
+                      "open_surface": "notes"
+                    },
+                    "id": "b",
+                    "image": {
+                      "asset": "note.png"
+                    },
+                    "title": {
+                      "en": "Notes",
+                      "fr": "Notes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "player": {
+      "values": [
+        {
+          "name": "position",
+          "type": "text"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "list_1",
+          "kind": "list",
+          "children": [
+            {
+              "id": "row_1",
+              "kind": "row",
+              "props": {
+                "id": "pos",
+                "title": {
+                  "en": "Position",
+                  "fr": "Position"
+                },
+                "tone": "neutral",
+                "value": {
+                  "bind": "position"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "row": {
+      "values": [
+        {
+          "name": "notes",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "cards_1",
+          "kind": "cards",
+          "props": {
+            "shape": "wide"
+          },
+          "children": [
+            {
+              "id": "card_1",
+              "kind": "card",
+              "props": {
+                "action": {
+                  "open_surface": "page"
+                },
+                "id": {
+                  "bind": "note.id"
+                },
+                "image": {
+                  "asset": "note.png"
+                },
+                "subtitle": {
+                  "bind": "note.at"
+                },
+                "title": {
+                  "bind": "note.text"
+                }
+              },
+              "repeat": {
+                "over": "notes",
+                "as": "note"
+              }
+            }
+          ],
+          "visible": {
+            "bind": "notes"
+          }
+        },
+        {
+          "id": "empty_1",
+          "kind": "empty",
+          "props": {
+            "title": {
+              "en": "No note yet",
+              "fr": "Pas encore de note"
+            }
+          },
+          "visible": {
+            "bind": "notes",
+            "not": true
+          }
+        }
+      ]
+    },
+    "title": {
+      "values": [
+        {
+          "name": "marque",
+          "type": "text"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "section_1",
+          "kind": "section",
+          "props": {
+            "title": {
+              "en": "Your mark",
+              "fr": "Votre marque"
+            }
+          },
+          "children": [
+            {
+              "id": "text_1",
+              "kind": "text",
+              "props": {
+                "text": {
+                  "bind": "marque"
+                }
+              }
+            },
+            {
+              "id": "actions_1",
+              "kind": "actions",
+              "children": [
+                {
+                  "id": "button_1",
+                  "kind": "button",
+                  "props": {
+                    "action": {
+                      "invoke": "mark"
+                    },
+                    "icon": "star",
+                    "label": {
+                      "en": "Change",
+                      "fr": "Changer"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

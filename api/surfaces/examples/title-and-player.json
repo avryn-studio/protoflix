@@ -1,0 +1,94 @@
+{
+  "title": "Le saviez-vous",
+  "refresh_s": 3600,
+  "blocks": [
+    {
+      "type": "section",
+      "title": "Le saviez-vous",
+      "subtitle": "Anecdotes du tournage",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Le désert a été filmé en Jordanie et à Abou Dhabi."
+        },
+        {
+          "type": "cards",
+          "shape": "wide",
+          "items": [
+            {
+              "id": "p1",
+              "title": "Making-of",
+              "subtitle": "12 min",
+              "image": {
+                "url": "/api/v1/artwork/art_01JD8XQ3R5V7W9Y1Z3A5C7E9G3?w=360"
+              },
+              "action": {
+                "type": "open_surface",
+                "surface": "making_of",
+                "params": {
+                  "part": "1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "cards",
+          "shape": "square",
+          "items": [
+            {
+              "id": "q1",
+              "title": "Timothée Chalamet",
+              "subtitle": "Paul Atréides",
+              "tone": "neutral"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "actions",
+      "items": [
+        {
+          "label": "Où j'en étais ?",
+          "icon": "history",
+          "style": "primary",
+          "action": {
+            "type": "invoke",
+            "action": "recap",
+            "params": {
+              "depth": "short"
+            }
+          }
+        },
+        {
+          "label": "Oublier mon avancée",
+          "icon": "trash-2",
+          "style": "secondary",
+          "action": {
+            "type": "invoke",
+            "action": "forget",
+            "confirm": "Effacer votre avancée sur ce titre ?",
+            "destructive": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "items": [
+        {
+          "id": "r1",
+          "title": "Qui est à l'écran ?",
+          "detail": "Rebecca Ferguson, Josh Brolin",
+          "value": "1:02:00",
+          "tone": "neutral",
+          "action": {
+            "type": "play",
+            "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G1"
+          }
+        }
+      ]
+    }
+  ]
+}

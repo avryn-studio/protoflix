@@ -1,0 +1,15 @@
+# Builds the image from this repository, over compose.yaml:
+#   docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.build.yaml up -d --build
+# It needs BuildKit (docker buildx; on Debian and Ubuntu the docker-buildx
+# package, which docker.io lacks).
+# A build of your own has no release keys unless given (UPDATE_KEYS): it then
+# updates by being built again.
+services:
+  server:
+    build: &build
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: protoflix:local
+  updater:
+    build: *build
+    image: protoflix:local

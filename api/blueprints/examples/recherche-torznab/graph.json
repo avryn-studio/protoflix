@@ -1,0 +1,2014 @@
+{
+  "format": 1,
+  "variables": [
+    {
+      "name": "found",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "failed",
+      "type": "list\u003ctext\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "out",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "magnet",
+      "type": "text",
+      "scope": "run",
+      "default": ""
+    },
+    {
+      "name": "seeders",
+      "type": "number",
+      "scope": "run",
+      "default": 0
+    },
+    {
+      "name": "size",
+      "type": "number",
+      "scope": "run",
+      "default": 0
+    }
+  ],
+  "functions": [
+    {
+      "name": "name_of",
+      "inputs": [
+        {
+          "name": "address",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "name",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "host",
+          "card": "text.regex",
+          "config": {
+            "op": "find",
+            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?([^/?#]+)"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "name",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": "indexeur"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            120,
+            360
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.address",
+          "to": "host.text"
+        },
+        {
+          "from": "host.ok",
+          "to": "name.condition"
+        },
+        {
+          "from": "host.found",
+          "to": "name.if_true"
+        },
+        {
+          "from": "name.value",
+          "to": "ret.name"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "is_magnet",
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "start",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^magnet:\\?"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "hash",
+          "card": "text.contains",
+          "values": {
+            "part": "xt=urn:btih:"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "len",
+          "card": "text.length",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "short",
+          "card": "number.compare",
+          "config": {
+            "op": "le"
+          },
+          "values": {
+            "b": 8192
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "both",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "all",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.text",
+          "to": "start.text"
+        },
+        {
+          "from": "entry.text",
+          "to": "hash.text"
+        },
+        {
+          "from": "entry.text",
+          "to": "len.text"
+        },
+        {
+          "from": "len.length",
+          "to": "short.a"
+        },
+        {
+          "from": "start.result",
+          "to": "both.a"
+        },
+        {
+          "from": "hash.result",
+          "to": "both.b"
+        },
+        {
+          "from": "both.result",
+          "to": "all.a"
+        },
+        {
+          "from": "short.result",
+          "to": "all.b"
+        },
+        {
+          "from": "all.result",
+          "to": "ret.ok"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "answer",
+      "inputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "doc",
+          "type": "json"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "is200",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 200
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if200",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "code",
+          "card": "number.format",
+          "config": {
+            "style": "integer"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "http",
+          "card": "text.format",
+          "config": {
+            "template": "réponse HTTP {code}"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "bad",
+          "card": "flow.fail",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "doc",
+          "card": "xml.parse",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "error",
+          "card": "json.get",
+          "config": {
+            "path": "error"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "if_error",
+          "card": "flow.if",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "desc",
+          "card": "json.get",
+          "config": {
+            "path": "error.@description"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "desc_text",
+          "card": "json.text",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "refusal",
+          "card": "text.format",
+          "config": {
+            "template": "refus : {why}"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "refused",
+          "card": "flow.fail",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            520,
+            120
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.status",
+          "to": "is200.a"
+        },
+        {
+          "from": "is200.result",
+          "to": "if200.condition"
+        },
+        {
+          "from": "entry.status",
+          "to": "code.number"
+        },
+        {
+          "from": "code.text",
+          "to": "http.code"
+        },
+        {
+          "from": "http.text",
+          "to": "bad.message"
+        },
+        {
+          "from": "entry.body",
+          "to": "doc.text"
+        },
+        {
+          "from": "doc.json",
+          "to": "error.json"
+        },
+        {
+          "from": "error.ok",
+          "to": "if_error.condition"
+        },
+        {
+          "from": "doc.json",
+          "to": "desc.json"
+        },
+        {
+          "from": "desc.json",
+          "to": "desc_text.json"
+        },
+        {
+          "from": "desc_text.text",
+          "to": "refusal.why"
+        },
+        {
+          "from": "refusal.text",
+          "to": "refused.message"
+        },
+        {
+          "from": "doc.json",
+          "to": "ret.doc"
+        },
+        {
+          "from": "entry.then",
+          "to": "if200.exec"
+        },
+        {
+          "from": "if200.false",
+          "to": "bad.exec"
+        },
+        {
+          "from": "if200.true",
+          "to": "if_error.exec"
+        },
+        {
+          "from": "if_error.true",
+          "to": "refused.exec"
+        },
+        {
+          "from": "if_error.false",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "read",
+      "inputs": [
+        {
+          "name": "doc",
+          "type": "json"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "results",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "clear",
+          "card": "var.set",
+          "config": {
+            "name": "out"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "none",
+          "card": "list.make",
+          "config": {
+            "count": 0,
+            "type": "record"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "items_json",
+          "card": "json.get",
+          "config": {
+            "path": "rss.channel.item"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "items",
+          "card": "json.items",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "title_j",
+          "card": "json.get",
+          "config": {
+            "path": "title"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "title",
+          "card": "json.text",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "size_t_j",
+          "card": "json.get",
+          "config": {
+            "path": "size"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "size_t",
+          "card": "json.text",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "len_t_j",
+          "card": "json.get",
+          "config": {
+            "path": "enclosure.@length"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "len_t",
+          "card": "json.text",
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "enc_url_j",
+          "card": "json.get",
+          "config": {
+            "path": "enclosure.@url"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "enc_url",
+          "card": "json.text",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "link_j",
+          "card": "json.get",
+          "config": {
+            "path": "link"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "link",
+          "card": "json.text",
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "guid_j",
+          "card": "json.get",
+          "config": {
+            "path": "guid"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "guid",
+          "card": "json.text",
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "size_n",
+          "card": "number.parse",
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "len_n",
+          "card": "number.parse",
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "has_size",
+          "card": "number.compare",
+          "config": {
+            "op": "ne"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "base_size",
+          "card": "value.select",
+          "config": {
+            "type": "number"
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "set_size",
+          "card": "var.set",
+          "config": {
+            "name": "size"
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "set_magnet",
+          "card": "var.set",
+          "config": {
+            "name": "magnet"
+          },
+          "values": {
+            "value": ""
+          },
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "set_seeders",
+          "card": "var.set",
+          "config": {
+            "name": "seeders"
+          },
+          "values": {
+            "value": 0
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "attrs_j",
+          "card": "json.get",
+          "config": {
+            "path": "attr"
+          },
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "attrs",
+          "card": "json.items",
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "attr",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "name_j",
+          "card": "json.get",
+          "config": {
+            "path": "@name"
+          },
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "name",
+          "card": "json.text",
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "value_j",
+          "card": "json.get",
+          "config": {
+            "path": "@value"
+          },
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "value",
+          "card": "json.text",
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "which",
+          "card": "flow.switch",
+          "config": {
+            "cases": [
+              "magneturl",
+              "seeders",
+              "size"
+            ]
+          },
+          "at": [
+            1280,
+            960
+          ]
+        },
+        {
+          "id": "a_magnet",
+          "card": "var.set",
+          "config": {
+            "name": "magnet"
+          },
+          "at": [
+            1320,
+            1080
+          ]
+        },
+        {
+          "id": "value_n",
+          "card": "number.parse",
+          "at": [
+            1360,
+            1200
+          ]
+        },
+        {
+          "id": "a_seeders",
+          "card": "var.set",
+          "config": {
+            "name": "seeders"
+          },
+          "at": [
+            1400,
+            1320
+          ]
+        },
+        {
+          "id": "cur_size",
+          "card": "var.get",
+          "config": {
+            "name": "size"
+          },
+          "at": [
+            1440,
+            0
+          ]
+        },
+        {
+          "id": "no_size",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            1480,
+            120
+          ]
+        },
+        {
+          "id": "if_no_size",
+          "card": "flow.if",
+          "at": [
+            1520,
+            240
+          ]
+        },
+        {
+          "id": "a_size",
+          "card": "var.set",
+          "config": {
+            "name": "size"
+          },
+          "at": [
+            1560,
+            360
+          ]
+        },
+        {
+          "id": "magnet",
+          "card": "var.get",
+          "config": {
+            "name": "magnet"
+          },
+          "at": [
+            1600,
+            480
+          ]
+        },
+        {
+          "id": "p4_ok",
+          "card": "function.call",
+          "config": {
+            "function": "is_magnet"
+          },
+          "at": [
+            1640,
+            600
+          ]
+        },
+        {
+          "id": "p4",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": ""
+          },
+          "at": [
+            1680,
+            720
+          ]
+        },
+        {
+          "id": "p3_ok",
+          "card": "function.call",
+          "config": {
+            "function": "is_magnet"
+          },
+          "at": [
+            1720,
+            840
+          ]
+        },
+        {
+          "id": "p3",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            1760,
+            960
+          ]
+        },
+        {
+          "id": "p2_ok",
+          "card": "function.call",
+          "config": {
+            "function": "is_magnet"
+          },
+          "at": [
+            1800,
+            1080
+          ]
+        },
+        {
+          "id": "p2",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            1840,
+            1200
+          ]
+        },
+        {
+          "id": "p1_ok",
+          "card": "function.call",
+          "config": {
+            "function": "is_magnet"
+          },
+          "at": [
+            1880,
+            1320
+          ]
+        },
+        {
+          "id": "p1",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            1920,
+            0
+          ]
+        },
+        {
+          "id": "valid",
+          "card": "function.call",
+          "config": {
+            "function": "is_magnet"
+          },
+          "at": [
+            1960,
+            120
+          ]
+        },
+        {
+          "id": "if_valid",
+          "card": "flow.if",
+          "at": [
+            2000,
+            240
+          ]
+        },
+        {
+          "id": "size",
+          "card": "var.get",
+          "config": {
+            "name": "size"
+          },
+          "at": [
+            2040,
+            360
+          ]
+        },
+        {
+          "id": "seeders",
+          "card": "var.get",
+          "config": {
+            "name": "seeders"
+          },
+          "at": [
+            2080,
+            480
+          ]
+        },
+        {
+          "id": "result",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "title",
+              "size",
+              "seeders",
+              "magnet",
+              "source"
+            ]
+          },
+          "at": [
+            2120,
+            600
+          ]
+        },
+        {
+          "id": "out",
+          "card": "var.get",
+          "config": {
+            "name": "out"
+          },
+          "at": [
+            2160,
+            720
+          ]
+        },
+        {
+          "id": "more",
+          "card": "list.append",
+          "config": {
+            "type": "record"
+          },
+          "at": [
+            2200,
+            840
+          ]
+        },
+        {
+          "id": "keep",
+          "card": "var.set",
+          "config": {
+            "name": "out"
+          },
+          "at": [
+            2240,
+            960
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            2280,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "none.list",
+          "to": "clear.value"
+        },
+        {
+          "from": "entry.doc",
+          "to": "items_json.json"
+        },
+        {
+          "from": "items_json.json",
+          "to": "items.json"
+        },
+        {
+          "from": "items.list",
+          "to": "each.list"
+        },
+        {
+          "from": "each.item",
+          "to": "title_j.json"
+        },
+        {
+          "from": "title_j.json",
+          "to": "title.json"
+        },
+        {
+          "from": "each.item",
+          "to": "size_t_j.json"
+        },
+        {
+          "from": "size_t_j.json",
+          "to": "size_t.json"
+        },
+        {
+          "from": "each.item",
+          "to": "len_t_j.json"
+        },
+        {
+          "from": "len_t_j.json",
+          "to": "len_t.json"
+        },
+        {
+          "from": "each.item",
+          "to": "enc_url_j.json"
+        },
+        {
+          "from": "enc_url_j.json",
+          "to": "enc_url.json"
+        },
+        {
+          "from": "each.item",
+          "to": "link_j.json"
+        },
+        {
+          "from": "link_j.json",
+          "to": "link.json"
+        },
+        {
+          "from": "each.item",
+          "to": "guid_j.json"
+        },
+        {
+          "from": "guid_j.json",
+          "to": "guid.json"
+        },
+        {
+          "from": "size_t.text",
+          "to": "size_n.text"
+        },
+        {
+          "from": "len_t.text",
+          "to": "len_n.text"
+        },
+        {
+          "from": "size_n.number",
+          "to": "has_size.a"
+        },
+        {
+          "from": "has_size.result",
+          "to": "base_size.condition"
+        },
+        {
+          "from": "len_n.number",
+          "to": "base_size.if_false"
+        },
+        {
+          "from": "size_n.number",
+          "to": "base_size.if_true"
+        },
+        {
+          "from": "base_size.value",
+          "to": "set_size.value"
+        },
+        {
+          "from": "each.item",
+          "to": "attrs_j.json"
+        },
+        {
+          "from": "attrs_j.json",
+          "to": "attrs.json"
+        },
+        {
+          "from": "attrs.list",
+          "to": "attr.list"
+        },
+        {
+          "from": "attr.item",
+          "to": "name_j.json"
+        },
+        {
+          "from": "name_j.json",
+          "to": "name.json"
+        },
+        {
+          "from": "attr.item",
+          "to": "value_j.json"
+        },
+        {
+          "from": "value_j.json",
+          "to": "value.json"
+        },
+        {
+          "from": "name.text",
+          "to": "which.value"
+        },
+        {
+          "from": "value.text",
+          "to": "a_magnet.value"
+        },
+        {
+          "from": "value.text",
+          "to": "value_n.text"
+        },
+        {
+          "from": "value_n.number",
+          "to": "a_seeders.value"
+        },
+        {
+          "from": "cur_size.value",
+          "to": "no_size.a"
+        },
+        {
+          "from": "no_size.result",
+          "to": "if_no_size.condition"
+        },
+        {
+          "from": "value_n.number",
+          "to": "a_size.value"
+        },
+        {
+          "from": "enc_url.text",
+          "to": "p4_ok.text"
+        },
+        {
+          "from": "p4_ok.ok",
+          "to": "p4.condition"
+        },
+        {
+          "from": "enc_url.text",
+          "to": "p4.if_true"
+        },
+        {
+          "from": "guid.text",
+          "to": "p3_ok.text"
+        },
+        {
+          "from": "p3_ok.ok",
+          "to": "p3.condition"
+        },
+        {
+          "from": "p4.value",
+          "to": "p3.if_false"
+        },
+        {
+          "from": "guid.text",
+          "to": "p3.if_true"
+        },
+        {
+          "from": "link.text",
+          "to": "p2_ok.text"
+        },
+        {
+          "from": "p2_ok.ok",
+          "to": "p2.condition"
+        },
+        {
+          "from": "p3.value",
+          "to": "p2.if_false"
+        },
+        {
+          "from": "link.text",
+          "to": "p2.if_true"
+        },
+        {
+          "from": "magnet.value",
+          "to": "p1_ok.text"
+        },
+        {
+          "from": "p1_ok.ok",
+          "to": "p1.condition"
+        },
+        {
+          "from": "p2.value",
+          "to": "p1.if_false"
+        },
+        {
+          "from": "magnet.value",
+          "to": "p1.if_true"
+        },
+        {
+          "from": "p1.value",
+          "to": "valid.text"
+        },
+        {
+          "from": "valid.ok",
+          "to": "if_valid.condition"
+        },
+        {
+          "from": "p1.value",
+          "to": "result.magnet"
+        },
+        {
+          "from": "seeders.value",
+          "to": "result.seeders"
+        },
+        {
+          "from": "size.value",
+          "to": "result.size"
+        },
+        {
+          "from": "entry.source",
+          "to": "result.source"
+        },
+        {
+          "from": "title.text",
+          "to": "result.title"
+        },
+        {
+          "from": "result.record",
+          "to": "more.item"
+        },
+        {
+          "from": "out.value",
+          "to": "more.list"
+        },
+        {
+          "from": "more.list",
+          "to": "keep.value"
+        },
+        {
+          "from": "out.value",
+          "to": "ret.results"
+        },
+        {
+          "from": "entry.then",
+          "to": "clear.exec"
+        },
+        {
+          "from": "clear.then",
+          "to": "each.exec"
+        },
+        {
+          "from": "each.body",
+          "to": "set_size.exec"
+        },
+        {
+          "from": "set_size.then",
+          "to": "set_magnet.exec"
+        },
+        {
+          "from": "set_magnet.then",
+          "to": "set_seeders.exec"
+        },
+        {
+          "from": "set_seeders.then",
+          "to": "attr.exec"
+        },
+        {
+          "from": "attr.body",
+          "to": "which.exec"
+        },
+        {
+          "from": "which.case_1",
+          "to": "a_magnet.exec"
+        },
+        {
+          "from": "which.case_2",
+          "to": "a_seeders.exec"
+        },
+        {
+          "from": "which.case_3",
+          "to": "if_no_size.exec"
+        },
+        {
+          "from": "if_no_size.true",
+          "to": "a_size.exec"
+        },
+        {
+          "from": "attr.done",
+          "to": "p4_ok.exec"
+        },
+        {
+          "from": "p4_ok.then",
+          "to": "p3_ok.exec"
+        },
+        {
+          "from": "p3_ok.then",
+          "to": "p2_ok.exec"
+        },
+        {
+          "from": "p2_ok.then",
+          "to": "p1_ok.exec"
+        },
+        {
+          "from": "p1_ok.then",
+          "to": "valid.exec"
+        },
+        {
+          "from": "valid.then",
+          "to": "if_valid.exec"
+        },
+        {
+          "from": "if_valid.true",
+          "to": "keep.exec"
+        },
+        {
+          "from": "each.done",
+          "to": "ret.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "indexers",
+      "card": "settings.get",
+      "config": {
+        "key": "indexers"
+      },
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "key",
+      "card": "settings.get",
+      "config": {
+        "key": "api_key"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "addresses",
+      "card": "text.regex",
+      "config": {
+        "op": "find_all",
+        "pattern": "\\S+"
+      },
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "ev_search",
+      "card": "event.search",
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "name",
+      "card": "function.call",
+      "config": {
+        "function": "name_of"
+      },
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "try",
+      "card": "flow.try",
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "ask",
+      "card": "http.request",
+      "config": {
+        "method": "GET",
+        "path": "?t=search\u0026q={q}",
+        "secret_params": [
+          "apikey"
+        ],
+        "setting": "indexers"
+      },
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "answer",
+      "card": "function.call",
+      "config": {
+        "function": "answer"
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "read",
+      "card": "function.call",
+      "config": {
+        "function": "read"
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "found",
+      "card": "var.get",
+      "config": {
+        "name": "found"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "all",
+      "card": "list.concat",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "keep",
+      "card": "var.set",
+      "config": {
+        "name": "found"
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "failed",
+      "card": "var.get",
+      "config": {
+        "name": "failed"
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "more_failed",
+      "card": "list.append",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "keep_failed",
+      "card": "var.set",
+      "config": {
+        "name": "failed"
+      },
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "unique",
+      "card": "list.unique",
+      "config": {
+        "field": "magnet",
+        "type": "record"
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "sorted",
+      "card": "list.sort",
+      "config": {
+        "field": "seeders",
+        "order": "desc",
+        "type": "record"
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "top",
+      "card": "list.slice",
+      "config": {
+        "type": "record"
+      },
+      "values": {
+        "count": 100,
+        "start": 0
+      },
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "ret",
+      "card": "return.results",
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "ev_check",
+      "card": "event.check",
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "none",
+      "card": "value.is_empty",
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "if_none",
+      "card": "flow.if",
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "setup",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "values": {
+        "message": "Aucun indexeur ajouté."
+      },
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "c_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "c_try",
+      "card": "flow.try",
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "caps",
+      "card": "http.request",
+      "config": {
+        "method": "GET",
+        "path": "?t=caps",
+        "secret_params": [
+          "apikey"
+        ],
+        "setting": "indexers"
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "c_answer",
+      "card": "function.call",
+      "config": {
+        "function": "answer"
+      },
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "c_name",
+      "card": "function.call",
+      "config": {
+        "function": "name_of"
+      },
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "c_why",
+      "card": "text.format",
+      "config": {
+        "template": "{name} : {error}"
+      },
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "c_down",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "c_ok",
+      "card": "return.check",
+      "config": {
+        "state": "ok"
+      },
+      "at": [
+        1240,
+        840
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "indexers.value",
+      "to": "addresses.text"
+    },
+    {
+      "from": "addresses.list",
+      "to": "each.list"
+    },
+    {
+      "from": "each.item",
+      "to": "name.address"
+    },
+    {
+      "from": "each.item",
+      "to": "ask.address"
+    },
+    {
+      "from": "key.value",
+      "to": "ask.param_1"
+    },
+    {
+      "from": "ev_search.query",
+      "to": "ask.q"
+    },
+    {
+      "from": "ask.body",
+      "to": "answer.body"
+    },
+    {
+      "from": "ask.status",
+      "to": "answer.status"
+    },
+    {
+      "from": "answer.doc",
+      "to": "read.doc"
+    },
+    {
+      "from": "name.name",
+      "to": "read.source"
+    },
+    {
+      "from": "found.value",
+      "to": "all.a"
+    },
+    {
+      "from": "read.results",
+      "to": "all.b"
+    },
+    {
+      "from": "all.list",
+      "to": "keep.value"
+    },
+    {
+      "from": "name.name",
+      "to": "more_failed.item"
+    },
+    {
+      "from": "failed.value",
+      "to": "more_failed.list"
+    },
+    {
+      "from": "more_failed.list",
+      "to": "keep_failed.value"
+    },
+    {
+      "from": "found.value",
+      "to": "unique.list"
+    },
+    {
+      "from": "unique.list",
+      "to": "sorted.list"
+    },
+    {
+      "from": "sorted.list",
+      "to": "top.list"
+    },
+    {
+      "from": "failed.value",
+      "to": "ret.failed"
+    },
+    {
+      "from": "top.list",
+      "to": "ret.results"
+    },
+    {
+      "from": "ev_search.then",
+      "to": "each.exec"
+    },
+    {
+      "from": "each.body",
+      "to": "name.exec"
+    },
+    {
+      "from": "name.then",
+      "to": "try.exec"
+    },
+    {
+      "from": "try.body",
+      "to": "ask.exec"
+    },
+    {
+      "from": "ask.then",
+      "to": "answer.exec"
+    },
+    {
+      "from": "answer.then",
+      "to": "read.exec"
+    },
+    {
+      "from": "read.then",
+      "to": "keep.exec"
+    },
+    {
+      "from": "try.catch",
+      "to": "keep_failed.exec"
+    },
+    {
+      "from": "each.done",
+      "to": "ret.exec"
+    },
+    {
+      "from": "addresses.list",
+      "to": "none.value"
+    },
+    {
+      "from": "none.result",
+      "to": "if_none.condition"
+    },
+    {
+      "from": "addresses.list",
+      "to": "c_each.list"
+    },
+    {
+      "from": "c_each.item",
+      "to": "caps.address"
+    },
+    {
+      "from": "key.value",
+      "to": "caps.param_1"
+    },
+    {
+      "from": "caps.body",
+      "to": "c_answer.body"
+    },
+    {
+      "from": "caps.status",
+      "to": "c_answer.status"
+    },
+    {
+      "from": "c_each.item",
+      "to": "c_name.address"
+    },
+    {
+      "from": "c_try.error",
+      "to": "c_why.error"
+    },
+    {
+      "from": "c_name.name",
+      "to": "c_why.name"
+    },
+    {
+      "from": "c_why.text",
+      "to": "c_down.message"
+    },
+    {
+      "from": "ev_check.then",
+      "to": "if_none.exec"
+    },
+    {
+      "from": "if_none.true",
+      "to": "setup.exec"
+    },
+    {
+      "from": "if_none.false",
+      "to": "c_each.exec"
+    },
+    {
+      "from": "c_each.body",
+      "to": "c_try.exec"
+    },
+    {
+      "from": "c_try.body",
+      "to": "caps.exec"
+    },
+    {
+      "from": "caps.then",
+      "to": "c_answer.exec"
+    },
+    {
+      "from": "c_try.catch",
+      "to": "c_name.exec"
+    },
+    {
+      "from": "c_name.then",
+      "to": "c_down.exec"
+    },
+    {
+      "from": "c_each.done",
+      "to": "c_ok.exec"
+    }
+  ]
+}

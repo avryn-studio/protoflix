@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone as a remote (ADR 0044). -->
+<resources>
+    <string name="remote_channel">Remote from the phone</string>
+    <string name="remote_request_title">%1$s wants to control this TV</string>
+    <string name="remote_request_detail">From %1$s. Once accepted, this account can start titles and control playback here.</string>
+    <string name="remote_request_toast">%1$s wants to control this TV: open ProtoFlix to answer.</string>
+    <string name="remote_accept">Accept</string>
+    <string name="remote_refuse">Refuse</string>
+    <string name="remote_driven_by">Controlled by %1$s</string>
+    <string name="remote_subtitles_off">Off</string>
+    <string name="remote_settings_title">Remote from the phone</string>
+    <string name="remote_settings_on">Control from the phone</string>
+    <string name="remote_settings_on_detail">Phones can send a title to this TV and control it, even with ProtoFlix closed.</string>
+    <string name="remote_settings_launch">Open ProtoFlix on demand</string>
+    <string name="remote_settings_launch_on">Allowed: a title sent from the phone opens ProtoFlix.</string>
+    <string name="remote_settings_launch_off">Needs “Display over other apps”: press to allow it.</string>
+    <string name="remote_settings_launch_adb">This TV has no screen for it. Over ADB: appops set dev.protoflix.tv SYSTEM_ALERT_WINDOW allow</string>
+    <string name="remote_settings_grants">Other accounts allowed on this TV</string>
+    <string name="remote_settings_revoke">Press to remove</string>
+    <string name="remote_forced">forced</string>
+    <string name="remote_settings_wake">Wake the TV from its screen saver</string>
+    <string name="remote_settings_wake_on">Allowed: a title sent from the phone wakes the TV.</string>
+    <string name="remote_settings_wake_off">Needs the “Turn screen on” access, often missing on TVs. Over ADB: appops set dev.protoflix.tv TURN_SCREEN_ON allow</string>
+</resources>

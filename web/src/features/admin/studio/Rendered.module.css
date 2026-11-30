@@ -1,0 +1,62 @@
+.rendered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+}
+
+.message,
+.problem {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  background: var(--info-soft);
+}
+
+.problem {
+  background: var(--danger-soft);
+}
+
+.stage {
+  min-height: 0;
+  overflow: auto;
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+/* Read again: the last screen stays, a little quieter, until the new one comes. */
+.stage[data-reading] {
+  opacity: 0.6;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-6);
+}
+
+/* The TV: a 16:9 screen read from the sofa, larger type, wider margins. */
+.stage[data-client='tv'] {
+  aspect-ratio: 16 / 9;
+}
+
+.stage[data-client='tv'] .screen {
+  padding: var(--sp-10) var(--sp-12);
+  font-size: 1.25em;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: var(--fs-2xl);
+}

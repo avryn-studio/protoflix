@@ -1,0 +1,47 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 56px 24px;
+  border-radius: var(--r-xl);
+  text-align: center;
+  color: var(--text-muted);
+  background: radial-gradient(60% 100% at 50% 0%, rgb(255 255 255 / 0.03), transparent 70%);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 10px;
+  border-radius: 18px;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+.empty[data-tone='calm'] .icon {
+  border-radius: 50%;
+  color: var(--success);
+  background: var(--success-soft);
+  box-shadow: 0 0 0 10px color-mix(in oklab, var(--success) 6%, transparent);
+}
+
+.title {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  color: var(--text);
+}
+
+.text {
+  max-width: 52ch;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.action {
+  margin-top: 12px;
+}

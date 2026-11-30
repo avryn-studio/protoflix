@@ -1,0 +1,38 @@
+.skeleton {
+  display: block;
+  border-radius: var(--r-md);
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.04) 0%, rgb(255 255 255 / 0.08) 50%, rgb(255 255 255 / 0.04) 100%) 0 0 / 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+
+.skeleton[data-shape='line'] {
+  height: 14px;
+}
+
+.skeleton[data-shape='poster'] {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--r-lg);
+}
+
+.skeleton[data-shape='card'] {
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-xl);
+}
+
+.skeleton[data-shape='circle'] {
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

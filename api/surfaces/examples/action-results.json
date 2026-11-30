@@ -1,0 +1,44 @@
+{
+  "results": [
+    {
+      "type": "toast",
+      "text": "Demande envoyée",
+      "tone": "ok"
+    },
+    {
+      "type": "refresh"
+    },
+    {
+      "type": "open_surface",
+      "surface": "detail",
+      "params": {
+        "id": "42"
+      }
+    },
+    {
+      "type": "open_item",
+      "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G2"
+    },
+    {
+      "type": "form",
+      "form": {
+        "type": "form",
+        "id": "confirm",
+        "fields": [
+          {
+            "key": "note",
+            "label": "Une précision ?",
+            "type": "text"
+          }
+        ],
+        "submit": {
+          "label": "Valider",
+          "action": {
+            "type": "invoke",
+            "action": "send"
+          }
+        }
+      }
+    }
+  ]
+}

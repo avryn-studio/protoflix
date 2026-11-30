@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://protoflix.dev/api/screensaver/scene.schema.json",
+  "title": "Scène de l'économiseur d'écran (ADR 0043)",
+  "description": "Réponse de GET /api/v1/screensaver/scene?client=tv : tout ce que l'économiseur affiche pour la personne connectée. 404 `module_disabled` quand le module `screensaver` est éteint : la TV garde alors l'économiseur du système. Un client ignore un champ inconnu et saute une carte d'une sorte inconnue. Les ajouts sont additifs. Exemple : api/screensaver/examples/scene.json.",
+  "type": "object",
+  "required": ["version", "refresh_s", "settings", "backdrops", "cards"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "refresh_s": { "type": "integer", "minimum": 30, "maximum": 3600, "description": "Quand redemander la scène pendant que l'économiseur est affiché." },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idle_min", "seconds", "slide_s"],
+      "properties": {
+        "idle_min": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Minutes sans touche avant l'économiseur dans l'application ; 0 : jamais (seul l'économiseur du système)." },
+        "seconds": { "type": "boolean", "description": "Trotteuse sur l'horloge à aiguilles." },
+        "slide_s": { "type": "integer", "minimum": 15, "maximum": 600, "description": "Durée d'une image de fond." },
+        "night": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "description": "Heures de la veille de nuit, à l'heure de la TV : plus sombre, sans grain ni zoom. Absent : pas de veille de nuit.",
+          "properties": {
+            "from": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "to": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+          }
+        }
+      }
+    },
+    "backdrops": {
+      "type": "array",
+      "maxItems": 60,
+      "description": "Les images de fond, dans l'ordre à montrer (le serveur mélange). Images sans texte de préférence (fonds, pas affiches). Vide : la TV prend les fonds de son accueil.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "source"],
+        "properties": {
+          "url": { "type": "string", "maxLength": 300, "description": "Chemin du serveur (/api/v1/artwork/{id} ou /api/v1/me/library/photos/{id}/file) ; la TV ajoute w=2880 sur une TV 4K, 1440 sinon, aux artworks." },
+          "source": { "enum": ["library", "photo"] },
+          "title": { "type": "string", "maxLength": 120, "description": "Nom de l'œuvre, montré discrètement ; absent pour une photo." },
+          "item_id": { "type": "string", "maxLength": 40 }
+        }
+      }
+    },
+    "cards": {
+      "type": "array",
+      "maxItems": 6,
+      "description": "Les bulles, dans l'ordre où les empiler. Une carte en erreur n'est pas envoyée.",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/weather" },
+          { "$ref": "#/$defs/entities" },
+          { "$ref": "#/$defs/tasks" },
+          { "$ref": "#/$defs/tonight" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "weather": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "place", "now"],
+      "properties": {
+        "kind": { "const": "weather" },
+        "place": { "type": "string", "maxLength": 60 },
+        "now": { "$ref": "#/$defs/conditions" },
+        "today": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min_c": { "type": "number" },
+            "max_c": { "type": "number" },
+            "rain_mm": { "type": "number", "minimum": 0 },
+            "sunrise": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "sunset": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+          }
+        },
+        "hours": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "temp_c", "code"],
+            "properties": {
+              "at": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+              "temp_c": { "type": "number" },
+              "code": { "$ref": "#/$defs/wmo" }
+            }
+          }
+        }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["temp_c", "code"],
+      "properties": {
+        "temp_c": { "type": "number" },
+        "code": { "$ref": "#/$defs/wmo" },
+        "is_day": { "type": "boolean" }
+      }
+    },
+    "wmo": { "type": "integer", "minimum": 0, "maximum": 99, "description": "Code météo de l'OMM, tel qu'Open-Meteo le donne (0 ciel clair, 1-3 nuages, 45-48 brouillard, 51-67 bruine et pluie, 71-77 neige, 80-82 averses, 95-99 orage)." },
+    "entities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "items"],
+      "properties": {
+        "kind": { "const": "entities" },
+        "title": { "type": "string", "maxLength": 40 },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "value"],
+            "properties": {
+              "label": { "type": "string", "maxLength": 40 },
+              "value": { "type": "string", "maxLength": 40, "description": "Déjà mis en forme par le serveur, unité comprise." },
+              "icon": { "type": "string", "maxLength": 30, "description": "Nom d'icône Lucide ; inconnu : pas d'icône." },
+              "tone": { "enum": ["neutral", "good", "warning", "danger"] }
+            }
+          }
+        }
+      }
+    },
+    "tasks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "title", "items"],
+      "properties": {
+        "kind": { "const": "tasks" },
+        "title": { "type": "string", "maxLength": 40 },
+        "items": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "done"],
+            "properties": {
+              "text": { "type": "string", "maxLength": 80 },
+              "done": { "type": "boolean" }
+            }
+          }
+        },
+        "more": { "type": "integer", "minimum": 0, "description": "Tâches non montrées." }
+      }
+    },
+    "tonight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "const": "tonight" },
+        "next": { "$ref": "#/$defs/pick" },
+        "new": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/pick" } }
+      }
+    },
+    "pick": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item_id", "title"],
+      "properties": {
+        "item_id": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 80, "description": "S04E05 · Titre de l'épisode, ou l'année." },
+        "image": { "type": "string", "maxLength": 300, "description": "Vignette (/api/v1/artwork/{id})." }
+      }
+    }
+  }
+}

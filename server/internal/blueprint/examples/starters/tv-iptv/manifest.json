@@ -1,0 +1,45 @@
+{
+  "protocol": 1,
+  "id": "x.tv_iptv",
+  "version": "1.0.0",
+  "name": "Listes IPTV",
+  "description": "Ajoute à la TV en direct les chaînes d'une liste M3U que vous indiquez, avec le guide qu'elle nomme (ou un autre). Le serveur vérifie chaque flux avant de l'ouvrir et le reconditionne lui-même. Peut ne garder que certains groupes de chaînes. Les listes intégrées à la TV en direct, refaites sans code.",
+  "category": "live_tv",
+  "support": "experimental",
+  "requires": [],
+  "engine": {
+    "id": "engine.blueprint",
+    "format": 2
+  },
+  "roles": [
+    "tv"
+  ],
+  "capabilities": {
+    "network_configured": {
+      "setting": "playlist",
+      "why": "la liste M3U que vous indiquez"
+    }
+  },
+  "settings": [
+    {
+      "key": "playlist",
+      "label": "Adresse de la liste M3U",
+      "help": "Une adresse http ou https. Sur votre réseau local seulement si vous le cochez ci-dessous : les flux pourront alors y être aussi.",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "guide",
+      "label": "Guide XMLTV",
+      "help": "Facultatif : sinon, celui que nomme la liste.",
+      "type": "text"
+    },
+    {
+      "key": "groups",
+      "label": "Groupes à garder",
+      "help": "Facultatif : les groupes de chaînes à garder, séparés par des virgules (group-title). Vide : toutes.",
+      "type": "text"
+    }
+  ],
+  "surfaces": []
+}

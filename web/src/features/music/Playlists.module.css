@@ -1,0 +1,374 @@
+/* Playlists: their cover, their cards, their dialogs, and the rows of one. */
+
+/* ---------- Cover: one picture, or four in a square ---------- */
+.cover {
+  display: grid;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.cover[data-four] {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.coverCell {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.coverCell img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.coverCell img[data-ok] {
+  opacity: 1;
+}
+
+.headArt {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Cards on the music page ---------- */
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+
+.card,
+.newCard {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  min-height: 100px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border-radius: 20px;
+  text-align: left;
+  background:
+    radial-gradient(260px circle at var(--mx) var(--my), color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%),
+    var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  animation: rise 520ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
+  transition:
+    transform var(--dur) var(--ease-cine),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.card:hover,
+.newCard:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.card:focus-visible,
+.newCard:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cardCover {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.9);
+}
+
+.cardText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cardTitle {
+  overflow: hidden;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cardDetail,
+.cardWhen {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.cardWhen {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+.cardGo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding-left: 2px;
+  border-radius: 50%;
+  color: var(--bg);
+  background: var(--text);
+  opacity: 0;
+  transform: scale(0.85);
+  transition:
+    opacity var(--dur) var(--ease-out),
+    transform var(--dur-slow) var(--ease-cine);
+}
+
+.card:hover .cardGo,
+.card:focus-visible .cardGo {
+  opacity: 1;
+  transform: none;
+}
+
+/* The card that makes a new one: a dashed outline, the same size. */
+.newCard {
+  --accent: var(--text-muted);
+  color: var(--text-secondary);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  border: 1px dashed var(--border-strong);
+}
+
+.newCard:hover {
+  color: var(--text);
+}
+
+.newIcon {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+/* ---------- Dialogs ---------- */
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 28px;
+}
+
+.dialog h2 {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.dialog > p {
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.pickList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  max-height: 46dvh;
+  margin: 0 -10px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pick,
+.pickNew {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.pickNew {
+  margin: 0 -10px;
+  width: calc(100% + 20px);
+  font-weight: 650;
+}
+
+.pick:hover:not(:disabled),
+.pick:focus-visible,
+.pickNew:hover,
+.pickNew:focus-visible {
+  background: var(--surface-hover);
+}
+
+.pick:disabled:not([aria-busy]) {
+  opacity: 0.5;
+}
+
+.pickCover,
+.pickIcon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+}
+
+.pickIcon {
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.pickBusy {
+  color: var(--success);
+}
+
+.none {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.error {
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+/* ---------- The rows of a playlist ---------- */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.line:hover .rowActions,
+.line:focus-within .rowActions {
+  opacity: 1;
+}
+
+/* Touch screens: the arrows show while sorting, the time then steps aside. */
+.touchOnly {
+  display: none;
+}
+
+@media (hover: none) {
+  .touchOnly {
+    display: inline-flex;
+  }
+
+  .rowActions {
+    display: none;
+    opacity: 1;
+  }
+
+  [data-sorting] .rowActions {
+    display: flex;
+  }
+
+  [data-sorting] .time {
+    display: none;
+  }
+}
+
+/* One action beside an album's track: add it to a playlist. */
+.addOne {
+  padding-right: 8px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.line:hover .addOne,
+.line:focus-within .addOne {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .addOne {
+    opacity: 1;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  border-radius: 20px;
+  text-align: center;
+  color: var(--text-muted);
+  background: color-mix(in oklab, var(--surface-1) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.empty h2 {
+  font-size: var(--fs-md);
+  font-weight: 680;
+  color: var(--text);
+}
+
+.empty p {
+  max-width: 44ch;
+  margin-bottom: 6px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .newCard {
+    animation: none;
+  }
+}
+
+/* Phones: the row's actions below its time would crowd; they shrink. */
+@media (max-width: 640px) {
+  .rowActions {
+    gap: 0;
+    padding-right: 2px;
+  }
+}
+
+/* The playlist's buttons: on a phone, five do not fit on one line. */
+.actions {
+  flex-wrap: wrap;
+}

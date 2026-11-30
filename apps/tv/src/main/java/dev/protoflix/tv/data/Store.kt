@@ -1,0 +1,163 @@
+package dev.protoflix.tv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.protoflix.core.api.Account
+import dev.protoflix.core.api.Api
+import dev.protoflix.core.api.LoginResponse
+import dev.protoflix.core.api.originOf
+import dev.protoflix.core.secure.KeystoreSeal
+import dev.protoflix.tv.ui.design.Effects
+import dev.protoflix.tv.ui.design.EffectsPolicy
+import dev.protoflix.tv.ui.design.EffectsPreset
+
+/**
+ * What this TV remembers: its server, its device secret, its session, and how it should look.
+ *
+ * The session token and the device secret are sealed by the Keystore, never written in clear, like the phone's
+ * (audit V1, 1.10). The device secret is kept per server: given to one, it is never shown to the next one connected.
+ * Values written in clear by an older version are sealed on first read; the old single device secret goes to the
+ * server it was made for, the one remembered.
+ */
+class Store(context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("protoflix", Context.MODE_PRIVATE)
+    private val seal = KeystoreSeal("protoflix.tv.settings")
+
+    /** Secrets the Keystore could not seal: kept for this run only, never written in clear. */
+    private val unsealed = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun secret(key: String): String? {
+        unsealed[key]?.let { return it }
+        val raw = prefs.getString(key, null) ?: return null
+        if (!seal.isSealed(raw)) {
+            putSecret(key, raw)
+            return raw
+        }
+        return seal.open(raw)
+    }
+
+    private fun putSecret(key: String, value: String?) {
+        unsealed.remove(key)
+        val stored = value?.let { v -> runCatching { seal.seal(v) }.getOrElse { unsealed[key] = v; null } }
+        prefs.edit().apply { if (stored == null) remove(key) else putString(key, stored) }.apply()
+    }
+
+    var server: String?
+        get() = prefs.getString("server", null)
+        set(v) = prefs.edit().putString("server", v).apply()
+
+    var token: String?
+        get() = secret("token")
+        set(v) = putSecret("token", v)
+
+    /** The secret this TV holds for the current server, null without one. */
+    var deviceSecret: String?
+        get() {
+            val key = deviceKey() ?: return null
+            secret(key)?.let { return it }
+            val old = secret(LEGACY_DEVICE_SECRET) ?: return null
+            putSecret(key, old)
+            putSecret(LEGACY_DEVICE_SECRET, null)
+            return old
+        }
+        set(v) {
+            deviceKey()?.let { putSecret(it, v) }
+        }
+
+    private fun deviceKey(): String? = server?.let { originOf(it) }?.let { "device_secret@$it" }
+
+    var skipIntro: Boolean
+        get() = prefs.getBoolean("skip_intro", false)
+        set(v) = prefs.edit().putBoolean("skip_intro", v).apply()
+
+    var autoplayNext: Boolean
+        get() = prefs.getBoolean("autoplay_next", true)
+        set(v) = prefs.edit().putBoolean("autoplay_next", v).apply()
+
+    var showPerf: Boolean
+        get() = prefs.getBoolean("show_perf", false)
+        set(v) = prefs.edit().putBoolean("show_perf", v).apply()
+
+    var quality: String
+        get() = prefs.getString("quality", "auto") ?: "auto"
+        set(v) = prefs.edit().putString("quality", v).apply()
+
+    /** How long the picture waits for the sound, in ms: a sound bar's own delay, which the TV does not report. */
+    var audioDelayMs: Int
+        get() = prefs.getInt("audio_delay_ms", 0)
+        set(v) = prefs.edit().putInt("audio_delay_ms", v).apply()
+
+    /* Effects */
+
+    var preset: EffectsPreset
+        get() = runCatching { EffectsPreset.valueOf(prefs.getString("fx_preset", null) ?: "") }.getOrDefault(EffectsPreset.Auto)
+        set(v) = prefs.edit().putString("fx_preset", v.name).apply()
+
+    var customEffects: Effects
+        get() {
+            val d = EffectsPolicy.Balanced
+            return Effects(
+                dissolves = prefs.getBoolean("fx_dissolves", d.dissolves),
+                drift = prefs.getBoolean("fx_drift", d.drift),
+                ambient = prefs.getBoolean("fx_ambient", d.ambient),
+                focusMotion = prefs.getBoolean("fx_focus", d.focusMotion),
+                sharpImages = prefs.getBoolean("fx_sharp", d.sharpImages),
+                flourish = prefs.getBoolean("fx_flourish", d.flourish),
+            )
+        }
+        set(v) = prefs.edit()
+            .putBoolean("fx_dissolves", v.dissolves).putBoolean("fx_drift", v.drift).putBoolean("fx_ambient", v.ambient)
+            .putBoolean("fx_focus", v.focusMotion).putBoolean("fx_sharp", v.sharpImages).putBoolean("fx_flourish", v.flourish).apply()
+
+    fun clearSession() {
+        putSecret("token", null)
+    }
+
+    private companion object {
+        const val LEGACY_DEVICE_SECRET = "device_secret"
+    }
+}
+
+/** The app's live state: who is connected to what. */
+class Session(private val store: Store) {
+    var server by mutableStateOf(store.server)
+        private set
+    var token by mutableStateOf(store.token)
+        private set
+    var account by mutableStateOf<Account?>(null)
+
+    val api: Api? get() = server?.let { tvApi(it, { token }, { store.deviceSecret }) }
+
+    fun connect(url: String) {
+        store.server = url
+        server = url
+    }
+
+    fun forgetServer() {
+        onSignedOut?.invoke()
+        store.server = null
+        store.clearSession()
+        server = null
+        token = null
+        account = null
+    }
+
+    fun signedIn(r: LoginResponse) {
+        r.device_secret?.let { store.deviceSecret = it }
+        store.token = r.token
+        token = r.token
+        account = r.account
+    }
+
+    var onSignedOut: (() -> Unit)? = null
+
+    fun signedOut() {
+        onSignedOut?.invoke()
+        store.clearSession()
+        token = null
+        account = null
+    }
+}

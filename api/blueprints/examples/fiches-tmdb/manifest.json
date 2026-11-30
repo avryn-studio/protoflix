@@ -1,0 +1,86 @@
+{
+  "protocol": 1,
+  "id": "x.fiches_tmdb",
+  "version": "1.0.0",
+  "name": "TMDB (films et séries)",
+  "description": "Complète les films et séries identifiés localement : titres, résumés, genres, classifications, affiches et images de fond. Nécessite votre propre clé API TMDB (gratuite) et l'acceptation de leurs conditions. Les NFO restent prioritaires. Prend la place du TMDB intégré quand celui-ci n'est pas réglé. This product uses the TMDB API but is not endorsed or certified by TMDB. La source intégrée du même nom, refaite sans code.",
+  "category": "metadata",
+  "support": "experimental",
+  "requires": [],
+  "engine": {
+    "id": "engine.blueprint",
+    "format": 2
+  },
+  "roles": [
+    "metadata"
+  ],
+  "capabilities": {
+    "network_hosts": [
+      {
+        "host": "api.themoviedb.org",
+        "why": "recherche et fiches des films et séries",
+        "receives": [
+          "secret:api_key"
+        ]
+      },
+      {
+        "host": "image.tmdb.org",
+        "why": "affiches et images, mises en cache par le serveur"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "key": "api_key",
+      "label": "Clé API TMDB",
+      "help": "Clé API (v3) ou jeton d'accès en lecture (v4), depuis les paramètres de votre compte TMDB.",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "language",
+      "label": "Langue des fiches",
+      "help": "Titres, résumés et affiches dans cette langue quand TMDB les a.",
+      "type": "choice",
+      "default": "fr-FR",
+      "choices": [
+        {
+          "value": "fr-FR",
+          "label": "Français (France)"
+        },
+        {
+          "value": "fr-CA",
+          "label": "Français (Canada)"
+        },
+        {
+          "value": "en-US",
+          "label": "English (US)"
+        },
+        {
+          "value": "en-GB",
+          "label": "English (UK)"
+        },
+        {
+          "value": "de-DE",
+          "label": "Deutsch"
+        },
+        {
+          "value": "es-ES",
+          "label": "Español"
+        },
+        {
+          "value": "it-IT",
+          "label": "Italiano"
+        }
+      ]
+    },
+    {
+      "key": "external_videos",
+      "label": "Bandes-annonces YouTube",
+      "help": "Propose les bandes-annonces connues de TMDB. Rien n'est chargé depuis YouTube tant qu'un spectateur ne l'a pas accepté.",
+      "type": "bool",
+      "default": true
+    }
+  ],
+  "surfaces": []
+}

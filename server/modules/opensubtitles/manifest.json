@@ -1,0 +1,22 @@
+{
+  "protocol": 1,
+  "id": "subtitles.opensubtitles",
+  "version": "1.1.1",
+  "name": "OpenSubtitles",
+  "description": "Cherche des sous-titres pour un film ou un épisode sur OpenSubtitles.com, puis les garde sur ce serveur, sans toucher à vos bibliothèques. Sans compte, OpenSubtitles permet 5 téléchargements par jour pour ce serveur ; avec un compte gratuit, 20 ; avec un compte VIP, davantage. Un sous-titre déjà ajouté n’est jamais téléchargé deux fois.",
+  "category": "metadata",
+  "support": "experimental",
+  "requires": [],
+  "program": "opensubtitles",
+  "capabilities": {
+    "network_hosts": [
+      { "host": "api.opensubtitles.com", "why": "recherche, connexion au compte et liens de téléchargement" },
+      { "host": "vip-api.opensubtitles.com", "why": "la même chose, pour un compte VIP" },
+      { "host": "www.opensubtitles.com", "why": "les fichiers de sous-titres" }
+    ]
+  },
+  "settings": [
+    { "key": "username", "label": "Identifiant OpenSubtitles", "help": "Facultatif mais conseillé : sans compte, 5 téléchargements par jour pour tout le serveur ; avec un compte gratuit, 20. Le compte se crée sur opensubtitles.com.", "type": "text" },
+    { "key": "password", "label": "Mot de passe OpenSubtitles", "type": "secret" }
+  ]
+}

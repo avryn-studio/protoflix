@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_label">Télécharger avec ProtoFlix</string>
+    <string name="channel_server">Serveur</string>
+    <string name="channel_downloads">Téléchargements</string>
+    <string name="n_guardian_critical">Alerte grave sur le serveur</string>
+    <string name="n_guardian_warning">Alerte sur le serveur</string>
+    <string name="n_g_corrupted">Un fichier est corrompu.</string>
+    <string name="n_g_unreadable">Un fichier ne se lit plus.</string>
+    <string name="n_g_unstable">Un fichier change sans raison.</string>
+    <string name="n_g_disk_absent">Un disque a disparu.</string>
+    <string name="n_g_read_only">Un disque est passé en lecture seule.</string>
+    <string name="n_g_low_space">Un disque est presque plein.</string>
+    <string name="n_g_smart_failing">Un disque est en train de lâcher.</string>
+    <string name="n_g_smart_degrading">Un disque se dégrade.</string>
+    <string name="n_g_other">Le gardien de la bibliothèque a vu quelque chose.</string>
+    <string name="n_job_failed">Une tâche a échoué</string>
+    <string name="n_update">Mise à jour disponible</string>
+    <string name="n_update_text">ProtoFlix %1$s peut s’installer.</string>
+    <string name="channel_updates">Mises à jour de l’app</string>
+    <string name="n_app_update">Nouvelle version de l’app</string>
+    <string name="n_app_update_text">ProtoFlix %1$s est disponible : touchez pour l’installer.</string>
+    <string name="n_download_done">Téléchargement terminé</string>
+    <string name="n_download_failed">Téléchargement échoué</string>
+    <string name="music_recent">Écouté récemment</string>
+    <string name="music_playlists">Mes listes</string>
+    <string name="music_albums">Albums</string>
+</resources>

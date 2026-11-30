@@ -1,0 +1,256 @@
+/*
+ * The card is the key art. The frame (link) clips the image; badges and
+ * the info layer sit outside it so their tooltips can escape the corners.
+ */
+.card {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-xl);
+  box-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.9);
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  isolation: isolate;
+  transform: translateZ(0);
+  background: var(--surface-1);
+}
+
+.frame:focus-visible {
+  outline-offset: 4px;
+}
+
+.frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  pointer-events: none;
+  transition: box-shadow var(--dur);
+}
+
+.card:hover .frame::after,
+.card:focus-within .frame::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+.media {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 1100ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 400ms;
+}
+
+.card:hover .media,
+.card:focus-within .media {
+  transform: scale(1.04);
+  filter: brightness(0.7);
+}
+
+.art {
+  width: 100%;
+  height: 100%;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, rgb(10 10 11 / 0.92) 0%, rgb(10 10 11 / 0.5) 38%, transparent 66%),
+    linear-gradient(90deg, rgb(10 10 11 / 0.45) 0%, transparent 60%);
+}
+
+/* A soft light follows the pointer across the frame. */
+.light {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.12), transparent 60%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur);
+}
+
+.card:hover .light {
+  opacity: 1;
+}
+
+/* ---------- Quality badges: links into the catalogue ---------- */
+.badges {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+}
+
+.badge {
+  height: 24px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: rgb(10 10 11 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  transition:
+    background var(--dur-fast),
+    box-shadow var(--dur-fast);
+}
+
+.badge:hover {
+  background: color-mix(in oklab, var(--tone) 70%, rgb(10 10 11 / 0.5));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone-mark) 55%, transparent);
+}
+
+/* ---------- Info layer ---------- */
+.info {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 20px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.logo {
+  max-width: 48%;
+  max-height: 64px;
+  width: auto;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 4px 16px rgb(0 0 0 / 0.6));
+}
+
+.fallbackTitle {
+  font-size: var(--fs-xl);
+  font-weight: 650;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: var(--fs-xs);
+  pointer-events: auto;
+}
+
+.facet {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-weight: 500;
+  background: rgb(255 255 255 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  transition:
+    background var(--dur-fast),
+    box-shadow var(--dur-fast);
+}
+
+.facet:hover {
+  background: color-mix(in oklab, var(--tone) 55%, rgb(255 255 255 / 0.1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone-mark) 50%, transparent);
+}
+
+.extent {
+  margin-left: 2px;
+  color: var(--text-secondary);
+}
+
+/* Synopsis and actions open beneath the facts after a short hover. */
+.more {
+  display: grid;
+  grid-template-rows: 0fr;
+  width: 100%;
+  transition: grid-template-rows 260ms var(--ease-out);
+}
+
+.moreInner {
+  min-height: 0;
+  /* Clipped while collapsed (it would spill below the card and scroll the row). */
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.card:hover .more,
+.card:focus-within .more {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms;
+}
+
+.card:hover .moreInner,
+.card:focus-within .moreInner {
+  overflow: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 260ms 300ms;
+}
+
+.synopsis {
+  max-width: 52ch;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.play {
+  height: 40px;
+  padding: 0 18px 0 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: #fff;
+  background: var(--tone);
+  transition:
+    background-color var(--dur-fast),
+    transform 120ms var(--ease-out);
+}
+
+.play:hover {
+  background: var(--tone-hover);
+}
+
+.play:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card:hover .media {
+    transform: none;
+  }
+  .more,
+  .card:hover .more {
+    transition: none;
+  }
+}

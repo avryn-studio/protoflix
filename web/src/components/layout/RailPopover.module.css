@@ -1,0 +1,134 @@
+.root {
+  position: relative;
+}
+
+/* While open, the trigger stays lit. */
+.root[data-open] > button {
+  color: var(--text);
+  background: var(--float-bg);
+}
+
+/*
+ * Same family as the search bubble: it grows out of its nub, which points
+ * back at the rail item, and folds back into it on close.
+ */
+.bubble {
+  position: absolute;
+  left: calc(100% + 16px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 40px);
+  border-radius: 22px;
+  background: var(--float-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    0 30px 70px -20px rgb(0 0 0 / 0.85),
+    0 4px 14px rgb(0 0 0 / 0.35);
+  animation: pop 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.bubble[data-anchor='top'] {
+  top: -10px;
+  transform-origin: 0 32px;
+}
+
+.bubble[data-anchor='bottom'] {
+  bottom: -10px;
+  transform-origin: 0 calc(100% - 32px);
+}
+
+.bubble[data-closing] {
+  pointer-events: none;
+  animation: fold 170ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateX(-10px) scale(0.92);
+  }
+}
+
+@keyframes fold {
+  to {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.95);
+  }
+}
+
+/* Rounded nub pointing back at the rail item. */
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--float-bg);
+  box-shadow: inset 1px -1px 0 var(--float-ring);
+  transform: rotate(45deg);
+}
+
+.bubble[data-anchor='top']::before {
+  top: 26px;
+}
+
+.bubble[data-anchor='bottom']::before {
+  bottom: 26px;
+}
+
+/* A wash of the page's tone from the corner nearest the rail. */
+.bubble::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(120% 50% at 0% 100%, color-mix(in oklab, var(--tone) 16%, transparent), transparent 62%);
+}
+
+.bubble[data-anchor='top']::after {
+  background: radial-gradient(120% 50% at 0% 0%, color-mix(in oklab, var(--tone) 16%, transparent), transparent 62%);
+}
+
+.bubble > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble,
+  .bubble[data-closing] {
+    animation-name: fade;
+    animation-duration: 140ms;
+  }
+  .bubble[data-closing] {
+    animation-direction: reverse;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Phones: the panel drops from the account buttons at the top right, within the screen. */
+@media (max-width: 700px) {
+  .bubble,
+  .bubble[data-anchor='top'],
+  .bubble[data-anchor='bottom'] {
+    position: fixed;
+    top: calc(var(--topbar-h) - 4px);
+    right: 8px;
+    bottom: auto;
+    left: auto;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - var(--topbar-h) - var(--dock) - 12px);
+    transform-origin: 100% 0;
+  }
+  .bubble::before {
+    display: none;
+  }
+}

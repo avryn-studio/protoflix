@@ -1,0 +1,219 @@
+/* --hue comes from the module (panel or activation flow). */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.loading {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* ---------- Form ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.input {
+  width: 100%;
+  height: 46px;
+  min-width: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 13px;
+  outline: 0;
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow 200ms;
+}
+
+.input:focus {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--hue) 75%, white);
+}
+
+.pass {
+  position: relative;
+  display: block;
+}
+
+.pass .input {
+  padding-right: 48px;
+}
+
+.eye {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--text-muted);
+  transition:
+    color 200ms,
+    background 200ms;
+}
+
+.eye:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.07);
+}
+
+.connect {
+  height: 46px;
+  margin-top: 2px;
+  border-radius: 13px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--on-contrast);
+  background: var(--hue);
+  transition:
+    filter 200ms,
+    opacity 200ms;
+}
+
+.connect:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.connect:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.note {
+  display: flex;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.note svg {
+  flex: none;
+  margin-top: 1px;
+  color: color-mix(in oklab, var(--hue) 70%, white);
+}
+
+.error {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* ---------- Linked account ---------- */
+.account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--hue) 10%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue) 28%, transparent);
+}
+
+.ok {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--on-contrast);
+  background: var(--success);
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.who b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who small {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.unlink {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.07);
+  transition: background 200ms;
+}
+
+.unlink:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.12);
+}
+
+.routes {
+  display: flex;
+  flex-direction: column;
+}
+
+.route {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+
+.route + .route {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.route > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.route b {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.route small {
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.eye:focus-visible,
+.unlink:focus-visible,
+.connect:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--hue) 70%, white);
+  outline-offset: 2px;
+}

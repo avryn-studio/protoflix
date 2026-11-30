@@ -1,0 +1,4 @@
+HSPLdev/protoflix/tv/**;->**(**)**
+Ldev/protoflix/tv/**;
+HSPLdev/protoflix/core/**;->**(**)**
+Ldev/protoflix/core/**;

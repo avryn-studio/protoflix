@@ -1,0 +1,8910 @@
+{
+  "format": 1,
+  "variables": [
+    {
+      "name": "token",
+      "type": "secret",
+      "scope": "session"
+    },
+    {
+      "name": "vip",
+      "type": "bool",
+      "scope": "session",
+      "default": false
+    },
+    {
+      "name": "remaining",
+      "type": "number",
+      "scope": "session",
+      "default": -1
+    },
+    {
+      "name": "reset",
+      "type": "date",
+      "scope": "session"
+    },
+    {
+      "name": "last",
+      "type": "date",
+      "scope": "session"
+    },
+    {
+      "name": "results",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "doc",
+      "type": "json",
+      "scope": "run"
+    }
+  ],
+  "functions": [
+    {
+      "name": "midnight",
+      "outputs": [
+        {
+          "name": "at",
+          "type": "date"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "now",
+          "card": "date.now",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "day",
+          "card": "date.format",
+          "config": {
+            "format": "date"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "start",
+          "card": "date.parse",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "next",
+          "card": "date.add",
+          "config": {
+            "unit": "days"
+          },
+          "values": {
+            "amount": 1
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            200,
+            600
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "now.date",
+          "to": "day.date"
+        },
+        {
+          "from": "day.text",
+          "to": "start.text"
+        },
+        {
+          "from": "start.date",
+          "to": "next.date"
+        },
+        {
+          "from": "next.date",
+          "to": "ret.at"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "known",
+      "outputs": [
+        {
+          "name": "has",
+          "type": "bool"
+        },
+        {
+          "name": "quota",
+          "type": "record"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "remaining",
+          "card": "var.get",
+          "config": {
+            "name": "remaining"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "reset",
+          "card": "var.get",
+          "config": {
+            "name": "reset"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "now",
+          "card": "date.now",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "left",
+          "card": "date.diff",
+          "config": {
+            "unit": "seconds"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "set",
+          "card": "number.compare",
+          "config": {
+            "op": "ge"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ahead",
+          "card": "number.compare",
+          "config": {
+            "op": "ge"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "has",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "quota",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "remaining",
+              "reset_at"
+            ]
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            360,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "now.date",
+          "to": "left.from"
+        },
+        {
+          "from": "reset.value",
+          "to": "left.to"
+        },
+        {
+          "from": "remaining.value",
+          "to": "set.a"
+        },
+        {
+          "from": "left.amount",
+          "to": "ahead.a"
+        },
+        {
+          "from": "set.result",
+          "to": "has.a"
+        },
+        {
+          "from": "ahead.result",
+          "to": "has.b"
+        },
+        {
+          "from": "remaining.value",
+          "to": "quota.remaining"
+        },
+        {
+          "from": "reset.value",
+          "to": "quota.reset_at"
+        },
+        {
+          "from": "has.result",
+          "to": "ret.has"
+        },
+        {
+          "from": "quota.record",
+          "to": "ret.quota"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "pace",
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "last",
+          "card": "var.get",
+          "config": {
+            "name": "last"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "now",
+          "card": "date.now",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "since",
+          "card": "date.diff",
+          "config": {
+            "unit": "seconds"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "since_ms",
+          "card": "number.math",
+          "config": {
+            "op": "mul"
+          },
+          "values": {
+            "b": 1000
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "left",
+          "card": "number.math",
+          "config": {
+            "op": "sub"
+          },
+          "values": {
+            "a": 250
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "soon",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "if_soon",
+          "card": "flow.if",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "wait",
+          "card": "flow.wait",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "then",
+          "card": "date.now",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "keep",
+          "card": "var.set",
+          "config": {
+            "name": "last"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "last.value",
+          "to": "since.from"
+        },
+        {
+          "from": "now.date",
+          "to": "since.to"
+        },
+        {
+          "from": "since.amount",
+          "to": "since_ms.a"
+        },
+        {
+          "from": "since_ms.result",
+          "to": "left.b"
+        },
+        {
+          "from": "left.result",
+          "to": "soon.a"
+        },
+        {
+          "from": "soon.result",
+          "to": "if_soon.condition"
+        },
+        {
+          "from": "left.result",
+          "to": "wait.ms"
+        },
+        {
+          "from": "then.date",
+          "to": "keep.value"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_soon.exec"
+        },
+        {
+          "from": "if_soon.true",
+          "to": "wait.exec"
+        },
+        {
+          "from": "wait.then",
+          "to": "keep.exec"
+        },
+        {
+          "from": "keep.then",
+          "to": "ret.exec"
+        },
+        {
+          "from": "if_soon.false",
+          "to": "keep.exec"
+        }
+      ]
+    },
+    {
+      "name": "pause",
+      "inputs": [
+        {
+          "name": "headers",
+          "type": "record"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "seconds",
+          "type": "number"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "h",
+          "card": "convert.to",
+          "config": {
+            "to": "json"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "ra_j",
+          "card": "json.get",
+          "config": {
+            "path": "retry-after"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "rr_j",
+          "card": "json.get",
+          "config": {
+            "path": "ratelimit-reset"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "ra_t",
+          "card": "json.text",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "rr_t",
+          "card": "json.text",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "pick",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "whole",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^\\s*[0-9]+\\s*$"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "n",
+          "card": "number.parse",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "at_least",
+          "card": "number.math",
+          "config": {
+            "op": "max"
+          },
+          "values": {
+            "b": 1
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "s",
+          "card": "value.select",
+          "config": {
+            "type": "number"
+          },
+          "values": {
+            "if_false": 1
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.headers",
+          "to": "h.value"
+        },
+        {
+          "from": "h.value",
+          "to": "ra_j.json"
+        },
+        {
+          "from": "h.value",
+          "to": "rr_j.json"
+        },
+        {
+          "from": "ra_j.json",
+          "to": "ra_t.json"
+        },
+        {
+          "from": "rr_j.json",
+          "to": "rr_t.json"
+        },
+        {
+          "from": "ra_j.ok",
+          "to": "pick.condition"
+        },
+        {
+          "from": "rr_t.text",
+          "to": "pick.if_false"
+        },
+        {
+          "from": "ra_t.text",
+          "to": "pick.if_true"
+        },
+        {
+          "from": "pick.value",
+          "to": "whole.text"
+        },
+        {
+          "from": "pick.value",
+          "to": "n.text"
+        },
+        {
+          "from": "n.number",
+          "to": "at_least.a"
+        },
+        {
+          "from": "whole.result",
+          "to": "s.condition"
+        },
+        {
+          "from": "at_least.result",
+          "to": "s.if_true"
+        },
+        {
+          "from": "s.value",
+          "to": "ret.seconds"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "said",
+      "inputs": [
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "ret_none",
+          "card": "function.return",
+          "values": {
+            "text": ""
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "doc",
+          "card": "json.parse",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "msg_j",
+          "card": "json.get",
+          "config": {
+            "path": "message"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "msg",
+          "card": "json.text",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "err_j",
+          "card": "json.get",
+          "config": {
+            "path": "errors.0"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "err",
+          "card": "json.text",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "no_msg",
+          "card": "value.is_empty",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "text",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "short",
+          "card": "text.slice",
+          "values": {
+            "count": 300,
+            "start": 0
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.body",
+          "to": "doc.text"
+        },
+        {
+          "from": "doc.json",
+          "to": "msg_j.json"
+        },
+        {
+          "from": "msg_j.json",
+          "to": "msg.json"
+        },
+        {
+          "from": "doc.json",
+          "to": "err_j.json"
+        },
+        {
+          "from": "err_j.json",
+          "to": "err.json"
+        },
+        {
+          "from": "msg.text",
+          "to": "no_msg.value"
+        },
+        {
+          "from": "no_msg.result",
+          "to": "text.condition"
+        },
+        {
+          "from": "msg.text",
+          "to": "text.if_false"
+        },
+        {
+          "from": "err.text",
+          "to": "text.if_true"
+        },
+        {
+          "from": "text.value",
+          "to": "short.text"
+        },
+        {
+          "from": "short.text",
+          "to": "ret.text"
+        },
+        {
+          "from": "entry.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "ret.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_none.exec"
+        }
+      ]
+    },
+    {
+      "name": "refusal",
+      "inputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "said",
+          "card": "function.call",
+          "config": {
+            "function": "said"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "code",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "which",
+          "card": "flow.switch",
+          "config": {
+            "cases": [
+              "401",
+              "403",
+              "406",
+              "429"
+            ]
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "empty",
+          "card": "value.is_empty",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "bare",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles refuse (HTTP {c})."
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "text",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "why",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles : {t}"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "ret_refused",
+          "card": "function.return",
+          "values": {
+            "kind": "refused",
+            "ok": false,
+            "retry_after": 0
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "other",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles a répondu HTTP {c}"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_other",
+          "card": "function.return",
+          "values": {
+            "kind": "unavailable",
+            "ok": false,
+            "retry_after": 0
+          },
+          "at": [
+            400,
+            1200
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.body",
+          "to": "said.body"
+        },
+        {
+          "from": "entry.status",
+          "to": "code.number"
+        },
+        {
+          "from": "code.text",
+          "to": "which.value"
+        },
+        {
+          "from": "said.text",
+          "to": "empty.value"
+        },
+        {
+          "from": "code.text",
+          "to": "bare.c"
+        },
+        {
+          "from": "empty.result",
+          "to": "text.condition"
+        },
+        {
+          "from": "said.text",
+          "to": "text.if_false"
+        },
+        {
+          "from": "bare.text",
+          "to": "text.if_true"
+        },
+        {
+          "from": "text.value",
+          "to": "why.t"
+        },
+        {
+          "from": "why.text",
+          "to": "ret_refused.message"
+        },
+        {
+          "from": "code.text",
+          "to": "other.c"
+        },
+        {
+          "from": "other.text",
+          "to": "ret_other.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "said.exec"
+        },
+        {
+          "from": "said.then",
+          "to": "which.exec"
+        },
+        {
+          "from": "which.case_1",
+          "to": "ret_refused.exec"
+        },
+        {
+          "from": "which.case_2",
+          "to": "ret_refused.exec"
+        },
+        {
+          "from": "which.case_3",
+          "to": "ret_refused.exec"
+        },
+        {
+          "from": "which.case_4",
+          "to": "ret_refused.exec"
+        },
+        {
+          "from": "which.default",
+          "to": "ret_other.exec"
+        }
+      ]
+    },
+    {
+      "name": "http_login",
+      "inputs": [
+        {
+          "name": "body",
+          "type": "secret"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "headers",
+          "type": "record"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "key",
+          "card": "settings.get",
+          "config": {
+            "key": "api_key"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "token",
+          "card": "var.get",
+          "config": {
+            "name": "token"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "bearer",
+          "card": "secret.format",
+          "config": {
+            "template": "Bearer {t}"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "signed",
+          "card": "secret.is_set",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "auth",
+          "card": "secret.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "api",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Api-Key",
+              "Accept",
+              "Content-Type",
+              "X-User-Agent",
+              "Authorization"
+            ],
+            "method": "POST",
+            "url": "https://api.opensubtitles.com/api/v1/login"
+          },
+          "values": {
+            "header_2": "application/json",
+            "header_3": "application/json",
+            "header_4": "ProtoFlix v1.0.0",
+            "header_5": ""
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret_api",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "token.value",
+          "to": "bearer.t"
+        },
+        {
+          "from": "token.value",
+          "to": "signed.secret"
+        },
+        {
+          "from": "signed.result",
+          "to": "auth.condition"
+        },
+        {
+          "from": "bearer.secret",
+          "to": "auth.secret"
+        },
+        {
+          "from": "entry.body",
+          "to": "api.body"
+        },
+        {
+          "from": "key.value",
+          "to": "api.header_1"
+        },
+        {
+          "from": "api.body",
+          "to": "ret_api.body"
+        },
+        {
+          "from": "api.headers",
+          "to": "ret_api.headers"
+        },
+        {
+          "from": "api.status",
+          "to": "ret_api.status"
+        },
+        {
+          "from": "entry.then",
+          "to": "api.exec"
+        },
+        {
+          "from": "api.then",
+          "to": "ret_api.exec"
+        }
+      ]
+    },
+    {
+      "name": "call_login",
+      "inputs": [
+        {
+          "name": "body",
+          "type": "secret"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "pace1",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "first",
+          "card": "function.call",
+          "config": {
+            "function": "http_login"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "is429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "if429",
+          "card": "flow.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "p1",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "long",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 3
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_long",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_busy1",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ms",
+          "card": "number.math",
+          "config": {
+            "op": "mul"
+          },
+          "values": {
+            "b": 1000
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "wait",
+          "card": "flow.wait",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "pace2",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "second",
+          "card": "function.call",
+          "config": {
+            "function": "http_login"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "again429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "if_again",
+          "card": "flow.if",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "p2",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "ret_busy2",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles est injoignable : {e}"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "unavailable",
+            "ok": false,
+            "retry_after": 0,
+            "status": 0
+          },
+          "at": [
+            840,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.body",
+          "to": "first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "is429.a"
+        },
+        {
+          "from": "is429.result",
+          "to": "if429.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "first.headers",
+          "to": "p1.headers"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "long.a"
+        },
+        {
+          "from": "long.result",
+          "to": "if_long.condition"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ret_busy1.retry_after"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ms.a"
+        },
+        {
+          "from": "ms.result",
+          "to": "wait.ms"
+        },
+        {
+          "from": "entry.body",
+          "to": "second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "again429.a"
+        },
+        {
+          "from": "again429.result",
+          "to": "if_again.condition"
+        },
+        {
+          "from": "second.headers",
+          "to": "p2.headers"
+        },
+        {
+          "from": "p2.seconds",
+          "to": "ret_busy2.retry_after"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "pace1.exec"
+        },
+        {
+          "from": "pace1.then",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if429.exec"
+        },
+        {
+          "from": "if429.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if429.true",
+          "to": "p1.exec"
+        },
+        {
+          "from": "p1.then",
+          "to": "if_long.exec"
+        },
+        {
+          "from": "if_long.true",
+          "to": "ret_busy1.exec"
+        },
+        {
+          "from": "if_long.false",
+          "to": "wait.exec"
+        },
+        {
+          "from": "wait.then",
+          "to": "pace2.exec"
+        },
+        {
+          "from": "pace2.then",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "if_again.exec"
+        },
+        {
+          "from": "if_again.true",
+          "to": "p2.exec"
+        },
+        {
+          "from": "p2.then",
+          "to": "ret_busy2.exec"
+        },
+        {
+          "from": "if_again.false",
+          "to": "ret_second.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "http_user",
+      "outputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "headers",
+          "type": "record"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "key",
+          "card": "settings.get",
+          "config": {
+            "key": "api_key"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "token",
+          "card": "var.get",
+          "config": {
+            "name": "token"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "bearer",
+          "card": "secret.format",
+          "config": {
+            "template": "Bearer {t}"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "signed",
+          "card": "secret.is_set",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "auth",
+          "card": "secret.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "api",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Api-Key",
+              "Accept",
+              "Content-Type",
+              "X-User-Agent",
+              "Authorization"
+            ],
+            "method": "GET",
+            "url": "https://api.opensubtitles.com/api/v1/infos/user"
+          },
+          "values": {
+            "header_2": "application/json",
+            "header_3": "application/json",
+            "header_4": "ProtoFlix v1.0.0"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret_api",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "vip",
+          "card": "var.get",
+          "config": {
+            "name": "vip"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_vip",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "vip_api",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Api-Key",
+              "Accept",
+              "Content-Type",
+              "X-User-Agent",
+              "Authorization"
+            ],
+            "method": "GET",
+            "url": "https://vip-api.opensubtitles.com/api/v1/infos/user"
+          },
+          "values": {
+            "header_2": "application/json",
+            "header_3": "application/json",
+            "header_4": "ProtoFlix v1.0.0"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_vip_api",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "token.value",
+          "to": "bearer.t"
+        },
+        {
+          "from": "token.value",
+          "to": "signed.secret"
+        },
+        {
+          "from": "signed.result",
+          "to": "auth.condition"
+        },
+        {
+          "from": "bearer.secret",
+          "to": "auth.secret"
+        },
+        {
+          "from": "key.value",
+          "to": "api.header_1"
+        },
+        {
+          "from": "auth.secret",
+          "to": "api.header_5"
+        },
+        {
+          "from": "api.body",
+          "to": "ret_api.body"
+        },
+        {
+          "from": "api.headers",
+          "to": "ret_api.headers"
+        },
+        {
+          "from": "api.status",
+          "to": "ret_api.status"
+        },
+        {
+          "from": "vip.value",
+          "to": "if_vip.condition"
+        },
+        {
+          "from": "key.value",
+          "to": "vip_api.header_1"
+        },
+        {
+          "from": "auth.secret",
+          "to": "vip_api.header_5"
+        },
+        {
+          "from": "vip_api.body",
+          "to": "ret_vip_api.body"
+        },
+        {
+          "from": "vip_api.headers",
+          "to": "ret_vip_api.headers"
+        },
+        {
+          "from": "vip_api.status",
+          "to": "ret_vip_api.status"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_vip.exec"
+        },
+        {
+          "from": "if_vip.true",
+          "to": "vip_api.exec"
+        },
+        {
+          "from": "vip_api.then",
+          "to": "ret_vip_api.exec"
+        },
+        {
+          "from": "if_vip.false",
+          "to": "api.exec"
+        },
+        {
+          "from": "api.then",
+          "to": "ret_api.exec"
+        }
+      ]
+    },
+    {
+      "name": "call_user",
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "pace1",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "first",
+          "card": "function.call",
+          "config": {
+            "function": "http_user"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "is429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "if429",
+          "card": "flow.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "p1",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "long",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 3
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_long",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_busy1",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ms",
+          "card": "number.math",
+          "config": {
+            "op": "mul"
+          },
+          "values": {
+            "b": 1000
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "wait",
+          "card": "flow.wait",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "pace2",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "second",
+          "card": "function.call",
+          "config": {
+            "function": "http_user"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "again429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "if_again",
+          "card": "flow.if",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "p2",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "ret_busy2",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles est injoignable : {e}"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "unavailable",
+            "ok": false,
+            "retry_after": 0,
+            "status": 0
+          },
+          "at": [
+            840,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "first.status",
+          "to": "is429.a"
+        },
+        {
+          "from": "is429.result",
+          "to": "if429.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "first.headers",
+          "to": "p1.headers"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "long.a"
+        },
+        {
+          "from": "long.result",
+          "to": "if_long.condition"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ret_busy1.retry_after"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ms.a"
+        },
+        {
+          "from": "ms.result",
+          "to": "wait.ms"
+        },
+        {
+          "from": "second.status",
+          "to": "again429.a"
+        },
+        {
+          "from": "again429.result",
+          "to": "if_again.condition"
+        },
+        {
+          "from": "second.headers",
+          "to": "p2.headers"
+        },
+        {
+          "from": "p2.seconds",
+          "to": "ret_busy2.retry_after"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "pace1.exec"
+        },
+        {
+          "from": "pace1.then",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if429.exec"
+        },
+        {
+          "from": "if429.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if429.true",
+          "to": "p1.exec"
+        },
+        {
+          "from": "p1.then",
+          "to": "if_long.exec"
+        },
+        {
+          "from": "if_long.true",
+          "to": "ret_busy1.exec"
+        },
+        {
+          "from": "if_long.false",
+          "to": "wait.exec"
+        },
+        {
+          "from": "wait.then",
+          "to": "pace2.exec"
+        },
+        {
+          "from": "pace2.then",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "if_again.exec"
+        },
+        {
+          "from": "if_again.true",
+          "to": "p2.exec"
+        },
+        {
+          "from": "p2.then",
+          "to": "ret_busy2.exec"
+        },
+        {
+          "from": "if_again.false",
+          "to": "ret_second.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "http_search",
+      "inputs": [
+        {
+          "name": "q",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "headers",
+          "type": "record"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "key",
+          "card": "settings.get",
+          "config": {
+            "key": "api_key"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "token",
+          "card": "var.get",
+          "config": {
+            "name": "token"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "bearer",
+          "card": "secret.format",
+          "config": {
+            "template": "Bearer {t}"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "signed",
+          "card": "secret.is_set",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "auth",
+          "card": "secret.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "api",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Api-Key",
+              "Accept",
+              "Content-Type",
+              "X-User-Agent",
+              "Authorization"
+            ],
+            "method": "GET",
+            "url": "https://api.opensubtitles.com/api/v1/subtitles?{+q}"
+          },
+          "values": {
+            "header_2": "application/json",
+            "header_3": "application/json",
+            "header_4": "ProtoFlix v1.0.0"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret_api",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "vip",
+          "card": "var.get",
+          "config": {
+            "name": "vip"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_vip",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "vip_api",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Api-Key",
+              "Accept",
+              "Content-Type",
+              "X-User-Agent",
+              "Authorization"
+            ],
+            "method": "GET",
+            "url": "https://vip-api.opensubtitles.com/api/v1/subtitles?{+q}"
+          },
+          "values": {
+            "header_2": "application/json",
+            "header_3": "application/json",
+            "header_4": "ProtoFlix v1.0.0"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_vip_api",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "token.value",
+          "to": "bearer.t"
+        },
+        {
+          "from": "token.value",
+          "to": "signed.secret"
+        },
+        {
+          "from": "signed.result",
+          "to": "auth.condition"
+        },
+        {
+          "from": "bearer.secret",
+          "to": "auth.secret"
+        },
+        {
+          "from": "key.value",
+          "to": "api.header_1"
+        },
+        {
+          "from": "auth.secret",
+          "to": "api.header_5"
+        },
+        {
+          "from": "entry.q",
+          "to": "api.q"
+        },
+        {
+          "from": "api.body",
+          "to": "ret_api.body"
+        },
+        {
+          "from": "api.headers",
+          "to": "ret_api.headers"
+        },
+        {
+          "from": "api.status",
+          "to": "ret_api.status"
+        },
+        {
+          "from": "vip.value",
+          "to": "if_vip.condition"
+        },
+        {
+          "from": "key.value",
+          "to": "vip_api.header_1"
+        },
+        {
+          "from": "auth.secret",
+          "to": "vip_api.header_5"
+        },
+        {
+          "from": "entry.q",
+          "to": "vip_api.q"
+        },
+        {
+          "from": "vip_api.body",
+          "to": "ret_vip_api.body"
+        },
+        {
+          "from": "vip_api.headers",
+          "to": "ret_vip_api.headers"
+        },
+        {
+          "from": "vip_api.status",
+          "to": "ret_vip_api.status"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_vip.exec"
+        },
+        {
+          "from": "if_vip.true",
+          "to": "vip_api.exec"
+        },
+        {
+          "from": "vip_api.then",
+          "to": "ret_vip_api.exec"
+        },
+        {
+          "from": "if_vip.false",
+          "to": "api.exec"
+        },
+        {
+          "from": "api.then",
+          "to": "ret_api.exec"
+        }
+      ]
+    },
+    {
+      "name": "call_search",
+      "inputs": [
+        {
+          "name": "q",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "pace1",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "first",
+          "card": "function.call",
+          "config": {
+            "function": "http_search"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "is429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "if429",
+          "card": "flow.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "p1",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "long",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 3
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_long",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_busy1",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ms",
+          "card": "number.math",
+          "config": {
+            "op": "mul"
+          },
+          "values": {
+            "b": 1000
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "wait",
+          "card": "flow.wait",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "pace2",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "second",
+          "card": "function.call",
+          "config": {
+            "function": "http_search"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "again429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "if_again",
+          "card": "flow.if",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "p2",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "ret_busy2",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles est injoignable : {e}"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "unavailable",
+            "ok": false,
+            "retry_after": 0,
+            "status": 0
+          },
+          "at": [
+            840,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.q",
+          "to": "first.q"
+        },
+        {
+          "from": "first.status",
+          "to": "is429.a"
+        },
+        {
+          "from": "is429.result",
+          "to": "if429.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "first.headers",
+          "to": "p1.headers"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "long.a"
+        },
+        {
+          "from": "long.result",
+          "to": "if_long.condition"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ret_busy1.retry_after"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ms.a"
+        },
+        {
+          "from": "ms.result",
+          "to": "wait.ms"
+        },
+        {
+          "from": "entry.q",
+          "to": "second.q"
+        },
+        {
+          "from": "second.status",
+          "to": "again429.a"
+        },
+        {
+          "from": "again429.result",
+          "to": "if_again.condition"
+        },
+        {
+          "from": "second.headers",
+          "to": "p2.headers"
+        },
+        {
+          "from": "p2.seconds",
+          "to": "ret_busy2.retry_after"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "pace1.exec"
+        },
+        {
+          "from": "pace1.then",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if429.exec"
+        },
+        {
+          "from": "if429.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if429.true",
+          "to": "p1.exec"
+        },
+        {
+          "from": "p1.then",
+          "to": "if_long.exec"
+        },
+        {
+          "from": "if_long.true",
+          "to": "ret_busy1.exec"
+        },
+        {
+          "from": "if_long.false",
+          "to": "wait.exec"
+        },
+        {
+          "from": "wait.then",
+          "to": "pace2.exec"
+        },
+        {
+          "from": "pace2.then",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "if_again.exec"
+        },
+        {
+          "from": "if_again.true",
+          "to": "p2.exec"
+        },
+        {
+          "from": "p2.then",
+          "to": "ret_busy2.exec"
+        },
+        {
+          "from": "if_again.false",
+          "to": "ret_second.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "http_download",
+      "inputs": [
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "headers",
+          "type": "record"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "key",
+          "card": "settings.get",
+          "config": {
+            "key": "api_key"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "token",
+          "card": "var.get",
+          "config": {
+            "name": "token"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "bearer",
+          "card": "secret.format",
+          "config": {
+            "template": "Bearer {t}"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "signed",
+          "card": "secret.is_set",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "auth",
+          "card": "secret.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "api",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Api-Key",
+              "Accept",
+              "Content-Type",
+              "X-User-Agent",
+              "Authorization"
+            ],
+            "method": "POST",
+            "url": "https://api.opensubtitles.com/api/v1/download"
+          },
+          "values": {
+            "header_2": "application/json",
+            "header_3": "application/json",
+            "header_4": "ProtoFlix v1.0.0"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret_api",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "vip",
+          "card": "var.get",
+          "config": {
+            "name": "vip"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_vip",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "vip_api",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Api-Key",
+              "Accept",
+              "Content-Type",
+              "X-User-Agent",
+              "Authorization"
+            ],
+            "method": "POST",
+            "url": "https://vip-api.opensubtitles.com/api/v1/download"
+          },
+          "values": {
+            "header_2": "application/json",
+            "header_3": "application/json",
+            "header_4": "ProtoFlix v1.0.0"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_vip_api",
+          "card": "function.return",
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "token.value",
+          "to": "bearer.t"
+        },
+        {
+          "from": "token.value",
+          "to": "signed.secret"
+        },
+        {
+          "from": "signed.result",
+          "to": "auth.condition"
+        },
+        {
+          "from": "bearer.secret",
+          "to": "auth.secret"
+        },
+        {
+          "from": "entry.body",
+          "to": "api.body"
+        },
+        {
+          "from": "key.value",
+          "to": "api.header_1"
+        },
+        {
+          "from": "auth.secret",
+          "to": "api.header_5"
+        },
+        {
+          "from": "api.body",
+          "to": "ret_api.body"
+        },
+        {
+          "from": "api.headers",
+          "to": "ret_api.headers"
+        },
+        {
+          "from": "api.status",
+          "to": "ret_api.status"
+        },
+        {
+          "from": "vip.value",
+          "to": "if_vip.condition"
+        },
+        {
+          "from": "entry.body",
+          "to": "vip_api.body"
+        },
+        {
+          "from": "key.value",
+          "to": "vip_api.header_1"
+        },
+        {
+          "from": "auth.secret",
+          "to": "vip_api.header_5"
+        },
+        {
+          "from": "vip_api.body",
+          "to": "ret_vip_api.body"
+        },
+        {
+          "from": "vip_api.headers",
+          "to": "ret_vip_api.headers"
+        },
+        {
+          "from": "vip_api.status",
+          "to": "ret_vip_api.status"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_vip.exec"
+        },
+        {
+          "from": "if_vip.true",
+          "to": "vip_api.exec"
+        },
+        {
+          "from": "vip_api.then",
+          "to": "ret_vip_api.exec"
+        },
+        {
+          "from": "if_vip.false",
+          "to": "api.exec"
+        },
+        {
+          "from": "api.then",
+          "to": "ret_api.exec"
+        }
+      ]
+    },
+    {
+      "name": "call_download",
+      "inputs": [
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "pace1",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "first",
+          "card": "function.call",
+          "config": {
+            "function": "http_download"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "is429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "if429",
+          "card": "flow.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "p1",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "long",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 3
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_long",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_busy1",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ms",
+          "card": "number.math",
+          "config": {
+            "op": "mul"
+          },
+          "values": {
+            "b": 1000
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "wait",
+          "card": "flow.wait",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "pace2",
+          "card": "function.call",
+          "config": {
+            "function": "pace"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "second",
+          "card": "function.call",
+          "config": {
+            "function": "http_download"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "again429",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 429
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "if_again",
+          "card": "flow.if",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "p2",
+          "card": "function.call",
+          "config": {
+            "function": "pause"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "ret_busy2",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "busy",
+            "message": "OpenSubtitles reçoit trop de demandes de ce serveur : réessayez dans un instant.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles est injoignable : {e}"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "unavailable",
+            "ok": false,
+            "retry_after": 0,
+            "status": 0
+          },
+          "at": [
+            840,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.body",
+          "to": "first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "is429.a"
+        },
+        {
+          "from": "is429.result",
+          "to": "if429.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "first.headers",
+          "to": "p1.headers"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "long.a"
+        },
+        {
+          "from": "long.result",
+          "to": "if_long.condition"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ret_busy1.retry_after"
+        },
+        {
+          "from": "p1.seconds",
+          "to": "ms.a"
+        },
+        {
+          "from": "ms.result",
+          "to": "wait.ms"
+        },
+        {
+          "from": "entry.body",
+          "to": "second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "again429.a"
+        },
+        {
+          "from": "again429.result",
+          "to": "if_again.condition"
+        },
+        {
+          "from": "second.headers",
+          "to": "p2.headers"
+        },
+        {
+          "from": "p2.seconds",
+          "to": "ret_busy2.retry_after"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "pace1.exec"
+        },
+        {
+          "from": "pace1.then",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if429.exec"
+        },
+        {
+          "from": "if429.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if429.true",
+          "to": "p1.exec"
+        },
+        {
+          "from": "p1.then",
+          "to": "if_long.exec"
+        },
+        {
+          "from": "if_long.true",
+          "to": "ret_busy1.exec"
+        },
+        {
+          "from": "if_long.false",
+          "to": "wait.exec"
+        },
+        {
+          "from": "wait.then",
+          "to": "pace2.exec"
+        },
+        {
+          "from": "pace2.then",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "if_again.exec"
+        },
+        {
+          "from": "if_again.true",
+          "to": "p2.exec"
+        },
+        {
+          "from": "p2.then",
+          "to": "ret_busy2.exec"
+        },
+        {
+          "from": "if_again.false",
+          "to": "ret_second.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "forget",
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "t",
+          "card": "var.set",
+          "config": {
+            "name": "token"
+          },
+          "values": {
+            "value": ""
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "v",
+          "card": "var.set",
+          "config": {
+            "name": "vip"
+          },
+          "values": {
+            "value": false
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "q",
+          "card": "var.set",
+          "config": {
+            "name": "remaining"
+          },
+          "values": {
+            "value": -1
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            160,
+            480
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.then",
+          "to": "t.exec"
+        },
+        {
+          "from": "t.then",
+          "to": "v.exec"
+        },
+        {
+          "from": "v.then",
+          "to": "q.exec"
+        },
+        {
+          "from": "q.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "login",
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "user_raw",
+          "card": "settings.get",
+          "config": {
+            "key": "username"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "user",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "no_user",
+          "card": "value.is_empty",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "token",
+          "card": "var.get",
+          "config": {
+            "name": "token"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "held",
+          "card": "secret.is_set",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "nothing_to_do",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "if_nothing",
+          "card": "flow.if",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "ret_ok",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "password",
+          "card": "settings.get",
+          "config": {
+            "key": "password"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "user_json",
+          "card": "json.stringify",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "password_json",
+          "card": "secret.encode",
+          "config": {
+            "op": "json"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "body",
+          "card": "secret.format",
+          "config": {
+            "template": "{\"password\":{p},\"username\":{u}}"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "post",
+          "card": "function.call",
+          "config": {
+            "function": "call_login"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "if_sent",
+          "card": "flow.if",
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "ret_sent",
+          "card": "function.return",
+          "values": {
+            "ok": false
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "is401",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 401
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "is403",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 403
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "denied",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "if_denied",
+          "card": "flow.if",
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "ret_denied",
+          "card": "function.return",
+          "values": {
+            "kind": "login",
+            "message": "OpenSubtitles refuse cet identifiant ou ce mot de passe.",
+            "ok": false,
+            "retry_after": 0
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "is200",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 200
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "if200",
+          "card": "flow.if",
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "code",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "http",
+          "card": "text.format",
+          "config": {
+            "template": "OpenSubtitles a répondu HTTP {c} à la connexion"
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "ret_http",
+          "card": "function.return",
+          "values": {
+            "kind": "unavailable",
+            "ok": false,
+            "retry_after": 0
+          },
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "doc",
+          "card": "json.parse",
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "t_j",
+          "card": "json.get",
+          "config": {
+            "path": "token"
+          },
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "t",
+          "card": "json.text",
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "t_empty",
+          "card": "value.is_empty",
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "if_t_empty",
+          "card": "flow.if",
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "ret_unreadable",
+          "card": "function.return",
+          "values": {
+            "kind": "unavailable",
+            "message": "réponse illisible d'OpenSubtitles",
+            "ok": false,
+            "retry_after": 0
+          },
+          "at": [
+            1280,
+            960
+          ]
+        },
+        {
+          "id": "base_j",
+          "card": "json.get",
+          "config": {
+            "path": "base_url"
+          },
+          "at": [
+            1320,
+            1080
+          ]
+        },
+        {
+          "id": "base",
+          "card": "json.text",
+          "at": [
+            1360,
+            1200
+          ]
+        },
+        {
+          "id": "is_vip",
+          "card": "text.equals",
+          "values": {
+            "b": "vip-api.opensubtitles.com"
+          },
+          "at": [
+            1400,
+            1320
+          ]
+        },
+        {
+          "id": "keep_token",
+          "card": "var.set",
+          "config": {
+            "name": "token"
+          },
+          "at": [
+            1440,
+            0
+          ]
+        },
+        {
+          "id": "keep_vip",
+          "card": "var.set",
+          "config": {
+            "name": "vip"
+          },
+          "at": [
+            1480,
+            120
+          ]
+        },
+        {
+          "id": "info",
+          "card": "function.call",
+          "config": {
+            "function": "call_user"
+          },
+          "at": [
+            1520,
+            240
+          ]
+        },
+        {
+          "id": "info200",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 200
+          },
+          "at": [
+            1560,
+            360
+          ]
+        },
+        {
+          "id": "info_ok",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            1600,
+            480
+          ]
+        },
+        {
+          "id": "if_info",
+          "card": "flow.if",
+          "at": [
+            1640,
+            600
+          ]
+        },
+        {
+          "id": "i_try",
+          "card": "flow.try",
+          "at": [
+            1680,
+            720
+          ]
+        },
+        {
+          "id": "i_doc",
+          "card": "json.parse",
+          "at": [
+            1720,
+            840
+          ]
+        },
+        {
+          "id": "i_rem_j",
+          "card": "json.get",
+          "config": {
+            "path": "data.remaining_downloads"
+          },
+          "at": [
+            1760,
+            960
+          ]
+        },
+        {
+          "id": "if_rem",
+          "card": "flow.if",
+          "at": [
+            1800,
+            1080
+          ]
+        },
+        {
+          "id": "i_rem_t",
+          "card": "json.text",
+          "at": [
+            1840,
+            1200
+          ]
+        },
+        {
+          "id": "i_rem",
+          "card": "number.parse",
+          "at": [
+            1880,
+            1320
+          ]
+        },
+        {
+          "id": "i_rem_pos",
+          "card": "number.math",
+          "config": {
+            "op": "max"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            1920,
+            0
+          ]
+        },
+        {
+          "id": "midnight",
+          "card": "function.call",
+          "config": {
+            "function": "midnight"
+          },
+          "at": [
+            1960,
+            120
+          ]
+        },
+        {
+          "id": "keep_rem",
+          "card": "var.set",
+          "config": {
+            "name": "remaining"
+          },
+          "at": [
+            2000,
+            240
+          ]
+        },
+        {
+          "id": "keep_reset",
+          "card": "var.set",
+          "config": {
+            "name": "reset"
+          },
+          "at": [
+            2040,
+            360
+          ]
+        },
+        {
+          "id": "ret_signed",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true,
+            "retry_after": 0
+          },
+          "at": [
+            2080,
+            480
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "user_raw.value",
+          "to": "user.text"
+        },
+        {
+          "from": "user.text",
+          "to": "no_user.value"
+        },
+        {
+          "from": "token.value",
+          "to": "held.secret"
+        },
+        {
+          "from": "no_user.result",
+          "to": "nothing_to_do.a"
+        },
+        {
+          "from": "held.result",
+          "to": "nothing_to_do.b"
+        },
+        {
+          "from": "nothing_to_do.result",
+          "to": "if_nothing.condition"
+        },
+        {
+          "from": "user.text",
+          "to": "user_json.value"
+        },
+        {
+          "from": "password.value",
+          "to": "password_json.secret"
+        },
+        {
+          "from": "password_json.secret",
+          "to": "body.p"
+        },
+        {
+          "from": "user_json.text",
+          "to": "body.u"
+        },
+        {
+          "from": "body.secret",
+          "to": "post.body"
+        },
+        {
+          "from": "post.ok",
+          "to": "if_sent.condition"
+        },
+        {
+          "from": "post.kind",
+          "to": "ret_sent.kind"
+        },
+        {
+          "from": "post.message",
+          "to": "ret_sent.message"
+        },
+        {
+          "from": "post.retry_after",
+          "to": "ret_sent.retry_after"
+        },
+        {
+          "from": "post.status",
+          "to": "is401.a"
+        },
+        {
+          "from": "post.status",
+          "to": "is403.a"
+        },
+        {
+          "from": "is401.result",
+          "to": "denied.a"
+        },
+        {
+          "from": "is403.result",
+          "to": "denied.b"
+        },
+        {
+          "from": "denied.result",
+          "to": "if_denied.condition"
+        },
+        {
+          "from": "post.status",
+          "to": "is200.a"
+        },
+        {
+          "from": "is200.result",
+          "to": "if200.condition"
+        },
+        {
+          "from": "post.status",
+          "to": "code.number"
+        },
+        {
+          "from": "code.text",
+          "to": "http.c"
+        },
+        {
+          "from": "http.text",
+          "to": "ret_http.message"
+        },
+        {
+          "from": "post.body",
+          "to": "doc.text"
+        },
+        {
+          "from": "doc.json",
+          "to": "t_j.json"
+        },
+        {
+          "from": "t_j.json",
+          "to": "t.json"
+        },
+        {
+          "from": "t.text",
+          "to": "t_empty.value"
+        },
+        {
+          "from": "t_empty.result",
+          "to": "if_t_empty.condition"
+        },
+        {
+          "from": "doc.json",
+          "to": "base_j.json"
+        },
+        {
+          "from": "base_j.json",
+          "to": "base.json"
+        },
+        {
+          "from": "base.text",
+          "to": "is_vip.a"
+        },
+        {
+          "from": "t.text",
+          "to": "keep_token.value"
+        },
+        {
+          "from": "is_vip.result",
+          "to": "keep_vip.value"
+        },
+        {
+          "from": "info.status",
+          "to": "info200.a"
+        },
+        {
+          "from": "info.ok",
+          "to": "info_ok.a"
+        },
+        {
+          "from": "info200.result",
+          "to": "info_ok.b"
+        },
+        {
+          "from": "info_ok.result",
+          "to": "if_info.condition"
+        },
+        {
+          "from": "info.body",
+          "to": "i_doc.text"
+        },
+        {
+          "from": "i_doc.json",
+          "to": "i_rem_j.json"
+        },
+        {
+          "from": "i_rem_j.ok",
+          "to": "if_rem.condition"
+        },
+        {
+          "from": "i_rem_j.json",
+          "to": "i_rem_t.json"
+        },
+        {
+          "from": "i_rem_t.text",
+          "to": "i_rem.text"
+        },
+        {
+          "from": "i_rem.number",
+          "to": "i_rem_pos.a"
+        },
+        {
+          "from": "i_rem_pos.result",
+          "to": "keep_rem.value"
+        },
+        {
+          "from": "midnight.at",
+          "to": "keep_reset.value"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_nothing.exec"
+        },
+        {
+          "from": "if_nothing.true",
+          "to": "ret_ok.exec"
+        },
+        {
+          "from": "if_nothing.false",
+          "to": "post.exec"
+        },
+        {
+          "from": "post.then",
+          "to": "if_sent.exec"
+        },
+        {
+          "from": "if_sent.false",
+          "to": "ret_sent.exec"
+        },
+        {
+          "from": "if_sent.true",
+          "to": "if_denied.exec"
+        },
+        {
+          "from": "if_denied.true",
+          "to": "ret_denied.exec"
+        },
+        {
+          "from": "if_denied.false",
+          "to": "if200.exec"
+        },
+        {
+          "from": "if200.false",
+          "to": "ret_http.exec"
+        },
+        {
+          "from": "if200.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "if_t_empty.exec"
+        },
+        {
+          "from": "if_t_empty.true",
+          "to": "ret_unreadable.exec"
+        },
+        {
+          "from": "if_t_empty.false",
+          "to": "keep_token.exec"
+        },
+        {
+          "from": "keep_token.then",
+          "to": "keep_vip.exec"
+        },
+        {
+          "from": "keep_vip.then",
+          "to": "info.exec"
+        },
+        {
+          "from": "info.then",
+          "to": "if_info.exec"
+        },
+        {
+          "from": "if_info.true",
+          "to": "i_try.exec"
+        },
+        {
+          "from": "i_try.body",
+          "to": "if_rem.exec"
+        },
+        {
+          "from": "if_rem.true",
+          "to": "midnight.exec"
+        },
+        {
+          "from": "midnight.then",
+          "to": "keep_rem.exec"
+        },
+        {
+          "from": "keep_rem.then",
+          "to": "keep_reset.exec"
+        },
+        {
+          "from": "keep_reset.then",
+          "to": "ret_signed.exec"
+        },
+        {
+          "from": "if_info.false",
+          "to": "ret_signed.exec"
+        },
+        {
+          "from": "if_rem.false",
+          "to": "ret_signed.exec"
+        },
+        {
+          "from": "i_try.catch",
+          "to": "ret_signed.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_unreadable.exec"
+        }
+      ]
+    },
+    {
+      "name": "signed_search",
+      "inputs": [
+        {
+          "name": "q",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "first",
+          "card": "function.call",
+          "config": {
+            "function": "call_search"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "is401",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 401
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "user_raw",
+          "card": "settings.get",
+          "config": {
+            "key": "username"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "user",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "no_user",
+          "card": "value.is_empty",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "has_user",
+          "card": "bool.not",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "expired",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "again",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_again",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "forget",
+          "card": "function.call",
+          "config": {
+            "function": "forget"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "login",
+          "card": "function.call",
+          "config": {
+            "function": "login"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "if_login",
+          "card": "flow.if",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "ret_login",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "second",
+          "card": "function.call",
+          "config": {
+            "function": "call_search"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "at": [
+            640,
+            480
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.q",
+          "to": "first.q"
+        },
+        {
+          "from": "first.status",
+          "to": "is401.a"
+        },
+        {
+          "from": "user_raw.value",
+          "to": "user.text"
+        },
+        {
+          "from": "user.text",
+          "to": "no_user.value"
+        },
+        {
+          "from": "no_user.result",
+          "to": "has_user.a"
+        },
+        {
+          "from": "is401.result",
+          "to": "expired.a"
+        },
+        {
+          "from": "has_user.result",
+          "to": "expired.b"
+        },
+        {
+          "from": "expired.result",
+          "to": "again.a"
+        },
+        {
+          "from": "first.ok",
+          "to": "again.b"
+        },
+        {
+          "from": "again.result",
+          "to": "if_again.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.kind",
+          "to": "ret_first.kind"
+        },
+        {
+          "from": "first.message",
+          "to": "ret_first.message"
+        },
+        {
+          "from": "first.ok",
+          "to": "ret_first.ok"
+        },
+        {
+          "from": "first.retry_after",
+          "to": "ret_first.retry_after"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "login.ok",
+          "to": "if_login.condition"
+        },
+        {
+          "from": "login.kind",
+          "to": "ret_login.kind"
+        },
+        {
+          "from": "login.message",
+          "to": "ret_login.message"
+        },
+        {
+          "from": "login.retry_after",
+          "to": "ret_login.retry_after"
+        },
+        {
+          "from": "entry.q",
+          "to": "second.q"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.kind",
+          "to": "ret_second.kind"
+        },
+        {
+          "from": "second.message",
+          "to": "ret_second.message"
+        },
+        {
+          "from": "second.ok",
+          "to": "ret_second.ok"
+        },
+        {
+          "from": "second.retry_after",
+          "to": "ret_second.retry_after"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "entry.then",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if_again.exec"
+        },
+        {
+          "from": "if_again.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if_again.true",
+          "to": "forget.exec"
+        },
+        {
+          "from": "forget.then",
+          "to": "login.exec"
+        },
+        {
+          "from": "login.then",
+          "to": "if_login.exec"
+        },
+        {
+          "from": "if_login.false",
+          "to": "ret_login.exec"
+        },
+        {
+          "from": "if_login.true",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "ret_second.exec"
+        }
+      ]
+    },
+    {
+      "name": "signed_download",
+      "inputs": [
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "retry_after",
+          "type": "number"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "first",
+          "card": "function.call",
+          "config": {
+            "function": "call_download"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "is401",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 401
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "user_raw",
+          "card": "settings.get",
+          "config": {
+            "key": "username"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "user",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "no_user",
+          "card": "value.is_empty",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "has_user",
+          "card": "bool.not",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "expired",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "again",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "if_again",
+          "card": "flow.if",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "forget",
+          "card": "function.call",
+          "config": {
+            "function": "forget"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "login",
+          "card": "function.call",
+          "config": {
+            "function": "login"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "if_login",
+          "card": "flow.if",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "ret_login",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "second",
+          "card": "function.call",
+          "config": {
+            "function": "call_download"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "at": [
+            640,
+            480
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.body",
+          "to": "first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "is401.a"
+        },
+        {
+          "from": "user_raw.value",
+          "to": "user.text"
+        },
+        {
+          "from": "user.text",
+          "to": "no_user.value"
+        },
+        {
+          "from": "no_user.result",
+          "to": "has_user.a"
+        },
+        {
+          "from": "is401.result",
+          "to": "expired.a"
+        },
+        {
+          "from": "has_user.result",
+          "to": "expired.b"
+        },
+        {
+          "from": "expired.result",
+          "to": "again.a"
+        },
+        {
+          "from": "first.ok",
+          "to": "again.b"
+        },
+        {
+          "from": "again.result",
+          "to": "if_again.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.kind",
+          "to": "ret_first.kind"
+        },
+        {
+          "from": "first.message",
+          "to": "ret_first.message"
+        },
+        {
+          "from": "first.ok",
+          "to": "ret_first.ok"
+        },
+        {
+          "from": "first.retry_after",
+          "to": "ret_first.retry_after"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "login.ok",
+          "to": "if_login.condition"
+        },
+        {
+          "from": "login.kind",
+          "to": "ret_login.kind"
+        },
+        {
+          "from": "login.message",
+          "to": "ret_login.message"
+        },
+        {
+          "from": "login.retry_after",
+          "to": "ret_login.retry_after"
+        },
+        {
+          "from": "entry.body",
+          "to": "second.body"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.kind",
+          "to": "ret_second.kind"
+        },
+        {
+          "from": "second.message",
+          "to": "ret_second.message"
+        },
+        {
+          "from": "second.ok",
+          "to": "ret_second.ok"
+        },
+        {
+          "from": "second.retry_after",
+          "to": "ret_second.retry_after"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "entry.then",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if_again.exec"
+        },
+        {
+          "from": "if_again.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if_again.true",
+          "to": "forget.exec"
+        },
+        {
+          "from": "forget.then",
+          "to": "login.exec"
+        },
+        {
+          "from": "login.then",
+          "to": "if_login.exec"
+        },
+        {
+          "from": "if_login.false",
+          "to": "ret_login.exec"
+        },
+        {
+          "from": "if_login.true",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "ret_second.exec"
+        }
+      ]
+    },
+    {
+      "name": "numeric",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "n",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "trim",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "lower",
+          "card": "text.transform",
+          "config": {
+            "op": "lower"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "no_tt",
+          "card": "text.regex",
+          "config": {
+            "op": "replace",
+            "pattern": "^tt"
+          },
+          "values": {
+            "replacement": ""
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "no_zero",
+          "card": "text.regex",
+          "config": {
+            "op": "replace",
+            "pattern": "^0+"
+          },
+          "values": {
+            "replacement": ""
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "digits",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^[0-9]{1,19}$"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "n",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_false": ""
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.id",
+          "to": "trim.text"
+        },
+        {
+          "from": "trim.text",
+          "to": "lower.text"
+        },
+        {
+          "from": "lower.text",
+          "to": "no_tt.text"
+        },
+        {
+          "from": "no_tt.text",
+          "to": "no_zero.text"
+        },
+        {
+          "from": "no_zero.text",
+          "to": "digits.text"
+        },
+        {
+          "from": "digits.result",
+          "to": "n.condition"
+        },
+        {
+          "from": "no_zero.text",
+          "to": "n.if_true"
+        },
+        {
+          "from": "n.value",
+          "to": "ret.n"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "param",
+      "inputs": [
+        {
+          "name": "key",
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pair",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "lower",
+          "card": "text.transform",
+          "config": {
+            "op": "lower"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "esc",
+          "card": "text.transform",
+          "config": {
+            "op": "url"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "commas",
+          "card": "text.replace",
+          "values": {
+            "new": ",",
+            "old": "%2C"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "pair",
+          "card": "text.format",
+          "config": {
+            "template": "{k}={v}"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "empty",
+          "card": "value.is_empty",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "out",
+          "card": "value.select",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "if_true": ""
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.value",
+          "to": "lower.text"
+        },
+        {
+          "from": "lower.text",
+          "to": "esc.text"
+        },
+        {
+          "from": "esc.text",
+          "to": "commas.text"
+        },
+        {
+          "from": "entry.key",
+          "to": "pair.k"
+        },
+        {
+          "from": "commas.text",
+          "to": "pair.v"
+        },
+        {
+          "from": "entry.value",
+          "to": "empty.value"
+        },
+        {
+          "from": "empty.result",
+          "to": "out.condition"
+        },
+        {
+          "from": "pair.text",
+          "to": "out.if_false"
+        },
+        {
+          "from": "out.value",
+          "to": "ret.pair"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ev_search",
+      "card": "event.subtitles_search",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "s_login",
+      "card": "function.call",
+      "config": {
+        "function": "login"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "if_s_login",
+      "card": "flow.if",
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "s_login_failed",
+      "card": "return.refusal",
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "imdb",
+      "card": "function.call",
+      "config": {
+        "function": "numeric"
+      },
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "tmdb",
+      "card": "function.call",
+      "config": {
+        "function": "numeric"
+      },
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "p_imdb",
+      "card": "function.call",
+      "config": {
+        "function": "numeric"
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "p_tmdb",
+      "card": "function.call",
+      "config": {
+        "function": "numeric"
+      },
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "episode",
+      "card": "text.equals",
+      "values": {
+        "b": "episode"
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "has_imdb",
+      "card": "value.is_empty",
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "ep_own",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "has_imdb_not",
+      "card": "bool.not",
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "ep_parent",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "movie",
+      "card": "bool.not",
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "movie_tmdb",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "use_imdb",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "v_imdb",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "v_tmdb",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "v_p_imdb",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "v_p_tmdb",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "v_season_pos",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "v_season_t",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "v_season_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "v_season",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "v_episode_pos",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "v_episode_t",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "v_episode_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "v_episode",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "ids",
+      "card": "text.format",
+      "config": {
+        "template": "{a}{b}{c}{d}"
+      },
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "no_ids",
+      "card": "value.is_empty",
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "v_query",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "year_pos",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        1240,
+        840
+      ]
+    },
+    {
+      "id": "year_t",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        1280,
+        960
+      ]
+    },
+    {
+      "id": "year_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        1320,
+        1080
+      ]
+    },
+    {
+      "id": "v_year",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": ""
+      },
+      "at": [
+        1360,
+        1200
+      ]
+    },
+    {
+      "id": "langs",
+      "card": "text.join",
+      "values": {
+        "separator": ","
+      },
+      "at": [
+        1400,
+        1320
+      ]
+    },
+    {
+      "id": "langs_esc",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        1440,
+        0
+      ]
+    },
+    {
+      "id": "langs_commas",
+      "card": "text.replace",
+      "values": {
+        "new": ",",
+        "old": "%2C"
+      },
+      "at": [
+        1480,
+        120
+      ]
+    },
+    {
+      "id": "p_langs",
+      "card": "text.format",
+      "config": {
+        "template": "languages={l}"
+      },
+      "at": [
+        1520,
+        240
+      ]
+    },
+    {
+      "id": "pr_imdb",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "imdb_id"
+      },
+      "at": [
+        1560,
+        360
+      ]
+    },
+    {
+      "id": "pr_tmdb",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "tmdb_id"
+      },
+      "at": [
+        1600,
+        480
+      ]
+    },
+    {
+      "id": "pr_p_imdb",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "parent_imdb_id"
+      },
+      "at": [
+        1640,
+        600
+      ]
+    },
+    {
+      "id": "pr_p_tmdb",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "parent_tmdb_id"
+      },
+      "at": [
+        1680,
+        720
+      ]
+    },
+    {
+      "id": "pr_season",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "season_number"
+      },
+      "at": [
+        1720,
+        840
+      ]
+    },
+    {
+      "id": "pr_episode",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "episode_number"
+      },
+      "at": [
+        1760,
+        960
+      ]
+    },
+    {
+      "id": "pr_hash",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "moviehash"
+      },
+      "at": [
+        1800,
+        1080
+      ]
+    },
+    {
+      "id": "pr_query",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "query"
+      },
+      "at": [
+        1840,
+        1200
+      ]
+    },
+    {
+      "id": "pr_year",
+      "card": "function.call",
+      "config": {
+        "function": "param"
+      },
+      "values": {
+        "key": "year"
+      },
+      "at": [
+        1880,
+        1320
+      ]
+    },
+    {
+      "id": "all",
+      "card": "list.make",
+      "config": {
+        "count": 10,
+        "type": "text"
+      },
+      "at": [
+        1920,
+        0
+      ]
+    },
+    {
+      "id": "given",
+      "card": "list.filter",
+      "config": {
+        "op": "not_empty",
+        "type": "text"
+      },
+      "at": [
+        1960,
+        120
+      ]
+    },
+    {
+      "id": "sorted",
+      "card": "list.sort",
+      "config": {
+        "order": "asc",
+        "type": "text"
+      },
+      "at": [
+        2000,
+        240
+      ]
+    },
+    {
+      "id": "q",
+      "card": "text.join",
+      "values": {
+        "separator": "\u0026"
+      },
+      "at": [
+        2040,
+        360
+      ]
+    },
+    {
+      "id": "s_call",
+      "card": "function.call",
+      "config": {
+        "function": "signed_search"
+      },
+      "at": [
+        2080,
+        480
+      ]
+    },
+    {
+      "id": "if_s_call",
+      "card": "flow.if",
+      "at": [
+        2120,
+        600
+      ]
+    },
+    {
+      "id": "s_failed",
+      "card": "return.refusal",
+      "at": [
+        2160,
+        720
+      ]
+    },
+    {
+      "id": "s200",
+      "card": "number.compare",
+      "config": {
+        "op": "eq"
+      },
+      "values": {
+        "b": 200
+      },
+      "at": [
+        2200,
+        840
+      ]
+    },
+    {
+      "id": "if_s200",
+      "card": "flow.if",
+      "at": [
+        2240,
+        960
+      ]
+    },
+    {
+      "id": "s_refusal",
+      "card": "function.call",
+      "config": {
+        "function": "refusal"
+      },
+      "at": [
+        2280,
+        1080
+      ]
+    },
+    {
+      "id": "s_refused",
+      "card": "return.refusal",
+      "at": [
+        2320,
+        1200
+      ]
+    },
+    {
+      "id": "s_try",
+      "card": "flow.try",
+      "at": [
+        2360,
+        1320
+      ]
+    },
+    {
+      "id": "s_doc",
+      "card": "json.parse",
+      "at": [
+        2400,
+        0
+      ]
+    },
+    {
+      "id": "data_j",
+      "card": "json.get",
+      "config": {
+        "path": "data"
+      },
+      "at": [
+        2440,
+        120
+      ]
+    },
+    {
+      "id": "data",
+      "card": "json.items",
+      "at": [
+        2480,
+        240
+      ]
+    },
+    {
+      "id": "clear",
+      "card": "var.set",
+      "config": {
+        "name": "results"
+      },
+      "at": [
+        2520,
+        360
+      ]
+    },
+    {
+      "id": "none",
+      "card": "list.make",
+      "config": {
+        "count": 0,
+        "type": "record"
+      },
+      "at": [
+        2560,
+        480
+      ]
+    },
+    {
+      "id": "each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        2600,
+        600
+      ]
+    },
+    {
+      "id": "files_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.files"
+      },
+      "at": [
+        2640,
+        720
+      ]
+    },
+    {
+      "id": "files",
+      "card": "json.items",
+      "at": [
+        2680,
+        840
+      ]
+    },
+    {
+      "id": "files_count",
+      "card": "list.count",
+      "at": [
+        2720,
+        960
+      ]
+    },
+    {
+      "id": "single",
+      "card": "number.compare",
+      "config": {
+        "op": "eq"
+      },
+      "values": {
+        "b": 1
+      },
+      "at": [
+        2760,
+        1080
+      ]
+    },
+    {
+      "id": "if_single",
+      "card": "flow.if",
+      "at": [
+        2800,
+        1200
+      ]
+    },
+    {
+      "id": "a_id_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.files.0.file_id"
+      },
+      "at": [
+        2840,
+        1320
+      ]
+    },
+    {
+      "id": "a_id",
+      "card": "json.text",
+      "at": [
+        2880,
+        0
+      ]
+    },
+    {
+      "id": "a_lang_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.language"
+      },
+      "at": [
+        2920,
+        120
+      ]
+    },
+    {
+      "id": "a_lang",
+      "card": "json.text",
+      "at": [
+        2960,
+        240
+      ]
+    },
+    {
+      "id": "a_release_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.release"
+      },
+      "at": [
+        3000,
+        360
+      ]
+    },
+    {
+      "id": "a_release",
+      "card": "json.text",
+      "at": [
+        3040,
+        480
+      ]
+    },
+    {
+      "id": "a_dl_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.download_count"
+      },
+      "at": [
+        3080,
+        600
+      ]
+    },
+    {
+      "id": "a_dl",
+      "card": "json.text",
+      "at": [
+        3120,
+        720
+      ]
+    },
+    {
+      "id": "a_hi_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.hearing_impaired"
+      },
+      "at": [
+        3160,
+        840
+      ]
+    },
+    {
+      "id": "a_hi",
+      "card": "json.text",
+      "at": [
+        3200,
+        960
+      ]
+    },
+    {
+      "id": "a_hash_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.moviehash_match"
+      },
+      "at": [
+        3240,
+        1080
+      ]
+    },
+    {
+      "id": "a_hash",
+      "card": "json.text",
+      "at": [
+        3280,
+        1200
+      ]
+    },
+    {
+      "id": "a_ai_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.ai_translated"
+      },
+      "at": [
+        3320,
+        1320
+      ]
+    },
+    {
+      "id": "a_ai",
+      "card": "json.text",
+      "at": [
+        3360,
+        0
+      ]
+    },
+    {
+      "id": "a_mt_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.machine_translated"
+      },
+      "at": [
+        3400,
+        120
+      ]
+    },
+    {
+      "id": "a_mt",
+      "card": "json.text",
+      "at": [
+        3440,
+        240
+      ]
+    },
+    {
+      "id": "a_fps_j",
+      "card": "json.get",
+      "config": {
+        "path": "attributes.fps"
+      },
+      "at": [
+        3480,
+        360
+      ]
+    },
+    {
+      "id": "a_fps",
+      "card": "json.text",
+      "at": [
+        3520,
+        480
+      ]
+    },
+    {
+      "id": "hi",
+      "card": "text.equals",
+      "values": {
+        "b": "true"
+      },
+      "at": [
+        3560,
+        600
+      ]
+    },
+    {
+      "id": "hash",
+      "card": "text.equals",
+      "values": {
+        "b": "true"
+      },
+      "at": [
+        3600,
+        720
+      ]
+    },
+    {
+      "id": "ai",
+      "card": "text.equals",
+      "values": {
+        "b": "true"
+      },
+      "at": [
+        3640,
+        840
+      ]
+    },
+    {
+      "id": "mt",
+      "card": "text.equals",
+      "values": {
+        "b": "true"
+      },
+      "at": [
+        3680,
+        960
+      ]
+    },
+    {
+      "id": "machine",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        3720,
+        1080
+      ]
+    },
+    {
+      "id": "dl",
+      "card": "number.parse",
+      "at": [
+        3760,
+        1200
+      ]
+    },
+    {
+      "id": "fps",
+      "card": "number.parse",
+      "at": [
+        3800,
+        1320
+      ]
+    },
+    {
+      "id": "result",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id",
+          "language",
+          "release",
+          "downloads",
+          "hearing_impaired",
+          "hash_match",
+          "machine_made",
+          "fps"
+        ]
+      },
+      "at": [
+        3840,
+        0
+      ]
+    },
+    {
+      "id": "so_far",
+      "card": "var.get",
+      "config": {
+        "name": "results"
+      },
+      "at": [
+        3880,
+        120
+      ]
+    },
+    {
+      "id": "more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        3920,
+        240
+      ]
+    },
+    {
+      "id": "add",
+      "card": "var.set",
+      "config": {
+        "name": "results"
+      },
+      "at": [
+        3960,
+        360
+      ]
+    },
+    {
+      "id": "found",
+      "card": "var.get",
+      "config": {
+        "name": "results"
+      },
+      "at": [
+        4000,
+        480
+      ]
+    },
+    {
+      "id": "s_known",
+      "card": "function.call",
+      "config": {
+        "function": "known"
+      },
+      "at": [
+        4040,
+        600
+      ]
+    },
+    {
+      "id": "if_s_known",
+      "card": "flow.if",
+      "at": [
+        4080,
+        720
+      ]
+    },
+    {
+      "id": "s_ret_quota",
+      "card": "return.subtitles",
+      "values": {
+        "credit": "Subtitles provided by OpenSubtitles.com"
+      },
+      "at": [
+        4120,
+        840
+      ]
+    },
+    {
+      "id": "s_ret",
+      "card": "return.subtitles",
+      "values": {
+        "credit": "Subtitles provided by OpenSubtitles.com"
+      },
+      "at": [
+        4160,
+        960
+      ]
+    },
+    {
+      "id": "s_unreadable",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "values": {
+        "message": "réponse illisible d'OpenSubtitles"
+      },
+      "at": [
+        4200,
+        1080
+      ]
+    },
+    {
+      "id": "ev_fetch",
+      "card": "event.subtitles_fetch",
+      "at": [
+        4240,
+        1200
+      ]
+    },
+    {
+      "id": "f_digits",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^0*[1-9][0-9]{0,17}$"
+      },
+      "at": [
+        4280,
+        1320
+      ]
+    },
+    {
+      "id": "if_f_id",
+      "card": "flow.if",
+      "at": [
+        4320,
+        0
+      ]
+    },
+    {
+      "id": "f_unknown",
+      "card": "return.refusal",
+      "config": {
+        "kind": "refused"
+      },
+      "values": {
+        "message": "Référence de sous-titres inconnue."
+      },
+      "at": [
+        4360,
+        120
+      ]
+    },
+    {
+      "id": "f_login",
+      "card": "function.call",
+      "config": {
+        "function": "login"
+      },
+      "at": [
+        4400,
+        240
+      ]
+    },
+    {
+      "id": "if_f_login",
+      "card": "flow.if",
+      "at": [
+        4440,
+        360
+      ]
+    },
+    {
+      "id": "f_login_failed",
+      "card": "return.refusal",
+      "at": [
+        4480,
+        480
+      ]
+    },
+    {
+      "id": "f_n",
+      "card": "number.parse",
+      "at": [
+        4520,
+        600
+      ]
+    },
+    {
+      "id": "f_n_t",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        4560,
+        720
+      ]
+    },
+    {
+      "id": "f_body",
+      "card": "text.format",
+      "config": {
+        "template": "{\"file_id\":{n},\"sub_format\":\"srt\"}"
+      },
+      "at": [
+        4600,
+        840
+      ]
+    },
+    {
+      "id": "f_call",
+      "card": "function.call",
+      "config": {
+        "function": "signed_download"
+      },
+      "at": [
+        4640,
+        960
+      ]
+    },
+    {
+      "id": "if_f_call",
+      "card": "flow.if",
+      "at": [
+        4680,
+        1080
+      ]
+    },
+    {
+      "id": "f_failed",
+      "card": "return.refusal",
+      "at": [
+        4720,
+        1200
+      ]
+    },
+    {
+      "id": "f_doc_try",
+      "card": "flow.try",
+      "at": [
+        4760,
+        1320
+      ]
+    },
+    {
+      "id": "f_doc",
+      "card": "json.parse",
+      "at": [
+        4800,
+        0
+      ]
+    },
+    {
+      "id": "keep_doc",
+      "card": "var.set",
+      "config": {
+        "name": "doc"
+      },
+      "at": [
+        4840,
+        120
+      ]
+    },
+    {
+      "id": "doc",
+      "card": "var.get",
+      "config": {
+        "name": "doc"
+      },
+      "at": [
+        4880,
+        240
+      ]
+    },
+    {
+      "id": "link_j",
+      "card": "json.get",
+      "config": {
+        "path": "link"
+      },
+      "at": [
+        4920,
+        360
+      ]
+    },
+    {
+      "id": "link",
+      "card": "json.text",
+      "at": [
+        4960,
+        480
+      ]
+    },
+    {
+      "id": "file_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "file_name"
+      },
+      "at": [
+        5000,
+        600
+      ]
+    },
+    {
+      "id": "file_name",
+      "card": "json.text",
+      "at": [
+        5040,
+        720
+      ]
+    },
+    {
+      "id": "rem_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "remaining"
+      },
+      "at": [
+        5080,
+        840
+      ]
+    },
+    {
+      "id": "rem_t",
+      "card": "json.text",
+      "at": [
+        5120,
+        960
+      ]
+    },
+    {
+      "id": "reset_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "reset_time_utc"
+      },
+      "at": [
+        5160,
+        1080
+      ]
+    },
+    {
+      "id": "reset_t",
+      "card": "json.text",
+      "at": [
+        5200,
+        1200
+      ]
+    },
+    {
+      "id": "rem",
+      "card": "number.parse",
+      "at": [
+        5240,
+        1320
+      ]
+    },
+    {
+      "id": "reset_given",
+      "card": "date.parse",
+      "at": [
+        5280,
+        0
+      ]
+    },
+    {
+      "id": "f_midnight",
+      "card": "function.call",
+      "config": {
+        "function": "midnight"
+      },
+      "at": [
+        5320,
+        120
+      ]
+    },
+    {
+      "id": "reset",
+      "card": "value.select",
+      "config": {
+        "type": "date"
+      },
+      "at": [
+        5360,
+        240
+      ]
+    },
+    {
+      "id": "is406",
+      "card": "number.compare",
+      "config": {
+        "op": "eq"
+      },
+      "values": {
+        "b": 406
+      },
+      "at": [
+        5400,
+        360
+      ]
+    },
+    {
+      "id": "negative",
+      "card": "number.compare",
+      "config": {
+        "op": "lt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        5440,
+        480
+      ]
+    },
+    {
+      "id": "neg_given",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        5480,
+        600
+      ]
+    },
+    {
+      "id": "spent",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        5520,
+        720
+      ]
+    },
+    {
+      "id": "if_spent",
+      "card": "flow.if",
+      "at": [
+        5560,
+        840
+      ]
+    },
+    {
+      "id": "q_zero",
+      "card": "var.set",
+      "config": {
+        "name": "remaining"
+      },
+      "values": {
+        "value": 0
+      },
+      "at": [
+        5600,
+        960
+      ]
+    },
+    {
+      "id": "q_reset",
+      "card": "var.set",
+      "config": {
+        "name": "reset"
+      },
+      "at": [
+        5640,
+        1080
+      ]
+    },
+    {
+      "id": "now",
+      "card": "date.now",
+      "at": [
+        5680,
+        1200
+      ]
+    },
+    {
+      "id": "until",
+      "card": "date.diff",
+      "config": {
+        "unit": "seconds"
+      },
+      "at": [
+        5720,
+        1320
+      ]
+    },
+    {
+      "id": "when",
+      "card": "date.format",
+      "config": {
+        "format": "time"
+      },
+      "at": [
+        5760,
+        0
+      ]
+    },
+    {
+      "id": "user_raw",
+      "card": "settings.get",
+      "config": {
+        "key": "username"
+      },
+      "at": [
+        5800,
+        120
+      ]
+    },
+    {
+      "id": "has_account",
+      "card": "value.is_empty",
+      "at": [
+        5840,
+        240
+      ]
+    },
+    {
+      "id": "if_account",
+      "card": "flow.if",
+      "at": [
+        5880,
+        360
+      ]
+    },
+    {
+      "id": "spent_mine",
+      "card": "text.format",
+      "config": {
+        "template": "OpenSubtitles : les téléchargements du jour de ce compte sont épuisés. Ils reviennent à {w} UTC."
+      },
+      "at": [
+        5920,
+        480
+      ]
+    },
+    {
+      "id": "spent_free",
+      "card": "text.format",
+      "config": {
+        "template": "OpenSubtitles : les téléchargements gratuits du jour sont épuisés pour ce serveur. Ils reviennent à {w} UTC. Un compte OpenSubtitles, même gratuit, en donne davantage : renseignez-le dans les réglages du module."
+      },
+      "at": [
+        5960,
+        600
+      ]
+    },
+    {
+      "id": "f_quota_mine",
+      "card": "return.refusal",
+      "config": {
+        "kind": "quota"
+      },
+      "at": [
+        6000,
+        720
+      ]
+    },
+    {
+      "id": "f_quota_free",
+      "card": "return.refusal",
+      "config": {
+        "kind": "quota"
+      },
+      "at": [
+        6040,
+        840
+      ]
+    },
+    {
+      "id": "f200",
+      "card": "number.compare",
+      "config": {
+        "op": "eq"
+      },
+      "values": {
+        "b": 200
+      },
+      "at": [
+        6080,
+        960
+      ]
+    },
+    {
+      "id": "if_f200",
+      "card": "flow.if",
+      "at": [
+        6120,
+        1080
+      ]
+    },
+    {
+      "id": "f_refusal",
+      "card": "function.call",
+      "config": {
+        "function": "refusal"
+      },
+      "at": [
+        6160,
+        1200
+      ]
+    },
+    {
+      "id": "f_refused",
+      "card": "return.refusal",
+      "at": [
+        6200,
+        1320
+      ]
+    },
+    {
+      "id": "no_link",
+      "card": "value.is_empty",
+      "at": [
+        6240,
+        0
+      ]
+    },
+    {
+      "id": "if_no_link",
+      "card": "flow.if",
+      "at": [
+        6280,
+        120
+      ]
+    },
+    {
+      "id": "f_unreadable",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "values": {
+        "message": "réponse illisible d'OpenSubtitles"
+      },
+      "at": [
+        6320,
+        240
+      ]
+    },
+    {
+      "id": "if_rem",
+      "card": "flow.if",
+      "at": [
+        6360,
+        360
+      ]
+    },
+    {
+      "id": "q_left",
+      "card": "var.set",
+      "config": {
+        "name": "remaining"
+      },
+      "at": [
+        6400,
+        480
+      ]
+    },
+    {
+      "id": "q_left_reset",
+      "card": "var.set",
+      "config": {
+        "name": "reset"
+      },
+      "at": [
+        6440,
+        600
+      ]
+    },
+    {
+      "id": "path",
+      "card": "text.regex",
+      "config": {
+        "op": "find",
+        "pattern": "^https://www\\.opensubtitles\\.com(/[^#\\s]*)$"
+      },
+      "at": [
+        6480,
+        720
+      ]
+    },
+    {
+      "id": "if_path",
+      "card": "flow.if",
+      "at": [
+        6520,
+        840
+      ]
+    },
+    {
+      "id": "f_elsewhere",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "values": {
+        "message": "le fichier de sous-titres est injoignable : il n'est pas sur www.opensubtitles.com"
+      },
+      "at": [
+        6560,
+        960
+      ]
+    },
+    {
+      "id": "g_try",
+      "card": "flow.try",
+      "at": [
+        6600,
+        1080
+      ]
+    },
+    {
+      "id": "file",
+      "card": "http.request",
+      "config": {
+        "headers": [
+          "X-User-Agent"
+        ],
+        "method": "GET",
+        "url": "https://www.opensubtitles.com{+path}"
+      },
+      "values": {
+        "header_1": "ProtoFlix v1.0.0"
+      },
+      "at": [
+        6640,
+        1200
+      ]
+    },
+    {
+      "id": "g200",
+      "card": "number.compare",
+      "config": {
+        "op": "eq"
+      },
+      "values": {
+        "b": 200
+      },
+      "at": [
+        6680,
+        1320
+      ]
+    },
+    {
+      "id": "if_g200",
+      "card": "flow.if",
+      "at": [
+        6720,
+        0
+      ]
+    },
+    {
+      "id": "g_code",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        6760,
+        120
+      ]
+    },
+    {
+      "id": "g_why",
+      "card": "text.format",
+      "config": {
+        "template": "le fichier de sous-titres a répondu HTTP {c}"
+      },
+      "at": [
+        6800,
+        240
+      ]
+    },
+    {
+      "id": "f_http",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        6840,
+        360
+      ]
+    },
+    {
+      "id": "g_down",
+      "card": "text.format",
+      "config": {
+        "template": "le fichier de sous-titres est injoignable : {e}"
+      },
+      "at": [
+        6880,
+        480
+      ]
+    },
+    {
+      "id": "f_down",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        6920,
+        600
+      ]
+    },
+    {
+      "id": "f_known",
+      "card": "function.call",
+      "config": {
+        "function": "known"
+      },
+      "at": [
+        6960,
+        720
+      ]
+    },
+    {
+      "id": "if_f_known",
+      "card": "flow.if",
+      "at": [
+        7000,
+        840
+      ]
+    },
+    {
+      "id": "f_ret_quota",
+      "card": "return.subtitle_file",
+      "at": [
+        7040,
+        960
+      ]
+    },
+    {
+      "id": "f_ret",
+      "card": "return.subtitle_file",
+      "at": [
+        7080,
+        1080
+      ]
+    },
+    {
+      "id": "ev_settings",
+      "card": "event.settings_changed",
+      "at": [
+        7120,
+        1200
+      ]
+    },
+    {
+      "id": "c_forget",
+      "card": "function.call",
+      "config": {
+        "function": "forget"
+      },
+      "at": [
+        7160,
+        1320
+      ]
+    },
+    {
+      "id": "ev_check",
+      "card": "event.check",
+      "at": [
+        7200,
+        0
+      ]
+    },
+    {
+      "id": "c_key",
+      "card": "settings.get",
+      "config": {
+        "key": "api_key"
+      },
+      "at": [
+        7240,
+        120
+      ]
+    },
+    {
+      "id": "c_has_key",
+      "card": "secret.is_set",
+      "at": [
+        7280,
+        240
+      ]
+    },
+    {
+      "id": "if_c_key",
+      "card": "flow.if",
+      "at": [
+        7320,
+        360
+      ]
+    },
+    {
+      "id": "c_setup_key",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "values": {
+        "message": "Renseignez la clé d'application OpenSubtitles dans les réglages du module."
+      },
+      "at": [
+        7360,
+        480
+      ]
+    },
+    {
+      "id": "c_login",
+      "card": "function.call",
+      "config": {
+        "function": "login"
+      },
+      "at": [
+        7400,
+        600
+      ]
+    },
+    {
+      "id": "if_c_ok",
+      "card": "flow.if",
+      "at": [
+        7440,
+        720
+      ]
+    },
+    {
+      "id": "c_ok",
+      "card": "return.check",
+      "config": {
+        "state": "ok"
+      },
+      "at": [
+        7480,
+        840
+      ]
+    },
+    {
+      "id": "c_setup",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "at": [
+        7520,
+        960
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "s_login.ok",
+      "to": "if_s_login.condition"
+    },
+    {
+      "from": "s_login.kind",
+      "to": "s_login_failed.kind"
+    },
+    {
+      "from": "s_login.message",
+      "to": "s_login_failed.message"
+    },
+    {
+      "from": "s_login.retry_after",
+      "to": "s_login_failed.retry_after"
+    },
+    {
+      "from": "ev_search.imdb_id",
+      "to": "imdb.id"
+    },
+    {
+      "from": "ev_search.tmdb_id",
+      "to": "tmdb.id"
+    },
+    {
+      "from": "ev_search.parent_imdb_id",
+      "to": "p_imdb.id"
+    },
+    {
+      "from": "ev_search.parent_tmdb_id",
+      "to": "p_tmdb.id"
+    },
+    {
+      "from": "ev_search.kind",
+      "to": "episode.a"
+    },
+    {
+      "from": "imdb.n",
+      "to": "has_imdb.value"
+    },
+    {
+      "from": "episode.result",
+      "to": "ep_own.a"
+    },
+    {
+      "from": "has_imdb_not.result",
+      "to": "ep_own.b"
+    },
+    {
+      "from": "has_imdb.result",
+      "to": "has_imdb_not.a"
+    },
+    {
+      "from": "episode.result",
+      "to": "ep_parent.a"
+    },
+    {
+      "from": "has_imdb.result",
+      "to": "ep_parent.b"
+    },
+    {
+      "from": "episode.result",
+      "to": "movie.a"
+    },
+    {
+      "from": "movie.result",
+      "to": "movie_tmdb.a"
+    },
+    {
+      "from": "has_imdb.result",
+      "to": "movie_tmdb.b"
+    },
+    {
+      "from": "movie.result",
+      "to": "use_imdb.a"
+    },
+    {
+      "from": "ep_own.result",
+      "to": "use_imdb.b"
+    },
+    {
+      "from": "use_imdb.result",
+      "to": "v_imdb.condition"
+    },
+    {
+      "from": "imdb.n",
+      "to": "v_imdb.if_true"
+    },
+    {
+      "from": "movie_tmdb.result",
+      "to": "v_tmdb.condition"
+    },
+    {
+      "from": "tmdb.n",
+      "to": "v_tmdb.if_true"
+    },
+    {
+      "from": "ep_parent.result",
+      "to": "v_p_imdb.condition"
+    },
+    {
+      "from": "p_imdb.n",
+      "to": "v_p_imdb.if_true"
+    },
+    {
+      "from": "ep_parent.result",
+      "to": "v_p_tmdb.condition"
+    },
+    {
+      "from": "p_tmdb.n",
+      "to": "v_p_tmdb.if_true"
+    },
+    {
+      "from": "ev_search.season",
+      "to": "v_season_pos.a"
+    },
+    {
+      "from": "ev_search.season",
+      "to": "v_season_t.number"
+    },
+    {
+      "from": "v_season_pos.result",
+      "to": "v_season_ok.a"
+    },
+    {
+      "from": "ep_parent.result",
+      "to": "v_season_ok.b"
+    },
+    {
+      "from": "v_season_ok.result",
+      "to": "v_season.condition"
+    },
+    {
+      "from": "v_season_t.text",
+      "to": "v_season.if_true"
+    },
+    {
+      "from": "ev_search.episode",
+      "to": "v_episode_pos.a"
+    },
+    {
+      "from": "ev_search.episode",
+      "to": "v_episode_t.number"
+    },
+    {
+      "from": "v_episode_pos.result",
+      "to": "v_episode_ok.a"
+    },
+    {
+      "from": "ep_parent.result",
+      "to": "v_episode_ok.b"
+    },
+    {
+      "from": "v_episode_ok.result",
+      "to": "v_episode.condition"
+    },
+    {
+      "from": "v_episode_t.text",
+      "to": "v_episode.if_true"
+    },
+    {
+      "from": "v_imdb.value",
+      "to": "ids.a"
+    },
+    {
+      "from": "v_tmdb.value",
+      "to": "ids.b"
+    },
+    {
+      "from": "v_p_imdb.value",
+      "to": "ids.c"
+    },
+    {
+      "from": "v_p_tmdb.value",
+      "to": "ids.d"
+    },
+    {
+      "from": "ids.text",
+      "to": "no_ids.value"
+    },
+    {
+      "from": "no_ids.result",
+      "to": "v_query.condition"
+    },
+    {
+      "from": "ev_search.title",
+      "to": "v_query.if_true"
+    },
+    {
+      "from": "ev_search.year",
+      "to": "year_pos.a"
+    },
+    {
+      "from": "ev_search.year",
+      "to": "year_t.number"
+    },
+    {
+      "from": "year_pos.result",
+      "to": "year_ok.a"
+    },
+    {
+      "from": "no_ids.result",
+      "to": "year_ok.b"
+    },
+    {
+      "from": "year_ok.result",
+      "to": "v_year.condition"
+    },
+    {
+      "from": "year_t.text",
+      "to": "v_year.if_true"
+    },
+    {
+      "from": "ev_search.languages",
+      "to": "langs.list"
+    },
+    {
+      "from": "langs.text",
+      "to": "langs_esc.text"
+    },
+    {
+      "from": "langs_esc.text",
+      "to": "langs_commas.text"
+    },
+    {
+      "from": "langs_commas.text",
+      "to": "p_langs.l"
+    },
+    {
+      "from": "v_imdb.value",
+      "to": "pr_imdb.value"
+    },
+    {
+      "from": "v_tmdb.value",
+      "to": "pr_tmdb.value"
+    },
+    {
+      "from": "v_p_imdb.value",
+      "to": "pr_p_imdb.value"
+    },
+    {
+      "from": "v_p_tmdb.value",
+      "to": "pr_p_tmdb.value"
+    },
+    {
+      "from": "v_season.value",
+      "to": "pr_season.value"
+    },
+    {
+      "from": "v_episode.value",
+      "to": "pr_episode.value"
+    },
+    {
+      "from": "ev_search.moviehash",
+      "to": "pr_hash.value"
+    },
+    {
+      "from": "v_query.value",
+      "to": "pr_query.value"
+    },
+    {
+      "from": "v_year.value",
+      "to": "pr_year.value"
+    },
+    {
+      "from": "p_langs.text",
+      "to": "all.item_1"
+    },
+    {
+      "from": "pr_year.pair",
+      "to": "all.item_10"
+    },
+    {
+      "from": "pr_imdb.pair",
+      "to": "all.item_2"
+    },
+    {
+      "from": "pr_tmdb.pair",
+      "to": "all.item_3"
+    },
+    {
+      "from": "pr_p_imdb.pair",
+      "to": "all.item_4"
+    },
+    {
+      "from": "pr_p_tmdb.pair",
+      "to": "all.item_5"
+    },
+    {
+      "from": "pr_season.pair",
+      "to": "all.item_6"
+    },
+    {
+      "from": "pr_episode.pair",
+      "to": "all.item_7"
+    },
+    {
+      "from": "pr_hash.pair",
+      "to": "all.item_8"
+    },
+    {
+      "from": "pr_query.pair",
+      "to": "all.item_9"
+    },
+    {
+      "from": "all.list",
+      "to": "given.list"
+    },
+    {
+      "from": "given.list",
+      "to": "sorted.list"
+    },
+    {
+      "from": "sorted.list",
+      "to": "q.list"
+    },
+    {
+      "from": "q.text",
+      "to": "s_call.q"
+    },
+    {
+      "from": "s_call.ok",
+      "to": "if_s_call.condition"
+    },
+    {
+      "from": "s_call.kind",
+      "to": "s_failed.kind"
+    },
+    {
+      "from": "s_call.message",
+      "to": "s_failed.message"
+    },
+    {
+      "from": "s_call.retry_after",
+      "to": "s_failed.retry_after"
+    },
+    {
+      "from": "s_call.status",
+      "to": "s200.a"
+    },
+    {
+      "from": "s200.result",
+      "to": "if_s200.condition"
+    },
+    {
+      "from": "s_call.body",
+      "to": "s_refusal.body"
+    },
+    {
+      "from": "s_call.status",
+      "to": "s_refusal.status"
+    },
+    {
+      "from": "s_refusal.kind",
+      "to": "s_refused.kind"
+    },
+    {
+      "from": "s_refusal.message",
+      "to": "s_refused.message"
+    },
+    {
+      "from": "s_call.body",
+      "to": "s_doc.text"
+    },
+    {
+      "from": "s_doc.json",
+      "to": "data_j.json"
+    },
+    {
+      "from": "data_j.json",
+      "to": "data.json"
+    },
+    {
+      "from": "none.list",
+      "to": "clear.value"
+    },
+    {
+      "from": "data.list",
+      "to": "each.list"
+    },
+    {
+      "from": "each.item",
+      "to": "files_j.json"
+    },
+    {
+      "from": "files_j.json",
+      "to": "files.json"
+    },
+    {
+      "from": "files.list",
+      "to": "files_count.list"
+    },
+    {
+      "from": "files_count.count",
+      "to": "single.a"
+    },
+    {
+      "from": "single.result",
+      "to": "if_single.condition"
+    },
+    {
+      "from": "each.item",
+      "to": "a_id_j.json"
+    },
+    {
+      "from": "a_id_j.json",
+      "to": "a_id.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_lang_j.json"
+    },
+    {
+      "from": "a_lang_j.json",
+      "to": "a_lang.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_release_j.json"
+    },
+    {
+      "from": "a_release_j.json",
+      "to": "a_release.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_dl_j.json"
+    },
+    {
+      "from": "a_dl_j.json",
+      "to": "a_dl.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_hi_j.json"
+    },
+    {
+      "from": "a_hi_j.json",
+      "to": "a_hi.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_hash_j.json"
+    },
+    {
+      "from": "a_hash_j.json",
+      "to": "a_hash.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_ai_j.json"
+    },
+    {
+      "from": "a_ai_j.json",
+      "to": "a_ai.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_mt_j.json"
+    },
+    {
+      "from": "a_mt_j.json",
+      "to": "a_mt.json"
+    },
+    {
+      "from": "each.item",
+      "to": "a_fps_j.json"
+    },
+    {
+      "from": "a_fps_j.json",
+      "to": "a_fps.json"
+    },
+    {
+      "from": "a_hi.text",
+      "to": "hi.a"
+    },
+    {
+      "from": "a_hash.text",
+      "to": "hash.a"
+    },
+    {
+      "from": "a_ai.text",
+      "to": "ai.a"
+    },
+    {
+      "from": "a_mt.text",
+      "to": "mt.a"
+    },
+    {
+      "from": "ai.result",
+      "to": "machine.a"
+    },
+    {
+      "from": "mt.result",
+      "to": "machine.b"
+    },
+    {
+      "from": "a_dl.text",
+      "to": "dl.text"
+    },
+    {
+      "from": "a_fps.text",
+      "to": "fps.text"
+    },
+    {
+      "from": "dl.number",
+      "to": "result.downloads"
+    },
+    {
+      "from": "fps.number",
+      "to": "result.fps"
+    },
+    {
+      "from": "hash.result",
+      "to": "result.hash_match"
+    },
+    {
+      "from": "hi.result",
+      "to": "result.hearing_impaired"
+    },
+    {
+      "from": "a_id.text",
+      "to": "result.id"
+    },
+    {
+      "from": "a_lang.text",
+      "to": "result.language"
+    },
+    {
+      "from": "machine.result",
+      "to": "result.machine_made"
+    },
+    {
+      "from": "a_release.text",
+      "to": "result.release"
+    },
+    {
+      "from": "result.record",
+      "to": "more.item"
+    },
+    {
+      "from": "so_far.value",
+      "to": "more.list"
+    },
+    {
+      "from": "more.list",
+      "to": "add.value"
+    },
+    {
+      "from": "s_known.has",
+      "to": "if_s_known.condition"
+    },
+    {
+      "from": "s_known.quota",
+      "to": "s_ret_quota.quota"
+    },
+    {
+      "from": "found.value",
+      "to": "s_ret_quota.results"
+    },
+    {
+      "from": "found.value",
+      "to": "s_ret.results"
+    },
+    {
+      "from": "ev_search.then",
+      "to": "s_login.exec"
+    },
+    {
+      "from": "s_login.then",
+      "to": "if_s_login.exec"
+    },
+    {
+      "from": "if_s_login.false",
+      "to": "s_login_failed.exec"
+    },
+    {
+      "from": "if_s_login.true",
+      "to": "imdb.exec"
+    },
+    {
+      "from": "imdb.then",
+      "to": "tmdb.exec"
+    },
+    {
+      "from": "tmdb.then",
+      "to": "p_imdb.exec"
+    },
+    {
+      "from": "p_imdb.then",
+      "to": "p_tmdb.exec"
+    },
+    {
+      "from": "p_tmdb.then",
+      "to": "pr_imdb.exec"
+    },
+    {
+      "from": "pr_imdb.then",
+      "to": "pr_tmdb.exec"
+    },
+    {
+      "from": "pr_tmdb.then",
+      "to": "pr_p_imdb.exec"
+    },
+    {
+      "from": "pr_p_imdb.then",
+      "to": "pr_p_tmdb.exec"
+    },
+    {
+      "from": "pr_p_tmdb.then",
+      "to": "pr_season.exec"
+    },
+    {
+      "from": "pr_season.then",
+      "to": "pr_episode.exec"
+    },
+    {
+      "from": "pr_episode.then",
+      "to": "pr_hash.exec"
+    },
+    {
+      "from": "pr_hash.then",
+      "to": "pr_query.exec"
+    },
+    {
+      "from": "pr_query.then",
+      "to": "pr_year.exec"
+    },
+    {
+      "from": "pr_year.then",
+      "to": "s_call.exec"
+    },
+    {
+      "from": "s_call.then",
+      "to": "if_s_call.exec"
+    },
+    {
+      "from": "if_s_call.false",
+      "to": "s_failed.exec"
+    },
+    {
+      "from": "if_s_call.true",
+      "to": "if_s200.exec"
+    },
+    {
+      "from": "if_s200.false",
+      "to": "s_refusal.exec"
+    },
+    {
+      "from": "s_refusal.then",
+      "to": "s_refused.exec"
+    },
+    {
+      "from": "if_s200.true",
+      "to": "s_try.exec"
+    },
+    {
+      "from": "s_try.body",
+      "to": "clear.exec"
+    },
+    {
+      "from": "clear.then",
+      "to": "each.exec"
+    },
+    {
+      "from": "each.body",
+      "to": "if_single.exec"
+    },
+    {
+      "from": "if_single.true",
+      "to": "add.exec"
+    },
+    {
+      "from": "each.done",
+      "to": "s_known.exec"
+    },
+    {
+      "from": "s_known.then",
+      "to": "if_s_known.exec"
+    },
+    {
+      "from": "if_s_known.true",
+      "to": "s_ret_quota.exec"
+    },
+    {
+      "from": "if_s_known.false",
+      "to": "s_ret.exec"
+    },
+    {
+      "from": "s_try.catch",
+      "to": "s_unreadable.exec"
+    },
+    {
+      "from": "ev_fetch.id",
+      "to": "f_digits.text"
+    },
+    {
+      "from": "f_digits.result",
+      "to": "if_f_id.condition"
+    },
+    {
+      "from": "f_login.ok",
+      "to": "if_f_login.condition"
+    },
+    {
+      "from": "f_login.kind",
+      "to": "f_login_failed.kind"
+    },
+    {
+      "from": "f_login.message",
+      "to": "f_login_failed.message"
+    },
+    {
+      "from": "f_login.retry_after",
+      "to": "f_login_failed.retry_after"
+    },
+    {
+      "from": "ev_fetch.id",
+      "to": "f_n.text"
+    },
+    {
+      "from": "f_n.number",
+      "to": "f_n_t.number"
+    },
+    {
+      "from": "f_n_t.text",
+      "to": "f_body.n"
+    },
+    {
+      "from": "f_body.text",
+      "to": "f_call.body"
+    },
+    {
+      "from": "f_call.ok",
+      "to": "if_f_call.condition"
+    },
+    {
+      "from": "f_call.kind",
+      "to": "f_failed.kind"
+    },
+    {
+      "from": "f_call.message",
+      "to": "f_failed.message"
+    },
+    {
+      "from": "f_call.retry_after",
+      "to": "f_failed.retry_after"
+    },
+    {
+      "from": "f_call.body",
+      "to": "f_doc.text"
+    },
+    {
+      "from": "f_doc.json",
+      "to": "keep_doc.value"
+    },
+    {
+      "from": "doc.value",
+      "to": "link_j.json"
+    },
+    {
+      "from": "link_j.json",
+      "to": "link.json"
+    },
+    {
+      "from": "doc.value",
+      "to": "file_name_j.json"
+    },
+    {
+      "from": "file_name_j.json",
+      "to": "file_name.json"
+    },
+    {
+      "from": "doc.value",
+      "to": "rem_t_j.json"
+    },
+    {
+      "from": "rem_t_j.json",
+      "to": "rem_t.json"
+    },
+    {
+      "from": "doc.value",
+      "to": "reset_t_j.json"
+    },
+    {
+      "from": "reset_t_j.json",
+      "to": "reset_t.json"
+    },
+    {
+      "from": "rem_t.text",
+      "to": "rem.text"
+    },
+    {
+      "from": "reset_t.text",
+      "to": "reset_given.text"
+    },
+    {
+      "from": "reset_given.ok",
+      "to": "reset.condition"
+    },
+    {
+      "from": "f_midnight.at",
+      "to": "reset.if_false"
+    },
+    {
+      "from": "reset_given.date",
+      "to": "reset.if_true"
+    },
+    {
+      "from": "f_call.status",
+      "to": "is406.a"
+    },
+    {
+      "from": "rem.number",
+      "to": "negative.a"
+    },
+    {
+      "from": "negative.result",
+      "to": "neg_given.a"
+    },
+    {
+      "from": "rem_t_j.ok",
+      "to": "neg_given.b"
+    },
+    {
+      "from": "is406.result",
+      "to": "spent.a"
+    },
+    {
+      "from": "neg_given.result",
+      "to": "spent.b"
+    },
+    {
+      "from": "spent.result",
+      "to": "if_spent.condition"
+    },
+    {
+      "from": "reset.value",
+      "to": "q_reset.value"
+    },
+    {
+      "from": "now.date",
+      "to": "until.from"
+    },
+    {
+      "from": "reset.value",
+      "to": "until.to"
+    },
+    {
+      "from": "reset.value",
+      "to": "when.date"
+    },
+    {
+      "from": "user_raw.value",
+      "to": "has_account.value"
+    },
+    {
+      "from": "has_account.result",
+      "to": "if_account.condition"
+    },
+    {
+      "from": "when.text",
+      "to": "spent_mine.w"
+    },
+    {
+      "from": "when.text",
+      "to": "spent_free.w"
+    },
+    {
+      "from": "spent_mine.text",
+      "to": "f_quota_mine.message"
+    },
+    {
+      "from": "until.amount",
+      "to": "f_quota_mine.retry_after"
+    },
+    {
+      "from": "spent_free.text",
+      "to": "f_quota_free.message"
+    },
+    {
+      "from": "until.amount",
+      "to": "f_quota_free.retry_after"
+    },
+    {
+      "from": "f_call.status",
+      "to": "f200.a"
+    },
+    {
+      "from": "f200.result",
+      "to": "if_f200.condition"
+    },
+    {
+      "from": "f_call.body",
+      "to": "f_refusal.body"
+    },
+    {
+      "from": "f_call.status",
+      "to": "f_refusal.status"
+    },
+    {
+      "from": "f_refusal.kind",
+      "to": "f_refused.kind"
+    },
+    {
+      "from": "f_refusal.message",
+      "to": "f_refused.message"
+    },
+    {
+      "from": "link.text",
+      "to": "no_link.value"
+    },
+    {
+      "from": "no_link.result",
+      "to": "if_no_link.condition"
+    },
+    {
+      "from": "rem_t_j.ok",
+      "to": "if_rem.condition"
+    },
+    {
+      "from": "rem.number",
+      "to": "q_left.value"
+    },
+    {
+      "from": "reset.value",
+      "to": "q_left_reset.value"
+    },
+    {
+      "from": "link.text",
+      "to": "path.text"
+    },
+    {
+      "from": "path.ok",
+      "to": "if_path.condition"
+    },
+    {
+      "from": "path.found",
+      "to": "file.path"
+    },
+    {
+      "from": "file.status",
+      "to": "g200.a"
+    },
+    {
+      "from": "g200.result",
+      "to": "if_g200.condition"
+    },
+    {
+      "from": "file.status",
+      "to": "g_code.number"
+    },
+    {
+      "from": "g_code.text",
+      "to": "g_why.c"
+    },
+    {
+      "from": "g_why.text",
+      "to": "f_http.message"
+    },
+    {
+      "from": "g_try.error",
+      "to": "g_down.e"
+    },
+    {
+      "from": "g_down.text",
+      "to": "f_down.message"
+    },
+    {
+      "from": "f_known.has",
+      "to": "if_f_known.condition"
+    },
+    {
+      "from": "file.body",
+      "to": "f_ret_quota.data"
+    },
+    {
+      "from": "file_name.text",
+      "to": "f_ret_quota.name"
+    },
+    {
+      "from": "f_known.quota",
+      "to": "f_ret_quota.quota"
+    },
+    {
+      "from": "file.body",
+      "to": "f_ret.data"
+    },
+    {
+      "from": "file_name.text",
+      "to": "f_ret.name"
+    },
+    {
+      "from": "ev_fetch.then",
+      "to": "if_f_id.exec"
+    },
+    {
+      "from": "if_f_id.false",
+      "to": "f_unknown.exec"
+    },
+    {
+      "from": "if_f_id.true",
+      "to": "f_login.exec"
+    },
+    {
+      "from": "f_login.then",
+      "to": "if_f_login.exec"
+    },
+    {
+      "from": "if_f_login.false",
+      "to": "f_login_failed.exec"
+    },
+    {
+      "from": "if_f_login.true",
+      "to": "f_call.exec"
+    },
+    {
+      "from": "f_call.then",
+      "to": "if_f_call.exec"
+    },
+    {
+      "from": "if_f_call.false",
+      "to": "f_failed.exec"
+    },
+    {
+      "from": "if_f_call.true",
+      "to": "f_doc_try.exec"
+    },
+    {
+      "from": "f_doc_try.body",
+      "to": "keep_doc.exec"
+    },
+    {
+      "from": "keep_doc.then",
+      "to": "f_midnight.exec"
+    },
+    {
+      "from": "f_midnight.then",
+      "to": "if_spent.exec"
+    },
+    {
+      "from": "if_spent.true",
+      "to": "q_zero.exec"
+    },
+    {
+      "from": "q_zero.then",
+      "to": "q_reset.exec"
+    },
+    {
+      "from": "q_reset.then",
+      "to": "if_account.exec"
+    },
+    {
+      "from": "if_account.false",
+      "to": "f_quota_mine.exec"
+    },
+    {
+      "from": "if_account.true",
+      "to": "f_quota_free.exec"
+    },
+    {
+      "from": "f_doc_try.catch",
+      "to": "f_midnight.exec"
+    },
+    {
+      "from": "if_spent.false",
+      "to": "if_f200.exec"
+    },
+    {
+      "from": "if_f200.false",
+      "to": "f_refusal.exec"
+    },
+    {
+      "from": "f_refusal.then",
+      "to": "f_refused.exec"
+    },
+    {
+      "from": "if_f200.true",
+      "to": "if_no_link.exec"
+    },
+    {
+      "from": "if_no_link.true",
+      "to": "f_unreadable.exec"
+    },
+    {
+      "from": "if_no_link.false",
+      "to": "if_rem.exec"
+    },
+    {
+      "from": "if_rem.true",
+      "to": "q_left.exec"
+    },
+    {
+      "from": "q_left.then",
+      "to": "q_left_reset.exec"
+    },
+    {
+      "from": "q_left_reset.then",
+      "to": "if_path.exec"
+    },
+    {
+      "from": "if_path.true",
+      "to": "g_try.exec"
+    },
+    {
+      "from": "g_try.body",
+      "to": "file.exec"
+    },
+    {
+      "from": "file.then",
+      "to": "if_g200.exec"
+    },
+    {
+      "from": "if_g200.false",
+      "to": "f_http.exec"
+    },
+    {
+      "from": "if_rem.false",
+      "to": "if_path.exec"
+    },
+    {
+      "from": "if_path.false",
+      "to": "f_elsewhere.exec"
+    },
+    {
+      "from": "if_g200.true",
+      "to": "f_known.exec"
+    },
+    {
+      "from": "f_known.then",
+      "to": "if_f_known.exec"
+    },
+    {
+      "from": "if_f_known.true",
+      "to": "f_ret_quota.exec"
+    },
+    {
+      "from": "if_f_known.false",
+      "to": "f_ret.exec"
+    },
+    {
+      "from": "g_try.catch",
+      "to": "f_down.exec"
+    },
+    {
+      "from": "ev_settings.then",
+      "to": "c_forget.exec"
+    },
+    {
+      "from": "c_key.value",
+      "to": "c_has_key.secret"
+    },
+    {
+      "from": "c_has_key.result",
+      "to": "if_c_key.condition"
+    },
+    {
+      "from": "c_login.ok",
+      "to": "if_c_ok.condition"
+    },
+    {
+      "from": "c_login.message",
+      "to": "c_setup.message"
+    },
+    {
+      "from": "ev_check.then",
+      "to": "if_c_key.exec"
+    },
+    {
+      "from": "if_c_key.false",
+      "to": "c_setup_key.exec"
+    },
+    {
+      "from": "if_c_key.true",
+      "to": "c_login.exec"
+    },
+    {
+      "from": "c_login.then",
+      "to": "if_c_ok.exec"
+    },
+    {
+      "from": "if_c_ok.true",
+      "to": "c_ok.exec"
+    },
+    {
+      "from": "if_c_ok.false",
+      "to": "c_setup.exec"
+    }
+  ]
+}

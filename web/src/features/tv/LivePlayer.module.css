@@ -1,0 +1,889 @@
+/*
+ * Live player. The film player's grammar (picture as stage, chrome as light
+ * that fades), plus one signature: the "En direct" badge owns the corner.
+ * It wipes in, its dot sends out rings, and it turns into "En différé"
+ * when the picture falls behind.
+ */
+.root {
+  --live: #ff2d46;
+  --tone: oklch(from var(--ch) 0.62 clamp(0.1, c, 0.18) h);
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+  position: fixed;
+  inset: 0;
+  /* Above the rail and the top bar. */
+  z-index: 1000;
+  overflow: hidden;
+  background: #000;
+  outline: 0;
+  cursor: none;
+  user-select: none;
+  clip-path: circle(150vmax at var(--ox) var(--oy));
+  animation: iris-in 760ms var(--ease-cine) both;
+}
+
+@keyframes iris-in {
+  from {
+    clip-path: circle(0 at var(--ox) var(--oy));
+  }
+}
+
+.root[data-leaving] {
+  pointer-events: none;
+  animation: iris-out 520ms cubic-bezier(0.55, 0, 0.8, 0.3) both;
+}
+
+@keyframes iris-out {
+  to {
+    clip-path: circle(0 at var(--ox) var(--oy));
+  }
+}
+
+/* While it closes, the picture recedes and the chrome is gone at once. */
+.root[data-leaving] .video {
+  transform: scale(0.94);
+  opacity: 0.4;
+  transition:
+    transform 520ms var(--ease-cine),
+    opacity 520ms;
+}
+
+.root[data-leaving] .top,
+.root[data-leaving] .bottom,
+.root[data-leaving] .osd {
+  opacity: 0;
+  transition: opacity 160ms;
+}
+
+.root[data-shown] {
+  cursor: default;
+}
+
+.video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transform: scale(1.06);
+  /* Gone at once on a zap; comes up slowly when the curtain lifts. */
+  transition:
+    opacity 200ms,
+    transform 200ms;
+}
+
+.root[data-lifted] .video {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 1400ms var(--ease-cine),
+    transform 1800ms var(--ease-cine);
+}
+
+/* The channel's colour rises from under the controls. */
+.glow {
+  position: absolute;
+  inset: auto 0 0;
+  height: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 90% at 30% 100%, color-mix(in oklab, var(--tone) 40%, transparent), transparent 70%),
+    linear-gradient(transparent, rgb(0 0 0 / 0.75));
+  opacity: 0;
+  transition: opacity 500ms;
+}
+
+.root[data-shown] .glow {
+  opacity: 1;
+}
+
+/* ---------- Curtain: lights down until the picture comes ---------- */
+.curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #000;
+  transition:
+    opacity 800ms var(--ease-cine),
+    transform 900ms var(--ease-cine),
+    visibility 0s linear 900ms;
+}
+
+.root[data-lifted] .curtain {
+  opacity: 0;
+  transform: scale(1.05);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The channel's colour breathes behind the logo while it loads. */
+.curtainAura {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(70vw, 760px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--tone) 34%, transparent), transparent);
+  transform: translate(-50%, -50%);
+  animation: aura 2.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes aura {
+  from {
+    opacity: 0.45;
+    transform: translate(-50%, -50%) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+/* The film player's opening: the mark comes into focus, like a lens. */
+.curtainMark {
+  position: relative;
+  height: clamp(88px, 14vh, 136px);
+  display: grid;
+  place-items: center;
+  animation: lens 1300ms var(--ease-cine) 180ms both;
+}
+
+.curtainMark img {
+  height: 100%;
+  width: auto;
+  min-width: 108px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 40px rgb(0 0 0 / 0.7));
+}
+
+.curtainMark b {
+  font-size: clamp(64px, 10vh, 96px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--tone);
+}
+
+@keyframes lens {
+  from {
+    opacity: 0;
+    transform: scale(1.14);
+    filter: blur(16px);
+  }
+}
+
+.curtainChannel {
+  position: relative;
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  animation: rise 800ms var(--ease-cine) 520ms both;
+}
+
+.curtainTitle {
+  position: relative;
+  max-width: 60ch;
+  padding: 0 24px;
+  font-size: clamp(1.25rem, 2.2vw, 1.875rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-align: center;
+  animation: rise 800ms var(--ease-cine) 680ms both;
+}
+
+/* The line advances while the stream gets ready and completes when it is. */
+.curtainLine {
+  position: relative;
+  width: 200px;
+  height: 2px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.12);
+  animation: rise 700ms var(--ease-cine) 820ms both;
+}
+
+.curtainLine span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tone);
+  transform-origin: left;
+  transform: scaleX(0.88);
+  animation: load 7s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+}
+
+@keyframes load {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.curtain[data-ready] .curtainLine span {
+  animation: none;
+  transform: scaleX(1);
+  transition: transform 300ms var(--ease-cine);
+}
+
+.curtainWait {
+  position: relative;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  animation: rise 500ms var(--ease-cine) both;
+}
+
+.curtainError {
+  position: relative;
+  max-width: 46ch;
+  margin-top: 8px;
+  padding: 0 24px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-secondary);
+  animation: rise 500ms var(--ease-cine) both;
+}
+
+/* Before the picture: the way out and the channel menu stay at hand. */
+.earlyTools {
+  position: absolute;
+  top: 24px;
+  right: 28px;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+  animation: rise 600ms var(--ease-cine) 900ms both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ---------- Chrome ---------- */
+.top,
+.bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 460ms,
+    transform 600ms var(--ease-cine);
+}
+
+.top {
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 26px 32px 60px;
+  background: linear-gradient(rgb(0 0 0 / 0.6), transparent);
+  transform: translateY(-12px);
+}
+
+.bottom {
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 32px 24px;
+  transform: translateY(14px);
+}
+
+.root[data-shown] .top,
+.root[data-shown] .bottom {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* The badge stays even when the chrome rests: it is the live signal. */
+.root[data-lifted]:not([data-shown]) .top {
+  opacity: 1;
+  transform: none;
+  background: none;
+}
+
+.root:not([data-shown]) .channel,
+.root:not([data-shown]) .close {
+  opacity: 0;
+}
+
+/* ---------- The badge ---------- */
+.badge {
+  position: relative;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--live);
+  box-shadow:
+    0 10px 30px -8px color-mix(in oklab, var(--live) 70%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+  cursor: default;
+  /* Lands as the curtain lifts: wipes in from its left edge, then settles. */
+  animation: badge-in 900ms var(--ease-snap) 350ms both;
+  transition:
+    background 400ms,
+    box-shadow 400ms,
+    padding 400ms var(--ease-cine);
+}
+
+@keyframes badge-in {
+  0% {
+    clip-path: inset(0 100% 0 0 round 12px);
+    transform: translateX(-10px);
+  }
+  60% {
+    clip-path: inset(0 0 0 0 round 12px);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 12px);
+    transform: none;
+  }
+}
+
+/* A light sweep crosses the badge once it has landed, then every few seconds. */
+.badge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.35) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: sheen 5s var(--ease-cine) 1200ms infinite;
+  pointer-events: none;
+}
+
+@keyframes sheen {
+  0%,
+  70% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+.badgeDot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* Rings leave the dot like a broadcast signal. */
+.badgeDot::before,
+.badgeDot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  animation: ring 2s var(--ease-cine) infinite;
+}
+
+.badgeDot::after {
+  animation-delay: 1s;
+}
+
+@keyframes ring {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+.badgeText {
+  animation: rise 500ms var(--ease-cine) 650ms both;
+}
+
+.badgeLag {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+}
+
+/* Behind live: grey, no rings, and a way back on hover. */
+.badge[data-behind] {
+  background: rgb(40 40 44 / 0.85);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+}
+
+.badge[data-behind] .badgeDot {
+  background: rgb(255 255 255 / 0.5);
+}
+
+.badge[data-behind] .badgeDot::before,
+.badge[data-behind] .badgeDot::after,
+.badge[data-behind]::after {
+  animation: none;
+  opacity: 0;
+}
+
+.badgeBack {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
+  background: var(--live);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 380ms var(--ease-cine);
+}
+
+.badge[data-behind]:hover .badgeBack,
+.badge[data-behind]:focus-visible .badgeBack {
+  clip-path: inset(0 0 0 0);
+}
+
+/* ---------- Channel ---------- */
+.channel {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: opacity 400ms;
+}
+
+.channelMark {
+  flex: none;
+  width: 52px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0a0a0b;
+  background: color-mix(in oklab, var(--tone) 20%, rgb(16 16 18 / 0.8));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.channelMark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.channelText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+
+.channelText b {
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+
+.channelText small {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.close {
+  margin-left: auto;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(255 255 255 / 0.1);
+  transition:
+    background 200ms,
+    transform 300ms var(--ease-cine),
+    opacity 400ms;
+}
+
+.close:hover {
+  background: rgb(255 255 255 / 0.2);
+  transform: rotate(90deg);
+}
+
+/* ---------- Programme ---------- */
+.now {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 70ch;
+}
+
+.nowTitle {
+  font-size: clamp(1.4rem, 2.2vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 20px rgb(0 0 0 / 0.6);
+}
+
+.nowSub {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.trackEdge,
+.trackFill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left;
+  transition: transform 500ms linear;
+}
+
+/* What has aired so far; the fill is where the picture is. */
+.trackEdge {
+  background: rgb(255 255 255 / 0.28);
+}
+
+.trackFill {
+  background: var(--live);
+}
+
+.trackHead {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--live) 45%, transparent);
+  transform: translate(-50%, -50%);
+  transition: left 500ms linear;
+}
+
+/* ---------- Bar ---------- */
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.group {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ctl {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  transition:
+    background 200ms,
+    transform 200ms;
+}
+
+.ctl:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.ctl:active {
+  transform: scale(0.92);
+}
+
+/* Play ↔ pause, the film player's morph. */
+.playBtn {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 200ms var(--ease-cine);
+}
+
+.playBtn:hover {
+  transform: scale(1.06);
+}
+
+.morph {
+  position: relative;
+  width: 18px;
+  height: 20px;
+  margin-left: 3px;
+  color: #0a0a0b;
+  transition: margin 300ms var(--ease-cine);
+}
+
+.morph::before,
+.morph::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transition: clip-path 340ms var(--ease-cine);
+}
+
+.morph::before {
+  clip-path: polygon(0 0, 50% 25%, 50% 75%, 0 100%);
+}
+
+.morph::after {
+  clip-path: polygon(50% 25%, 100% 50%, 100% 50%, 50% 75%);
+}
+
+.playBtn[data-playing] .morph {
+  margin-left: 0;
+}
+
+.playBtn[data-playing] .morph::before {
+  clip-path: polygon(0 0, 34% 0, 34% 100%, 0 100%);
+}
+
+.playBtn[data-playing] .morph::after {
+  clip-path: polygon(66% 0, 100% 0, 100% 100%, 66% 100%);
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+}
+
+.volRange {
+  width: 0;
+  opacity: 0;
+  appearance: none;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #fff calc(var(--v) * 100%), rgb(255 255 255 / 0.2) 0);
+  transition:
+    width 300ms var(--ease-cine),
+    opacity 300ms;
+}
+
+.volume:hover .volRange,
+.volRange:focus-visible {
+  width: 96px;
+  opacity: 1;
+  margin: 0 8px;
+}
+
+.volRange::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.next {
+  margin-left: 12px;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
+.channelsBtn {
+  height: 42px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 14px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: #fff;
+  background: rgb(255 255 255 / 0.1);
+  transition: background 200ms;
+}
+
+.channelsBtn:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.channelsBtn[data-on] {
+  color: #0a0a0b;
+  background: #fff;
+}
+
+/* ---------- Zapping OSD ---------- */
+.osd {
+  position: absolute;
+  top: 110px;
+  right: 40px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+  animation: osd 2600ms var(--ease-cine) both;
+}
+
+.osdNum {
+  font-size: clamp(4rem, 9vw, 7rem);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  color: #fff;
+  text-shadow: 0 10px 40px rgb(0 0 0 / 0.6);
+}
+
+.osdName {
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+@keyframes osd {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+  14%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.ctl:focus-visible,
+.playBtn:focus-visible,
+.close:focus-visible,
+.badge:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .top {
+    padding: 18px 16px 40px;
+    gap: 12px;
+  }
+  .bottom {
+    padding: 0 16px 16px;
+  }
+  .channelText small,
+  .next {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge,
+  .badge::after,
+  .badgeDot::before,
+  .badgeDot::after,
+  .badgeText,
+  .root,
+  .curtainAura,
+  .curtainMark,
+  .curtainChannel,
+  .curtainTitle,
+  .curtainLine,
+  .curtainLine span,
+  .earlyTools,
+  .osd {
+    animation: none;
+  }
+  .video {
+    transform: none;
+  }
+}
+
+/* The browser started the picture without sound: one obvious way to get it. */
+.unmute {
+  position: absolute;
+  left: 50%;
+  bottom: 190px;
+  z-index: 6;
+  height: 44px;
+  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: #0a0a0b;
+  background: #fff;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.7);
+  transform: translateX(-50%);
+  animation: unmute-in 600ms var(--ease-snap) both;
+}
+
+@keyframes unmute-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px) scale(0.96);
+  }
+}
+
+/* A zap that failed (box busy…): said over the picture, then it stays until the next try. */
+.toast {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  z-index: 6;
+  max-width: min(560px, 86vw);
+  padding: 12px 18px;
+  border-radius: 14px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  text-align: center;
+  color: #fff;
+  background: rgb(16 16 18 / 0.85);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  transform: translateX(-50%);
+  animation: unmute-in 500ms var(--ease-snap) both;
+}

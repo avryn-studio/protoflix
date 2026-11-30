@@ -1,0 +1,10 @@
+{
+  "description": "A field the format does not know, to smuggle something past the checks.",
+  "code": "syntax",
+  "schema": true,
+  "graph": {
+    "format": 1,
+    "nodes": [ { "id": "ev", "card": "event.check", "script": "rm -rf /" } ],
+    "links": []
+  }
+}

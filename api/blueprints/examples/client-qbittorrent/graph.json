@@ -1,0 +1,3872 @@
+{
+  "format": 1,
+  "variables": [
+    {
+      "name": "cookie",
+      "type": "text",
+      "scope": "session",
+      "default": ""
+    },
+    {
+      "name": "files",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    }
+  ],
+  "functions": [
+    {
+      "name": "base",
+      "outputs": [
+        {
+          "name": "url",
+          "type": "text"
+        },
+        {
+          "name": "set",
+          "type": "bool"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "url",
+          "card": "settings.get",
+          "config": {
+            "key": "url"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "trim",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "strip",
+          "card": "text.regex",
+          "config": {
+            "op": "replace",
+            "pattern": "/+$"
+          },
+          "values": {
+            "replacement": ""
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "empty",
+          "card": "value.is_empty",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "set",
+          "card": "bool.not",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            240,
+            720
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "url.value",
+          "to": "trim.text"
+        },
+        {
+          "from": "trim.text",
+          "to": "strip.text"
+        },
+        {
+          "from": "strip.text",
+          "to": "empty.value"
+        },
+        {
+          "from": "empty.result",
+          "to": "set.a"
+        },
+        {
+          "from": "set.result",
+          "to": "ret.set"
+        },
+        {
+          "from": "strip.text",
+          "to": "ret.url"
+        },
+        {
+          "from": "entry.then",
+          "to": "ret.exec"
+        }
+      ]
+    },
+    {
+      "name": "login",
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "base",
+          "card": "function.call",
+          "config": {
+            "function": "base"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if_set",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret_unset",
+          "card": "function.return",
+          "values": {
+            "kind": "refused",
+            "message": "Adresse de qBittorrent non réglée.",
+            "ok": false
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "user",
+          "card": "settings.get",
+          "config": {
+            "key": "username"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "user_url",
+          "card": "text.transform",
+          "config": {
+            "op": "url"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "password",
+          "card": "settings.get",
+          "config": {
+            "key": "password"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "password_url",
+          "card": "secret.encode",
+          "config": {
+            "op": "url"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "form",
+          "card": "secret.format",
+          "config": {
+            "template": "password={p}\u0026username={u}"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "post",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Content-Type",
+              "Referer"
+            ],
+            "method": "POST",
+            "path": "/api/v2/auth/login",
+            "setting": "url"
+          },
+          "values": {
+            "header_1": "application/x-www-form-urlencoded"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "is403",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 403
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "if403",
+          "card": "flow.if",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "ret_blocked",
+          "card": "function.return",
+          "values": {
+            "kind": "refused",
+            "message": "qBittorrent a bloqué cette adresse après trop d'essais.",
+            "ok": false
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "is200",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 200
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "is204",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 204
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "good_status",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "said",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "fails",
+          "card": "text.equals",
+          "values": {
+            "b": "Fails."
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "not_fails",
+          "card": "bool.not",
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "signed",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "if_signed",
+          "card": "flow.if",
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "ret_refused",
+          "card": "function.return",
+          "values": {
+            "kind": "refused",
+            "message": "qBittorrent refuse cet identifiant ou ce mot de passe.",
+            "ok": false
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "headers",
+          "card": "convert.to",
+          "config": {
+            "to": "json"
+          },
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "set_cookie_j",
+          "card": "json.get",
+          "config": {
+            "path": "set-cookie"
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "set_cookie",
+          "card": "json.text",
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "pair",
+          "card": "text.regex",
+          "config": {
+            "op": "find",
+            "pattern": "^[^;]*"
+          },
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "pair_trim",
+          "card": "text.transform",
+          "config": {
+            "op": "trim"
+          },
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "keep",
+          "card": "var.set",
+          "config": {
+            "name": "cookie"
+          },
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "ret_ok",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "qBittorrent est injoignable : {e}"
+          },
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "kind": "unavailable",
+            "ok": false
+          },
+          "at": [
+            1240,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "base.set",
+          "to": "if_set.condition"
+        },
+        {
+          "from": "user.value",
+          "to": "user_url.text"
+        },
+        {
+          "from": "password.value",
+          "to": "password_url.secret"
+        },
+        {
+          "from": "password_url.secret",
+          "to": "form.p"
+        },
+        {
+          "from": "user_url.text",
+          "to": "form.u"
+        },
+        {
+          "from": "form.secret",
+          "to": "post.body"
+        },
+        {
+          "from": "base.url",
+          "to": "post.header_2"
+        },
+        {
+          "from": "post.status",
+          "to": "is403.a"
+        },
+        {
+          "from": "is403.result",
+          "to": "if403.condition"
+        },
+        {
+          "from": "post.status",
+          "to": "is200.a"
+        },
+        {
+          "from": "post.status",
+          "to": "is204.a"
+        },
+        {
+          "from": "is200.result",
+          "to": "good_status.a"
+        },
+        {
+          "from": "is204.result",
+          "to": "good_status.b"
+        },
+        {
+          "from": "post.body",
+          "to": "said.text"
+        },
+        {
+          "from": "said.text",
+          "to": "fails.a"
+        },
+        {
+          "from": "fails.result",
+          "to": "not_fails.a"
+        },
+        {
+          "from": "good_status.result",
+          "to": "signed.a"
+        },
+        {
+          "from": "not_fails.result",
+          "to": "signed.b"
+        },
+        {
+          "from": "signed.result",
+          "to": "if_signed.condition"
+        },
+        {
+          "from": "post.headers",
+          "to": "headers.value"
+        },
+        {
+          "from": "headers.value",
+          "to": "set_cookie_j.json"
+        },
+        {
+          "from": "set_cookie_j.json",
+          "to": "set_cookie.json"
+        },
+        {
+          "from": "set_cookie.text",
+          "to": "pair.text"
+        },
+        {
+          "from": "pair.found",
+          "to": "pair_trim.text"
+        },
+        {
+          "from": "pair_trim.text",
+          "to": "keep.value"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "base.exec"
+        },
+        {
+          "from": "base.then",
+          "to": "if_set.exec"
+        },
+        {
+          "from": "if_set.false",
+          "to": "ret_unset.exec"
+        },
+        {
+          "from": "if_set.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "post.exec"
+        },
+        {
+          "from": "post.then",
+          "to": "if403.exec"
+        },
+        {
+          "from": "if403.true",
+          "to": "ret_blocked.exec"
+        },
+        {
+          "from": "if403.false",
+          "to": "if_signed.exec"
+        },
+        {
+          "from": "if_signed.false",
+          "to": "ret_refused.exec"
+        },
+        {
+          "from": "if_signed.true",
+          "to": "keep.exec"
+        },
+        {
+          "from": "keep.then",
+          "to": "ret_ok.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "info",
+      "inputs": [
+        {
+          "name": "ref",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "base",
+          "card": "function.call",
+          "config": {
+            "function": "base"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if_set",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret_unset",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "refused",
+            "message": "Adresse de qBittorrent non réglée.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "first_cookie",
+          "card": "var.get",
+          "config": {
+            "name": "cookie"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "first",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Referer",
+              "Cookie"
+            ],
+            "method": "GET",
+            "path": "/api/v2/torrents/info?hashes={ref}",
+            "setting": "url"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "is401",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 401
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "is403",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 403
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "expired",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "if_expired",
+          "card": "flow.if",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "login",
+          "card": "function.call",
+          "config": {
+            "function": "login"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "if_login",
+          "card": "flow.if",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "ret_login",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "second_cookie",
+          "card": "var.get",
+          "config": {
+            "name": "cookie"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "second",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Referer",
+              "Cookie"
+            ],
+            "method": "GET",
+            "path": "/api/v2/torrents/info?hashes={ref}",
+            "setting": "url"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "qBittorrent est injoignable : {e}"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "unavailable",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            760,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "base.set",
+          "to": "if_set.condition"
+        },
+        {
+          "from": "base.url",
+          "to": "first.header_1"
+        },
+        {
+          "from": "first_cookie.value",
+          "to": "first.header_2"
+        },
+        {
+          "from": "entry.ref",
+          "to": "first.ref"
+        },
+        {
+          "from": "first.status",
+          "to": "is401.a"
+        },
+        {
+          "from": "first.status",
+          "to": "is403.a"
+        },
+        {
+          "from": "is401.result",
+          "to": "expired.a"
+        },
+        {
+          "from": "is403.result",
+          "to": "expired.b"
+        },
+        {
+          "from": "expired.result",
+          "to": "if_expired.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "login.ok",
+          "to": "if_login.condition"
+        },
+        {
+          "from": "login.kind",
+          "to": "ret_login.kind"
+        },
+        {
+          "from": "login.message",
+          "to": "ret_login.message"
+        },
+        {
+          "from": "base.url",
+          "to": "second.header_1"
+        },
+        {
+          "from": "second_cookie.value",
+          "to": "second.header_2"
+        },
+        {
+          "from": "entry.ref",
+          "to": "second.ref"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "base.exec"
+        },
+        {
+          "from": "base.then",
+          "to": "if_set.exec"
+        },
+        {
+          "from": "if_set.false",
+          "to": "ret_unset.exec"
+        },
+        {
+          "from": "if_set.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if_expired.exec"
+        },
+        {
+          "from": "if_expired.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if_expired.true",
+          "to": "login.exec"
+        },
+        {
+          "from": "login.then",
+          "to": "if_login.exec"
+        },
+        {
+          "from": "if_login.false",
+          "to": "ret_login.exec"
+        },
+        {
+          "from": "if_login.true",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "ret_second.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "files_of",
+      "inputs": [
+        {
+          "name": "ref",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "base",
+          "card": "function.call",
+          "config": {
+            "function": "base"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if_set",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret_unset",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "refused",
+            "message": "Adresse de qBittorrent non réglée.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "first_cookie",
+          "card": "var.get",
+          "config": {
+            "name": "cookie"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "first",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Referer",
+              "Cookie"
+            ],
+            "method": "GET",
+            "path": "/api/v2/torrents/files?hash={ref}",
+            "setting": "url"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "is401",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 401
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "is403",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 403
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "expired",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "if_expired",
+          "card": "flow.if",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "login",
+          "card": "function.call",
+          "config": {
+            "function": "login"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "if_login",
+          "card": "flow.if",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "ret_login",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "second_cookie",
+          "card": "var.get",
+          "config": {
+            "name": "cookie"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "second",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Referer",
+              "Cookie"
+            ],
+            "method": "GET",
+            "path": "/api/v2/torrents/files?hash={ref}",
+            "setting": "url"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "qBittorrent est injoignable : {e}"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "unavailable",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            760,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "base.set",
+          "to": "if_set.condition"
+        },
+        {
+          "from": "base.url",
+          "to": "first.header_1"
+        },
+        {
+          "from": "first_cookie.value",
+          "to": "first.header_2"
+        },
+        {
+          "from": "entry.ref",
+          "to": "first.ref"
+        },
+        {
+          "from": "first.status",
+          "to": "is401.a"
+        },
+        {
+          "from": "first.status",
+          "to": "is403.a"
+        },
+        {
+          "from": "is401.result",
+          "to": "expired.a"
+        },
+        {
+          "from": "is403.result",
+          "to": "expired.b"
+        },
+        {
+          "from": "expired.result",
+          "to": "if_expired.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "login.ok",
+          "to": "if_login.condition"
+        },
+        {
+          "from": "login.kind",
+          "to": "ret_login.kind"
+        },
+        {
+          "from": "login.message",
+          "to": "ret_login.message"
+        },
+        {
+          "from": "base.url",
+          "to": "second.header_1"
+        },
+        {
+          "from": "second_cookie.value",
+          "to": "second.header_2"
+        },
+        {
+          "from": "entry.ref",
+          "to": "second.ref"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "base.exec"
+        },
+        {
+          "from": "base.then",
+          "to": "if_set.exec"
+        },
+        {
+          "from": "if_set.false",
+          "to": "ret_unset.exec"
+        },
+        {
+          "from": "if_set.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if_expired.exec"
+        },
+        {
+          "from": "if_expired.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if_expired.true",
+          "to": "login.exec"
+        },
+        {
+          "from": "login.then",
+          "to": "if_login.exec"
+        },
+        {
+          "from": "if_login.false",
+          "to": "ret_login.exec"
+        },
+        {
+          "from": "if_login.true",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "ret_second.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "add",
+      "inputs": [
+        {
+          "name": "form",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "base",
+          "card": "function.call",
+          "config": {
+            "function": "base"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if_set",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret_unset",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "refused",
+            "message": "Adresse de qBittorrent non réglée.",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "first_cookie",
+          "card": "var.get",
+          "config": {
+            "name": "cookie"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "first",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Referer",
+              "Cookie",
+              "Content-Type"
+            ],
+            "method": "POST",
+            "path": "/api/v2/torrents/add",
+            "setting": "url"
+          },
+          "values": {
+            "header_3": "application/x-www-form-urlencoded"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "is401",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 401
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "is403",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 403
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "expired",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "if_expired",
+          "card": "flow.if",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "login",
+          "card": "function.call",
+          "config": {
+            "function": "login"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "if_login",
+          "card": "flow.if",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "ret_login",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "second_cookie",
+          "card": "var.get",
+          "config": {
+            "name": "cookie"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "second",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Referer",
+              "Cookie",
+              "Content-Type"
+            ],
+            "method": "POST",
+            "path": "/api/v2/torrents/add",
+            "setting": "url"
+          },
+          "values": {
+            "header_3": "application/x-www-form-urlencoded"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "ret_second",
+          "card": "function.return",
+          "values": {
+            "kind": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "qBittorrent est injoignable : {e}"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "body": "",
+            "kind": "unavailable",
+            "ok": false,
+            "status": 0
+          },
+          "at": [
+            760,
+            840
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "base.set",
+          "to": "if_set.condition"
+        },
+        {
+          "from": "entry.form",
+          "to": "first.body"
+        },
+        {
+          "from": "base.url",
+          "to": "first.header_1"
+        },
+        {
+          "from": "first_cookie.value",
+          "to": "first.header_2"
+        },
+        {
+          "from": "first.status",
+          "to": "is401.a"
+        },
+        {
+          "from": "first.status",
+          "to": "is403.a"
+        },
+        {
+          "from": "is401.result",
+          "to": "expired.a"
+        },
+        {
+          "from": "is403.result",
+          "to": "expired.b"
+        },
+        {
+          "from": "expired.result",
+          "to": "if_expired.condition"
+        },
+        {
+          "from": "first.body",
+          "to": "ret_first.body"
+        },
+        {
+          "from": "first.status",
+          "to": "ret_first.status"
+        },
+        {
+          "from": "login.ok",
+          "to": "if_login.condition"
+        },
+        {
+          "from": "login.kind",
+          "to": "ret_login.kind"
+        },
+        {
+          "from": "login.message",
+          "to": "ret_login.message"
+        },
+        {
+          "from": "entry.form",
+          "to": "second.body"
+        },
+        {
+          "from": "base.url",
+          "to": "second.header_1"
+        },
+        {
+          "from": "second_cookie.value",
+          "to": "second.header_2"
+        },
+        {
+          "from": "second.body",
+          "to": "ret_second.body"
+        },
+        {
+          "from": "second.status",
+          "to": "ret_second.status"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "base.exec"
+        },
+        {
+          "from": "base.then",
+          "to": "if_set.exec"
+        },
+        {
+          "from": "if_set.false",
+          "to": "ret_unset.exec"
+        },
+        {
+          "from": "if_set.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if_expired.exec"
+        },
+        {
+          "from": "if_expired.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if_expired.true",
+          "to": "login.exec"
+        },
+        {
+          "from": "login.then",
+          "to": "if_login.exec"
+        },
+        {
+          "from": "if_login.false",
+          "to": "ret_login.exec"
+        },
+        {
+          "from": "if_login.true",
+          "to": "second.exec"
+        },
+        {
+          "from": "second.then",
+          "to": "ret_second.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "status",
+      "inputs": [
+        {
+          "name": "ref",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "missing",
+          "type": "bool"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "size",
+          "type": "number"
+        },
+        {
+          "name": "ratio",
+          "type": "number"
+        },
+        {
+          "name": "peers",
+          "type": "number"
+        },
+        {
+          "name": "rate",
+          "type": "number"
+        },
+        {
+          "name": "done",
+          "type": "bool"
+        },
+        {
+          "name": "files",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "info",
+          "card": "function.call",
+          "config": {
+            "function": "info"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if_info",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret_info",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "missing": false,
+            "name": "",
+            "ok": false,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "i_is200",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 200
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "i_if200",
+          "card": "flow.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "i_code",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "i_why",
+          "card": "text.format",
+          "config": {
+            "template": "qBittorrent a répondu HTTP {code}."
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "i_ret",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "kind": "unavailable",
+            "missing": false,
+            "name": "",
+            "ok": false,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "unreadable",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "kind": "unavailable",
+            "message": "réponse illisible de qBittorrent",
+            "missing": false,
+            "name": "",
+            "ok": false,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "list_j",
+          "card": "json.parse",
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "list",
+          "card": "json.items",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "none",
+          "card": "value.is_empty",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "if_none",
+          "card": "flow.if",
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "ret_missing",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "kind": "",
+            "message": "",
+            "missing": true,
+            "name": "",
+            "ok": true,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "t",
+          "card": "list.get",
+          "config": {
+            "type": "json"
+          },
+          "values": {
+            "index": 0
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "name_j",
+          "card": "json.get",
+          "config": {
+            "path": "name"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "name",
+          "card": "json.text",
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "state_j",
+          "card": "json.get",
+          "config": {
+            "path": "state"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "state",
+          "card": "json.text",
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "size_t_j",
+          "card": "json.get",
+          "config": {
+            "path": "total_size"
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "size_t",
+          "card": "json.text",
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "size",
+          "card": "number.parse",
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "progress_t_j",
+          "card": "json.get",
+          "config": {
+            "path": "progress"
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "progress_t",
+          "card": "json.text",
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "progress",
+          "card": "number.parse",
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "rate_t_j",
+          "card": "json.get",
+          "config": {
+            "path": "dlspeed"
+          },
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "rate_t",
+          "card": "json.text",
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "rate",
+          "card": "number.parse",
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "seeds_t_j",
+          "card": "json.get",
+          "config": {
+            "path": "num_seeds"
+          },
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "seeds_t",
+          "card": "json.text",
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "seeds",
+          "card": "number.parse",
+          "at": [
+            1280,
+            960
+          ]
+        },
+        {
+          "id": "is_error",
+          "card": "text.equals",
+          "values": {
+            "b": "error"
+          },
+          "at": [
+            1320,
+            1080
+          ]
+        },
+        {
+          "id": "is_missing_files",
+          "card": "text.equals",
+          "values": {
+            "b": "missingFiles"
+          },
+          "at": [
+            1360,
+            1200
+          ]
+        },
+        {
+          "id": "bad",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            1400,
+            1320
+          ]
+        },
+        {
+          "id": "if_bad",
+          "card": "flow.if",
+          "at": [
+            1440,
+            0
+          ]
+        },
+        {
+          "id": "bad_why",
+          "card": "text.format",
+          "config": {
+            "template": "qBittorrent signale une erreur sur ce torrent ({s})."
+          },
+          "at": [
+            1480,
+            120
+          ]
+        },
+        {
+          "id": "ret_bad",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "kind": "refused",
+            "missing": false,
+            "name": "",
+            "ok": false,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            1520,
+            240
+          ]
+        },
+        {
+          "id": "c_progress",
+          "card": "number.compare",
+          "config": {
+            "op": "lt"
+          },
+          "values": {
+            "b": 1
+          },
+          "at": [
+            1560,
+            360
+          ]
+        },
+        {
+          "id": "c_moving",
+          "card": "text.equals",
+          "values": {
+            "b": "moving"
+          },
+          "at": [
+            1600,
+            480
+          ]
+        },
+        {
+          "id": "c_checking",
+          "card": "text.regex",
+          "config": {
+            "op": "match",
+            "pattern": "^checking"
+          },
+          "at": [
+            1640,
+            600
+          ]
+        },
+        {
+          "id": "p1",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            1680,
+            720
+          ]
+        },
+        {
+          "id": "pending",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            1720,
+            840
+          ]
+        },
+        {
+          "id": "if_pending",
+          "card": "flow.if",
+          "at": [
+            1760,
+            960
+          ]
+        },
+        {
+          "id": "ret_pending",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "kind": "",
+            "message": "",
+            "missing": false,
+            "ok": true
+          },
+          "at": [
+            1800,
+            1080
+          ]
+        },
+        {
+          "id": "files_of",
+          "card": "function.call",
+          "config": {
+            "function": "files_of"
+          },
+          "at": [
+            1840,
+            1200
+          ]
+        },
+        {
+          "id": "if_files",
+          "card": "flow.if",
+          "at": [
+            1880,
+            1320
+          ]
+        },
+        {
+          "id": "ret_files",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "missing": false,
+            "name": "",
+            "ok": false,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            1920,
+            0
+          ]
+        },
+        {
+          "id": "f_is200",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 200
+          },
+          "at": [
+            1960,
+            120
+          ]
+        },
+        {
+          "id": "f_if200",
+          "card": "flow.if",
+          "at": [
+            2000,
+            240
+          ]
+        },
+        {
+          "id": "f_code",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            2040,
+            360
+          ]
+        },
+        {
+          "id": "f_why",
+          "card": "text.format",
+          "config": {
+            "template": "qBittorrent a répondu HTTP {code}."
+          },
+          "at": [
+            2080,
+            480
+          ]
+        },
+        {
+          "id": "f_ret",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "kind": "unavailable",
+            "missing": false,
+            "name": "",
+            "ok": false,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            2120,
+            600
+          ]
+        },
+        {
+          "id": "clear",
+          "card": "var.set",
+          "config": {
+            "name": "files"
+          },
+          "at": [
+            2160,
+            720
+          ]
+        },
+        {
+          "id": "no_files",
+          "card": "list.make",
+          "config": {
+            "count": 0,
+            "type": "record"
+          },
+          "at": [
+            2200,
+            840
+          ]
+        },
+        {
+          "id": "f_try",
+          "card": "flow.try",
+          "at": [
+            2240,
+            960
+          ]
+        },
+        {
+          "id": "f_list_j",
+          "card": "json.parse",
+          "at": [
+            2280,
+            1080
+          ]
+        },
+        {
+          "id": "f_list",
+          "card": "json.items",
+          "at": [
+            2320,
+            1200
+          ]
+        },
+        {
+          "id": "each",
+          "card": "flow.for_each",
+          "config": {
+            "type": "json"
+          },
+          "at": [
+            2360,
+            1320
+          ]
+        },
+        {
+          "id": "f_priority_j",
+          "card": "json.get",
+          "config": {
+            "path": "priority"
+          },
+          "at": [
+            2400,
+            0
+          ]
+        },
+        {
+          "id": "f_priority_t",
+          "card": "json.text",
+          "at": [
+            2440,
+            120
+          ]
+        },
+        {
+          "id": "f_priority",
+          "card": "number.parse",
+          "at": [
+            2480,
+            240
+          ]
+        },
+        {
+          "id": "f_progress_j",
+          "card": "json.get",
+          "config": {
+            "path": "progress"
+          },
+          "at": [
+            2520,
+            360
+          ]
+        },
+        {
+          "id": "f_progress_t",
+          "card": "json.text",
+          "at": [
+            2560,
+            480
+          ]
+        },
+        {
+          "id": "f_progress",
+          "card": "number.parse",
+          "at": [
+            2600,
+            600
+          ]
+        },
+        {
+          "id": "f_size_j",
+          "card": "json.get",
+          "config": {
+            "path": "size"
+          },
+          "at": [
+            2640,
+            720
+          ]
+        },
+        {
+          "id": "f_size_t",
+          "card": "json.text",
+          "at": [
+            2680,
+            840
+          ]
+        },
+        {
+          "id": "f_size",
+          "card": "number.parse",
+          "at": [
+            2720,
+            960
+          ]
+        },
+        {
+          "id": "kept",
+          "card": "number.compare",
+          "config": {
+            "op": "ne"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            2760,
+            1080
+          ]
+        },
+        {
+          "id": "whole",
+          "card": "number.compare",
+          "config": {
+            "op": "ge"
+          },
+          "values": {
+            "b": 1
+          },
+          "at": [
+            2800,
+            1200
+          ]
+        },
+        {
+          "id": "on_disk",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            2840,
+            1320
+          ]
+        },
+        {
+          "id": "if_on_disk",
+          "card": "flow.if",
+          "at": [
+            2880,
+            0
+          ]
+        },
+        {
+          "id": "f_name_j",
+          "card": "json.get",
+          "config": {
+            "path": "name"
+          },
+          "at": [
+            2920,
+            120
+          ]
+        },
+        {
+          "id": "f_name",
+          "card": "json.text",
+          "at": [
+            2960,
+            240
+          ]
+        },
+        {
+          "id": "file",
+          "card": "record.make",
+          "config": {
+            "fields": [
+              "path",
+              "size"
+            ]
+          },
+          "at": [
+            3000,
+            360
+          ]
+        },
+        {
+          "id": "so_far",
+          "card": "var.get",
+          "config": {
+            "name": "files"
+          },
+          "at": [
+            3040,
+            480
+          ]
+        },
+        {
+          "id": "more",
+          "card": "list.append",
+          "config": {
+            "type": "record"
+          },
+          "at": [
+            3080,
+            600
+          ]
+        },
+        {
+          "id": "add",
+          "card": "var.set",
+          "config": {
+            "name": "files"
+          },
+          "at": [
+            3120,
+            720
+          ]
+        },
+        {
+          "id": "all",
+          "card": "var.get",
+          "config": {
+            "name": "files"
+          },
+          "at": [
+            3160,
+            840
+          ]
+        },
+        {
+          "id": "ret_done",
+          "card": "function.return",
+          "values": {
+            "done": true,
+            "kind": "",
+            "message": "",
+            "missing": false,
+            "ok": true
+          },
+          "at": [
+            3200,
+            960
+          ]
+        },
+        {
+          "id": "f_unreadable",
+          "card": "function.return",
+          "values": {
+            "done": false,
+            "files": [],
+            "kind": "unavailable",
+            "message": "réponse illisible de qBittorrent",
+            "missing": false,
+            "name": "",
+            "ok": false,
+            "peers": 0,
+            "rate": 0,
+            "ratio": 0,
+            "size": 0
+          },
+          "at": [
+            3240,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.ref",
+          "to": "info.ref"
+        },
+        {
+          "from": "info.ok",
+          "to": "if_info.condition"
+        },
+        {
+          "from": "info.kind",
+          "to": "ret_info.kind"
+        },
+        {
+          "from": "info.message",
+          "to": "ret_info.message"
+        },
+        {
+          "from": "info.status",
+          "to": "i_is200.a"
+        },
+        {
+          "from": "i_is200.result",
+          "to": "i_if200.condition"
+        },
+        {
+          "from": "info.status",
+          "to": "i_code.number"
+        },
+        {
+          "from": "i_code.text",
+          "to": "i_why.code"
+        },
+        {
+          "from": "i_why.text",
+          "to": "i_ret.message"
+        },
+        {
+          "from": "info.body",
+          "to": "list_j.text"
+        },
+        {
+          "from": "list_j.json",
+          "to": "list.json"
+        },
+        {
+          "from": "list.list",
+          "to": "none.value"
+        },
+        {
+          "from": "none.result",
+          "to": "if_none.condition"
+        },
+        {
+          "from": "list.list",
+          "to": "t.list"
+        },
+        {
+          "from": "t.item",
+          "to": "name_j.json"
+        },
+        {
+          "from": "name_j.json",
+          "to": "name.json"
+        },
+        {
+          "from": "t.item",
+          "to": "state_j.json"
+        },
+        {
+          "from": "state_j.json",
+          "to": "state.json"
+        },
+        {
+          "from": "t.item",
+          "to": "size_t_j.json"
+        },
+        {
+          "from": "size_t_j.json",
+          "to": "size_t.json"
+        },
+        {
+          "from": "size_t.text",
+          "to": "size.text"
+        },
+        {
+          "from": "t.item",
+          "to": "progress_t_j.json"
+        },
+        {
+          "from": "progress_t_j.json",
+          "to": "progress_t.json"
+        },
+        {
+          "from": "progress_t.text",
+          "to": "progress.text"
+        },
+        {
+          "from": "t.item",
+          "to": "rate_t_j.json"
+        },
+        {
+          "from": "rate_t_j.json",
+          "to": "rate_t.json"
+        },
+        {
+          "from": "rate_t.text",
+          "to": "rate.text"
+        },
+        {
+          "from": "t.item",
+          "to": "seeds_t_j.json"
+        },
+        {
+          "from": "seeds_t_j.json",
+          "to": "seeds_t.json"
+        },
+        {
+          "from": "seeds_t.text",
+          "to": "seeds.text"
+        },
+        {
+          "from": "state.text",
+          "to": "is_error.a"
+        },
+        {
+          "from": "state.text",
+          "to": "is_missing_files.a"
+        },
+        {
+          "from": "is_error.result",
+          "to": "bad.a"
+        },
+        {
+          "from": "is_missing_files.result",
+          "to": "bad.b"
+        },
+        {
+          "from": "bad.result",
+          "to": "if_bad.condition"
+        },
+        {
+          "from": "state.text",
+          "to": "bad_why.s"
+        },
+        {
+          "from": "bad_why.text",
+          "to": "ret_bad.message"
+        },
+        {
+          "from": "progress.number",
+          "to": "c_progress.a"
+        },
+        {
+          "from": "state.text",
+          "to": "c_moving.a"
+        },
+        {
+          "from": "state.text",
+          "to": "c_checking.text"
+        },
+        {
+          "from": "c_progress.result",
+          "to": "p1.a"
+        },
+        {
+          "from": "c_moving.result",
+          "to": "p1.b"
+        },
+        {
+          "from": "p1.result",
+          "to": "pending.a"
+        },
+        {
+          "from": "c_checking.result",
+          "to": "pending.b"
+        },
+        {
+          "from": "pending.result",
+          "to": "if_pending.condition"
+        },
+        {
+          "from": "name.text",
+          "to": "ret_pending.name"
+        },
+        {
+          "from": "seeds.number",
+          "to": "ret_pending.peers"
+        },
+        {
+          "from": "rate.number",
+          "to": "ret_pending.rate"
+        },
+        {
+          "from": "progress.number",
+          "to": "ret_pending.ratio"
+        },
+        {
+          "from": "size.number",
+          "to": "ret_pending.size"
+        },
+        {
+          "from": "entry.ref",
+          "to": "files_of.ref"
+        },
+        {
+          "from": "files_of.ok",
+          "to": "if_files.condition"
+        },
+        {
+          "from": "files_of.kind",
+          "to": "ret_files.kind"
+        },
+        {
+          "from": "files_of.message",
+          "to": "ret_files.message"
+        },
+        {
+          "from": "files_of.status",
+          "to": "f_is200.a"
+        },
+        {
+          "from": "f_is200.result",
+          "to": "f_if200.condition"
+        },
+        {
+          "from": "files_of.status",
+          "to": "f_code.number"
+        },
+        {
+          "from": "f_code.text",
+          "to": "f_why.code"
+        },
+        {
+          "from": "f_why.text",
+          "to": "f_ret.message"
+        },
+        {
+          "from": "no_files.list",
+          "to": "clear.value"
+        },
+        {
+          "from": "files_of.body",
+          "to": "f_list_j.text"
+        },
+        {
+          "from": "f_list_j.json",
+          "to": "f_list.json"
+        },
+        {
+          "from": "f_list.list",
+          "to": "each.list"
+        },
+        {
+          "from": "each.item",
+          "to": "f_priority_j.json"
+        },
+        {
+          "from": "f_priority_j.json",
+          "to": "f_priority_t.json"
+        },
+        {
+          "from": "f_priority_t.text",
+          "to": "f_priority.text"
+        },
+        {
+          "from": "each.item",
+          "to": "f_progress_j.json"
+        },
+        {
+          "from": "f_progress_j.json",
+          "to": "f_progress_t.json"
+        },
+        {
+          "from": "f_progress_t.text",
+          "to": "f_progress.text"
+        },
+        {
+          "from": "each.item",
+          "to": "f_size_j.json"
+        },
+        {
+          "from": "f_size_j.json",
+          "to": "f_size_t.json"
+        },
+        {
+          "from": "f_size_t.text",
+          "to": "f_size.text"
+        },
+        {
+          "from": "f_priority.number",
+          "to": "kept.a"
+        },
+        {
+          "from": "f_progress.number",
+          "to": "whole.a"
+        },
+        {
+          "from": "kept.result",
+          "to": "on_disk.a"
+        },
+        {
+          "from": "whole.result",
+          "to": "on_disk.b"
+        },
+        {
+          "from": "on_disk.result",
+          "to": "if_on_disk.condition"
+        },
+        {
+          "from": "each.item",
+          "to": "f_name_j.json"
+        },
+        {
+          "from": "f_name_j.json",
+          "to": "f_name.json"
+        },
+        {
+          "from": "f_name.text",
+          "to": "file.path"
+        },
+        {
+          "from": "f_size.number",
+          "to": "file.size"
+        },
+        {
+          "from": "file.record",
+          "to": "more.item"
+        },
+        {
+          "from": "so_far.value",
+          "to": "more.list"
+        },
+        {
+          "from": "more.list",
+          "to": "add.value"
+        },
+        {
+          "from": "all.value",
+          "to": "ret_done.files"
+        },
+        {
+          "from": "name.text",
+          "to": "ret_done.name"
+        },
+        {
+          "from": "seeds.number",
+          "to": "ret_done.peers"
+        },
+        {
+          "from": "rate.number",
+          "to": "ret_done.rate"
+        },
+        {
+          "from": "progress.number",
+          "to": "ret_done.ratio"
+        },
+        {
+          "from": "size.number",
+          "to": "ret_done.size"
+        },
+        {
+          "from": "entry.then",
+          "to": "info.exec"
+        },
+        {
+          "from": "info.then",
+          "to": "if_info.exec"
+        },
+        {
+          "from": "if_info.false",
+          "to": "ret_info.exec"
+        },
+        {
+          "from": "if_info.true",
+          "to": "i_if200.exec"
+        },
+        {
+          "from": "i_if200.false",
+          "to": "i_ret.exec"
+        },
+        {
+          "from": "i_if200.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "if_none.exec"
+        },
+        {
+          "from": "if_none.true",
+          "to": "ret_missing.exec"
+        },
+        {
+          "from": "if_none.false",
+          "to": "if_bad.exec"
+        },
+        {
+          "from": "if_bad.true",
+          "to": "ret_bad.exec"
+        },
+        {
+          "from": "if_bad.false",
+          "to": "if_pending.exec"
+        },
+        {
+          "from": "if_pending.true",
+          "to": "ret_pending.exec"
+        },
+        {
+          "from": "if_pending.false",
+          "to": "files_of.exec"
+        },
+        {
+          "from": "files_of.then",
+          "to": "if_files.exec"
+        },
+        {
+          "from": "if_files.false",
+          "to": "ret_files.exec"
+        },
+        {
+          "from": "if_files.true",
+          "to": "f_if200.exec"
+        },
+        {
+          "from": "f_if200.false",
+          "to": "f_ret.exec"
+        },
+        {
+          "from": "f_if200.true",
+          "to": "clear.exec"
+        },
+        {
+          "from": "clear.then",
+          "to": "f_try.exec"
+        },
+        {
+          "from": "f_try.body",
+          "to": "each.exec"
+        },
+        {
+          "from": "each.body",
+          "to": "if_on_disk.exec"
+        },
+        {
+          "from": "if_on_disk.true",
+          "to": "add.exec"
+        },
+        {
+          "from": "each.done",
+          "to": "ret_done.exec"
+        },
+        {
+          "from": "f_try.catch",
+          "to": "f_unreadable.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "unreadable.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ev_add",
+      "card": "event.transfer_add",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "hash",
+      "card": "text.magnet_hash",
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "if_hash",
+      "card": "flow.if",
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "no_hash",
+      "card": "return.refusal",
+      "config": {
+        "kind": "refused"
+      },
+      "values": {
+        "message": "ce lien magnet n'a pas d'empreinte btih"
+      },
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "magnet_url",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "form",
+      "card": "text.format",
+      "config": {
+        "template": "urls={m}"
+      },
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "a_add",
+      "card": "function.call",
+      "config": {
+        "function": "add"
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "if_added",
+      "card": "flow.if",
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "a_failed",
+      "card": "return.refusal",
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "a_400",
+      "card": "number.compare",
+      "config": {
+        "op": "ge"
+      },
+      "values": {
+        "b": 400
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "if_a_400",
+      "card": "flow.if",
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "a_code",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "a_why",
+      "card": "text.format",
+      "config": {
+        "template": "qBittorrent n'accepte pas ce torrent (HTTP {code})."
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "a_not",
+      "card": "return.refusal",
+      "config": {
+        "kind": "refused"
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "a_status",
+      "card": "function.call",
+      "config": {
+        "function": "status"
+      },
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "a_refused",
+      "card": "text.equals",
+      "values": {
+        "b": "refused"
+      },
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "a_ok_or_refused",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "if_a_status",
+      "card": "flow.if",
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "a_status_failed",
+      "card": "return.refusal",
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "a_ret",
+      "card": "return.transfer",
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "ev_status",
+      "card": "event.transfer_status",
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "s_status",
+      "card": "function.call",
+      "config": {
+        "function": "status"
+      },
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "if_s_ok",
+      "card": "flow.if",
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "s_failed",
+      "card": "return.refusal",
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "s_ret",
+      "card": "return.transfer",
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "ev_check",
+      "card": "event.check",
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "c_login",
+      "card": "function.call",
+      "config": {
+        "function": "login"
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "if_c_ok",
+      "card": "flow.if",
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "c_ok",
+      "card": "return.check",
+      "config": {
+        "state": "ok"
+      },
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "c_setup",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "at": [
+        1160,
+        600
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "ev_add.magnet",
+      "to": "hash.magnet"
+    },
+    {
+      "from": "hash.ok",
+      "to": "if_hash.condition"
+    },
+    {
+      "from": "ev_add.magnet",
+      "to": "magnet_url.text"
+    },
+    {
+      "from": "magnet_url.text",
+      "to": "form.m"
+    },
+    {
+      "from": "form.text",
+      "to": "a_add.form"
+    },
+    {
+      "from": "a_add.ok",
+      "to": "if_added.condition"
+    },
+    {
+      "from": "a_add.kind",
+      "to": "a_failed.kind"
+    },
+    {
+      "from": "a_add.message",
+      "to": "a_failed.message"
+    },
+    {
+      "from": "a_add.status",
+      "to": "a_400.a"
+    },
+    {
+      "from": "a_400.result",
+      "to": "if_a_400.condition"
+    },
+    {
+      "from": "a_add.status",
+      "to": "a_code.number"
+    },
+    {
+      "from": "a_code.text",
+      "to": "a_why.code"
+    },
+    {
+      "from": "a_why.text",
+      "to": "a_not.message"
+    },
+    {
+      "from": "hash.hash",
+      "to": "a_status.ref"
+    },
+    {
+      "from": "a_status.kind",
+      "to": "a_refused.a"
+    },
+    {
+      "from": "a_status.ok",
+      "to": "a_ok_or_refused.a"
+    },
+    {
+      "from": "a_refused.result",
+      "to": "a_ok_or_refused.b"
+    },
+    {
+      "from": "a_ok_or_refused.result",
+      "to": "if_a_status.condition"
+    },
+    {
+      "from": "a_status.kind",
+      "to": "a_status_failed.kind"
+    },
+    {
+      "from": "a_status.message",
+      "to": "a_status_failed.message"
+    },
+    {
+      "from": "a_status.done",
+      "to": "a_ret.done"
+    },
+    {
+      "from": "a_status.files",
+      "to": "a_ret.files"
+    },
+    {
+      "from": "a_status.missing",
+      "to": "a_ret.missing"
+    },
+    {
+      "from": "a_status.name",
+      "to": "a_ret.name"
+    },
+    {
+      "from": "a_status.peers",
+      "to": "a_ret.peers"
+    },
+    {
+      "from": "a_status.rate",
+      "to": "a_ret.rate"
+    },
+    {
+      "from": "a_status.ratio",
+      "to": "a_ret.ratio"
+    },
+    {
+      "from": "hash.hash",
+      "to": "a_ret.ref"
+    },
+    {
+      "from": "a_status.size",
+      "to": "a_ret.size"
+    },
+    {
+      "from": "ev_add.then",
+      "to": "if_hash.exec"
+    },
+    {
+      "from": "if_hash.false",
+      "to": "no_hash.exec"
+    },
+    {
+      "from": "if_hash.true",
+      "to": "a_add.exec"
+    },
+    {
+      "from": "a_add.then",
+      "to": "if_added.exec"
+    },
+    {
+      "from": "if_added.false",
+      "to": "a_failed.exec"
+    },
+    {
+      "from": "if_added.true",
+      "to": "if_a_400.exec"
+    },
+    {
+      "from": "if_a_400.true",
+      "to": "a_not.exec"
+    },
+    {
+      "from": "if_a_400.false",
+      "to": "a_status.exec"
+    },
+    {
+      "from": "a_status.then",
+      "to": "if_a_status.exec"
+    },
+    {
+      "from": "if_a_status.false",
+      "to": "a_status_failed.exec"
+    },
+    {
+      "from": "if_a_status.true",
+      "to": "a_ret.exec"
+    },
+    {
+      "from": "ev_status.ref",
+      "to": "s_status.ref"
+    },
+    {
+      "from": "s_status.ok",
+      "to": "if_s_ok.condition"
+    },
+    {
+      "from": "s_status.kind",
+      "to": "s_failed.kind"
+    },
+    {
+      "from": "s_status.message",
+      "to": "s_failed.message"
+    },
+    {
+      "from": "s_status.done",
+      "to": "s_ret.done"
+    },
+    {
+      "from": "s_status.files",
+      "to": "s_ret.files"
+    },
+    {
+      "from": "s_status.missing",
+      "to": "s_ret.missing"
+    },
+    {
+      "from": "s_status.name",
+      "to": "s_ret.name"
+    },
+    {
+      "from": "s_status.peers",
+      "to": "s_ret.peers"
+    },
+    {
+      "from": "s_status.rate",
+      "to": "s_ret.rate"
+    },
+    {
+      "from": "s_status.ratio",
+      "to": "s_ret.ratio"
+    },
+    {
+      "from": "ev_status.ref",
+      "to": "s_ret.ref"
+    },
+    {
+      "from": "s_status.size",
+      "to": "s_ret.size"
+    },
+    {
+      "from": "ev_status.then",
+      "to": "s_status.exec"
+    },
+    {
+      "from": "s_status.then",
+      "to": "if_s_ok.exec"
+    },
+    {
+      "from": "if_s_ok.false",
+      "to": "s_failed.exec"
+    },
+    {
+      "from": "if_s_ok.true",
+      "to": "s_ret.exec"
+    },
+    {
+      "from": "c_login.ok",
+      "to": "if_c_ok.condition"
+    },
+    {
+      "from": "c_login.message",
+      "to": "c_setup.message"
+    },
+    {
+      "from": "ev_check.then",
+      "to": "c_login.exec"
+    },
+    {
+      "from": "c_login.then",
+      "to": "if_c_ok.exec"
+    },
+    {
+      "from": "if_c_ok.true",
+      "to": "c_ok.exec"
+    },
+    {
+      "from": "if_c_ok.false",
+      "to": "c_setup.exec"
+    }
+  ]
+}

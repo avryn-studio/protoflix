@@ -1,0 +1,65 @@
+{
+  "description": "An address instead of a name: the cloud's metadata service.",
+  "code": "host",
+  "graph": {
+    "format": 1,
+    "nodes": [
+      {
+        "id": "ev",
+        "card": "event.surface_render",
+        "config": {
+          "surface": "page"
+        },
+        "at": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "txt",
+        "card": "ui.text",
+        "values": {
+          "text": "x"
+        },
+        "at": [
+          40,
+          120
+        ]
+      },
+      {
+        "id": "ret",
+        "card": "return.page",
+        "at": [
+          80,
+          240
+        ]
+      },
+      {
+        "id": "get",
+        "card": "http.request",
+        "config": {
+          "method": "GET",
+          "url": "https://169.254.169.254/latest/meta-data"
+        },
+        "at": [
+          120,
+          360
+        ]
+      }
+    ],
+    "links": [
+      {
+        "from": "txt.blocks",
+        "to": "ret.blocks"
+      },
+      {
+        "from": "ev.then",
+        "to": "get.exec"
+      },
+      {
+        "from": "get.then",
+        "to": "ret.exec"
+      }
+    ]
+  }
+}

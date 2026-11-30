@@ -1,0 +1,4497 @@
+{
+  "cards": [
+    {
+      "kind": "event.check",
+      "family": "event",
+      "label": {
+        "en": "When the module is checked",
+        "fr": "À la vérification du module"
+      },
+      "help": {
+        "en": "Ends with “Return the state”.",
+        "fr": "Se termine par « Rendre l'état ». Sans elle, le module est en bon état."
+      },
+      "event": true,
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.debrid_connect",
+      "family": "event",
+      "label": {
+        "en": "When the debrid account is linked",
+        "fr": "À la connexion au débrideur"
+      },
+      "help": {
+        "en": "The administrator links an account. Ends with “Return the account” and the token the server keeps, sealed.",
+        "fr": "L'administrateur relie son compte : identifiant et mot de passe. Se termine par « Rendre le compte » avec le jeton que le serveur gardera, chiffré."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "login",
+          "type": "text"
+        },
+        {
+          "name": "password",
+          "type": "secret"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.debrid_submit",
+      "family": "event",
+      "label": {
+        "en": "When a torrent is sent to the debrid service",
+        "fr": "À un torrent envoyé au débrideur"
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "token",
+          "type": "secret"
+        },
+        {
+          "name": "magnet",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.debrid_torrent",
+      "family": "event",
+      "label": {
+        "en": "When a debrid torrent is followed",
+        "fr": "Au suivi d'un torrent débridé"
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "token",
+          "type": "secret"
+        },
+        {
+          "name": "ref",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.debrid_unlock",
+      "family": "event",
+      "label": {
+        "en": "When a link is to be unlocked",
+        "fr": "À un lien à débrider"
+      },
+      "help": {
+        "en": "A host's link: ends with “Return the direct link”, which the server downloads itself.",
+        "fr": "Un lien d'hébergeur : se termine par « Rendre le lien direct », que le serveur télécharge lui-même."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "token",
+          "type": "secret"
+        },
+        {
+          "name": "link",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.downloads_route",
+      "family": "event",
+      "label": {
+        "en": "When a download's route is chosen",
+        "fr": "Au choix d'une route de téléchargement"
+      },
+      "help": {
+        "en": "A link or a magnet added without a route, and what is possible. Ends with “Return the route”.",
+        "fr": "Un lien (kind « url ») ou un magnet (« magnet ») ajouté sans route choisie, et ce qui est possible : un débrideur relié, ce que l'administrateur lui confie, un client. « hoster » dit que le débrideur compte la machine du lien parmi les hébergeurs qu'il débride. Se termine par « Rendre la route » : direct, debrid ou client. Le serveur garde toutes ses vérifications, et décide lui-même si le graphe ne répond pas en 10 s."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        },
+        {
+          "name": "debrid",
+          "type": "bool"
+        },
+        {
+          "name": "route_torrents",
+          "type": "bool"
+        },
+        {
+          "name": "route_hosters",
+          "type": "bool"
+        },
+        {
+          "name": "client",
+          "type": "bool"
+        },
+        {
+          "name": "hoster",
+          "type": "bool"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.metadata_details",
+      "family": "event",
+      "label": {
+        "en": "When a work's details are asked",
+        "fr": "Au détail d'une fiche"
+      },
+      "help": {
+        "en": "La fiche complète : titres, résumé, âge, genres, identifiants, images, distribution, saga. Se termine par « Rendre la fiche ».",
+        "fr": "La fiche complète : titres, résumé, âge, genres, identifiants, images, distribution, saga. Se termine par « Rendre la fiche ». Les identifiants sont ceux de TMDB, que le catalogue garde. En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.metadata_find",
+      "family": "event",
+      "label": {
+        "en": "When a work is found by another id",
+        "fr": "À une fiche cherchée par un autre identifiant"
+      },
+      "help": {
+        "en": "Un identifiant IMDb ou TVDB (provider « imdb », « tvdb »), d'un NFO : l'identifiant de la fiche, ou rien. Se termine par « Rendre l'identifiant trouvé ».",
+        "fr": "Un identifiant IMDb ou TVDB (provider « imdb », « tvdb »), d'un NFO : l'identifiant de la fiche, ou rien. Se termine par « Rendre l'identifiant trouvé ». Les identifiants sont ceux de TMDB, que le catalogue garde. En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "provider",
+          "type": "text"
+        },
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.metadata_image",
+      "family": "event",
+      "label": {
+        "en": "When an image is asked",
+        "fr": "À une image demandée"
+      },
+      "help": {
+        "en": "Une image, par son chemin et sa taille (w500, original…). Se termine par « Rendre l'image » : le serveur vérifie que c'en est une, et la garde en cache.",
+        "fr": "Une image, par son chemin et sa taille (w500, original…). Se termine par « Rendre l'image » : le serveur vérifie que c'en est une, et la garde en cache. Les identifiants sont ceux de TMDB, que le catalogue garde. En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {
+          "name": "size",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.metadata_images",
+      "family": "event",
+      "label": {
+        "en": "When a work's images are listed",
+        "fr": "Aux images d'une fiche"
+      },
+      "help": {
+        "en": "Affiches, fonds et logos qu'elle pourrait montrer. Se termine par « Rendre des images ».",
+        "fr": "Affiches, fonds et logos qu'elle pourrait montrer. Se termine par « Rendre des images ». Les identifiants sont ceux de TMDB, que le catalogue garde. En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.metadata_search",
+      "family": "event",
+      "label": {
+        "en": "When a work is searched",
+        "fr": "À une recherche de fiche"
+      },
+      "help": {
+        "en": "Un film (kind « movie ») ou une série (« series »), par son titre et son année. Se termine par « Rendre des candidats ».",
+        "fr": "Un film (kind « movie ») ou une série (« series »), par son titre et son année. Se termine par « Rendre des candidats ». Les identifiants sont ceux de TMDB, que le catalogue garde. En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "year",
+          "type": "number"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.metadata_season",
+      "family": "event",
+      "label": {
+        "en": "When a season is asked",
+        "fr": "À une saison"
+      },
+      "help": {
+        "en": "Une saison d'une série : ses épisodes. Se termine par « Rendre la saison ».",
+        "fr": "Une saison d'une série : ses épisodes. Se termine par « Rendre la saison ». Les identifiants sont ceux de TMDB, que le catalogue garde. En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "series_id",
+          "type": "text"
+        },
+        {
+          "name": "number",
+          "type": "number"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.metadata_videos",
+      "family": "event",
+      "label": {
+        "en": "When a work's trailers are asked",
+        "fr": "Aux bandes-annonces d'une fiche"
+      },
+      "help": {
+        "en": "Les bandes-annonces et teasers sur YouTube. Se termine par « Rendre des vidéos ».",
+        "fr": "Les bandes-annonces et teasers sur YouTube. Se termine par « Rendre des vidéos ». Les identifiants sont ceux de TMDB, que le catalogue garde. En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.music_cover",
+      "family": "event",
+      "label": {
+        "en": "When a cover is asked",
+        "fr": "À une pochette demandée"
+      },
+      "help": {
+        "en": "A release or a release group, by its id. Ends with “Return the cover”.",
+        "fr": "Une parution (kind « release ») ou un groupe de parutions (« release-group »), par son identifiant. Se termine par « Rendre la pochette » : le serveur vérifie que c'est une image."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.music_search",
+      "family": "event",
+      "label": {
+        "en": "When an album is searched",
+        "fr": "À une recherche d'album"
+      },
+      "help": {
+        "en": "An album and its artist. Ends with “Return releases”. 45 s at most.",
+        "fr": "Un album et son artiste, d'une bibliothèque de musique. Se termine par « Rendre des parutions ». En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "album",
+          "type": "text"
+        },
+        {
+          "name": "artist",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.search",
+      "family": "event",
+      "label": {
+        "en": "When a search is made",
+        "fr": "À une recherche"
+      },
+      "help": {
+        "en": "The search of the downloads page: the text searched. Ends with “Return results”. 45 s at most.",
+        "fr": "La recherche de la page des téléchargements : le texte cherché. Se termine par « Rendre des résultats ». En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "query",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.settings_changed",
+      "family": "event",
+      "label": {
+        "en": "When the settings change",
+        "fr": "Au changement des réglages"
+      },
+      "event": true,
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.subtitles_fetch",
+      "family": "event",
+      "label": {
+        "en": "When a subtitle is asked for",
+        "fr": "À un sous-titre demandé"
+      },
+      "help": {
+        "en": "The id of a search result. Ends with “Return the subtitle file”: the server checks it and keeps it.",
+        "fr": "L'identifiant d'un résultat de la recherche. Se termine par « Rendre le fichier de sous-titres » : le serveur le vérifie et le garde."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.subtitles_search",
+      "family": "event",
+      "label": {
+        "en": "When subtitles are searched",
+        "fr": "À une recherche de sous-titres"
+      },
+      "help": {
+        "en": "For a film or an episode: its ids, title, year, the languages wanted, the file's hash. Ends with “Return subtitles”. 45 s at most.",
+        "fr": "Pour un film (kind « movie ») ou un épisode (« episode ») : ses identifiants, son titre, son année, les langues voulues (codes à deux lettres), l'empreinte du fichier. Se termine par « Rendre des sous-titres ». En 45 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "year",
+          "type": "number"
+        },
+        {
+          "name": "imdb_id",
+          "type": "text"
+        },
+        {
+          "name": "tmdb_id",
+          "type": "text"
+        },
+        {
+          "name": "parent_imdb_id",
+          "type": "text"
+        },
+        {
+          "name": "parent_tmdb_id",
+          "type": "text"
+        },
+        {
+          "name": "season",
+          "type": "number"
+        },
+        {
+          "name": "episode",
+          "type": "number"
+        },
+        {
+          "name": "languages",
+          "type": "list\u003ctext\u003e"
+        },
+        {
+          "name": "moviehash",
+          "type": "text"
+        },
+        {
+          "name": "file_name",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.surface_action",
+      "family": "event",
+      "label": {
+        "en": "When a surface action runs",
+        "fr": "À une action de surface"
+      },
+      "help": {
+        "en": "Ends with an action result.",
+        "fr": "Se termine par un résultat d'action : message, relecture, page, œuvre ou formulaire."
+      },
+      "event": true,
+      "config": [
+        {
+          "name": "surface",
+          "kind": "name",
+          "required": true
+        },
+        {
+          "name": "action",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "params",
+          "type": "record"
+        },
+        {
+          "name": "item",
+          "type": "item"
+        },
+        {
+          "name": "position_ms",
+          "type": "number"
+        },
+        {
+          "name": "locale",
+          "type": "text"
+        },
+        {
+          "name": "audience",
+          "type": "text"
+        },
+        {
+          "name": "values",
+          "type": "record"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.surface_render",
+      "family": "event",
+      "label": {
+        "en": "When a surface is shown",
+        "fr": "À l'affichage d'une surface"
+      },
+      "help": {
+        "en": "Ends with “Return a page”.",
+        "fr": "Se termine par « Rendre une page »."
+      },
+      "event": true,
+      "config": [
+        {
+          "name": "surface",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "params",
+          "type": "record"
+        },
+        {
+          "name": "item",
+          "type": "item"
+        },
+        {
+          "name": "position_ms",
+          "type": "number"
+        },
+        {
+          "name": "locale",
+          "type": "text"
+        },
+        {
+          "name": "audience",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.timer",
+      "family": "event",
+      "label": {
+        "en": "Every so often",
+        "fr": "À intervalle régulier"
+      },
+      "help": {
+        "en": "Every 15 minutes at least.",
+        "fr": "Toutes les 15 minutes au moins."
+      },
+      "event": true,
+      "config": [
+        {
+          "name": "every_min",
+          "kind": "int",
+          "required": true,
+          "min": 15,
+          "max": 10080
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.transfer_add",
+      "family": "event",
+      "label": {
+        "en": "When a torrent is added to the client",
+        "fr": "À un ajout au client"
+      },
+      "help": {
+        "en": "The server hands a magnet to the client. Ends with “Return the transfer's state” (with its reference), or a refusal. 60 s at most.",
+        "fr": "Le serveur confie un lien magnet au client. Se termine par « Rendre l'état du transfert » (avec sa référence), ou par un refus. En 60 s au plus."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "magnet",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.transfer_status",
+      "family": "event",
+      "label": {
+        "en": "When a transfer is followed",
+        "fr": "Au suivi d'un transfert"
+      },
+      "help": {
+        "en": "The server asks how the transfer of this reference stands. The files are given once all is done.",
+        "fr": "Le serveur demande où en est le transfert de cette référence. Les fichiers sont donnés quand tout est fini."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "ref",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.tv_channels",
+      "family": "event",
+      "label": {
+        "en": "When the channels are asked",
+        "fr": "À la liste des chaînes"
+      },
+      "help": {
+        "en": "At start and regularly: the channels, their streams and the address of their guide. Ends with “Return the channels”.",
+        "fr": "Au démarrage du module puis régulièrement : les chaînes, leurs flux et l'adresse de leur guide XMLTV. Se termine par « Rendre les chaînes ». En 60 s au plus."
+      },
+      "event": true,
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.tv_recording",
+      "family": "event",
+      "label": {
+        "en": "When a recording is played",
+        "fr": "À un enregistrement à lire"
+      },
+      "help": {
+        "en": "A recording, by the id you returned. Ends with “Return the recording”: its address, which the server opens and relays.",
+        "fr": "Un enregistrement, par l'identifiant que vous avez rendu. Se termine par « Rendre l'enregistrement » : son adresse, que le serveur ouvre lui-même et relaie."
+      },
+      "event": true,
+      "outputs": [
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "event.tv_recordings",
+      "family": "event",
+      "label": {
+        "en": "When the recordings are asked",
+        "fr": "À la liste des enregistrements"
+      },
+      "help": {
+        "en": "When someone opens Live TV's recordings: the source's. Ends with “Return the recordings”. Goes with “When the channels are asked”.",
+        "fr": "Quand quelqu'un ouvre les enregistrements de la TV en direct : ceux de la source. Se termine par « Rendre les enregistrements ». En 60 s au plus. Va avec « À la liste des chaînes »."
+      },
+      "event": true,
+      "exec_outputs": [
+        "then"
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.check",
+      "family": "event",
+      "label": {
+        "en": "Return the state",
+        "fr": "Rendre l'état"
+      },
+      "config": [
+        {
+          "name": "state",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "ok",
+            "setup_needed",
+            "error"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "message",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.debrid_account",
+      "family": "event",
+      "label": {
+        "en": "Return the account",
+        "fr": "Rendre le compte"
+      },
+      "inputs": [
+        {
+          "name": "token",
+          "type": "secret"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "premium_until",
+          "type": "date",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.debrid_link",
+      "family": "event",
+      "label": {
+        "en": "Return the direct link",
+        "fr": "Rendre le lien direct"
+      },
+      "help": {
+        "en": "An http or https address: the server downloads it itself.",
+        "fr": "Une adresse http ou https : le serveur la télécharge lui-même, avec ses contrôles."
+      },
+      "inputs": [
+        {
+          "name": "link",
+          "type": "text"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.debrid_torrent",
+      "family": "event",
+      "label": {
+        "en": "Return the debrid torrent",
+        "fr": "Rendre le torrent débridé"
+      },
+      "help": {
+        "en": "“link”: the direct link, once the torrent is ready.",
+        "fr": "« link » : le lien direct, une fois le torrent prêt."
+      },
+      "inputs": [
+        {
+          "name": "ref",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "ratio",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "peers",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "rate",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.downloads_route",
+      "family": "event",
+      "label": {
+        "en": "Return the route",
+        "fr": "Rendre la route"
+      },
+      "help": {
+        "en": "route: direct, debrid or client; name: the file's name.",
+        "fr": "route : direct, debrid ou client ; name : le nom du fichier, vide pour celui du lien."
+      },
+      "inputs": [
+        {
+          "name": "route",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.form",
+      "family": "event",
+      "label": {
+        "en": "Ask for a form",
+        "fr": "Demander un formulaire"
+      },
+      "inputs": [
+        {
+          "name": "form",
+          "type": "blocks"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.metadata_candidates",
+      "family": "event",
+      "label": {
+        "en": "Return candidates",
+        "fr": "Rendre des candidats"
+      },
+      "help": {
+        "en": "Each candidate: id, title, original_title, english_title, year, popularity, overview, poster_path.",
+        "fr": "Chaque candidat : id, title, original_title, english_title, year, popularity, overview, poster_path."
+      },
+      "inputs": [
+        {
+          "name": "candidates",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.metadata_details",
+      "family": "event",
+      "label": {
+        "en": "Return the details",
+        "fr": "Rendre la fiche"
+      },
+      "help": {
+        "en": "images, credits, collection and age_min as the catalogue reads them.",
+        "fr": "images : kind (poster, backdrop, logo), path, language, width, height. credits : id, name, role (actor, director, writer, creator), character, photo_path. collection : id, name, poster_path, backdrop_path. age_min : 0, 10, 12, 16 ou 18."
+      },
+      "inputs": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "original_title",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "year",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "overview",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "age_min",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "genres",
+          "type": "list\u003ctext\u003e",
+          "optional": true
+        },
+        {
+          "name": "ids",
+          "type": "record",
+          "optional": true
+        },
+        {
+          "name": "images",
+          "type": "list\u003crecord\u003e",
+          "optional": true
+        },
+        {
+          "name": "credits",
+          "type": "list\u003crecord\u003e",
+          "optional": true
+        },
+        {
+          "name": "collection",
+          "type": "record",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.metadata_found",
+      "family": "event",
+      "label": {
+        "en": "Return the id found",
+        "fr": "Rendre l'identifiant trouvé"
+      },
+      "inputs": [
+        {
+          "name": "id",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.metadata_image",
+      "family": "event",
+      "label": {
+        "en": "Return the image",
+        "fr": "Rendre l'image"
+      },
+      "inputs": [
+        {
+          "name": "data",
+          "type": "text"
+        },
+        {
+          "name": "content_type",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.metadata_images",
+      "family": "event",
+      "label": {
+        "en": "Return images",
+        "fr": "Rendre des images"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.metadata_season",
+      "family": "event",
+      "label": {
+        "en": "Return the season",
+        "fr": "Rendre la saison"
+      },
+      "help": {
+        "en": "episodes: number, title, overview, still.",
+        "fr": "episodes : number, title, overview, still (un enregistrement path)."
+      },
+      "inputs": [
+        {
+          "name": "title",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "overview",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "poster",
+          "type": "record",
+          "optional": true
+        },
+        {
+          "name": "episodes",
+          "type": "list\u003crecord\u003e",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.metadata_videos",
+      "family": "event",
+      "label": {
+        "en": "Return videos",
+        "fr": "Rendre des vidéos"
+      },
+      "help": {
+        "en": "Each video: key, kind, name, language, official.",
+        "fr": "Chaque vidéo : key (YouTube), kind (trailer, teaser), name, language, official."
+      },
+      "inputs": [
+        {
+          "name": "videos",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.music_cover",
+      "family": "event",
+      "label": {
+        "en": "Return the cover",
+        "fr": "Rendre la pochette"
+      },
+      "inputs": [
+        {
+          "name": "data",
+          "type": "text"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.music_releases",
+      "family": "event",
+      "label": {
+        "en": "Return releases",
+        "fr": "Rendre des parutions"
+      },
+      "help": {
+        "en": "Each release: id, group_id, title, artist, date, score, tracks.",
+        "fr": "Chaque parution : id, group_id, title, artist, date (AAAA, AAAA-MM ou AAAA-MM-JJ), score (sur 100), tracks."
+      },
+      "inputs": [
+        {
+          "name": "releases",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.open_item",
+      "family": "event",
+      "label": {
+        "en": "Open a work",
+        "fr": "Ouvrir une œuvre"
+      },
+      "inputs": [
+        {
+          "name": "item",
+          "type": "item"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.open_surface",
+      "family": "event",
+      "label": {
+        "en": "Open a page of the module",
+        "fr": "Ouvrir une page du module"
+      },
+      "config": [
+        {
+          "name": "surface",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "params",
+          "type": "record",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.page",
+      "family": "event",
+      "label": {
+        "en": "Return a page",
+        "fr": "Rendre une page"
+      },
+      "inputs": [
+        {
+          "name": "title",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.refresh",
+      "family": "event",
+      "label": {
+        "en": "Refresh the surface",
+        "fr": "Relire la surface"
+      },
+      "only": "main"
+    },
+    {
+      "kind": "return.refusal",
+      "family": "event",
+      "label": {
+        "en": "Refuse the request",
+        "fr": "Refuser la demande"
+      },
+      "help": {
+        "en": "Answers the server with a refusal it understands; for subtitles, the day's quota spent, too many requests, account refused, with the wait in seconds.",
+        "fr": "Répond au serveur par un refus qu'il comprend : refusé, indisponible (réessayer plus tard), identifiants refusés, session expirée, compte non premium ; pour des sous-titres, quota du jour épuisé, trop de demandes, compte refusé, avec l'attente en secondes."
+      },
+      "config": [
+        {
+          "name": "kind",
+          "kind": "enum",
+          "enum": [
+            "refused",
+            "unavailable",
+            "bad_credentials",
+            "token_expired",
+            "not_premium",
+            "quota",
+            "busy",
+            "login",
+            "not_found",
+            "unauthorized"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "retry_after",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.results",
+      "family": "event",
+      "label": {
+        "en": "Return results",
+        "fr": "Rendre des résultats"
+      },
+      "help": {
+        "en": "Each result: title, size (bytes), seeders, magnet, source. Only valid magnets are kept, 100 at most. “failed” names the sources that did not answer.",
+        "fr": "Chaque résultat : title, size (octets), seeders, magnet, source. Seuls les liens magnet valides sont gardés, 100 au plus. « failed » nomme les sources qui n'ont pas répondu."
+      },
+      "inputs": [
+        {
+          "name": "results",
+          "type": "list\u003crecord\u003e"
+        },
+        {
+          "name": "failed",
+          "type": "list\u003ctext\u003e",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.screen",
+      "family": "event",
+      "label": {
+        "en": "Give the screen its values",
+        "fr": "Donner les valeurs de l'écran"
+      },
+      "help": {
+        "en": "Ends the showing of a screen drawn in the Screens tab: its pins are the values it expects.",
+        "fr": "Termine l'affichage d'un écran dessiné dans l'onglet Écrans : ses broches sont les valeurs qu'il attend."
+      },
+      "config": [
+        {
+          "name": "surface",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "dynamic": true,
+      "only": "main"
+    },
+    {
+      "kind": "return.subtitle_file",
+      "family": "event",
+      "label": {
+        "en": "Return the subtitle file",
+        "fr": "Rendre le fichier de sous-titres"
+      },
+      "inputs": [
+        {
+          "name": "name",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "data",
+          "type": "text"
+        },
+        {
+          "name": "quota",
+          "type": "record",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.subtitles",
+      "family": "event",
+      "label": {
+        "en": "Return subtitles",
+        "fr": "Rendre des sous-titres"
+      },
+      "help": {
+        "en": "Each result: id, language, release, downloads, hearing_impaired, hash_match, machine_made, fps. “quota”: remaining and reset_at.",
+        "fr": "Chaque résultat : id, language, release, downloads, hearing_impaired, hash_match, machine_made, fps. « quota » : remaining et reset_at (une date), ce qui reste aujourd'hui."
+      },
+      "inputs": [
+        {
+          "name": "results",
+          "type": "list\u003crecord\u003e"
+        },
+        {
+          "name": "credit",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "quota",
+          "type": "record",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.toast",
+      "family": "event",
+      "label": {
+        "en": "Return a message",
+        "fr": "Rendre un message"
+      },
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "tone",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.transfer",
+      "family": "event",
+      "label": {
+        "en": "Return the transfer's state",
+        "fr": "Rendre l'état du transfert"
+      },
+      "help": {
+        "en": "ratio from 0 to 1; “missing”: the client does not know it; “done”: all is on disk, and “files” (path, size) says what.",
+        "fr": "ratio de 0 à 1 ; « missing » : le client ne le connaît pas ; « done » : tout est sur le disque, et « files » (path, size) dit quoi, relatif au dossier du client."
+      },
+      "inputs": [
+        {
+          "name": "ref",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "ratio",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "peers",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "rate",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "missing",
+          "type": "bool",
+          "optional": true
+        },
+        {
+          "name": "done",
+          "type": "bool",
+          "optional": true
+        },
+        {
+          "name": "files",
+          "type": "list\u003crecord\u003e",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.tv_channels",
+      "family": "event",
+      "label": {
+        "en": "Return the channels",
+        "fr": "Rendre les chaînes"
+      },
+      "help": {
+        "en": "Each channel: name, number, guide_id, logo, group, url. guide_url: the XMLTV guide, which the server reads itself.",
+        "fr": "Chaque chaîne : name, number, guide_id (l'identifiant XMLTV), logo, group, url (un flux http ou https). guide_url : le guide XMLTV, que le serveur lit lui-même. Les flux sont vérifiés avant d'être ouverts : sur Internet, ou sur votre réseau local si vous l'avez coché."
+      },
+      "inputs": [
+        {
+          "name": "channels",
+          "type": "list\u003crecord\u003e"
+        },
+        {
+          "name": "guide_url",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.tv_recording",
+      "family": "event",
+      "label": {
+        "en": "Return the recording",
+        "fr": "Rendre l'enregistrement"
+      },
+      "help": {
+        "en": "url: the file's address; header and value: a header that opens it, value staying secret. The server opens it without following redirects and relays it.",
+        "fr": "url : l'adresse du fichier (http ou https), sur Internet ou sur votre réseau local si vous l'avez coché ; header et value : un en-tête qui l'ouvre, value restant secrète. Le serveur l'ouvre sans suivre de redirection et le relaie, avec la position demandée."
+      },
+      "inputs": [
+        {
+          "name": "url",
+          "type": "text"
+        },
+        {
+          "name": "header",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "value",
+          "type": "secret",
+          "optional": true
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "return.tv_recordings",
+      "family": "event",
+      "label": {
+        "en": "Return the recordings",
+        "fr": "Rendre les enregistrements"
+      },
+      "help": {
+        "en": "Each recording: id, title, subtitle, channel, start and end, size, state.",
+        "fr": "Chaque enregistrement : id (le vôtre), title, subtitle, channel, start et end (dates), size (en octets), state."
+      },
+      "inputs": [
+        {
+          "name": "recordings",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "only": "main"
+    },
+    {
+      "kind": "flow.fail",
+      "family": "flow",
+      "label": {
+        "en": "Fail",
+        "fr": "Échouer"
+      },
+      "inputs": [
+        {
+          "name": "message",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "flow.for_each",
+      "family": "flow",
+      "label": {
+        "en": "For each element",
+        "fr": "Pour chaque élément"
+      },
+      "help": {
+        "en": "Goes through a list, 10,000 elements at most.",
+        "fr": "Parcourt une liste, 10 000 éléments au plus."
+      },
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "item",
+          "type": "T"
+        },
+        {
+          "name": "index",
+          "type": "number"
+        }
+      ],
+      "exec_outputs": [
+        "body",
+        "done"
+      ]
+    },
+    {
+      "kind": "flow.if",
+      "family": "flow",
+      "label": {
+        "en": "If",
+        "fr": "Si"
+      },
+      "inputs": [
+        {
+          "name": "condition",
+          "type": "bool"
+        }
+      ],
+      "exec_outputs": [
+        "true",
+        "false"
+      ]
+    },
+    {
+      "kind": "flow.sequence",
+      "family": "flow",
+      "label": {
+        "en": "Sequence",
+        "fr": "Séquence"
+      },
+      "config": [
+        {
+          "name": "count",
+          "kind": "int",
+          "required": true,
+          "min": 2,
+          "max": 16
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "flow.switch",
+      "family": "flow",
+      "label": {
+        "en": "Switch",
+        "fr": "Selon"
+      },
+      "config": [
+        {
+          "name": "cases",
+          "kind": "texts",
+          "required": true,
+          "min": 1,
+          "max": 64
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "flow.try",
+      "family": "flow",
+      "label": {
+        "en": "Try",
+        "fr": "Essayer"
+      },
+      "help": {
+        "en": "Runs “catch” if a card of “body” fails.",
+        "fr": "Si une carte de « essai » échoue, « en cas d'erreur » s'exécute. Un budget dépassé ne se rattrape pas."
+      },
+      "outputs": [
+        {
+          "name": "error",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "body",
+        "catch",
+        "then"
+      ]
+    },
+    {
+      "kind": "flow.wait",
+      "family": "flow",
+      "label": {
+        "en": "Wait",
+        "fr": "Attendre"
+      },
+      "help": {
+        "en": "Waits, 3 seconds at most. The time counts in the run's budget.",
+        "fr": "Attend, 3 secondes au plus : pour espacer des requêtes, ou réessayer après « Retry-After ». Le temps compte dans le budget de l'exécution."
+      },
+      "inputs": [
+        {
+          "name": "ms",
+          "type": "number"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ]
+    },
+    {
+      "kind": "bool.logic",
+      "family": "data",
+      "label": {
+        "en": "And, or",
+        "fr": "Et, ou"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "and",
+            "or",
+            "xor"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "a",
+          "type": "bool"
+        },
+        {
+          "name": "b",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "bool.not",
+      "family": "data",
+      "label": {
+        "en": "Not",
+        "fr": "Non"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "convert.to",
+      "family": "data",
+      "label": {
+        "en": "Convert",
+        "fr": "Convertir"
+      },
+      "help": {
+        "en": "A failed conversion is an error.",
+        "fr": "Une conversion qui échoue est une erreur, que « Essayer » peut rattraper."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "to",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "text",
+            "number",
+            "bool",
+            "item",
+            "date",
+            "json",
+            "record"
+          ]
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "date.add",
+      "family": "data",
+      "label": {
+        "en": "Shift a date",
+        "fr": "Décaler une date"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "unit",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "seconds",
+            "minutes",
+            "hours",
+            "days"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "date",
+          "type": "date"
+        },
+        {
+          "name": "amount",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "date",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "kind": "date.diff",
+      "family": "data",
+      "label": {
+        "en": "Time between dates",
+        "fr": "Écart entre deux dates"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "unit",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "seconds",
+            "minutes",
+            "hours",
+            "days"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "from",
+          "type": "date"
+        },
+        {
+          "name": "to",
+          "type": "date"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "amount",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "kind": "date.format",
+      "family": "data",
+      "label": {
+        "en": "Write a date",
+        "fr": "Écrire une date"
+      },
+      "help": {
+        "en": "In universal time.",
+        "fr": "En temps universel."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "format",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "date",
+            "datetime",
+            "time",
+            "rfc3339",
+            "unix_s",
+            "unix_ms",
+            "unix_ns"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "date",
+          "type": "date"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "date.now",
+      "family": "data",
+      "label": {
+        "en": "Now",
+        "fr": "Maintenant"
+      },
+      "pure": true,
+      "outputs": [
+        {
+          "name": "date",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "kind": "date.parse",
+      "family": "data",
+      "label": {
+        "en": "Read a date",
+        "fr": "Lire une date"
+      },
+      "help": {
+        "en": "RFC 3339, RFC 1123 or YYYY-MM-DD.",
+        "fr": "RFC 3339, RFC 1123 ou AAAA-MM-JJ."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "date",
+          "type": "date"
+        },
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "json.get",
+      "family": "data",
+      "label": {
+        "en": "Read a JSON path",
+        "fr": "Lire un chemin JSON"
+      },
+      "help": {
+        "en": "A path such as “data.items.0.title”.",
+        "fr": "Un chemin comme « data.items.0.title »."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "path",
+          "kind": "text"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "json",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "json",
+          "type": "json"
+        },
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "json.items",
+      "family": "data",
+      "label": {
+        "en": "Elements of a JSON array",
+        "fr": "Éléments d'un tableau JSON"
+      },
+      "help": {
+        "en": "A single value, such as a lone XML element, gives a list of one.",
+        "fr": "Une valeur seule, comme un élément XML unique, donne une liste d'un élément."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "json",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cjson\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "json.key",
+      "family": "data",
+      "label": {
+        "en": "Read a JSON key",
+        "fr": "Lire une clé JSON"
+      },
+      "help": {
+        "en": "The value of a JSON object at the given key, which may come from elsewhere: an id, for instance.",
+        "fr": "La valeur d'un objet JSON à la clé donnée, qui peut venir d'ailleurs : un identifiant, par exemple."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "json",
+          "type": "json"
+        },
+        {
+          "name": "key",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "json",
+          "type": "json"
+        },
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "json.parse",
+      "family": "data",
+      "label": {
+        "en": "Read JSON",
+        "fr": "Lire du JSON"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "json",
+          "type": "json"
+        }
+      ]
+    },
+    {
+      "kind": "json.stringify",
+      "family": "data",
+      "label": {
+        "en": "Write as JSON",
+        "fr": "Écrire en JSON"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "value",
+          "type": "any"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "json.text",
+      "family": "data",
+      "label": {
+        "en": "Text of a JSON value",
+        "fr": "Texte d'une valeur JSON"
+      },
+      "help": {
+        "en": "A text as it is, a number written out, an XML element's “#text”; empty otherwise.",
+        "fr": "Un texte tel quel, un nombre écrit, le « #text » d'un élément XML ; vide sinon."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "json",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "list.append",
+      "family": "data",
+      "label": {
+        "en": "Append to a list",
+        "fr": "Ajouter à une liste"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        },
+        {
+          "name": "item",
+          "type": "T"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "list.concat",
+      "family": "data",
+      "label": {
+        "en": "Concatenate lists",
+        "fr": "Mettre bout à bout"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "a",
+          "type": "list\u003cT\u003e"
+        },
+        {
+          "name": "b",
+          "type": "list\u003cT\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "list.contains",
+      "family": "data",
+      "label": {
+        "en": "List contains",
+        "fr": "La liste contient"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        },
+        {
+          "name": "value",
+          "type": "T"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "list.count",
+      "family": "data",
+      "label": {
+        "en": "Count",
+        "fr": "Compter"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cany\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "count",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "kind": "list.filter",
+      "family": "data",
+      "label": {
+        "en": "Filter",
+        "fr": "Filtrer"
+      },
+      "help": {
+        "en": "Keeps the elements that meet the condition.",
+        "fr": "Garde les éléments, ou le champ nommé d'enregistrements, qui répondent à la condition."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "field",
+          "kind": "name"
+        },
+        {
+          "name": "type",
+          "kind": "type"
+        },
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "eq",
+            "ne",
+            "contains",
+            "lt",
+            "gt",
+            "empty",
+            "not_empty"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        },
+        {
+          "name": "value",
+          "type": "any",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "list.get",
+      "family": "data",
+      "label": {
+        "en": "Get an element",
+        "fr": "Prendre un élément"
+      },
+      "help": {
+        "en": "A negative index counts from the end.",
+        "fr": "Un rang négatif compte depuis la fin."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        },
+        {
+          "name": "index",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "item",
+          "type": "T"
+        },
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "list.make",
+      "family": "data",
+      "label": {
+        "en": "Make a list",
+        "fr": "Faire une liste"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "count",
+          "kind": "int",
+          "max": 32
+        },
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "list.reverse",
+      "family": "data",
+      "label": {
+        "en": "Reverse",
+        "fr": "Inverser"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "list.slice",
+      "family": "data",
+      "label": {
+        "en": "Take a part",
+        "fr": "Prendre une partie"
+      },
+      "help": {
+        "en": "A negative start counts from the end.",
+        "fr": "Un début négatif compte depuis la fin."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        },
+        {
+          "name": "start",
+          "type": "number"
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "list.sort",
+      "family": "data",
+      "label": {
+        "en": "Sort",
+        "fr": "Trier"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "field",
+          "kind": "name"
+        },
+        {
+          "name": "type",
+          "kind": "type"
+        },
+        {
+          "name": "order",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "list.unique",
+      "family": "data",
+      "label": {
+        "en": "Without duplicates",
+        "fr": "Sans doublons"
+      },
+      "help": {
+        "en": "Keeps the first of each value, or of each value of the named field.",
+        "fr": "Garde le premier de chaque valeur, ou de chaque valeur du champ nommé d'enregistrements."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "field",
+          "kind": "name"
+        },
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003cT\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "number.compare",
+      "family": "data",
+      "label": {
+        "en": "Compare numbers",
+        "fr": "Comparer des nombres"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "a",
+          "type": "number"
+        },
+        {
+          "name": "b",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "number.format",
+      "family": "data",
+      "label": {
+        "en": "Write a number",
+        "fr": "Écrire un nombre"
+      },
+      "help": {
+        "en": "“duration” writes milliseconds as minutes:seconds.",
+        "fr": "« duration » écrit des millisecondes en minutes:secondes."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "style",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "plain",
+            "integer",
+            "fixed1",
+            "fixed2",
+            "percent",
+            "duration"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "number",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "number.math",
+      "family": "data",
+      "label": {
+        "en": "Arithmetic",
+        "fr": "Calcul"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "add",
+            "sub",
+            "mul",
+            "div",
+            "mod",
+            "min",
+            "max"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "a",
+          "type": "number"
+        },
+        {
+          "name": "b",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "kind": "number.parse",
+      "family": "data",
+      "label": {
+        "en": "Read a number",
+        "fr": "Lire un nombre"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "number",
+          "type": "number"
+        },
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "number.round",
+      "family": "data",
+      "label": {
+        "en": "Round",
+        "fr": "Arrondir"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "round",
+            "floor",
+            "ceil",
+            "abs"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "a",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "kind": "record.get",
+      "family": "data",
+      "label": {
+        "en": "Read a field",
+        "fr": "Lire un champ"
+      },
+      "help": {
+        "en": "A missing field gives the empty value.",
+        "fr": "Un champ absent donne la valeur vide et « ok » faux ; un champ d'un autre type est une erreur."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "field",
+          "kind": "name",
+          "required": true
+        },
+        {
+          "name": "type",
+          "kind": "type",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "record.make",
+      "family": "data",
+      "label": {
+        "en": "Make a record",
+        "fr": "Faire un enregistrement"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "fields",
+          "kind": "names",
+          "required": true,
+          "min": 1,
+          "max": 32
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "record.set",
+      "family": "data",
+      "label": {
+        "en": "Set a field",
+        "fr": "Écrire un champ"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "field",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "record",
+          "type": "record"
+        },
+        {
+          "name": "value",
+          "type": "any"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "record",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "text.age_min",
+      "family": "data",
+      "label": {
+        "en": "Age of a rating",
+        "fr": "Âge d'une classification"
+      },
+      "help": {
+        "en": "A rating as a minimum age.",
+        "fr": "Une classification d'un pays (PG-13, 12, TV-MA…) en âge minimum : 0, 10, 12, 16 ou 18 ; « ok » faux quand elle est inconnue."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "rating",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "age",
+          "type": "number"
+        },
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "text.contains",
+      "family": "data",
+      "label": {
+        "en": "Text contains",
+        "fr": "Le texte contient"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "part",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "text.equals",
+      "family": "data",
+      "label": {
+        "en": "Texts are equal",
+        "fr": "Textes égaux"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "text"
+        },
+        {
+          "name": "b",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "text.format",
+      "family": "data",
+      "label": {
+        "en": "Text template",
+        "fr": "Texte à trous"
+      },
+      "help": {
+        "en": "A text with {holes}.",
+        "fr": "Un texte avec des {trous}, remplis par les broches du même nom. Peut être écrit dans chaque langue."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "template",
+          "kind": "i18n",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "text.join",
+      "family": "data",
+      "label": {
+        "en": "Join texts",
+        "fr": "Joindre des textes"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "list",
+          "type": "list\u003ctext\u003e"
+        },
+        {
+          "name": "separator",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "text.length",
+      "family": "data",
+      "label": {
+        "en": "Length of a text",
+        "fr": "Longueur d'un texte"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "length",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "kind": "text.magnet_hash",
+      "family": "data",
+      "label": {
+        "en": "Hash of a magnet link",
+        "fr": "Empreinte d'un lien magnet"
+      },
+      "help": {
+        "en": "The btih hash in lower-case hex, even written in base 32.",
+        "fr": "L'empreinte btih en hexadécimal minuscule, même écrite en base 32 dans le lien."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "magnet",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "hash",
+          "type": "text"
+        },
+        {
+          "name": "ok",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "text.regex",
+      "family": "data",
+      "label": {
+        "en": "Regular expression",
+        "fr": "Expression régulière"
+      },
+      "help": {
+        "en": "RE2 syntax: time stays linear.",
+        "fr": "Syntaxe RE2 : le temps reste proportionnel au texte, jamais exponentiel."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "pattern",
+          "kind": "pattern",
+          "required": true
+        },
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "match",
+            "find",
+            "find_all",
+            "replace"
+          ]
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "text.repeat",
+      "family": "data",
+      "label": {
+        "en": "Repeat a text",
+        "fr": "Répéter un texte"
+      },
+      "help": {
+        "en": "1000 times at most.",
+        "fr": "1000 fois au plus."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "count",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "text.replace",
+      "family": "data",
+      "label": {
+        "en": "Replace in a text",
+        "fr": "Remplacer dans un texte"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "old",
+          "type": "text"
+        },
+        {
+          "name": "new",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "text.slice",
+      "family": "data",
+      "label": {
+        "en": "Part of a text",
+        "fr": "Extraire d'un texte"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "start",
+          "type": "number"
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "text.split",
+      "family": "data",
+      "label": {
+        "en": "Split a text",
+        "fr": "Découper un texte"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "separator",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "list",
+          "type": "list\u003ctext\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "text.title_key",
+      "family": "data",
+      "label": {
+        "en": "Key of a title",
+        "fr": "Clé d'un titre"
+      },
+      "help": {
+        "en": "The title as the catalogue compares it.",
+        "fr": "Le titre comme le catalogue le compare : sans accents, sans ponctuation ni articles."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "title",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "key",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "text.transform",
+      "family": "data",
+      "label": {
+        "en": "Transform a text",
+        "fr": "Transformer un texte"
+      },
+      "help": {
+        "en": "“url” escapes the text for an address or a form; “unescape_path” and “unescape_query” undo it.",
+        "fr": "« url » échappe le texte pour une adresse ou un formulaire (les espaces en +) ; « unescape_path » et « unescape_query » font l'inverse, pour un chemin ou une requête (le texte reste tel quel s'il n'est pas bien échappé)."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "trim",
+            "lower",
+            "upper",
+            "url",
+            "unescape_path",
+            "unescape_query"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "text.unique_id",
+      "family": "data",
+      "label": {
+        "en": "New identifier",
+        "fr": "Identifiant nouveau"
+      },
+      "pure": true,
+      "outputs": [
+        {
+          "name": "id",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "value.is_empty",
+      "family": "data",
+      "label": {
+        "en": "Is empty",
+        "fr": "Est vide"
+      },
+      "help": {
+        "en": "An empty text or list, zero, false or nothing.",
+        "fr": "Un texte vide, une liste vide, zéro, faux, ou rien."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "value",
+          "type": "any"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "value.select",
+      "family": "data",
+      "label": {
+        "en": "Pick a value",
+        "fr": "Choisir une valeur"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "type",
+          "kind": "type"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "condition",
+          "type": "bool"
+        },
+        {
+          "name": "if_true",
+          "type": "T"
+        },
+        {
+          "name": "if_false",
+          "type": "T"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "T"
+        }
+      ]
+    },
+    {
+      "kind": "http.public",
+      "family": "network",
+      "label": {
+        "en": "Request to a public address",
+        "fr": "Requête vers une adresse publique"
+      },
+      "help": {
+        "en": "An https address given by a value, on any public host: never the local network nor this server, and no secret goes there.",
+        "fr": "Une adresse https donnée par une valeur, sur n'importe quel hôte public d'Internet : jamais le réseau local ni ce serveur, et aucun secret n'y va. Les redirections sont suivies entre hôtes publics. Le module le déclare (network_public) et l'administrateur l'accepte."
+      },
+      "config": [
+        {
+          "name": "method",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "GET",
+            "HEAD"
+          ]
+        },
+        {
+          "name": "headers",
+          "kind": "texts",
+          "max": 8
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "http.request",
+      "family": "network",
+      "label": {
+        "en": "HTTP request",
+        "fr": "Requête HTTP"
+      },
+      "help": {
+        "en": "The host is written in the address, or is the address the administrator set.",
+        "fr": "L'hôte est écrit dans l'adresse, ou c'est l'adresse réglée par l'administrateur. Les {trous} ne vont qu'après l'hôte. Un secret ne peut aller que dans un en-tête ou le corps."
+      },
+      "config": [
+        {
+          "name": "method",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "GET",
+            "HEAD",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        {
+          "name": "url",
+          "kind": "text"
+        },
+        {
+          "name": "setting",
+          "kind": "name"
+        },
+        {
+          "name": "path",
+          "kind": "text"
+        },
+        {
+          "name": "headers",
+          "kind": "texts",
+          "max": 16
+        },
+        {
+          "name": "secret_params",
+          "kind": "texts",
+          "max": 4
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "m3u.parse",
+      "family": "network",
+      "label": {
+        "en": "Read an M3U playlist",
+        "fr": "Lire une liste M3U"
+      },
+      "help": {
+        "en": "An IPTV playlist, read as Live TV reads playlists.",
+        "fr": "Une liste IPTV (compressée en gzip ou non), lue comme les listes de la TV en direct : chaque chaîne (name, number, guide_id, logo, group, url), les flux http ou https seulement ; guide_url, le guide qu'elle nomme ; skipped, les entrées écartées."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "channels",
+          "type": "list\u003crecord\u003e"
+        },
+        {
+          "name": "guide_url",
+          "type": "text"
+        },
+        {
+          "name": "skipped",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "kind": "rss.parse",
+      "family": "network",
+      "label": {
+        "en": "Read an RSS or Atom feed",
+        "fr": "Lire un flux RSS ou Atom"
+      },
+      "help": {
+        "en": "Each entry: title, link, summary, published, id.",
+        "fr": "Chaque article : title, link, summary (texte sans balises), published (date), id."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "items",
+          "type": "list\u003crecord\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "xml.parse",
+      "family": "network",
+      "label": {
+        "en": "Read XML",
+        "fr": "Lire du XML"
+      },
+      "help": {
+        "en": "Gives a JSON document.",
+        "fr": "Donne un document JSON : un élément est un objet, ses attributs « @nom », son texte « #text »."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "json",
+          "type": "json"
+        }
+      ]
+    },
+    {
+      "kind": "store.delete",
+      "family": "storage",
+      "label": {
+        "en": "Erase a value",
+        "fr": "Effacer une valeur"
+      },
+      "config": [
+        {
+          "name": "scope",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "subject",
+            "module"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "key",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ]
+    },
+    {
+      "kind": "store.get",
+      "family": "storage",
+      "label": {
+        "en": "Read a kept value",
+        "fr": "Lire une valeur gardée"
+      },
+      "help": {
+        "en": "“subject”: for the person; “module”: for everyone.",
+        "fr": "« subject » : pour la personne qui regarde, sous un pseudonyme ; « module » : pour tous."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "scope",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "subject",
+            "module"
+          ]
+        },
+        {
+          "name": "type",
+          "kind": "type",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "store.keys",
+      "family": "storage",
+      "label": {
+        "en": "Kept keys",
+        "fr": "Clés gardées"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "scope",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "subject",
+            "module"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "prefix",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "keys",
+          "type": "list\u003ctext\u003e"
+        }
+      ]
+    },
+    {
+      "kind": "store.set",
+      "family": "storage",
+      "label": {
+        "en": "Keep a value",
+        "fr": "Garder une valeur"
+      },
+      "help": {
+        "en": "Written when the run ends, if it succeeds.",
+        "fr": "Écrit à la fin de l'exécution, si elle réussit."
+      },
+      "config": [
+        {
+          "name": "scope",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "subject",
+            "module"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "key",
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "type": "any"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ]
+    },
+    {
+      "kind": "var.get",
+      "family": "storage",
+      "label": {
+        "en": "Get a variable",
+        "fr": "Lire une variable"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "name",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "var.set",
+      "family": "storage",
+      "label": {
+        "en": "Set a variable",
+        "fr": "Changer une variable"
+      },
+      "config": [
+        {
+          "name": "name",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "secret.encode",
+      "family": "settings",
+      "label": {
+        "en": "Encode a secret",
+        "fr": "Encoder un secret"
+      },
+      "help": {
+        "en": "“base64” for a “Basic” sign-in; “url” for a form; “json” for a JSON body (quoted). The result stays secret.",
+        "fr": "« base64 » pour une connexion « Basic » (« {identifiant}:{mot de passe} ») ; « url » pour un formulaire ; « json » pour un corps JSON (le texte entre guillemets). Le résultat reste un secret."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "op",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "base64",
+            "url",
+            "json"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "secret",
+          "type": "secret"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "secret",
+          "type": "secret"
+        }
+      ]
+    },
+    {
+      "kind": "secret.format",
+      "family": "settings",
+      "label": {
+        "en": "Secret template",
+        "fr": "Texte secret à trous"
+      },
+      "help": {
+        "en": "Like “Text template”, but the result stays secret.",
+        "fr": "Comme « Texte à trous », mais le résultat reste un secret : « Bearer {key} »."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "template",
+          "kind": "text",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "secret.hmac",
+      "family": "settings",
+      "label": {
+        "en": "Sign with a secret",
+        "fr": "Signer avec un secret"
+      },
+      "help": {
+        "en": "The HMAC of a text keyed by the secret, in hexadecimal: the answer to a sign-in challenge. The result stays secret.",
+        "fr": "L'empreinte HMAC d'un texte, avec le secret pour clé, en hexadécimal : la réponse à un défi de connexion (une Freebox signe en SHA-1). Le résultat reste un secret."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "algo",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "sha1",
+            "sha256"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "secret",
+          "type": "secret"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "secret",
+          "type": "secret"
+        }
+      ]
+    },
+    {
+      "kind": "secret.if",
+      "family": "settings",
+      "label": {
+        "en": "Secret if",
+        "fr": "Secret si"
+      },
+      "help": {
+        "en": "The secret when the condition holds, nothing otherwise: an empty header is not sent.",
+        "fr": "Le secret quand la condition est vraie, rien sinon : un en-tête vide n'est pas envoyé."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "condition",
+          "type": "bool"
+        },
+        {
+          "name": "secret",
+          "type": "secret"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "secret",
+          "type": "secret"
+        }
+      ]
+    },
+    {
+      "kind": "secret.is_set",
+      "family": "settings",
+      "label": {
+        "en": "Secret is set",
+        "fr": "Secret renseigné"
+      },
+      "help": {
+        "en": "True when the secret is not empty. Nothing else comes out of it.",
+        "fr": "Vrai quand le secret n'est pas vide. Rien d'autre n'en sort."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "secret",
+          "type": "secret"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "secret.matches",
+      "family": "settings",
+      "label": {
+        "en": "Secret has this shape",
+        "fr": "Le secret a cette forme"
+      },
+      "help": {
+        "en": "True when the whole secret matches the expression. Nothing else comes out of it.",
+        "fr": "Vrai quand tout le secret répond à l'expression (RE2), par exemple une clé de 32 caractères hexadécimaux. Rien d'autre n'en sort."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "pattern",
+          "kind": "pattern",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "settings.get",
+      "family": "settings",
+      "label": {
+        "en": "Read a setting",
+        "fr": "Lire un réglage"
+      },
+      "help": {
+        "en": "A secret setting gives a secret.",
+        "fr": "Un réglage secret donne un secret, qui ne peut aller que dans un en-tête ou le corps d'une requête."
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "key",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "ui.action_invoke",
+      "family": "interface",
+      "label": {
+        "en": "Action of the module",
+        "fr": "Action du module"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "action",
+          "kind": "name",
+          "required": true
+        },
+        {
+          "name": "destructive",
+          "kind": "bool"
+        }
+      ],
+      "inputs": [
+        {
+          "name": "params",
+          "type": "record",
+          "optional": true
+        },
+        {
+          "name": "confirm",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "action",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.action_open_item",
+      "family": "interface",
+      "label": {
+        "en": "Open a work",
+        "fr": "Ouvrir une œuvre"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "item",
+          "type": "item"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "action",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.action_open_surface",
+      "family": "interface",
+      "label": {
+        "en": "Open a page of the module",
+        "fr": "Ouvrir une page du module"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "surface",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "params",
+          "type": "record",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "action",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.action_play",
+      "family": "interface",
+      "label": {
+        "en": "Play a work",
+        "fr": "Lire une œuvre"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "item",
+          "type": "item"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "action",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.actions",
+      "family": "interface",
+      "label": {
+        "en": "Buttons",
+        "fr": "Boutons"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "buttons",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.button",
+      "family": "interface",
+      "label": {
+        "en": "Button",
+        "fr": "Bouton"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "icon",
+          "kind": "enum",
+          "enum": [
+            "alert-triangle",
+            "bell",
+            "book-open",
+            "calendar",
+            "check",
+            "clock",
+            "download",
+            "film",
+            "folder",
+            "heart",
+            "history",
+            "image",
+            "info",
+            "list",
+            "music",
+            "pause",
+            "play",
+            "plus",
+            "radio",
+            "refresh-cw",
+            "search",
+            "settings",
+            "sparkles",
+            "star",
+            "subtitles",
+            "trash-2",
+            "tv",
+            "upload",
+            "user",
+            "users",
+            "x",
+            "zap"
+          ]
+        },
+        {
+          "name": "style",
+          "kind": "enum",
+          "enum": [
+            "primary",
+            "secondary",
+            "selected"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "label",
+          "type": "text"
+        },
+        {
+          "name": "action",
+          "type": "record"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "button",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.card",
+      "family": "interface",
+      "label": {
+        "en": "Card",
+        "fr": "Carte"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "id",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "subtitle",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "badge",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "tone",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "image",
+          "type": "record",
+          "optional": true
+        },
+        {
+          "name": "action",
+          "type": "record",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "card",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.cards",
+      "family": "interface",
+      "label": {
+        "en": "Row of cards",
+        "fr": "Rangée de cartes"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "shape",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "poster",
+            "wide",
+            "square"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "cards",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.choice",
+      "family": "interface",
+      "label": {
+        "en": "Choice of a field",
+        "fr": "Choix d'un champ"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "value",
+          "type": "text"
+        },
+        {
+          "name": "label",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "choice",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.empty",
+      "family": "interface",
+      "label": {
+        "en": "Empty state",
+        "fr": "État vide"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.field",
+      "family": "interface",
+      "label": {
+        "en": "Form field",
+        "fr": "Champ de formulaire"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "key",
+          "kind": "name",
+          "required": true
+        },
+        {
+          "name": "type",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "bool",
+            "int",
+            "text",
+            "choice"
+          ]
+        },
+        {
+          "name": "required",
+          "kind": "bool"
+        },
+        {
+          "name": "min",
+          "kind": "int",
+          "min": -1073741824,
+          "max": 1073741824
+        },
+        {
+          "name": "max",
+          "kind": "int",
+          "min": -1073741824,
+          "max": 1073741824
+        },
+        {
+          "name": "max_length",
+          "kind": "int",
+          "min": 1,
+          "max": 600
+        }
+      ],
+      "inputs": [
+        {
+          "name": "label",
+          "type": "text"
+        },
+        {
+          "name": "help",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "value",
+          "type": "any",
+          "optional": true
+        },
+        {
+          "name": "choices",
+          "type": "list\u003crecord\u003e",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "field",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.form",
+      "family": "interface",
+      "label": {
+        "en": "Form",
+        "fr": "Formulaire"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "id",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "fields",
+          "type": "list\u003crecord\u003e"
+        },
+        {
+          "name": "submit_label",
+          "type": "text"
+        },
+        {
+          "name": "submit_action",
+          "type": "record"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.image_asset",
+      "family": "interface",
+      "label": {
+        "en": "Image of the module",
+        "fr": "Image du module"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "name",
+          "kind": "asset",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.image_item",
+      "family": "interface",
+      "label": {
+        "en": "Image of a work",
+        "fr": "Image d'une œuvre"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "item",
+          "type": "item"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.join",
+      "family": "interface",
+      "label": {
+        "en": "Join blocks",
+        "fr": "Assembler des blocs"
+      },
+      "pure": true,
+      "config": [
+        {
+          "name": "count",
+          "kind": "int",
+          "required": true,
+          "min": 2,
+          "max": 16
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "ui.list",
+      "family": "interface",
+      "label": {
+        "en": "List",
+        "fr": "Liste"
+      },
+      "help": {
+        "en": "Rows made by “Row”.",
+        "fr": "Des lignes faites par « Ligne »."
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "rows",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.notice",
+      "family": "interface",
+      "label": {
+        "en": "Notice",
+        "fr": "Avertissement"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "tone",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.row",
+      "family": "interface",
+      "label": {
+        "en": "Row",
+        "fr": "Ligne"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "id",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "detail",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "value",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "progress",
+          "type": "number",
+          "optional": true
+        },
+        {
+          "name": "tone",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "image",
+          "type": "record",
+          "optional": true
+        },
+        {
+          "name": "action",
+          "type": "record",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "row",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.section",
+      "family": "interface",
+      "label": {
+        "en": "Section",
+        "fr": "Section"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "title",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "subtitle",
+          "type": "text",
+          "optional": true
+        },
+        {
+          "name": "blocks",
+          "type": "blocks",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.stat",
+      "family": "interface",
+      "label": {
+        "en": "Figure",
+        "fr": "Chiffre"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "label",
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "type": "text"
+        },
+        {
+          "name": "tone",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stat",
+          "type": "record"
+        }
+      ]
+    },
+    {
+      "kind": "ui.stats",
+      "family": "interface",
+      "label": {
+        "en": "Figures",
+        "fr": "Chiffres"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "stats",
+          "type": "list\u003crecord\u003e"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "ui.text",
+      "family": "interface",
+      "label": {
+        "en": "Paragraph",
+        "fr": "Paragraphe"
+      },
+      "pure": true,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blocks",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "kind": "log.write",
+      "family": "log",
+      "label": {
+        "en": "Write to the log",
+        "fr": "Écrire au journal"
+      },
+      "help": {
+        "en": "For the administrator.",
+        "fr": "Pour l'administrateur. 20 lignes par seconde au plus."
+      },
+      "config": [
+        {
+          "name": "level",
+          "kind": "enum",
+          "required": true,
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        }
+      ],
+      "inputs": [
+        {
+          "name": "message",
+          "type": "text"
+        }
+      ],
+      "exec_outputs": [
+        "then"
+      ]
+    },
+    {
+      "kind": "function.call",
+      "family": "function",
+      "label": {
+        "en": "Call a function",
+        "fr": "Appeler une fonction"
+      },
+      "config": [
+        {
+          "name": "function",
+          "kind": "name",
+          "required": true
+        }
+      ],
+      "dynamic": true
+    },
+    {
+      "kind": "function.entry",
+      "family": "function",
+      "label": {
+        "en": "Function entry",
+        "fr": "Entrée de la fonction"
+      },
+      "event": true,
+      "dynamic": true,
+      "only": "function"
+    },
+    {
+      "kind": "function.return",
+      "family": "function",
+      "label": {
+        "en": "Function return",
+        "fr": "Retour de la fonction"
+      },
+      "dynamic": true,
+      "only": "function"
+    }
+  ],
+  "format": 2
+}

@@ -1,0 +1,46 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+
+getent group protoflix >/dev/null || addgroup --system --quiet protoflix
+getent passwd protoflix >/dev/null || adduser --system --quiet --ingroup protoflix --home /var/lib/protoflix --no-create-home --shell /usr/sbin/nologin protoflix
+# A graphics card, if there is one, belongs to these groups.
+for g in video render; do
+	getent group "$g" >/dev/null && adduser --quiet protoflix "$g" >/dev/null || true
+done
+chown root:protoflix /etc/protoflix/protoflix.env
+chmod 640 /etc/protoflix/protoflix.env
+
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+	systemctl enable protoflix.service >/dev/null 2>&1 || true
+	systemctl enable --now protoflix-update.path >/dev/null 2>&1 || true
+	START=$(date "+%Y-%m-%d %H:%M:%S")
+	systemctl restart protoflix.service || {
+		echo "ProtoFlix n'a pas démarré : journalctl -u protoflix -n 50" >&2
+		exit 0
+	}
+fi
+
+if [ -z "${2:-}" ]; then
+	PORT=$(sed -n 's/^PROTOFLIX_HTTP_ADDR=.*:\([0-9]*\)$/\1/p' /etc/protoflix/protoflix.env | head -n 1)
+	HOST=$(hostname -I 2>/dev/null | cut -d' ' -f1)
+	# The code the page asks for: the server writes it at its start.
+	CODE=/var/lib/protoflix/setup-code
+	# Until the server listens (it writes the code before), 30 s at most.
+	i=0
+	[ -n "${START:-}" ] || i=30 # no systemd: the server was not started
+	while [ ! -s "$CODE" ] && [ $i -lt 30 ] && ! journalctl -u protoflix --since "$START" -q 2>/dev/null | grep -q "http listening"; do sleep 1; i=$((i + 1)); done
+	cat <<EOF
+
+ProtoFlix est installé. Ouvrez http://${HOST:-ce-serveur}:${PORT:-8097} pour créer le compte administrateur.
+EOF
+	# Never the code itself: apt keeps this output in /var/log/apt/term.log, readable by the adm
+	# group (audit V1, 10.5).
+	echo "Code demandé par la page : sudo cat $CODE"
+	cat <<EOF
+Vos dossiers de films doivent être lisibles par l'utilisateur « protoflix ».
+Réglages : /etc/protoflix/protoflix.env
+
+EOF
+fi

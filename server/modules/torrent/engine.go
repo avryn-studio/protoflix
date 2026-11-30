@@ -1,0 +1,310 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	g "github.com/anacrolix/generics"
+	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/iplist"
+	"github.com/anacrolix/torrent/metainfo"
+	"github.com/anacrolix/torrent/storage"
+	"golang.org/x/time/rate"
+
+	"protoflix/server/internal/downloads/torrentwire"
+)
+
+// mediaExt: what is fetched. The rest of a torrent stays at the other end:
+// executables, archives and adverts have no business here. The server checks
+// again what arrives, by reading it.
+var mediaExt = map[string]bool{".mkv": true, ".mp4": true, ".m4v": true, ".avi": true, ".mov": true, ".webm": true, ".wmv": true,
+	".ts": true, ".m2ts": true, ".mpg": true, ".mpeg": true, ".flv": true, ".ogv": true,
+	".mp3": true, ".flac": true, ".ogg": true, ".opus": true, ".m4a": true, ".aac": true, ".wav": true, ".wma": true, ".alac": true}
+
+var errBadMagnet = errors.New("bad magnet")
+
+// settings of the module, safe by default.
+type settings struct {
+	maxMbps                    int
+	upload, incoming, allowLAN bool
+}
+
+// engine holds the BitTorrent client.
+type engine struct {
+	dir string
+
+	mu     sync.Mutex
+	set    settings
+	client *torrent.Client
+	last   map[string]sample
+}
+
+type sample struct {
+	bytes int64
+	at    time.Time
+}
+
+func newEngine(dataDir string) *engine {
+	return &engine{dir: filepath.Join(dataDir, torrentwire.Folder), last: map[string]sample{}}
+}
+
+// private are the addresses a torrent must not be able to make this machine
+// reach, unless the administrator opened them: the ranges the server's own
+// outbound client refuses (platform/outbound), which this module cannot import.
+// "::" and the IPv4-compatible block reach loopback on Linux; NAT64 and 6to4
+// carry an IPv4 address of any kind, so they go whole (audit V1, 4.4).
+var private = func() []*net.IPNet {
+	var out []*net.IPNet
+	for _, c := range []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "168.63.129.16/32", "169.254.0.0/16", "172.16.0.0/12",
+		"192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+		"224.0.0.0/4", "240.0.0.0/4",
+		"::/96", "::1/128", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:db8::/32", "2002::/16",
+		"fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8"} {
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			panic(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}()
+
+func isPrivate(ip net.IP) bool {
+	for _, n := range private {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// privateList refuses those addresses as peers, DHT nodes included.
+func privateList() iplist.Ranger {
+	var ranges []iplist.Range
+	for _, n := range private {
+		first := n.IP.To16()
+		last := make(net.IP, 16)
+		mask := n.Mask
+		if len(mask) == 4 { // in the last four bytes of the 16
+			mask = append(net.CIDRMask(96, 128)[:12:12], mask...)
+		}
+		for i := range last {
+			last[i] = first[i] | ^mask[i]
+		}
+		ranges = append(ranges, iplist.Range{First: first, Last: last, Description: "adresse privée"})
+	}
+	// The list searches by halves: it must be in order.
+	slices.SortFunc(ranges, func(a, b iplist.Range) int { return bytes.Compare(a.First, b.First) })
+	return iplist.New(ranges)
+}
+
+func (e *engine) start(set settings) (*torrent.Client, error) {
+	if err := os.MkdirAll(e.dir, 0o700); err != nil {
+		return nil, err
+	}
+	cfg := torrent.NewDefaultClientConfig()
+	cfg.DataDir = e.dir
+	// Files under their final names: the server takes them as soon as they are whole.
+	cfg.DefaultStorage = storage.NewFileOpts(storage.NewFileClientOpts{ClientBaseDir: e.dir, UsePartFiles: g.Some(false),
+		TorrentDirMaker: func(base string, _ *metainfo.Info, h metainfo.Hash) string { return filepath.Join(base, h.HexString()) }})
+	cfg.Seed = false
+	cfg.NoUpload = !set.upload
+	cfg.AcceptPeerConnections = set.incoming
+	cfg.NoDefaultPortForwarding = true
+	cfg.ListenPort = 0
+	cfg.DisableWebtorrent = true
+	cfg.DisableWebseeds = true
+	cfg.Logger.SetHandlers()
+	cfg.Slogger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	if set.maxMbps > 0 {
+		perSecond := rate.Limit(int64(set.maxMbps) * 1_000_000 / 8)
+		cfg.DownloadRateLimiter = rate.NewLimiter(perSecond, 256<<10)
+	}
+	if !set.allowLAN {
+		cfg.IPBlocklist = privateList()
+		cfg.LookupTrackerIp = func(u *url.URL) ([]net.IP, error) {
+			found, err := net.DefaultResolver.LookupIP(context.Background(), "ip", u.Hostname())
+			if err != nil {
+				return nil, err
+			}
+			out := found[:0]
+			for _, ip := range found {
+				if !isPrivate(ip) {
+					out = append(out, ip)
+				}
+			}
+			if len(out) == 0 {
+				return nil, errors.New("tracker on a private address")
+			}
+			return out, nil
+		}
+		d := &net.Dialer{Timeout: 20 * time.Second, Control: refusePrivate}
+		cfg.TrackerDialContext = d.DialContext
+		cfg.HTTPDialContext = d.DialContext
+	}
+	return torrent.NewClient(cfg)
+}
+
+// refusePrivate stops a dial once the name is resolved: a tracker's name may
+// point at the local network, and redirects may lead there.
+func refusePrivate(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); ip == nil || isPrivate(ip) {
+		return fmt.Errorf("address %s refused", host)
+	}
+	return nil
+}
+
+// configure applies settings. What was running comes back when the server next
+// asks: the data stays.
+func (e *engine) configure(set settings) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.client != nil && set == e.set {
+		return
+	}
+	if e.client != nil {
+		e.client.Close()
+		e.client = nil
+	}
+	e.set = set
+}
+
+func (e *engine) ensure() (*torrent.Client, error) {
+	if e.client != nil {
+		return e.client, nil
+	}
+	c, err := e.start(e.set)
+	if err != nil {
+		return nil, err
+	}
+	e.client = c
+	return c, nil
+}
+
+func (e *engine) close() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.client != nil {
+		e.client.Close()
+		e.client = nil
+	}
+}
+
+// add starts a torrent, or finds it.
+func (e *engine) add(magnet string) (torrentwire.Status, error) {
+	if !strings.HasPrefix(magnet, "magnet:") {
+		return torrentwire.Status{}, errBadMagnet
+	}
+	spec, err := torrent.TorrentSpecFromMagnetUri(magnet)
+	if err != nil {
+		return torrentwire.Status{}, errBadMagnet
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c, err := e.ensure()
+	if err != nil {
+		return torrentwire.Status{}, err
+	}
+	t, _, err := c.AddTorrentSpec(spec)
+	if err != nil {
+		return torrentwire.Status{}, err
+	}
+	return e.statusOf(t), nil
+}
+
+func (e *engine) find(ref string) (*torrent.Torrent, error) {
+	var h metainfo.Hash
+	if err := h.FromHexString(ref); err != nil {
+		return nil, errBadMagnet
+	}
+	if e.client == nil {
+		return nil, errUnknown
+	}
+	t, ok := e.client.Torrent(h)
+	if !ok {
+		return nil, errUnknown
+	}
+	return t, nil
+}
+
+var errUnknown = errors.New("unknown torrent")
+
+func (e *engine) status(ref string) (torrentwire.Status, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	t, err := e.find(ref)
+	if err != nil {
+		return torrentwire.Status{}, err
+	}
+	return e.statusOf(t), nil
+}
+
+// statusOf reports a torrent, and chooses its files the first time they are known.
+func (e *engine) statusOf(t *torrent.Torrent) torrentwire.Status {
+	ref := t.InfoHash().HexString()
+	st := torrentwire.Status{Ref: ref, Peers: t.Stats().ActivePeers}
+	if t.Info() == nil {
+		return st
+	}
+	st.HasInfo, st.Name = true, t.Name()
+	complete := true
+	for _, f := range t.Files() {
+		if !mediaExt[strings.ToLower(path.Ext(f.Path()))] {
+			f.SetPriority(torrent.PiecePriorityNone)
+			continue
+		}
+		f.SetPriority(torrent.PiecePriorityNormal)
+		st.Size += f.Length()
+		done := f.BytesCompleted()
+		st.Done += done
+		if done < f.Length() {
+			complete = false
+		}
+		st.Files = append(st.Files, torrentwire.File{Path: ref + "/" + f.Path(), Size: f.Length()})
+	}
+	st.Complete = complete && len(st.Files) > 0
+	now := time.Now()
+	if s, ok := e.last[ref]; ok && now.After(s.at) && st.Done >= s.bytes {
+		st.Rate = int64(float64(st.Done-s.bytes) / now.Sub(s.at).Seconds())
+	}
+	e.last[ref] = sample{bytes: st.Done, at: now}
+	return st
+}
+
+// stop drops a torrent from the client, nothing more is exchanged. delete also
+// erases its files.
+func (e *engine) stop(ref string, erase bool) error {
+	var h metainfo.Hash
+	if err := h.FromHexString(ref); err != nil {
+		return errBadMagnet
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if t, err := e.find(ref); err == nil {
+		t.Drop()
+		<-t.Closed()
+	}
+	delete(e.last, ref)
+	if !erase {
+		return nil
+	}
+	return os.RemoveAll(filepath.Join(e.dir, h.HexString()))
+}

@@ -1,0 +1,114 @@
+{
+  "title": "Chercher un torrent",
+  "refresh_s": 0,
+  "blocks": [
+    {
+      "type": "header",
+      "title": "Chercher un torrent",
+      "subtitle": "Dans les indexeurs réglés par l'administrateur",
+      "icon": "search",
+      "accent": "violet"
+    },
+    {
+      "type": "search",
+      "param": "q",
+      "value": "dune 2160p",
+      "placeholder": "Un titre, une année…",
+      "min_length": 2,
+      "debounce_ms": 600
+    },
+    {
+      "type": "tabs",
+      "param": "kind",
+      "selected": "movie",
+      "items": [
+        {
+          "value": "movie",
+          "label": "Films"
+        },
+        {
+          "value": "series",
+          "label": "Séries"
+        },
+        {
+          "value": "music",
+          "label": "Musique"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "items": [
+        {
+          "id": "r1",
+          "title": "Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX",
+          "detail": "Torznab · il y a 3 mois",
+          "value": "78 Go",
+          "meta": [
+            {
+              "label": "Sources",
+              "value": "412"
+            },
+            {
+              "label": "Qualité",
+              "value": "2160p HDR"
+            }
+          ],
+          "media": {
+            "image": {
+              "url": "/api/v1/artwork/art_01JD8XQ3R5V7W9Y1Z3A5C7E9G5?w=360"
+            },
+            "shape": "poster"
+          },
+          "actions": [
+            {
+              "label": "Télécharger",
+              "icon": "download",
+              "action": {
+                "type": "invoke",
+                "action": "download",
+                "params": {
+                  "result": "r1"
+                },
+                "confirm": "Télécharger 78 Go dans Films ?"
+              }
+            }
+          ]
+        },
+        {
+          "id": "r2",
+          "title": "Dune.Part.Two.2024.1080p.WEB-DL",
+          "detail": "Torznab · il y a 5 mois",
+          "value": "6,1 Go",
+          "meta": [
+            {
+              "label": "Sources",
+              "value": "1 203"
+            },
+            {
+              "label": "Qualité",
+              "value": "1080p"
+            }
+          ],
+          "actions": [
+            {
+              "label": "Télécharger",
+              "icon": "download",
+              "action": {
+                "type": "invoke",
+                "action": "download",
+                "params": {
+                  "result": "r2"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "text": "2 résultats sur 48 : affinez la recherche pour en voir d'autres."
+    }
+  ]
+}

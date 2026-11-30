@@ -1,0 +1,161 @@
+{
+  "src/components/Artwork.module.css": {
+    "easing": 3
+  },
+  "src/components/Photo.module.css": {
+    "easing": 3
+  },
+  "src/components/PosterCard.module.css": {
+    "easing": 2,
+    "zIndex": 3
+  },
+  "src/components/Shelf.module.css": {
+    "hex": 2,
+    "zIndex": 1
+  },
+  "src/components/layout/AppShell.module.css": {
+    "zIndex": 1
+  },
+  "src/components/layout/Logo.module.css": {
+    "hex": 1,
+    "easing": 3
+  },
+  "src/components/layout/MiniPlayer.module.css": {
+    "hex": 1,
+    "easing": 1,
+    "fontPx": 2,
+    "zIndex": 1
+  },
+  "src/components/layout/NotificationsPanel.module.css": {
+    "hex": 1,
+    "easing": 9,
+    "fontPx": 1
+  },
+  "src/components/layout/RailPopover.module.css": {
+    "easing": 2,
+    "zIndex": 1
+  },
+  "src/components/layout/SearchBubble.module.css": {
+    "easing": 4,
+    "zIndex": 1
+  },
+  "src/components/layout/SideNav.module.css": {
+    "hex": 3,
+    "easing": 9,
+    "fontPx": 2,
+    "zIndex": 1
+  },
+  "src/components/layout/TopBar.module.css": {
+    "zIndex": 1
+  },
+  "src/components/layout/UserMenu.module.css": {
+    "hex": 4,
+    "easing": 7
+  },
+  "src/components/ui/TechBadge.module.css": {
+    "hex": 1
+  },
+  "src/features/auth/Invite.module.css": {
+    "hex": 3,
+    "easing": 1,
+    "fontPx": 1
+  },
+  "src/features/auth/Login.module.css": {
+    "hex": 4,
+    "easing": 2,
+    "fontPx": 2,
+    "zIndex": 1
+  },
+  "src/features/browse/BrowsePage.module.css": {
+    "easing": 2,
+    "zIndex": 2
+  },
+  "src/features/home/CategoryTiles.module.css": {
+    "hex": 1,
+    "easing": 2,
+    "fontPx": 1,
+    "zIndex": 2
+  },
+  "src/features/home/ContinueWatching.module.css": {
+    "hex": 1,
+    "easing": 3,
+    "zIndex": 4
+  },
+  "src/features/home/EmptyHome.module.css": {
+    "hex": 4,
+    "easing": 2
+  },
+  "src/features/home/Hero.module.css": {
+    "hex": 1,
+    "easing": 2,
+    "zIndex": 7
+  },
+  "src/features/home/Showcase.module.css": {
+    "hex": 1,
+    "easing": 2,
+    "zIndex": 4
+  },
+  "src/features/me/Me.module.css": {
+    "hex": 7,
+    "easing": 2,
+    "fontPx": 2,
+    "zIndex": 2
+  },
+  "src/features/misc/NotFound.module.css": {
+    "hex": 1,
+    "easing": 1
+  },
+  "src/features/misc/NotYet.module.css": {
+    "hex": 1,
+    "easing": 1
+  },
+  "src/features/music/Music.module.css": {
+    "hex": 3,
+    "easing": 1,
+    "fontPx": 1
+  },
+  "src/features/mylibrary/MyLibrary.module.css": {
+    "hex": 6,
+    "easing": 2,
+    "zIndex": 3
+  },
+  "src/features/player/Player.module.css": {
+    "hex": 16,
+    "easing": 4,
+    "fontPx": 6,
+    "zIndex": 14
+  },
+  "src/features/title/TitlePage.module.css": {
+    "hex": 4,
+    "easing": 3,
+    "zIndex": 1
+  },
+  "src/features/title/Trailer.module.css": {
+    "hex": 3,
+    "easing": 5,
+    "fontPx": 1,
+    "zIndex": 2
+  },
+  "src/features/tv/ChannelDrawer.module.css": {
+    "hex": 4,
+    "easing": 1,
+    "fontPx": 1,
+    "zIndex": 1
+  },
+  "src/features/tv/LivePlayer.module.css": {
+    "hex": 22,
+    "easing": 4,
+    "fontPx": 1,
+    "zIndex": 7
+  },
+  "src/features/tv/TvPage.module.css": {
+    "hex": 6,
+    "easing": 2,
+    "fontPx": 5,
+    "zIndex": 4
+  },
+  "src/index.css": {
+    "hex": 1,
+    "easing": 2
+  }
+}

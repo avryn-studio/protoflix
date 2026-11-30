@@ -1,0 +1,29 @@
+# To add to the Caddyfile of the OVH server, with the user's agreement only.
+# One origin for the pages and the API (ADR 0045): a cookie, no CORS, and the
+# site's CSP keeps connect-src 'self'. soumettre.modules.protoflix.club is not used.
+protoflix.club {
+	# Error reports from ProtoFlix servers (ADR 0053): small, and never logged,
+	# so no address is kept for them (log_skip: Caddy 2.8 or later).
+	handle /api/error-reports {
+		log_skip
+		request_body {
+			max_size 32KB
+		}
+		reverse_proxy 127.0.0.1:8130
+	}
+	handle /api/* {
+		request_body {
+			max_size 9MB
+		}
+		reverse_proxy 127.0.0.1:8130
+	}
+	handle {
+		root * /srv/protoflix-site
+		file_server {
+			hide .*
+		}
+	}
+	# No access log: the site's policy keeps no address, and these lines would hold sign-ins and
+	# staff searches by email (audit V1, 9.2). The live vhost (docs/operations/site.md) also has the
+	# site's CSP, HSTS and the /fichiers/ handle: this snippet is only the API's part of it.
+}

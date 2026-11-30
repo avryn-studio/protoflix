@@ -1,0 +1,301 @@
+/* « Ma bibliothèque » › Photos: months of pictures, then one at a time. */
+.month + .month {
+  margin-top: 34px;
+}
+
+.monthTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: var(--fs-md);
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+.monthTitle span {
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
+/* Rows that keep each picture's shape: every tile grows by its own ratio. */
+.rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The last row stays at its natural height instead of stretching across. */
+.rows::after {
+  content: '';
+  flex-grow: 999;
+}
+
+.tile {
+  flex: var(--r) 1 calc(var(--r) * 200px);
+  aspect-ratio: var(--r);
+  min-width: 0;
+  animation: tile-in 420ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 24ms);
+}
+
+.tileButton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  cursor: zoom-in;
+}
+
+.tileButton img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    transform var(--dur-slow) var(--ease-cine),
+    filter var(--dur) var(--ease-out);
+}
+
+.tileButton:hover img {
+  transform: scale(1.04);
+  filter: brightness(1.08);
+}
+
+.tileButton:focus-visible {
+  outline: 2px solid var(--hue, var(--accent));
+  outline-offset: 2px;
+}
+
+/* ---------- The viewer ---------- */
+.viewer.viewer[data-placement][data-size] {
+  width: min(1560px, 100%);
+  height: min(960px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.stage {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+}
+
+.picture {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.9);
+  animation: show 260ms var(--ease-out);
+}
+
+.nav {
+  position: absolute;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text);
+  background: rgb(20 20 24 / 0.7);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  transform: translateY(-50%);
+  opacity: 0.75;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.nav:hover,
+.nav:focus-visible {
+  opacity: 1;
+  background: rgb(40 40 46 / 0.9);
+}
+
+.navPrev {
+  left: 16px;
+}
+
+.navNext {
+  right: 16px;
+}
+
+.position {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: rgb(20 20 24 / 0.7);
+  transform: translateX(-50%);
+}
+
+.info {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 22px 22px 20px;
+  overflow-y: auto;
+  background: var(--surface-1);
+  box-shadow: inset 1px 0 0 var(--border-subtle);
+}
+
+.infoHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.infoHead h2 {
+  margin-top: 6px;
+  font-size: var(--fs-md);
+  font-weight: 680;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.facts dt {
+  margin-bottom: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.facts dd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.facts dd svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.facts dd.note {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: left;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.action:hover,
+.action:focus-visible {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.danger:hover,
+.danger:focus-visible {
+  color: var(--danger);
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .picture {
+    animation: none;
+  }
+
+  .tileButton img {
+    transition: none;
+  }
+}
+
+/* Phones: smaller rows, the details under the picture. */
+@media (max-width: 800px) {
+  .tile {
+    flex-basis: calc(var(--r) * 120px);
+  }
+
+  .rows {
+    gap: 3px;
+  }
+
+  .viewer.viewer[data-placement][data-size] {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .stage {
+    padding: 8px;
+  }
+
+  .info {
+    max-height: 42dvh;
+    box-shadow: inset 0 1px 0 var(--border-subtle);
+  }
+
+  .nav {
+    width: 40px;
+    height: 40px;
+  }
+}

@@ -1,0 +1,670 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://protoflix.dev/api/surfaces/schema.json",
+  "title": "Surfaces des modules, blocs versions 1 et 2 (ADR 0030)",
+  "description": "Ce que le serveur donne aux clients pour les surfaces des modules, et ce qu'un module rend au serveur. Le serveur valide strictement ce qu'un module rend (aucun champ ni bloc inconnu de la version annoncée, textes et listes bornés) ; un client ignore un champ inconnu et saute un bloc inconnu, sauf `essential` (message « Mettez l'application à jour pour voir ceci »). Les ajouts sont additifs. Exemples partagés par le serveur, le site et la TV : api/surfaces/examples/*.json.",
+  "x-blocks-version": 2,
+  "x-version-2": "Ajouts de la version 2 : les blocs header, feature, tabs, search, input et chart ; dans les lignes et les cartes, actions, meta, media, progress_label et live ; clients sur tout bloc et tout champ ; le champ file ; live_s et la route /live. Le serveur ne donne rien de la version 2 à un client qui annonce blocks=1 : il retire ces blocs et ces champs (un bloc essential devient un avis « Mettez l'application à jour »).",
+  "x-limits": {
+    "title": 120,
+    "text": 600,
+    "short": 200,
+    "value": 40,
+    "label": 60,
+    "items_per_block": 200,
+    "depth": 4,
+    "response_bytes": 262144,
+    "asset_bytes": 524288,
+    "refresh_s_min": 5,
+    "live_s_min": 2,
+    "row_actions": 4,
+    "meta_per_row": 6,
+    "header_stats": 6,
+    "tabs": 8,
+    "chart_points": 120,
+    "file_bytes": 2097152
+  },
+  "x-accents": ["blue", "teal", "green", "amber", "orange", "red", "pink", "violet", "gray"],
+  "x-icons": [
+    "alert-triangle", "bell", "book-open", "calendar", "check", "clock", "download", "film", "folder", "heart",
+    "history", "image", "info", "list", "music", "pause", "play", "plus", "radio", "refresh-cw", "search",
+    "settings", "sparkles", "star", "subtitles", "trash-2", "tv", "upload", "user", "users", "x", "zap"
+  ],
+  "oneOf": [
+    { "$ref": "#/$defs/SurfaceList" },
+    { "$ref": "#/$defs/SurfacePage" },
+    { "$ref": "#/$defs/ActionRequest" },
+    { "$ref": "#/$defs/ActionResult" }
+  ],
+  "$defs": {
+    "SurfaceList": {
+      "description": "GET /api/v1/surfaces?client=tv&blocks=1 : les surfaces visibles par ce compte sur ce client, sans leurs données. Un client ignore un emplacement qu'il ne connaît pas.",
+      "type": "object",
+      "required": ["surfaces"],
+      "properties": {
+        "surfaces": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/SurfaceSummary" }
+        }
+      }
+    },
+    "SurfaceSummary": {
+      "type": "object",
+      "required": ["module", "name", "placement", "label", "icon", "refresh_s"],
+      "properties": {
+        "module": { "$ref": "#/$defs/ModuleId" },
+        "name": { "$ref": "#/$defs/Name" },
+        "placement": {
+          "description": "nav, home, title, title.action, player, settings (la page du module dans l'administration) ; une valeur inconnue est ignorée par le client",
+          "type": "string",
+          "pattern": "^[a-z][a-z.]{1,31}$",
+          "examples": ["nav", "home", "title", "title.action", "player", "settings"]
+        },
+        "label": { "$ref": "#/$defs/Label" },
+        "icon": { "$ref": "#/$defs/Icon" },
+        "refresh_s": { "$ref": "#/$defs/RefreshS" }
+      }
+    },
+    "SurfacePage": {
+      "description": "GET /api/v1/surfaces/{module}/{name} : les données d'une surface, à relire selon refresh_s avec If-None-Match (304 sans corps). Un module rend `title` et `blocks` ; le serveur ajoute refresh_s et stale.",
+      "type": "object",
+      "required": ["blocks"],
+      "properties": {
+        "title": { "$ref": "#/$defs/Title" },
+        "refresh_s": { "$ref": "#/$defs/RefreshS" },
+        "stale": { "type": "boolean", "description": "Le module n'a pas répondu à temps : c'est sa dernière réponse valide" },
+        "live_s": { "type": "integer", "minimum": 2, "maximum": 60, "description": "Version 2. La page a des éléments `live` : les relire toutes les live_s secondes par la route /live, à l'écran seulement, sans redessiner la page" },
+        "blocks": { "$ref": "#/$defs/Blocks" }
+      }
+    },
+    "Blocks": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/Block" }
+    },
+    "Block": {
+      "oneOf": [
+        { "$ref": "#/$defs/SectionBlock" },
+        { "$ref": "#/$defs/ListBlock" },
+        { "$ref": "#/$defs/CardsBlock" },
+        { "$ref": "#/$defs/StatsBlock" },
+        { "$ref": "#/$defs/TextBlock" },
+        { "$ref": "#/$defs/ActionsBlock" },
+        { "$ref": "#/$defs/FormBlock" },
+        { "$ref": "#/$defs/EmptyBlock" },
+        { "$ref": "#/$defs/NoticeBlock" },
+        { "$ref": "#/$defs/HeaderBlock" },
+        { "$ref": "#/$defs/FeatureBlock" },
+        { "$ref": "#/$defs/TabsBlock" },
+        { "$ref": "#/$defs/SearchBlock" },
+        { "$ref": "#/$defs/InputBlock" },
+        { "$ref": "#/$defs/ChartBlock" },
+        { "$ref": "#/$defs/LaterBlock" }
+      ]
+    },
+    "BlockBase": {
+      "properties": {
+        "since": { "type": "integer", "minimum": 1, "description": "Version des blocs qui l'a introduit ; absent : 1" },
+        "essential": { "type": "boolean", "description": "Un client qui ne le connaît pas dit qu'il faut le mettre à jour, au lieu de le sauter" },
+        "clients": { "$ref": "#/$defs/Clients" }
+      }
+    },
+    "Clients": {
+      "description": "Version 2. Les clients qui reçoivent ce bloc ou ce champ ; absent : tous. Le serveur retire le reste avant de répondre (un envoi de fichier n'a pas de sens sur la TV).",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["tv", "web"] }
+    },
+    "SectionBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "blocks"],
+      "properties": {
+        "type": { "const": "section" },
+        "title": { "$ref": "#/$defs/Title" },
+        "subtitle": { "$ref": "#/$defs/Short" },
+        "blocks": { "$ref": "#/$defs/Blocks" }
+      }
+    },
+    "ListBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "list" },
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["id", "title"],
+            "properties": {
+              "id": { "$ref": "#/$defs/ItemKey" },
+              "title": { "$ref": "#/$defs/Title" },
+              "detail": { "$ref": "#/$defs/Short" },
+              "value": { "$ref": "#/$defs/Value" },
+              "progress": { "$ref": "#/$defs/Progress" },
+              "tone": { "$ref": "#/$defs/Tone" },
+              "image": { "$ref": "#/$defs/Image" },
+              "progress_label": { "$ref": "#/$defs/Value", "description": "Version 2. Ce que dit la barre, ex. « 42 % · 12 min »" },
+              "meta": { "$ref": "#/$defs/Meta" },
+              "media": { "$ref": "#/$defs/Media" },
+              "actions": { "$ref": "#/$defs/RowActions" },
+              "live": { "type": "boolean", "description": "Version 2. Sa progression, sa valeur, son détail et son ton se relisent par /live (par son id)" },
+              "action": { "$ref": "#/$defs/Action" }
+            }
+          }
+        }
+      }
+    },
+    "CardsBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "shape", "items"],
+      "properties": {
+        "type": { "const": "cards" },
+        "shape": { "enum": ["poster", "wide", "square"] },
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["id", "title"],
+            "properties": {
+              "id": { "$ref": "#/$defs/ItemKey" },
+              "image": { "$ref": "#/$defs/Image" },
+              "title": { "$ref": "#/$defs/Title" },
+              "subtitle": { "$ref": "#/$defs/Short" },
+              "badge": { "$ref": "#/$defs/Value" },
+              "progress": { "$ref": "#/$defs/Progress" },
+              "tone": { "$ref": "#/$defs/Tone" },
+              "progress_label": { "$ref": "#/$defs/Value", "description": "Version 2. Ce que dit la barre, ex. « 42 % · 12 min »" },
+              "meta": { "$ref": "#/$defs/Meta" },
+              "media": { "$ref": "#/$defs/Media" },
+              "actions": { "$ref": "#/$defs/RowActions" },
+              "live": { "type": "boolean", "description": "Version 2. Sa progression, sa valeur, son détail et son ton se relisent par /live (par son id)" },
+              "action": { "$ref": "#/$defs/Action" }
+            }
+          }
+        }
+      }
+    },
+    "StatsBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "stats" },
+        "items": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/StatItem" }
+        }
+      }
+    },
+    "TextBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "text" },
+        "text": { "$ref": "#/$defs/Text" }
+      }
+    },
+    "ActionsBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "actions" },
+        "items": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["label", "action"],
+            "properties": {
+              "label": { "$ref": "#/$defs/Label" },
+              "icon": { "$ref": "#/$defs/Icon" },
+              "style": { "enum": ["primary", "secondary", "selected"], "default": "secondary" },
+              "action": { "$ref": "#/$defs/Action" }
+            }
+          }
+        }
+      }
+    },
+    "FormBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "id", "fields", "submit"],
+      "properties": {
+        "type": { "const": "form" },
+        "id": { "$ref": "#/$defs/Name" },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/Field" }
+        },
+        "submit": {
+          "type": "object",
+          "required": ["label", "action"],
+          "properties": {
+            "label": { "$ref": "#/$defs/Label" },
+            "action": { "$ref": "#/$defs/InvokeAction" }
+          }
+        }
+      }
+    },
+    "Field": {
+      "description": "Les types des réglages de modules (ADR 0022), sans secret : un formulaire de surface ne demande jamais un mot de passe.",
+      "type": "object",
+      "required": ["key", "label", "type"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+        "label": { "$ref": "#/$defs/Label" },
+        "help": { "$ref": "#/$defs/Short" },
+        "type": { "enum": ["bool", "int", "text", "choice", "file"], "description": "file : version 2, le site seulement" },
+        "value": { "type": ["boolean", "integer", "string", "null"] },
+        "required": { "type": "boolean" },
+        "min": { "type": "integer" },
+        "max": { "type": "integer" },
+        "max_length": { "type": "integer", "minimum": 1, "maximum": 600, "description": "Pour un texte ; 200 par défaut" },
+        "placeholder": { "$ref": "#/$defs/Short", "description": "Version 2" },
+        "accept": { "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^\\.[a-z0-9]{1,8}$" }, "description": "Version 2, pour un fichier : les extensions acceptées, ex. [\".torrent\"]" },
+        "max_bytes": { "type": "integer", "minimum": 1, "maximum": 2097152, "description": "Version 2, pour un fichier ; 2 Mio au plus" },
+        "clients": { "$ref": "#/$defs/Clients" },
+        "choices": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string", "maxLength": 64 },
+              "label": { "$ref": "#/$defs/Label" }
+            }
+          }
+        }
+      }
+    },
+    "EmptyBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "title"],
+      "properties": {
+        "type": { "const": "empty" },
+        "title": { "$ref": "#/$defs/Title" },
+        "text": { "$ref": "#/$defs/Text" }
+      }
+    },
+    "NoticeBlock": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "notice" },
+        "text": { "$ref": "#/$defs/Text" },
+        "tone": { "$ref": "#/$defs/Tone" }
+      }
+    },
+    "Meta": {
+      "description": "Version 2. Des paires libellé, valeur : bibliothèque, compte, débit, temps restant.",
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["label", "value"],
+        "properties": {
+          "label": { "$ref": "#/$defs/Label" },
+          "value": { "$ref": "#/$defs/Value" },
+          "icon": { "$ref": "#/$defs/Icon" }
+        }
+      }
+    },
+    "Media": {
+      "description": "Version 2. Une grande image de la ligne ou de la carte : l'affiche ou l'image de fond d'une œuvre reconnue.",
+      "type": "object",
+      "required": ["image", "shape"],
+      "properties": {
+        "image": { "$ref": "#/$defs/Image" },
+        "shape": { "enum": ["poster", "wide", "square"], "description": "Les mêmes mots que cards.shape" }
+      }
+    },
+    "RowActions": {
+      "description": "Version 2. Ce qu'on peut faire d'une ligne ou d'une carte : 4 au plus. Le site les montre sur la ligne ; la TV, à l'appui sur OK, dans un panneau latéral.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["label", "action"],
+        "properties": {
+          "label": { "$ref": "#/$defs/Label" },
+          "icon": { "$ref": "#/$defs/Icon" },
+          "action": { "$ref": "#/$defs/Action" }
+        }
+      }
+    },
+    "Accent": {
+      "description": "Version 2. Une couleur dans une palette fermée (x-accents), que chaque client rend avec ses propres teintes.",
+      "enum": ["blue", "teal", "green", "amber", "orange", "red", "pink", "violet", "gray"]
+    },
+    "HeaderBlock": {
+      "description": "Version 2. L'en-tête d'une page : titre, image de fond, chiffres et actions de la page.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "title"],
+      "properties": {
+        "type": { "const": "header" },
+        "title": { "$ref": "#/$defs/Title" },
+        "subtitle": { "$ref": "#/$defs/Short" },
+        "icon": { "$ref": "#/$defs/Icon" },
+        "art": { "$ref": "#/$defs/Image" },
+        "accent": { "$ref": "#/$defs/Accent" },
+        "stats": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/StatItem" } },
+        "actions": { "$ref": "#/$defs/RowActions" }
+      }
+    },
+    "StatItem": {
+      "description": "Un chiffre, du bloc stats ou d'un en-tête. id et live : version 2.",
+      "type": "object",
+      "required": ["label", "value"],
+      "if": { "properties": { "live": { "const": true } }, "required": ["live"] },
+      "then": { "required": ["id"] },
+      "properties": {
+        "id": { "$ref": "#/$defs/ItemKey", "description": "Pour /live" },
+        "label": { "$ref": "#/$defs/Label" },
+        "value": { "$ref": "#/$defs/Value" },
+        "tone": { "$ref": "#/$defs/Tone" },
+        "live": { "type": "boolean" }
+      }
+    },
+    "FeatureBlock": {
+      "description": "Version 2. Une grande carte mise en avant, comme l'étage du haut de l'accueil.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "id", "title"],
+      "properties": {
+        "type": { "const": "feature" },
+        "id": { "$ref": "#/$defs/ItemKey" },
+        "title": { "$ref": "#/$defs/Title" },
+        "subtitle": { "$ref": "#/$defs/Short" },
+        "text": { "$ref": "#/$defs/Text" },
+        "art": { "$ref": "#/$defs/Image" },
+        "media": { "$ref": "#/$defs/Media" },
+        "badge": { "$ref": "#/$defs/Value" },
+        "progress": { "$ref": "#/$defs/Progress" },
+        "progress_label": { "$ref": "#/$defs/Value" },
+        "tone": { "$ref": "#/$defs/Tone" },
+        "meta": { "$ref": "#/$defs/Meta" },
+        "actions": { "$ref": "#/$defs/RowActions" },
+        "action": { "$ref": "#/$defs/Action" },
+        "live": { "type": "boolean" }
+      }
+    },
+    "TabsBlock": {
+      "description": "Version 2. Un choix segmenté qui règle un paramètre de la page : le client relit la surface avec p.<param>=<valeur>.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "param", "items", "selected"],
+      "properties": {
+        "type": { "const": "tabs" },
+        "param": { "$ref": "#/$defs/Name" },
+        "selected": { "type": "string", "maxLength": 64 },
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string", "maxLength": 64 },
+              "label": { "$ref": "#/$defs/Label" },
+              "icon": { "$ref": "#/$defs/Icon" },
+              "badge": { "$ref": "#/$defs/Value" }
+            }
+          }
+        }
+      }
+    },
+    "SearchBlock": {
+      "description": "Version 2. Une recherche : le client relit la surface avec p.<param>=<requête>, au repos de la frappe (debounce_ms) ou à la validation. Les résultats sont les blocs qui suivent la recherche dans le même parent (la page, ou la section qui la contient), jusqu'à la fin de ce parent : en général une liste dont les lignes ont leurs actions (« Télécharger »). La TV les place à droite de son clavier.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "param"],
+      "properties": {
+        "type": { "const": "search" },
+        "param": { "$ref": "#/$defs/Name" },
+        "value": { "type": "string", "maxLength": 200, "description": "La requête en cours" },
+        "placeholder": { "$ref": "#/$defs/Short" },
+        "min_length": { "type": "integer", "minimum": 0, "maximum": 10, "default": 2 },
+        "debounce_ms": { "type": "integer", "minimum": 200, "maximum": 3000, "default": 500 }
+      }
+    },
+    "InputBlock": {
+      "description": "Version 2. Un formulaire d'une ligne : un champ, un choix facultatif, un bouton. Pour « Coller un lien » avec sa bibliothèque, ou un fichier sur le site.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "id", "field", "submit"],
+      "properties": {
+        "type": { "const": "input" },
+        "id": { "$ref": "#/$defs/Name" },
+        "field": { "$ref": "#/$defs/Field" },
+        "choice": { "$ref": "#/$defs/Field", "description": "Un champ de type choice" },
+        "submit": {
+          "type": "object",
+          "required": ["label", "action"],
+          "properties": {
+            "label": { "$ref": "#/$defs/Label" },
+            "action": { "$ref": "#/$defs/InvokeAction" }
+          }
+        }
+      }
+    },
+    "ChartBlock": {
+      "description": "Version 2. Une courbe courte, ex. le débit des dernières minutes : des valeurs à pas régulier, la plus récente en dernier. Un client ne la redessine pas plus d'une fois toutes les 2 s.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/BlockBase" }],
+      "required": ["type", "id", "label", "points"],
+      "properties": {
+        "type": { "const": "chart" },
+        "id": { "$ref": "#/$defs/ItemKey" },
+        "label": { "$ref": "#/$defs/Label" },
+        "unit": { "type": "string", "maxLength": 12 },
+        "step_s": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "L'écart entre deux points" },
+        "points": { "type": "array", "maxItems": 120, "items": { "type": "number" } },
+        "value": { "$ref": "#/$defs/Value", "description": "La valeur actuelle, en toutes lettres" },
+        "accent": { "$ref": "#/$defs/Accent" },
+        "live": { "type": "boolean" }
+      }
+    },
+    "LivePatches": {
+      "description": "Version 2. GET /api/v1/surfaces/{module}/{surface}/live : ce qui a changé des éléments `live` de la page, par id. L'id d'un élément live est unique sur toute la page (chiffres, lignes, cartes, grande carte, courbe) : le serveur refuse une page qui en répète un. Le client applique les changements sans redessiner la page ; un id inconnu est ignoré. Pour un graphique, `points` remplace la série. Un patch ne retire rien : un élément qui perd sa progression, ou une ligne qui sort ou arrive, vient avec `reload`.",
+      "type": "object",
+      "required": ["patches"],
+      "properties": {
+        "patches": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "$ref": "#/$defs/ItemKey" },
+              "progress": { "$ref": "#/$defs/Progress" },
+              "progress_label": { "$ref": "#/$defs/Value" },
+              "value": { "$ref": "#/$defs/Value" },
+              "detail": { "$ref": "#/$defs/Short" },
+              "tone": { "$ref": "#/$defs/Tone" },
+              "badge": { "$ref": "#/$defs/Value" },
+              "points": { "type": "array", "maxItems": 120, "items": { "type": "number" } }
+            }
+          }
+        },
+        "reload": { "type": "boolean", "description": "La page a changé au-delà de ses éléments live (une ligne de plus ou de moins) : la relire en entier" }
+      }
+    },
+    "LaterBlock": {
+      "description": "Un bloc d'une version plus récente. Le serveur ne l'envoie qu'à un client qui annonce cette version, sauf `essential` ; il figure ici pour que les clients testent qu'ils le sautent.",
+      "type": "object",
+      "required": ["type", "since"],
+      "properties": {
+        "type": { "not": { "enum": ["section", "list", "cards", "stats", "text", "actions", "form", "empty", "notice", "header", "feature", "tabs", "search", "input", "chart"] }, "type": "string", "pattern": "^[a-z][a-z_]{1,31}$" },
+        "since": { "type": "integer", "minimum": 2 },
+        "essential": { "type": "boolean" }
+      }
+    },
+    "Action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "item_id"],
+          "properties": { "type": { "const": "open_item" }, "item_id": { "$ref": "#/$defs/ItemId" } }
+        },
+        {
+          "type": "object",
+          "required": ["type", "item_id"],
+          "properties": { "type": { "const": "play" }, "item_id": { "$ref": "#/$defs/ItemId" } }
+        },
+        {
+          "type": "object",
+          "required": ["type", "surface"],
+          "properties": {
+            "type": { "const": "open_surface" },
+            "surface": { "$ref": "#/$defs/Name", "description": "Une surface du même module" },
+            "params": { "$ref": "#/$defs/Params" }
+          }
+        },
+        { "$ref": "#/$defs/InvokeAction" }
+      ]
+    },
+    "InvokeAction": {
+      "type": "object",
+      "required": ["type", "action"],
+      "properties": {
+        "type": { "const": "invoke" },
+        "action": { "$ref": "#/$defs/Name" },
+        "params": { "$ref": "#/$defs/Params" },
+        "confirm": { "$ref": "#/$defs/Short", "description": "Question posée avant l'appel" },
+        "destructive": { "type": "boolean", "description": "Version 2 : une action destructive porte toujours sa question (confirm)" }
+      },
+      "if": { "properties": { "destructive": { "const": true } }, "required": ["destructive"] },
+      "then": { "required": ["confirm"] }
+    },
+    "ActionRequest": {
+      "description": "POST /api/v1/surfaces/{module}/{name}/actions/{action}. `values` : les champs du formulaire, typés et bornés par le serveur avant d'atteindre le module. Un champ file (version 2) s'envoie dans la même requête, encodé : le serveur vérifie sa taille (max_bytes, 2 Mio au plus) et son extension (accept), et le module le reçoit sous la même forme.",
+      "type": "object",
+      "properties": {
+        "params": { "$ref": "#/$defs/Params" },
+        "values": {
+          "type": "object",
+          "maxProperties": 20,
+          "additionalProperties": {
+            "oneOf": [
+              { "type": ["boolean", "integer", "string", "null"] },
+              {
+                "type": "object",
+                "description": "Version 2 : un fichier",
+                "required": ["name", "data_base64"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "data_base64": { "type": "string", "maxLength": 2796204, "contentEncoding": "base64" }
+                }
+              }
+            ]
+          }
+        },
+        "context": { "$ref": "#/$defs/Context" }
+      }
+    },
+    "ActionResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "text"],
+          "properties": { "type": { "const": "toast" }, "text": { "$ref": "#/$defs/Short" }, "tone": { "$ref": "#/$defs/Tone" } }
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "refresh" } }
+        },
+        {
+          "type": "object",
+          "required": ["type", "surface"],
+          "properties": { "type": { "const": "open_surface" }, "surface": { "$ref": "#/$defs/Name" }, "params": { "$ref": "#/$defs/Params" } }
+        },
+        {
+          "type": "object",
+          "required": ["type", "item_id"],
+          "properties": { "type": { "const": "open_item" }, "item_id": { "$ref": "#/$defs/ItemId" } }
+        },
+        {
+          "type": "object",
+          "required": ["type", "form"],
+          "properties": { "type": { "const": "form" }, "form": { "$ref": "#/$defs/FormBlock" } }
+        }
+      ]
+    },
+    "Context": {
+      "description": "Le contexte de l'emplacement : item_id pour title, title.action et player ; position_ms pour player, arrondie par le serveur à des tranches de 10 s.",
+      "type": "object",
+      "properties": {
+        "item_id": { "$ref": "#/$defs/ItemId" },
+        "position_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "Params": {
+      "description": "Paramètres d'une surface ou d'une action : des chaînes courtes. Passés en requête sous la forme p.<clé>=<valeur>.",
+      "type": "object",
+      "maxProperties": 10,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+      "additionalProperties": { "type": "string", "maxLength": 200 }
+    },
+    "Image": {
+      "description": "Une image telle que le client la reçoit : un chemin de ce serveur, jamais une adresse extérieure ; le client l'appelle avec son authentification. Un module ne rend jamais ce chemin : il rend une ModuleImage, que le serveur change en url (une œuvre sans image, ou hors de vue du compte : pas d'image).",
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9._~/?=&%-]{1,400}$" }
+      }
+    },
+    "ModuleImage": {
+      "description": "Une image telle qu'un module la rend : un fichier à lui (servi par /api/v1/surface-assets/{module}/{asset}), ou l'image d'une œuvre du catalogue. L'un des deux, jamais les deux.",
+      "type": "object",
+      "oneOf": [
+        { "required": ["asset"], "properties": { "asset": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" } }, "not": { "required": ["item_id"] } },
+        { "required": ["item_id"], "properties": { "item_id": { "$ref": "#/$defs/ItemId" } }, "not": { "required": ["asset"] } }
+      ]
+    },
+    "Tone": {
+      "description": "Le sens de l'état ; la couleur reste au client, et le texte dit toujours l'état en toutes lettres.",
+      "enum": ["neutral", "ok", "progress", "warning", "error"]
+    },
+    "Icon": {
+      "description": "Un nom de x-icons ; une icône inconnue devient une icône neutre.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "RefreshS": {
+      "description": "Relire au bout de tant de secondes, à l'écran et au premier plan seulement ; 0 : jamais. 5 au moins.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "not": { "enum": [1, 2, 3, 4] }
+    },
+    "Progress": { "type": "number", "minimum": 0, "maximum": 1 },
+    "ModuleId": { "type": "string", "pattern": "^[a-z][a-z0-9_.]{1,63}$" },
+    "Name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "ItemKey": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "ItemId": { "type": "string", "pattern": "^itm_[0-9A-HJKMNP-TV-Z]{26}$", "description": "Une œuvre du catalogue (ADR 0008)" },
+    "Title": { "type": "string", "maxLength": 120 },
+    "Short": { "type": "string", "maxLength": 200 },
+    "Text": { "type": "string", "maxLength": 600 },
+    "Value": { "type": "string", "maxLength": 40 },
+    "Label": { "type": "string", "minLength": 1, "maxLength": 60 }
+  }
+}

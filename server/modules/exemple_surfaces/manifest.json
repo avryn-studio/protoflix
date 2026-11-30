@@ -1,0 +1,27 @@
+{
+  "protocol": 1,
+  "id": "exemple.surfaces",
+  "version": "1.0.0",
+  "name": "Démonstration des surfaces",
+  "description": "Un module d'essai qui utilise chaque bloc et chaque emplacement des clients. Il garde un compteur et des notes par personne, sous un pseudonyme. Il n'est jamais publié.",
+  "category": "metadata",
+  "support": "experimental",
+  "requires": [],
+  "program": "exemple_surfaces",
+  "capabilities": {},
+  "settings": [],
+  "surfaces": [
+    { "name": "page", "placement": "nav", "clients": { "tv": true, "web": true }, "audience": "everyone", "refresh_s": 30,
+      "label": { "fr": "Démonstration", "en": "Demo" }, "icon": "sparkles" },
+    { "name": "notes", "placement": "nav", "clients": { "tv": false, "web": true }, "audience": "everyone", "refresh_s": 0,
+      "label": { "fr": "Nouvelle note", "en": "New note" }, "icon": "book-open" },
+    { "name": "row", "placement": "home", "clients": { "tv": true, "web": true }, "audience": "everyone", "refresh_s": 300,
+      "label": { "fr": "Mes notes", "en": "My notes" }, "icon": "list" },
+    { "name": "title", "placement": "title", "clients": { "tv": true, "web": true }, "audience": "everyone", "refresh_s": 0,
+      "label": { "fr": "Ma marque", "en": "My mark" }, "icon": "star" },
+    { "name": "button", "placement": "title.action", "clients": { "tv": true, "web": true }, "audience": "admins", "refresh_s": 0,
+      "label": { "fr": "Marquer", "en": "Mark" }, "icon": "star" },
+    { "name": "player", "placement": "player", "clients": { "tv": true, "web": false }, "audience": "everyone", "refresh_s": 10,
+      "label": { "fr": "Position", "en": "Position" }, "icon": "clock" }
+  ]
+}

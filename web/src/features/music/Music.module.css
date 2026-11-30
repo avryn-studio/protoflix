@@ -1,0 +1,764 @@
+/*
+ * Music takes its light from the album on screen, like films do from
+ * their key art: --ambient is one of the cover's colours.
+ */
+.page {
+  --tone: oklch(from var(--ambient) 0.55 clamp(0.09, c, 0.17) h);
+  --tone-hover: oklch(from var(--ambient) 0.62 clamp(0.1, c, 0.18) h);
+  --tone-mark: oklch(from var(--ambient) 0.72 clamp(0.09, c, 0.16) h);
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  isolation: isolate;
+  padding: calc(var(--topbar-h) + 28px) var(--page-gutter) 96px var(--inset);
+}
+
+.page::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: calc(-1 * var(--sidenav-w));
+  right: 0;
+  height: 1300px;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 600px at 20% 0%, color-mix(in oklab, var(--ambient) 22%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--page-tint) 0, var(--bg) 1200px);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 24px;
+}
+
+.pageTitle {
+  font-size: clamp(2.5rem, 3.6vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.pageSub {
+  color: var(--text-muted);
+}
+
+.h2 {
+  margin-bottom: 16px;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(40px, 5vh, 56px);
+  margin-top: clamp(40px, 5vh, 56px);
+}
+
+/* ---------- Spotlight ---------- */
+.spot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 3vw, 48px);
+  padding: 28px;
+  border-radius: 28px;
+  background:
+    radial-gradient(70% 120% at 0% 50%, color-mix(in oklab, var(--ambient) 20%, transparent), transparent 70%),
+    color-mix(in oklab, var(--surface-1) 85%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  animation: rise 700ms var(--ease-cine) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.spotCover,
+.headCover {
+  --px: 0;
+  --py: 0;
+  position: relative;
+  display: block;
+  width: clamp(220px, 17vw, 300px);
+  aspect-ratio: 1;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 30px 60px -24px rgb(0 0 0 / 0.9),
+    0 0 90px -20px color-mix(in oklab, var(--ambient) 55%, transparent);
+  transform: perspective(900px) rotateY(calc(var(--px) * 5deg)) rotateX(calc(var(--py) * -5deg));
+  transition: transform 600ms var(--ease-cine);
+}
+
+.spotArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.albumLight {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.18), transparent 70%);
+  opacity: 0;
+  transition: opacity 400ms;
+  pointer-events: none;
+}
+
+.spotCover:hover .albumLight,
+.headCover:hover .albumLight,
+.albumFrame:hover .albumLight {
+  opacity: 1;
+}
+
+.spotBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--tone-mark);
+}
+
+.hires {
+  height: 22px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.spotTitle,
+.albumName {
+  font-size: clamp(2.25rem, 3.4vw, 3.5rem);
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.albumName {
+  font-size: clamp(2.75rem, 4.6vw, 5rem);
+}
+
+.spotMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+}
+
+.artistLink {
+  font-weight: 650;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast);
+}
+
+.artistLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.spotActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.spotTracks {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 260px));
+  gap: 2px 16px;
+}
+
+.spotTrack {
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  text-align: left;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.spotTrack:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.spotTrack[data-on] {
+  color: var(--tone-mark);
+}
+
+.spotN {
+  width: 16px;
+  display: inline-flex;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+/* ---------- Equalizer ---------- */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.eq span {
+  flex: 1;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--tone-mark);
+  transform-origin: bottom;
+  animation: eq 900ms ease-in-out infinite;
+}
+
+.eq span:nth-child(2) {
+  animation-delay: -300ms;
+  animation-duration: 760ms;
+}
+
+.eq span:nth-child(3) {
+  animation-delay: -560ms;
+  animation-duration: 1040ms;
+}
+
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq[data-paused] span {
+  animation-play-state: paused;
+}
+
+/* ---------- Album card ---------- */
+.coverWrap {
+  position: relative;
+}
+
+.albumCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  animation: rise 520ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 35ms);
+}
+
+.albumFrame {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: 0 14px 30px -16px rgb(0 0 0 / 0.85);
+  transition:
+    transform 500ms var(--ease-cine),
+    box-shadow 500ms;
+}
+
+.albumFrame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  transition: box-shadow var(--dur);
+  pointer-events: none;
+}
+
+.albumCard:hover .albumFrame {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 40px -18px color-mix(in oklab, var(--accent) 50%, black);
+}
+
+.albumCard:hover .albumFrame::after,
+.albumCard[data-current] .albumFrame::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+.albumArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.coverPlay {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #0a0a0b;
+  background: var(--text);
+  box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.8);
+  opacity: 0;
+  transform: translateY(8px) scale(0.9);
+  transition:
+    opacity 240ms,
+    transform 420ms var(--ease-cine);
+}
+
+.albumCard:hover .coverPlay,
+.albumCard:focus-within .coverPlay,
+.albumCard[data-current] .coverPlay {
+  opacity: 1;
+  transform: translateY(-3px);
+}
+
+.coverPlay:active {
+  transform: scale(0.94) !important;
+}
+
+.albumText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.albumTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.albumCard[data-current] .albumTitle {
+  color: var(--tone-mark);
+}
+
+.albumArtist {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Playlists ---------- */
+.playlists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+
+.playlist {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border-radius: 20px;
+  text-align: left;
+  background:
+    radial-gradient(260px circle at var(--mx) var(--my), color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%),
+    var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition:
+    transform 420ms var(--ease-cine),
+    box-shadow 300ms;
+  animation: rise 520ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 50ms);
+}
+
+.playlist:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+.mosaic {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.9);
+}
+
+.mosaicArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.playlistText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.playlistTitle {
+  font-weight: 650;
+}
+
+.playlistDetail {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.playlistPlay {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  padding-left: 2px;
+  border-radius: 50%;
+  color: #0a0a0b;
+  background: var(--text);
+  opacity: 0;
+  transform: scale(0.85);
+  transition:
+    opacity 240ms,
+    transform 420ms var(--ease-cine);
+}
+
+.playlist:hover .playlistPlay,
+.playlist:focus-visible .playlistPlay {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Artists ---------- */
+.artist {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 4px 12px;
+  border-radius: 18px;
+  text-align: center;
+  transition: background var(--dur-fast);
+}
+
+.artist:hover,
+.artist[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.05);
+}
+
+.artistDisc {
+  width: 78%;
+  aspect-ratio: 1;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 14px 30px -14px rgb(0 0 0 / 0.9);
+  transition: transform 500ms var(--ease-cine);
+}
+
+.artist:hover .artistDisc {
+  transform: scale(1.04);
+}
+
+.artist[aria-pressed='true'] .artistDisc {
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--tone-mark);
+}
+
+.artistArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scale(1.6);
+}
+
+.artistName {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.artistGenre {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ---------- All albums ---------- */
+.allAlbums {
+  scroll-margin-top: 24px;
+}
+
+.allHead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-bottom: 4px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast),
+    box-shadow var(--dur-fast);
+}
+
+.chip:hover {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.chip[aria-pressed='true'] {
+  color: #0a0a0b;
+  background: var(--text);
+  box-shadow: none;
+}
+
+.clear {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.albumGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 26px 18px;
+  margin-top: 16px;
+}
+
+.empty {
+  color: var(--text-muted);
+}
+
+/* ---------- Album page ---------- */
+.albumHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(28px, 3vw, 48px);
+  margin-bottom: 32px;
+  animation: rise 700ms var(--ease-cine) both;
+}
+
+.headCover {
+  width: clamp(240px, 19vw, 320px);
+}
+
+.headBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.format {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.tracklist {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--surface-1) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.tracklist li {
+  animation: rise 460ms var(--ease-cine) backwards;
+  animation-delay: calc(120ms + var(--i) * 25ms);
+}
+
+.trackRow {
+  width: 100%;
+  min-height: 54px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 0 8px;
+  border-radius: 14px;
+  text-align: left;
+  transition: background var(--dur-fast);
+}
+
+.trackRow:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+
+.trackRow[data-on] {
+  background: color-mix(in oklab, var(--tone) 22%, transparent);
+}
+
+.trackN {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 24px;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.trackPlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  opacity: 0;
+}
+
+.trackRow:hover .trackNum,
+.trackRow:hover .eq,
+.trackRow:focus-visible .trackNum {
+  opacity: 0;
+}
+
+.trackRow:hover .trackPlay,
+.trackRow:focus-visible .trackPlay {
+  opacity: 1;
+}
+
+.trackMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trackTitle {
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trackRow[data-on] .trackTitle {
+  color: var(--tone-mark);
+}
+
+.trackArtist {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.trackTime {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+@media (max-width: 1200px) {
+  .spot,
+  .albumHead {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot,
+  .albumCard,
+  .playlist,
+  .albumHead,
+  .tracklist li {
+    animation: none;
+  }
+  .eq span {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+  .spotCover,
+  .headCover {
+    transform: none;
+  }
+}
+
+/* A multi-disc album: the disc's name before its tracks. */
+.disc {
+  padding: 22px 16px 8px;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* A track that cannot play: a missing file, or a conversion the server refused. */
+.trackRow:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.failed {
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}

@@ -1,0 +1,195 @@
+// Package sqlstore stores downloads and the debrid account in SQLite.
+package sqlstore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"protoflix/server/internal/downloads"
+	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/sqlitedb"
+)
+
+// Store is the SQLite downloads store.
+type Store struct{ db *sqlitedb.DB }
+
+// New returns a store on db.
+func New(db *sqlitedb.DB) *Store { return &Store{db: db} }
+
+var _ downloads.Store = (*Store)(nil)
+
+const cols = `id, owner_id, library_id, name, source_kind, source_sealed, route, state, remote_ref, cached_ratio,
+	bytes_total, bytes_done, rate_bps, imported_as, import_done, error_code, error_message, created_at, updated_at, finished_at, destination_auto, tmdb_id, music_artist, music_album`
+
+func ms(t time.Time) int64 { return t.UnixMilli() }
+
+func nms(t *time.Time) sql.NullInt64 {
+	if t == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: t.UnixMilli(), Valid: true}
+}
+
+func tm(v int64) time.Time { return time.UnixMilli(v).UTC() }
+
+// Insert adds a download.
+func (s *Store) Insert(ctx context.Context, d downloads.Download, sealed []byte) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO downloads (`+cols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			d.ID.Bytes(), d.Owner.Bytes(), d.Library.Bytes(), d.Name, d.SourceKind, sealed, d.Route, string(d.State), d.RemoteRef,
+			d.CachedRatio, d.BytesTotal, d.BytesDone, d.RateBps, d.ImportedAs, d.ImportDone, d.ErrCode, d.ErrMsg, ms(d.CreatedAt), ms(d.UpdatedAt), nms(d.FinishedAt), b2i(d.DestinationAuto), d.TMDB, d.MusicArtist, d.MusicAlbum)
+		return err
+	})
+}
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scan(r scanner) (downloads.Download, []byte, error) {
+	var (
+		d                downloads.Download
+		did, owner, lib  []byte
+		sealed           []byte
+		state            string
+		ratio            sql.NullFloat64
+		total, finished  sql.NullInt64
+		created, updated int64
+		auto             int64
+	)
+	err := r.Scan(&did, &owner, &lib, &d.Name, &d.SourceKind, &sealed, &d.Route, &state, &d.RemoteRef, &ratio, &total,
+		&d.BytesDone, &d.RateBps, &d.ImportedAs, &d.ImportDone, &d.ErrCode, &d.ErrMsg, &created, &updated, &finished, &auto, &d.TMDB, &d.MusicArtist, &d.MusicAlbum)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, nil, downloads.ErrNotFound
+	}
+	if err != nil {
+		return d, nil, err
+	}
+	var e1, e2, e3 error
+	d.ID, e1 = id.FromBytes(did)
+	d.Owner, e2 = id.FromBytes(owner)
+	d.Library, e3 = id.FromBytes(lib)
+	if err := errors.Join(e1, e2, e3); err != nil {
+		return d, nil, err
+	}
+	d.State, d.DestinationAuto = downloads.State(state), auto == 1
+	if ratio.Valid {
+		r := ratio.Float64
+		d.CachedRatio = &r
+	}
+	if total.Valid {
+		t := total.Int64
+		d.BytesTotal = &t
+	}
+	d.CreatedAt, d.UpdatedAt = tm(created), tm(updated)
+	if finished.Valid {
+		t := tm(finished.Int64)
+		d.FinishedAt = &t
+	}
+	return d, sealed, nil
+}
+
+// Get returns one download with its sealed source.
+func (s *Store) Get(ctx context.Context, downloadID id.ID) (downloads.Download, []byte, error) {
+	return scan(s.db.Reader().QueryRowContext(ctx, `SELECT `+cols+` FROM downloads WHERE id = ?`, downloadID.Bytes()))
+}
+
+// List returns downloads, newest first; owner nil: every account.
+func (s *Store) List(ctx context.Context, owner *id.ID) ([]downloads.Download, error) {
+	q, args := `SELECT `+cols+` FROM downloads ORDER BY created_at DESC LIMIT 500`, []any{}
+	if owner != nil {
+		q, args = `SELECT `+cols+` FROM downloads WHERE owner_id = ? ORDER BY created_at DESC LIMIT 500`, []any{owner.Bytes()}
+	}
+	rows, err := s.db.Reader().QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []downloads.Download{}
+	for rows.Next() {
+		d, _, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// Update writes the mutable fields.
+func (s *Store) Update(ctx context.Context, d downloads.Download) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE downloads SET library_id = ?, destination_auto = ?, tmdb_id = ?, music_artist = ?, music_album = ?, name = ?, state = ?, remote_ref = ?, cached_ratio = ?, bytes_total = ?,
+			bytes_done = ?, rate_bps = ?, imported_as = ?, import_done = ?, error_code = ?, error_message = ?, updated_at = ?, finished_at = ? WHERE id = ?`,
+			d.Library.Bytes(), b2i(d.DestinationAuto), d.TMDB, d.MusicArtist, d.MusicAlbum, d.Name, string(d.State), d.RemoteRef, d.CachedRatio, d.BytesTotal, d.BytesDone, d.RateBps, d.ImportedAs, d.ImportDone, d.ErrCode, d.ErrMsg,
+			ms(d.UpdatedAt), nms(d.FinishedAt), d.ID.Bytes())
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return downloads.ErrNotFound
+		}
+		return nil
+	})
+}
+
+// Delete removes a download.
+func (s *Store) Delete(ctx context.Context, downloadID id.ID) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM downloads WHERE id = ?`, downloadID.Bytes())
+		return err
+	})
+}
+
+// Account returns the debrid account and its sealed token.
+func (s *Store) Account(ctx context.Context, provider string) (downloads.Account, []byte, error) {
+	var (
+		a        downloads.Account
+		sealed   []byte
+		premium  sql.NullInt64
+		tor, hos int64
+	)
+	err := s.db.Reader().QueryRowContext(ctx, `SELECT provider, account, token_sealed, premium_until, route_torrents, route_hosters,
+		error_code, error_message FROM debrid_accounts WHERE provider = ?`, provider).
+		Scan(&a.Provider, &a.Name, &sealed, &premium, &tor, &hos, &a.ErrCode, &a.ErrMsg)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, nil, downloads.ErrNotFound
+	}
+	if err != nil {
+		return a, nil, err
+	}
+	if premium.Valid {
+		t := tm(premium.Int64)
+		a.PremiumUntil = &t
+	}
+	a.RouteTorrents, a.RouteHosters = tor == 1, hos == 1
+	return a, sealed, nil
+}
+
+func b2i(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// PutAccount writes the account.
+func (s *Store) PutAccount(ctx context.Context, a downloads.Account, sealed []byte, now time.Time) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO debrid_accounts (provider, account, token_sealed, premium_until, route_torrents,
+			route_hosters, error_code, error_message, updated_at) VALUES (?,?,?,?,?,?,?,?,?)
+			ON CONFLICT (provider) DO UPDATE SET account = excluded.account, token_sealed = excluded.token_sealed,
+			premium_until = excluded.premium_until, route_torrents = excluded.route_torrents, route_hosters = excluded.route_hosters,
+			error_code = excluded.error_code, error_message = excluded.error_message, updated_at = excluded.updated_at`,
+			a.Provider, a.Name, sealed, nms(a.PremiumUntil), b2i(a.RouteTorrents), b2i(a.RouteHosters), a.ErrCode, a.ErrMsg, ms(now))
+		return err
+	})
+}
+
+// DeleteAccount forgets the account.
+func (s *Store) DeleteAccount(ctx context.Context, provider string) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM debrid_accounts WHERE provider = ?`, provider)
+		return err
+	})
+}

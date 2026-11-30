@@ -1,0 +1,133 @@
+/*
+ * Files dropped on a catalogue page (ADR 0047): the page dims behind a
+ * dashed frame that says where they go; a small panel follows the sending.
+ */
+.zone {
+  position: relative;
+  min-height: 100%;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: rgb(0 0 0 / 0.62);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  animation: appear 160ms var(--ease-out);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 560px;
+  padding: 40px 48px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  text-align: center;
+}
+
+.overlay[data-none] .card {
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.title {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.hint {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.choose {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px;
+}
+
+.chooseTitle {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+}
+
+.sending {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 48px));
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-card);
+}
+
+.sendingTitle {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.sendingHint {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.bar {
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.bar::-webkit-progress-bar {
+  background: var(--surface-3);
+}
+
+.bar::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.bar::-moz-progress-bar {
+  background: var(--accent);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay {
+    animation: none;
+  }
+}

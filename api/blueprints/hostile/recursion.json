@@ -1,0 +1,81 @@
+{
+  "description": "A function that calls itself.",
+  "code": "recursion",
+  "graph": {
+    "format": 1,
+    "functions": [
+      {
+        "name": "again",
+        "nodes": [
+          {
+            "id": "entry",
+            "card": "function.entry",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "call",
+            "card": "function.call",
+            "config": {
+              "function": "again"
+            },
+            "at": [
+              40,
+              120
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "entry.then",
+            "to": "call.exec"
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "id": "ev",
+        "card": "event.surface_render",
+        "config": {
+          "surface": "page"
+        },
+        "at": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "txt",
+        "card": "ui.text",
+        "values": {
+          "text": "x"
+        },
+        "at": [
+          40,
+          120
+        ]
+      },
+      {
+        "id": "ret",
+        "card": "return.page",
+        "at": [
+          80,
+          240
+        ]
+      }
+    ],
+    "links": [
+      {
+        "from": "txt.blocks",
+        "to": "ret.blocks"
+      },
+      {
+        "from": "ev.then",
+        "to": "ret.exec"
+      }
+    ]
+  }
+}

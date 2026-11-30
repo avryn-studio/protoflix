@@ -1,0 +1,10 @@
+{
+  "description": "A link without its pin.",
+  "code": "pin",
+  "schema": true,
+  "graph": {
+    "format": 1,
+    "nodes": [ { "id": "ev", "card": "event.check" }, { "id": "ok", "card": "return.check", "config": { "state": "ok" } } ],
+    "links": [ { "from": "ev", "to": "ok.exec" } ]
+  }
+}

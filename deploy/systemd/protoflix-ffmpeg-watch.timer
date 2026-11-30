@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch FFmpeg and the libraries ProtoFlix ships every day (ADR 0041)
+
+[Timer]
+# Every day: a point release is seen within a day, well inside the 7 days of
+# ADR 0041. At boot too, if a day was missed (Persistent, with OnCalendar).
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+OnBootSec=15min
+
+[Install]
+WantedBy=timers.target

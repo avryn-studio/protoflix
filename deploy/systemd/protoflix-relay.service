@@ -1,0 +1,63 @@
+# The push relay (ADR 0034, docs/operations/push-relay.md): carries the
+# notifications ProtoFlix servers send to phones, without being able to read
+# them. Run by the project, once, for every server: not part of a ProtoFlix
+# installation.
+#
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin protoflix-relay
+#   sudo install -d -o protoflix-relay -g protoflix-relay -m 0700 /var/lib/protoflix-relay
+#   sudo install -d -o root -g protoflix-relay -m 0750 /etc/protoflix-relay
+#   sudo install -o root -g protoflix-relay -m 0640 fcm-service-account.json /etc/protoflix-relay/
+#   sudo systemctl enable --now protoflix-relay
+#
+# It listens on 127.0.0.1:8099; a reverse proxy in front gives it TLS and its
+# name (push.example).
+
+[Unit]
+Description=ProtoFlix push relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=protoflix-relay
+Group=protoflix-relay
+Environment=PROTOFLIX_RELAY_ADDR=127.0.0.1:8099
+Environment=PROTOFLIX_RELAY_DATA=/var/lib/protoflix-relay
+Environment=PROTOFLIX_RELAY_FCM_KEY=/etc/protoflix-relay/fcm-service-account.json
+ExecStart=/usr/local/bin/protoflix-relay
+Restart=on-failure
+
+# It writes one file, reads its key, and talks to FCM: nothing else.
+ReadWritePaths=/var/lib/protoflix-relay
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+# The host also carries another product: a flood of the relay takes half a core at most, and the relay
+# sees nothing of the other services' files (audit V1, 9.2).
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallFilter=@system-service
+UMask=0077
+InaccessiblePaths=-/srv
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,104 @@
+.menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--sp-2) 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  animation: slide var(--dur) var(--ease-cine) backwards;
+  animation-delay: calc(var(--i, 0) * 18ms);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+
+.item:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--tone-mark);
+}
+
+.item[data-danger] {
+  color: var(--danger);
+}
+
+.item[data-danger]:hover,
+.item[data-danger]:focus-visible {
+  background: var(--danger-soft);
+}
+
+.item[aria-disabled='true'] {
+  color: var(--text-dim);
+  cursor: not-allowed;
+}
+
+.item[aria-disabled='true']:hover {
+  background: none;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  color: var(--text-muted);
+}
+
+.item:hover .icon,
+.item:focus-visible .icon {
+  color: var(--text);
+}
+
+.item[data-danger] .icon {
+  color: var(--danger);
+}
+
+.label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.keys {
+  margin-left: var(--sp-4);
+  padding: 1px var(--sp-1);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+}
+
+.separator {
+  height: 1px;
+  margin: var(--sp-1) var(--sp-2);
+  background: var(--border-subtle);
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    animation: none;
+  }
+}

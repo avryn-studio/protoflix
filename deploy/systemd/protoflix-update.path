@@ -1,0 +1,11 @@
+# The server asks for an update by leaving this file (ADR 0027).
+
+[Unit]
+Description=ProtoFlix update requests
+
+[Path]
+PathExists=/var/lib/protoflix/updates/request.json
+Unit=protoflix-update.service
+
+[Install]
+WantedBy=multi-user.target

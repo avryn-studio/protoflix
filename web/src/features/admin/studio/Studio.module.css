@@ -1,0 +1,955 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.drafts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+.drafts > h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.draftList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.newDraft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.newDraft h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.prefixed {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.prefixed input {
+  flex: 1;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  /* The window, less the layout's margin above (28px) and a little air below: the
+     editor takes the space the layout keeps under a page, and the page never scrolls. */
+  height: calc(100dvh - 28px - var(--sp-3));
+  margin-bottom: calc(var(--sp-3) - var(--sp-16));
+  min-height: 560px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding-bottom: var(--sp-3);
+  box-shadow: inset 0 -1px 0 0 var(--border-subtle);
+}
+
+/* The module's name, its check and its saving, read as one line. */
+.heading {
+  container: heading / inline-size;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.editorTitle {
+  flex: 0 1 auto;
+  min-width: 10ch;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Undo and redo stay in sight when there is nothing to undo, only quieter. */
+.tools .tool:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.toolSep {
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--sp-1);
+  background: var(--border-subtle);
+}
+
+.right[hidden] {
+  display: none;
+}
+
+/* Screens | Logic, as the widget editor's Designer and Graph. */
+.modes {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.modes button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.modes button:hover {
+  color: var(--text);
+}
+
+.modes button[aria-selected='true'] {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.modes button:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}
+
+.workspace[hidden] {
+  display: none;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-right: var(--sp-2);
+  padding-right: var(--sp-3);
+  box-shadow: inset -1px 0 0 0 var(--border-subtle);
+}
+
+.okNote {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--success-soft);
+  font-size: var(--fs-sm);
+}
+
+.workspace {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 240px var(--sp-2) minmax(0, 1fr) var(--sp-2) 380px;
+  gap: 0;
+  min-height: 0;
+}
+
+/* Between the canvas and the panel: a thin rail that shows itself under the pointer. */
+.handle {
+  position: relative;
+  border-radius: var(--r-pill);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.handle::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  background: var(--border);
+  content: '';
+  transform: translate(-50%, -50%);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    height var(--dur) var(--ease-cine);
+}
+
+.handle:hover::after,
+.handle:focus-visible::after,
+.handle:active::after {
+  height: 96px;
+  background: var(--tone-mark);
+}
+
+.handle:focus-visible {
+  outline: none;
+}
+
+/* The Module tab's sections, to go straight to one: they stay under the tabs. */
+.contents {
+  position: sticky;
+  top: 44px;
+  z-index: var(--z-raised);
+  flex: none;
+  margin: calc(-1 * var(--sp-3)) 0 0;
+  padding: var(--sp-2) 0;
+  background: var(--bg);
+  box-shadow: 0 8px 12px -10px var(--bg);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.contents button {
+  padding: 2px var(--sp-2);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.contents button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.contents button:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.left,
+.right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The scrollbar keeps its own lane, so it never covers a button. */
+.left {
+  padding-right: var(--sp-2);
+  scrollbar-gutter: stable;
+}
+
+/* Nothing in the panel overflows sideways: fields share a line only when there is room. */
+.right {
+  overflow-x: hidden;
+  container-type: inline-size;
+  scrollbar-width: thin;
+}
+
+@container (max-width: 360px) {
+  .right .grid2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+}
+
+.search,
+.field input,
+.field select,
+.field textarea,
+.inline input,
+.rowForm input,
+.rowForm select,
+.surfaceForm input,
+.surfaceForm select,
+.varRow select {
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.field textarea {
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.search:focus-visible,
+.field :focus-visible,
+.inline input:focus-visible,
+.cardButton:focus-visible,
+.linkButton:focus-visible,
+.tab:focus-visible,
+.check input:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.field textarea[aria-invalid] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.paletteList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.paletteList ul,
+.structure ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.family {
+  margin: var(--sp-2) 0 var(--sp-1);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.cardButton {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.cardButton[draggable='true'] {
+  cursor: grab;
+}
+
+.cardButton[draggable='true']:active {
+  cursor: grabbing;
+}
+
+/* A card of the palette: its family's icon, then its name. */
+.cardIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--hue, var(--text-muted)) 18%, transparent);
+  color: var(--hue, var(--text-muted));
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.cardName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardButton:hover .cardIcon {
+  transform: scale(1.08);
+}
+
+.cardButton:hover,
+.cardButton[aria-current] {
+  color: var(--text);
+  background: color-mix(in oklab, var(--hue, var(--text)) 10%, var(--surface-hover));
+  color: var(--text);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.linkButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.structure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+
+.inline input {
+  flex: 1 1 0;
+}
+
+.inline button {
+  flex: none;
+}
+
+.varRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name name remove'
+    'type scope scope';
+  gap: var(--sp-1);
+  align-items: center;
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+}
+
+.varRow code {
+  grid-area: name;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.varRow select:first-of-type {
+  grid-area: type;
+}
+
+.varRow select:last-of-type {
+  grid-area: scope;
+}
+
+.varRemove {
+  grid-area: remove;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.varRemove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.varRemove:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  flex: none;
+  display: flex;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+
+.tab {
+  flex: 1;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.inspector,
+.moduleForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.inspectorHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.inspectorHead h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+
+.group legend {
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+}
+
+.field > span {
+  color: var(--text-secondary);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+}
+
+.i18n {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  align-items: flex-start;
+}
+
+.i18n .field {
+  align-self: stretch;
+}
+
+.linked {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+}
+
+.help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.problem {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+
+
+
+
+
+
+.plain {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+
+.rowForm,
+.surfaceForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  align-items: center;
+  padding-bottom: var(--sp-2);
+  box-shadow: inset 0 -1px 0 0 var(--border-subtle);
+}
+
+.rowForm input,
+.surfaceForm input {
+  width: 110px;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-6);
+}
+
+.confirm h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-3);
+  box-shadow: inset 0 -1px 0 0 var(--border-subtle);
+}
+
+.settingHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.settingHead code {
+  flex: 1;
+  font-size: var(--fs-xs);
+}
+
+.images {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.images li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
+  gap: var(--sp-2);
+  align-items: center;
+  font-size: var(--fs-xs);
+}
+
+.images img {
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  object-fit: cover;
+}
+
+.images code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet {
+  max-height: 40vh;
+  margin: 0;
+  padding: var(--sp-3);
+  overflow: auto;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  white-space: pre-wrap;
+}
+
+/* A screen of the module, in the Module tab: its own card, every field named. */
+.surfaceCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.surfaceHead {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+
+.surfaceHead .field {
+  flex: 1;
+}
+
+.surfaceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2) var(--sp-3);
+}
+
+@container (max-width: 360px) {
+  .surfaceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.surfaceClients {
+  display: flex;
+  gap: var(--sp-4);
+}
+
+/* A function's inputs and outputs: a name, a type, and the way to take it away. */
+.paramSide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-3);
+}
+
+.paramSide h4 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.paramRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--sp-1);
+  align-items: center;
+}
+
+.paramRow input,
+.paramRow select {
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+/* The Module mode: its sections on the left, the form in a readable column. */
+.modulePage {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--sp-6);
+  min-height: 0;
+}
+
+.moduleNav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-top: var(--sp-2);
+}
+
+.moduleNav button {
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.moduleNav button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.moduleNav button[aria-current] {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.moduleNav button:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+.moduleNote {
+  margin: var(--sp-4) var(--sp-3) 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+.moduleBody {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.moduleColumn {
+  max-width: 760px;
+  padding-bottom: 40vh;
+}
+
+/* The side panels hold two parts that scroll on their own. */
+.left {
+  overflow: hidden;
+}
+
+/* The module's description is prose, not code. */
+.moduleForm textarea {
+  font-family: inherit;
+}
+
+/* Screens still built in the logic: said once, with the way to move them to Screens. */
+.visualNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--info-soft);
+  font-size: var(--fs-sm);
+}
+
+.visualNote span {
+  flex: 1;
+  min-width: 240px;
+}
+
+.confirm {
+  max-width: 34rem;
+}
+
+.confirmHead {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.confirmWider {
+  font-size: var(--fs-sm);
+  color: var(--warning);
+}
+
+.confirmCheck {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.confirmCheck input {
+  accent-color: var(--tone-mark);
+}
+
+.findingDetail {
+  display: block;
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Hints in the fields: readable (4.5:1), not the browser's grey. */
+.search::placeholder,
+.field input::placeholder,
+.field textarea::placeholder,
+.inline input::placeholder,
+.rowForm input::placeholder,
+.surfaceForm input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}

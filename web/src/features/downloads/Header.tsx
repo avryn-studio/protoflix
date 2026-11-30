@@ -1,0 +1,166 @@
+import { AlertTriangle, Pause, Play, Settings2, Zap } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Button } from '../../design/primitives/Button'
+import { buttonClass } from '../../design/primitives/buttonClass'
+import { formatNumber, t } from '../../i18n'
+import { Segmented } from '../admin/ui'
+import styles from './Downloads.module.css'
+import { debridHosts } from './inspect'
+import { duration, rate, size } from './model'
+import { Curve } from './visuals'
+
+export type QueueStats = { rate: number; peak: number; active: number; waiting: number; remainingMb: number; eta: number }
+
+type Props = {
+  /** Total rates, oldest first, for the curve behind the title. */
+  throughput: number[]
+  debridConnected: boolean
+  /**
+   * The demo: Mega-Debrid's hosts and their states are its own sample. A
+   * server does not report them yet, so it shows the link's state only.
+   */
+  demo: boolean
+  isAdmin: boolean
+  scope: 'mine' | 'all'
+  onScope: (s: 'mine' | 'all') => void
+  onPauseAll: () => void
+  onResumeAll: () => void
+  stats: QueueStats
+}
+
+/** The page's head: what moves now, and the actions on the whole queue. */
+export function Header({ throughput, debridConnected, demo, isAdmin, scope, onScope, onPauseAll, onResumeAll, stats }: Props) {
+  const [hostsOpen, setHostsOpen] = useState(false)
+  const down = demo ? debridHosts.filter((h) => h.status === 'down') : []
+  const tx = t.downloads.header
+  const state = (
+    <>
+      <span className={styles.debridCardMark} aria-hidden="true">
+        <Zap size={14} />
+      </span>
+      <span className={styles.debridCardText}>
+        {/* i18n-ignore: brand */}
+        <b>Mega-Debrid</b>
+        <small>
+          {debridConnected ? (
+            <>
+              <span className={styles.debridDot} aria-hidden="true" /> {tx.connected}
+            </>
+          ) : (
+            tx.notConnected
+          )}
+        </small>
+      </span>
+    </>
+  )
+
+  return (
+    <section className={styles.hero} aria-label={tx.activity}>
+      <span className={styles.heroCurveClip} aria-hidden="true">
+        <Curve values={throughput} height={60} className={styles.heroCurve} />
+      </span>
+      <div className={styles.heroTop}>
+        <h1 className={styles.title}>{t.downloads.title}</h1>
+        <div className={styles.headTools}>
+          <div className={styles.debridWrap}>
+            {demo ? (
+              <button className={styles.debridCard} data-on={debridConnected || undefined} aria-expanded={hostsOpen} onClick={() => setHostsOpen((o) => !o)}>
+                {state}
+                {debridConnected && down.length > 0 && (
+                  <span className={styles.outage} title={tx.unavailable(down.map((h) => h.name).join(', '), down.length)}>
+                    <AlertTriangle size={12} aria-hidden="true" /> {down.length}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <span className={styles.debridCard} data-on={debridConnected || undefined}>
+                {state}
+              </span>
+            )}
+            {demo && hostsOpen && (
+              <div className={styles.hosts} role="dialog" aria-label={tx.hosts}>
+                <p className={styles.hostsHead}>
+                  {tx.hosts}
+                  <small>{tx.hostsAvailable(debridHosts.length - down.length, debridHosts.length)}</small>
+                </p>
+                <ul className={styles.hostList}>
+                  {[...debridHosts]
+                    .sort((a, b) => (a.status === 'up' ? 1 : 0) - (b.status === 'up' ? 1 : 0))
+                    .map((h) => (
+                      <li key={h.host} data-status={h.status}>
+                        <span className={styles.hostDot} aria-hidden="true" />
+                        <span className={styles.hostName}>{h.name}</span>
+                        <span className={styles.hostState}>{tx.hostState[h.status]}</span>
+                      </li>
+                    ))}
+                </ul>
+                <p className={styles.hostsNote}>{tx.hostsNote}</p>
+                {isAdmin && (
+                  <Link to="/admin/modules?module=debrid.megadebrid" viewTransition className={styles.hostsLink}>
+                    <Settings2 size={14} aria-hidden="true" /> {tx.debridSettings}
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+          {isAdmin && (
+            <>
+              <Segmented
+                label={tx.scope}
+                value={scope}
+                onChange={onScope}
+                options={[
+                  { id: 'mine', label: tx.mine },
+                  { id: 'all', label: tx.all },
+                ]}
+              />
+              <Link to="/admin/modules?module=downloads" viewTransition className={buttonClass('secondary', 'sm')}>
+                <Settings2 size={15} aria-hidden="true" /> {tx.moduleSettings}
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+      {/* Pause and resume all: only when there is something to pause or resume. */}
+      {stats.active + stats.waiting > 0 && (
+        <div className={styles.globals}>
+          <Button variant="secondary" size="sm" onClick={onPauseAll}>
+            <Pause size={14} aria-hidden="true" /> {tx.pauseAll}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={onResumeAll}>
+            <Play size={14} aria-hidden="true" /> {tx.resumeAll}
+          </Button>
+        </div>
+      )}
+      <div className={styles.stats}>
+        <div className={styles.bigStat}>
+          <span className={styles.bigValue}>
+            <span className="tabular">{formatNumber(stats.rate, 1)}</span>
+            <small>{tx.rateUnit}</small>
+          </span>
+          <span className={styles.statLabel}>
+            <span className={styles.pulse} aria-hidden="true" /> {tx.rate}
+            {stats.peak > 0 && tx.peak(rate(stats.peak))}
+          </span>
+        </div>
+        <div className={styles.stat}>
+          <b className="tabular">{stats.active}</b>
+          <span>{tx.active}</span>
+        </div>
+        <div className={styles.stat}>
+          <b className="tabular">{stats.waiting}</b>
+          <span>{tx.waiting}</span>
+        </div>
+        <div className={styles.stat}>
+          <b className="tabular">{stats.remainingMb > 0 ? size(stats.remainingMb) : '—'}</b>
+          <span>{tx.remaining}</span>
+        </div>
+        <div className={styles.stat}>
+          <b className="tabular">{stats.eta ? duration(stats.eta) : '—'}</b>
+          <span>{tx.untilDone}</span>
+        </div>
+      </div>
+    </section>
+  )
+}

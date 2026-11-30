@@ -1,0 +1,41 @@
+# Web client checks: types, lint, unit tests, and that the generated API
+# types still match api/openapi.yaml (frontend.md §3.2).
+# Written 2026-11-06; not executed yet: the repository has no GitHub remote.
+name: web
+
+on:
+  push:
+    paths: ["web/**", "api/**", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["web/**", "api/**", ".github/workflows/web.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: API types match the contract
+        run: npm run api:check
+      - name: Types and production build (without the demo)
+        run: npm run build
+      - name: Size budgets, no demo picture in the build
+        run: npm run size
+      - run: npm run lint
+      - run: npm run lint:css
+      - name: No interface text outside the dictionaries
+        run: npm run lint:i18n
+      - name: Unit tests
+        run: npm test

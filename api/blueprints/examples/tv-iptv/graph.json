@@ -1,0 +1,849 @@
+{
+  "format": 1,
+  "variables": [
+    {
+      "name": "kept",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "trimmed",
+      "type": "list\u003ctext\u003e",
+      "scope": "run",
+      "default": []
+    }
+  ],
+  "functions": [
+    {
+      "name": "read",
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "channels",
+          "type": "list\u003crecord\u003e"
+        },
+        {
+          "name": "guide_url",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "get",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept"
+            ],
+            "method": "GET",
+            "setting": "playlist"
+          },
+          "values": {
+            "header_1": "*/*"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "is200",
+          "card": "number.compare",
+          "config": {
+            "op": "eq"
+          },
+          "values": {
+            "b": 200
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "if200",
+          "card": "flow.if",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "code",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "why",
+          "card": "text.format",
+          "config": {
+            "template": "la liste M3U répond HTTP {c}"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret_http",
+          "card": "function.return",
+          "values": {
+            "channels": [],
+            "guide_url": "",
+            "ok": false
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "parse",
+          "card": "m3u.parse",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret_ok",
+          "card": "function.return",
+          "values": {
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "la liste M3U ne répond pas : {e}"
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "channels": [],
+            "guide_url": "",
+            "ok": false
+          },
+          "at": [
+            440,
+            1320
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "get.status",
+          "to": "is200.a"
+        },
+        {
+          "from": "is200.result",
+          "to": "if200.condition"
+        },
+        {
+          "from": "get.status",
+          "to": "code.number"
+        },
+        {
+          "from": "code.text",
+          "to": "why.c"
+        },
+        {
+          "from": "why.text",
+          "to": "ret_http.message"
+        },
+        {
+          "from": "get.body",
+          "to": "parse.text"
+        },
+        {
+          "from": "parse.channels",
+          "to": "ret_ok.channels"
+        },
+        {
+          "from": "parse.guide_url",
+          "to": "ret_ok.guide_url"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "get.exec"
+        },
+        {
+          "from": "get.then",
+          "to": "if200.exec"
+        },
+        {
+          "from": "if200.false",
+          "to": "ret_http.exec"
+        },
+        {
+          "from": "if200.true",
+          "to": "ret_ok.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ev",
+      "card": "event.tv_channels",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "read",
+      "card": "function.call",
+      "config": {
+        "function": "read"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "if_read",
+      "card": "flow.if",
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "failed",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "groups_set",
+      "card": "settings.get",
+      "config": {
+        "key": "groups"
+      },
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "groups_all",
+      "card": "text.split",
+      "values": {
+        "separator": ","
+      },
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "groups",
+      "card": "list.filter",
+      "config": {
+        "op": "not_empty",
+        "type": "text"
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "groups_trimmed",
+      "card": "var.get",
+      "config": {
+        "name": "trimmed"
+      },
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "t_each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "t_one",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "t_lower",
+      "card": "text.transform",
+      "config": {
+        "op": "lower"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "t_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "trimmed"
+      },
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "t_more",
+      "card": "list.append",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "t_add",
+      "card": "var.set",
+      "config": {
+        "name": "trimmed"
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "all",
+      "card": "value.is_empty",
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "if_all",
+      "card": "flow.if",
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "each",
+      "card": "flow.for_each",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "group",
+      "card": "record.get",
+      "config": {
+        "field": "group",
+        "type": "text"
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "group_lower",
+      "card": "text.transform",
+      "config": {
+        "op": "lower"
+      },
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "wanted",
+      "card": "list.contains",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "if_wanted",
+      "card": "flow.if",
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "so_far",
+      "card": "var.get",
+      "config": {
+        "name": "kept"
+      },
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "add",
+      "card": "var.set",
+      "config": {
+        "name": "kept"
+      },
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "kept",
+      "card": "var.get",
+      "config": {
+        "name": "kept"
+      },
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "guide_set",
+      "card": "settings.get",
+      "config": {
+        "key": "guide"
+      },
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "guide_trim",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "guide_none",
+      "card": "value.is_empty",
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "guide",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "ret_all",
+      "card": "return.tv_channels",
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "ret_some",
+      "card": "return.tv_channels",
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "ev_check",
+      "card": "event.check",
+      "at": [
+        1240,
+        840
+      ]
+    },
+    {
+      "id": "c_read",
+      "card": "function.call",
+      "config": {
+        "function": "read"
+      },
+      "at": [
+        1280,
+        960
+      ]
+    },
+    {
+      "id": "if_c",
+      "card": "flow.if",
+      "at": [
+        1320,
+        1080
+      ]
+    },
+    {
+      "id": "c_bad",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "at": [
+        1360,
+        1200
+      ]
+    },
+    {
+      "id": "c_none",
+      "card": "value.is_empty",
+      "at": [
+        1400,
+        1320
+      ]
+    },
+    {
+      "id": "if_c_none",
+      "card": "flow.if",
+      "at": [
+        1440,
+        0
+      ]
+    },
+    {
+      "id": "c_empty",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "values": {
+        "message": "la liste ne contient aucune chaîne lisible (flux http ou https)"
+      },
+      "at": [
+        1480,
+        120
+      ]
+    },
+    {
+      "id": "c_ok",
+      "card": "return.check",
+      "config": {
+        "state": "ok"
+      },
+      "at": [
+        1520,
+        240
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "read.ok",
+      "to": "if_read.condition"
+    },
+    {
+      "from": "read.message",
+      "to": "failed.message"
+    },
+    {
+      "from": "groups_set.value",
+      "to": "groups_all.text"
+    },
+    {
+      "from": "groups_trimmed.value",
+      "to": "groups.list"
+    },
+    {
+      "from": "groups_all.list",
+      "to": "t_each.list"
+    },
+    {
+      "from": "t_each.item",
+      "to": "t_one.text"
+    },
+    {
+      "from": "t_one.text",
+      "to": "t_lower.text"
+    },
+    {
+      "from": "t_lower.text",
+      "to": "t_more.item"
+    },
+    {
+      "from": "t_so_far.value",
+      "to": "t_more.list"
+    },
+    {
+      "from": "t_more.list",
+      "to": "t_add.value"
+    },
+    {
+      "from": "groups.list",
+      "to": "all.value"
+    },
+    {
+      "from": "all.result",
+      "to": "if_all.condition"
+    },
+    {
+      "from": "read.channels",
+      "to": "each.list"
+    },
+    {
+      "from": "each.item",
+      "to": "group.record"
+    },
+    {
+      "from": "group.value",
+      "to": "group_lower.text"
+    },
+    {
+      "from": "groups.list",
+      "to": "wanted.list"
+    },
+    {
+      "from": "group_lower.text",
+      "to": "wanted.value"
+    },
+    {
+      "from": "wanted.result",
+      "to": "if_wanted.condition"
+    },
+    {
+      "from": "each.item",
+      "to": "more.item"
+    },
+    {
+      "from": "so_far.value",
+      "to": "more.list"
+    },
+    {
+      "from": "more.list",
+      "to": "add.value"
+    },
+    {
+      "from": "guide_set.value",
+      "to": "guide_trim.text"
+    },
+    {
+      "from": "guide_trim.text",
+      "to": "guide_none.value"
+    },
+    {
+      "from": "guide_none.result",
+      "to": "guide.condition"
+    },
+    {
+      "from": "guide_trim.text",
+      "to": "guide.if_false"
+    },
+    {
+      "from": "read.guide_url",
+      "to": "guide.if_true"
+    },
+    {
+      "from": "read.channels",
+      "to": "ret_all.channels"
+    },
+    {
+      "from": "guide.value",
+      "to": "ret_all.guide_url"
+    },
+    {
+      "from": "kept.value",
+      "to": "ret_some.channels"
+    },
+    {
+      "from": "guide.value",
+      "to": "ret_some.guide_url"
+    },
+    {
+      "from": "ev.then",
+      "to": "read.exec"
+    },
+    {
+      "from": "read.then",
+      "to": "if_read.exec"
+    },
+    {
+      "from": "if_read.false",
+      "to": "failed.exec"
+    },
+    {
+      "from": "if_read.true",
+      "to": "t_each.exec"
+    },
+    {
+      "from": "t_each.body",
+      "to": "t_add.exec"
+    },
+    {
+      "from": "t_each.done",
+      "to": "if_all.exec"
+    },
+    {
+      "from": "if_all.true",
+      "to": "ret_all.exec"
+    },
+    {
+      "from": "if_all.false",
+      "to": "each.exec"
+    },
+    {
+      "from": "each.body",
+      "to": "if_wanted.exec"
+    },
+    {
+      "from": "if_wanted.true",
+      "to": "add.exec"
+    },
+    {
+      "from": "each.done",
+      "to": "ret_some.exec"
+    },
+    {
+      "from": "c_read.ok",
+      "to": "if_c.condition"
+    },
+    {
+      "from": "c_read.message",
+      "to": "c_bad.message"
+    },
+    {
+      "from": "c_read.channels",
+      "to": "c_none.value"
+    },
+    {
+      "from": "c_none.result",
+      "to": "if_c_none.condition"
+    },
+    {
+      "from": "ev_check.then",
+      "to": "c_read.exec"
+    },
+    {
+      "from": "c_read.then",
+      "to": "if_c.exec"
+    },
+    {
+      "from": "if_c.false",
+      "to": "c_bad.exec"
+    },
+    {
+      "from": "if_c.true",
+      "to": "if_c_none.exec"
+    },
+    {
+      "from": "if_c_none.true",
+      "to": "c_empty.exec"
+    },
+    {
+      "from": "if_c_none.false",
+      "to": "c_ok.exec"
+    }
+  ]
+}

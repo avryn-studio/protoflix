@@ -1,0 +1,377 @@
+/* Pieces shared by the module detail and the activation flow: capabilities, settings fields. */
+.caps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.caps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.caps li > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.caps b {
+  font-weight: 600;
+}
+
+.caps small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.capIcon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: color-mix(in oklab, var(--hue) 80%, white);
+  background: color-mix(in oklab, var(--hue) 14%, transparent);
+}
+
+.muted {
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0;
+}
+
+.field + .field {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Switches and numbers sit beside their label, close to it: the eye does not cross the screen. */
+.field[data-inline] {
+  flex-direction: row;
+  align-items: center;
+  gap: 24px;
+}
+
+.field[data-inline] .fieldText {
+  flex: 1 1 0;
+  max-width: 420px;
+}
+
+.fieldText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fieldText b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.fieldText small {
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.set {
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.control {
+  min-width: 0;
+}
+
+.input,
+.select {
+  width: 100%;
+  height: 40px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  outline: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow 200ms;
+}
+
+.select {
+  cursor: pointer;
+}
+
+.input:focus,
+.select:focus {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--hue) 70%, white);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.num {
+  width: 96px;
+  text-align: right;
+}
+
+.secret {
+  display: flex;
+  gap: 8px;
+}
+
+.secret .input {
+  flex: 1;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.check input {
+  accent-color: var(--danger);
+}
+
+/* Raw network access: wider than any named host. */
+.capIcon[data-raw] {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+/* How saving a setting went: said under its label. */
+.saved,
+.failed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.saved {
+  color: var(--success);
+  animation: saved-in var(--dur) var(--ease-out);
+}
+
+.failed {
+  color: var(--danger);
+}
+
+.control[aria-busy] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+@keyframes saved-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved {
+    animation: none;
+  }
+}
+
+/* The status line takes the whole width under the setting, and no room while silent. */
+.field[data-inline] {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+/* Kept in the page (a live region must exist before it speaks), without room while empty. */
+.saving {
+  flex-basis: 100%;
+}
+
+.field:not([data-inline]) > .saving:empty {
+  margin-top: -10px;
+}
+
+/* ---------- The module vocabulary: its mark, badges, state, notes ---------- */
+/* A module's mark: its icon on its colour, grey while it is off. */
+.mark {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--on-fill);
+  background: linear-gradient(150deg, color-mix(in oklab, var(--hue) 88%, white), color-mix(in oklab, var(--hue) 72%, black));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 6px 14px -8px color-mix(in oklab, var(--hue) 80%, transparent);
+  transition:
+    background var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
+}
+
+.mark[data-size='lg'] {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+}
+
+.mark[data-off] {
+  color: var(--text-secondary);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: 1px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  /* Neutral and outlined: a status to know, not a warning (orange is for « À configurer »). */
+  color: var(--text-secondary);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.badge[data-tone='warning'] {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.badge[data-tone='danger'] {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.badge[data-tone='success'] {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.stateDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.state[data-state='enabled'] {
+  color: var(--success);
+}
+
+.state[data-state='needs_setup'] {
+  color: var(--warning);
+}
+
+.state[data-state='error'] {
+  color: var(--danger);
+}
+
+.callout {
+  display: flex;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: var(--surface-2);
+}
+
+.callout > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.callout[data-state='needs_setup'],
+.callout[data-state='unavailable'] {
+  background: var(--warning-soft);
+}
+
+.callout[data-state='needs_setup'] > svg,
+.callout[data-state='unavailable'] > svg {
+  color: var(--warning);
+}
+
+.callout[data-state='error'] {
+  background: var(--danger-soft);
+}
+
+.callout[data-state='error'] > svg {
+  color: var(--danger);
+}
+
+.error {
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+@media (max-width: 640px) {
+
+  .mark[data-size='lg'] {
+    width: 52px;
+    height: 52px;
+    border-radius: 15px;
+  }
+}
+
+/* What a host receives: the line the administrator must not miss. */
+.caps small.receives {
+  color: var(--text-secondary);
+}

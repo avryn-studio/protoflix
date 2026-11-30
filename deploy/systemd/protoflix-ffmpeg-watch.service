@@ -1,0 +1,59 @@
+# The security watch of ProtoFlix's FFmpeg (engine/ffmpeg/watch.sh, ADR 0041:
+# a fix within 7 days), run every day by protoflix-ffmpeg-watch.timer. Asked
+# by the security audit (V1, 12.3); running on the OVH server since
+# 2026-11-30, with the owner's agreement.
+#
+# It reads the pins (engine/ffmpeg/build.sh, apps/ffmpeg-audio/build.sh), as
+# copied by publish.sh into /srv/protoflix-watch/protoflix, and the
+# BUNDLED.txt of the latest release, and asks the projects' sites for their
+# newest versions. It keeps what it said in /srv/protoflix-watch/state/
+# watch.json, for the status page (pfclub). The unit fails when something is
+# newer (exit 1) or a site could not be read (exit 2): it then shows in
+# `systemctl --failed`, and protoflix-ffmpeg-watch-mail.service sends a mail.
+#
+# On Debian 12, it also checks the Debian libraries next to the program
+# against bookworm-security.
+#
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin protoflix-watch
+#   sudo install -d -o root -g root -m 0755 /srv/protoflix-watch /srv/protoflix-watch/protoflix
+#   sudo install -d -o protoflix-watch -g protoflix-watch -m 0755 /srv/protoflix-watch/state
+[Unit]
+Description=Watch FFmpeg and the libraries ProtoFlix ships for new releases
+Wants=network-online.target
+After=network-online.target
+OnFailure=protoflix-ffmpeg-watch-mail.service
+
+[Service]
+Type=oneshot
+User=protoflix-watch
+Group=protoflix-watch
+# A home it may read (the account has none): dpkg looks for ~/.dpkg.cfg.
+Environment=HOME=/srv/protoflix-watch/state
+ExecStart=/bin/sh /srv/protoflix-watch/protoflix/engine/ffmpeg/watch-run.sh /srv/protoflix-watch/state/watch.json /srv/protoflix-watch/BUNDLED.txt
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/protoflix-watch/state
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+# https to the projects' sites, and nothing else.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+UMask=0022
+CPUQuota=25%
+MemoryMax=256M

@@ -1,0 +1,5465 @@
+{
+  "format": 1,
+  "variables": [
+    {
+      "name": "api",
+      "type": "text",
+      "scope": "session",
+      "default": ""
+    },
+    {
+      "name": "token",
+      "type": "secret",
+      "scope": "module"
+    },
+    {
+      "name": "track",
+      "type": "number",
+      "scope": "module",
+      "default": 0
+    },
+    {
+      "name": "session",
+      "type": "secret",
+      "scope": "session"
+    },
+    {
+      "name": "kept",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "variants",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    },
+    {
+      "name": "recs",
+      "type": "list\u003crecord\u003e",
+      "scope": "run",
+      "default": []
+    }
+  ],
+  "functions": [
+    {
+      "name": "envelope",
+      "inputs": [
+        {
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "doc",
+          "card": "json.parse",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ok_j",
+          "card": "json.get",
+          "config": {
+            "path": "success"
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "ok_t",
+          "card": "json.text",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "ok",
+          "card": "text.equals",
+          "values": {
+            "b": "true"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "if_ok",
+          "card": "flow.if",
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "result",
+          "card": "json.get",
+          "config": {
+            "path": "result"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "ret_ok",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "code_j",
+          "card": "json.get",
+          "config": {
+            "path": "error_code"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "code",
+          "card": "json.text",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "msg_j",
+          "card": "json.get",
+          "config": {
+            "path": "msg"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "msg",
+          "card": "json.text",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "why",
+          "card": "text.format",
+          "config": {
+            "template": "la Freebox refuse : {c} {m}"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "ret_no",
+          "card": "function.return",
+          "values": {
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "st",
+          "card": "number.format",
+          "config": {
+            "style": "plain"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "odd",
+          "card": "text.format",
+          "config": {
+            "template": "la Freebox répond HTTP {s}, sans réponse lisible"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "ret_odd",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            680,
+            600
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "entry.body",
+          "to": "doc.text"
+        },
+        {
+          "from": "doc.json",
+          "to": "ok_j.json"
+        },
+        {
+          "from": "ok_j.json",
+          "to": "ok_t.json"
+        },
+        {
+          "from": "ok_t.text",
+          "to": "ok.a"
+        },
+        {
+          "from": "ok.result",
+          "to": "if_ok.condition"
+        },
+        {
+          "from": "doc.json",
+          "to": "result.json"
+        },
+        {
+          "from": "result.json",
+          "to": "ret_ok.result"
+        },
+        {
+          "from": "doc.json",
+          "to": "code_j.json"
+        },
+        {
+          "from": "code_j.json",
+          "to": "code.json"
+        },
+        {
+          "from": "doc.json",
+          "to": "msg_j.json"
+        },
+        {
+          "from": "msg_j.json",
+          "to": "msg.json"
+        },
+        {
+          "from": "code.text",
+          "to": "why.c"
+        },
+        {
+          "from": "msg.text",
+          "to": "why.m"
+        },
+        {
+          "from": "code.text",
+          "to": "ret_no.code"
+        },
+        {
+          "from": "why.text",
+          "to": "ret_no.message"
+        },
+        {
+          "from": "entry.status",
+          "to": "st.number"
+        },
+        {
+          "from": "st.text",
+          "to": "odd.s"
+        },
+        {
+          "from": "odd.text",
+          "to": "ret_odd.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "if_ok.exec"
+        },
+        {
+          "from": "if_ok.true",
+          "to": "ret_ok.exec"
+        },
+        {
+          "from": "if_ok.false",
+          "to": "ret_no.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_odd.exec"
+        }
+      ]
+    },
+    {
+      "name": "api",
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "v",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "known",
+          "card": "var.get",
+          "config": {
+            "name": "api"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "none",
+          "card": "value.is_empty",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "if_none",
+          "card": "flow.if",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "ret_known",
+          "card": "function.return",
+          "values": {
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "get",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept"
+            ],
+            "method": "GET",
+            "path": "/api_version",
+            "setting": "box"
+          },
+          "values": {
+            "header_1": "application/json"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "doc",
+          "card": "json.parse",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "ver_j",
+          "card": "json.get",
+          "config": {
+            "path": "api_version"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ver",
+          "card": "json.text",
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "parts",
+          "card": "text.split",
+          "values": {
+            "separator": "."
+          },
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "major_t",
+          "card": "list.get",
+          "config": {
+            "type": "text"
+          },
+          "values": {
+            "index": 0
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "major",
+          "card": "number.parse",
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "old",
+          "card": "number.compare",
+          "config": {
+            "op": "lt"
+          },
+          "values": {
+            "b": 4
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "bad",
+          "card": "bool.logic",
+          "config": {
+            "op": "or"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "not_num",
+          "card": "bool.not",
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "if_bad",
+          "card": "flow.if",
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "ret_bad",
+          "card": "function.return",
+          "values": {
+            "message": "cette Freebox parle une version trop ancienne de son API (v4 au moins)",
+            "ok": false,
+            "v": ""
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "v",
+          "card": "text.format",
+          "config": {
+            "template": "v{m}"
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "keep",
+          "card": "var.set",
+          "config": {
+            "name": "api"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "values": {
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "la Freebox ne répond pas : {e}"
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "ok": false,
+            "v": ""
+          },
+          "at": [
+            880,
+            1200
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "known.value",
+          "to": "none.value"
+        },
+        {
+          "from": "none.result",
+          "to": "if_none.condition"
+        },
+        {
+          "from": "known.value",
+          "to": "ret_known.v"
+        },
+        {
+          "from": "get.body",
+          "to": "doc.text"
+        },
+        {
+          "from": "doc.json",
+          "to": "ver_j.json"
+        },
+        {
+          "from": "ver_j.json",
+          "to": "ver.json"
+        },
+        {
+          "from": "ver.text",
+          "to": "parts.text"
+        },
+        {
+          "from": "parts.list",
+          "to": "major_t.list"
+        },
+        {
+          "from": "major_t.item",
+          "to": "major.text"
+        },
+        {
+          "from": "major.number",
+          "to": "old.a"
+        },
+        {
+          "from": "old.result",
+          "to": "bad.a"
+        },
+        {
+          "from": "not_num.result",
+          "to": "bad.b"
+        },
+        {
+          "from": "major.ok",
+          "to": "not_num.a"
+        },
+        {
+          "from": "bad.result",
+          "to": "if_bad.condition"
+        },
+        {
+          "from": "major_t.item",
+          "to": "v.m"
+        },
+        {
+          "from": "v.text",
+          "to": "keep.value"
+        },
+        {
+          "from": "v.text",
+          "to": "ret.v"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_none.exec"
+        },
+        {
+          "from": "if_none.false",
+          "to": "ret_known.exec"
+        },
+        {
+          "from": "if_none.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "get.exec"
+        },
+        {
+          "from": "get.then",
+          "to": "if_bad.exec"
+        },
+        {
+          "from": "if_bad.true",
+          "to": "ret_bad.exec"
+        },
+        {
+          "from": "if_bad.false",
+          "to": "keep.exec"
+        },
+        {
+          "from": "keep.then",
+          "to": "ret.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "open",
+      "inputs": [
+        {
+          "name": "rel",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "api",
+          "card": "function.call",
+          "config": {
+            "function": "api"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "if_api",
+          "card": "flow.if",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "ret_api",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "get",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept"
+            ],
+            "method": "GET",
+            "path": "/api/{v}/{+rel}",
+            "setting": "box"
+          },
+          "values": {
+            "header_1": "application/json"
+          },
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "env",
+          "card": "function.call",
+          "config": {
+            "function": "envelope"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "la Freebox ne répond pas : {e}"
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            360,
+            1080
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "api.ok",
+          "to": "if_api.condition"
+        },
+        {
+          "from": "api.message",
+          "to": "ret_api.message"
+        },
+        {
+          "from": "entry.rel",
+          "to": "get.rel"
+        },
+        {
+          "from": "api.v",
+          "to": "get.v"
+        },
+        {
+          "from": "get.body",
+          "to": "env.body"
+        },
+        {
+          "from": "get.status",
+          "to": "env.status"
+        },
+        {
+          "from": "env.code",
+          "to": "ret.code"
+        },
+        {
+          "from": "env.message",
+          "to": "ret.message"
+        },
+        {
+          "from": "env.ok",
+          "to": "ret.ok"
+        },
+        {
+          "from": "env.result",
+          "to": "ret.result"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "api.exec"
+        },
+        {
+          "from": "api.then",
+          "to": "if_api.exec"
+        },
+        {
+          "from": "if_api.false",
+          "to": "ret_api.exec"
+        },
+        {
+          "from": "if_api.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "get.exec"
+        },
+        {
+          "from": "get.then",
+          "to": "env.exec"
+        },
+        {
+          "from": "env.then",
+          "to": "ret.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "login",
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "token",
+          "card": "var.get",
+          "config": {
+            "name": "token"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "track",
+          "card": "var.get",
+          "config": {
+            "name": "track"
+          },
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "has",
+          "card": "secret.is_set",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "pending",
+          "card": "number.compare",
+          "config": {
+            "op": "gt"
+          },
+          "values": {
+            "b": 0
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "not_pending",
+          "card": "bool.not",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "paired",
+          "card": "bool.logic",
+          "config": {
+            "op": "and"
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "if_paired",
+          "card": "flow.if",
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "ret_unpaired",
+          "card": "function.return",
+          "values": {
+            "message": "la Freebox n'est pas associée : associez-la depuis la page du module",
+            "ok": false
+          },
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ch",
+          "card": "function.call",
+          "config": {
+            "function": "open"
+          },
+          "values": {
+            "rel": "login/"
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "if_ch",
+          "card": "flow.if",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "ret_ch",
+          "card": "function.return",
+          "values": {
+            "ok": false
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "challenge_j",
+          "card": "json.get",
+          "config": {
+            "path": "challenge"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "challenge",
+          "card": "json.text",
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "password",
+          "card": "secret.hmac",
+          "config": {
+            "algo": "sha1"
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "pw_json",
+          "card": "secret.encode",
+          "config": {
+            "op": "json"
+          },
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "body",
+          "card": "secret.format",
+          "config": {
+            "template": "{\"app_id\":\"fr.protoflix.module.freebox\",\"password\":{p}}"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "api",
+          "card": "function.call",
+          "config": {
+            "function": "api"
+          },
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "post",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept",
+              "Content-Type"
+            ],
+            "method": "POST",
+            "path": "/api/{v}/login/session/",
+            "setting": "box"
+          },
+          "values": {
+            "header_1": "application/json",
+            "header_2": "application/json"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "env",
+          "card": "function.call",
+          "config": {
+            "function": "envelope"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "if_env",
+          "card": "flow.if",
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "is_bad_token",
+          "card": "text.equals",
+          "values": {
+            "b": "invalid_token"
+          },
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "if_bad_token",
+          "card": "flow.if",
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "forget",
+          "card": "var.set",
+          "config": {
+            "name": "token"
+          },
+          "values": {
+            "value": ""
+          },
+          "at": [
+            960,
+            0
+          ]
+        },
+        {
+          "id": "ret_revoked",
+          "card": "function.return",
+          "values": {
+            "message": "la Freebox ne reconnaît plus ce module : associez-la de nouveau",
+            "ok": false
+          },
+          "at": [
+            1000,
+            120
+          ]
+        },
+        {
+          "id": "ret_env",
+          "card": "function.return",
+          "values": {
+            "ok": false
+          },
+          "at": [
+            1040,
+            240
+          ]
+        },
+        {
+          "id": "s_j",
+          "card": "json.get",
+          "config": {
+            "path": "session_token"
+          },
+          "at": [
+            1080,
+            360
+          ]
+        },
+        {
+          "id": "s",
+          "card": "json.text",
+          "at": [
+            1120,
+            480
+          ]
+        },
+        {
+          "id": "keep",
+          "card": "var.set",
+          "config": {
+            "name": "session"
+          },
+          "at": [
+            1160,
+            600
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "values": {
+            "message": "",
+            "ok": true
+          },
+          "at": [
+            1200,
+            720
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "la Freebox ne répond pas : {e}"
+          },
+          "at": [
+            1240,
+            840
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "ok": false
+          },
+          "at": [
+            1280,
+            960
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "token.value",
+          "to": "has.secret"
+        },
+        {
+          "from": "track.value",
+          "to": "pending.a"
+        },
+        {
+          "from": "pending.result",
+          "to": "not_pending.a"
+        },
+        {
+          "from": "has.result",
+          "to": "paired.a"
+        },
+        {
+          "from": "not_pending.result",
+          "to": "paired.b"
+        },
+        {
+          "from": "paired.result",
+          "to": "if_paired.condition"
+        },
+        {
+          "from": "ch.ok",
+          "to": "if_ch.condition"
+        },
+        {
+          "from": "ch.message",
+          "to": "ret_ch.message"
+        },
+        {
+          "from": "ch.result",
+          "to": "challenge_j.json"
+        },
+        {
+          "from": "challenge_j.json",
+          "to": "challenge.json"
+        },
+        {
+          "from": "token.value",
+          "to": "password.secret"
+        },
+        {
+          "from": "challenge.text",
+          "to": "password.text"
+        },
+        {
+          "from": "password.secret",
+          "to": "pw_json.secret"
+        },
+        {
+          "from": "pw_json.secret",
+          "to": "body.p"
+        },
+        {
+          "from": "body.secret",
+          "to": "post.body"
+        },
+        {
+          "from": "api.v",
+          "to": "post.v"
+        },
+        {
+          "from": "post.body",
+          "to": "env.body"
+        },
+        {
+          "from": "post.status",
+          "to": "env.status"
+        },
+        {
+          "from": "env.ok",
+          "to": "if_env.condition"
+        },
+        {
+          "from": "env.code",
+          "to": "is_bad_token.a"
+        },
+        {
+          "from": "is_bad_token.result",
+          "to": "if_bad_token.condition"
+        },
+        {
+          "from": "env.message",
+          "to": "ret_env.message"
+        },
+        {
+          "from": "env.result",
+          "to": "s_j.json"
+        },
+        {
+          "from": "s_j.json",
+          "to": "s.json"
+        },
+        {
+          "from": "s.text",
+          "to": "keep.value"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_paired.exec"
+        },
+        {
+          "from": "if_paired.false",
+          "to": "ret_unpaired.exec"
+        },
+        {
+          "from": "if_paired.true",
+          "to": "ch.exec"
+        },
+        {
+          "from": "ch.then",
+          "to": "if_ch.exec"
+        },
+        {
+          "from": "if_ch.false",
+          "to": "ret_ch.exec"
+        },
+        {
+          "from": "if_ch.true",
+          "to": "api.exec"
+        },
+        {
+          "from": "api.then",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "post.exec"
+        },
+        {
+          "from": "post.then",
+          "to": "env.exec"
+        },
+        {
+          "from": "env.then",
+          "to": "if_env.exec"
+        },
+        {
+          "from": "if_env.true",
+          "to": "keep.exec"
+        },
+        {
+          "from": "keep.then",
+          "to": "ret.exec"
+        },
+        {
+          "from": "if_env.false",
+          "to": "if_bad_token.exec"
+        },
+        {
+          "from": "if_bad_token.true",
+          "to": "forget.exec"
+        },
+        {
+          "from": "forget.then",
+          "to": "ret_revoked.exec"
+        },
+        {
+          "from": "if_bad_token.false",
+          "to": "ret_env.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    },
+    {
+      "name": "signed",
+      "inputs": [
+        {
+          "name": "rel",
+          "type": "text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "entry",
+          "card": "function.entry",
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "held",
+          "card": "var.get",
+          "config": {
+            "name": "session"
+          },
+          "at": [
+            40,
+            120
+          ]
+        },
+        {
+          "id": "has",
+          "card": "secret.is_set",
+          "at": [
+            80,
+            240
+          ]
+        },
+        {
+          "id": "if_has",
+          "card": "flow.if",
+          "at": [
+            120,
+            360
+          ]
+        },
+        {
+          "id": "first",
+          "card": "function.call",
+          "config": {
+            "function": "login"
+          },
+          "at": [
+            160,
+            480
+          ]
+        },
+        {
+          "id": "if_first",
+          "card": "flow.if",
+          "at": [
+            200,
+            600
+          ]
+        },
+        {
+          "id": "ret_first",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            240,
+            720
+          ]
+        },
+        {
+          "id": "api",
+          "card": "function.call",
+          "config": {
+            "function": "api"
+          },
+          "at": [
+            280,
+            840
+          ]
+        },
+        {
+          "id": "if_api",
+          "card": "flow.if",
+          "at": [
+            320,
+            960
+          ]
+        },
+        {
+          "id": "ret_api",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            360,
+            1080
+          ]
+        },
+        {
+          "id": "try",
+          "card": "flow.try",
+          "at": [
+            400,
+            1200
+          ]
+        },
+        {
+          "id": "get_s",
+          "card": "var.get",
+          "config": {
+            "name": "session"
+          },
+          "at": [
+            440,
+            1320
+          ]
+        },
+        {
+          "id": "get",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept",
+              "X-Fbx-App-Auth"
+            ],
+            "method": "GET",
+            "path": "/api/{v}/{+rel}",
+            "setting": "box"
+          },
+          "values": {
+            "header_1": "application/json"
+          },
+          "at": [
+            480,
+            0
+          ]
+        },
+        {
+          "id": "get_env",
+          "card": "function.call",
+          "config": {
+            "function": "envelope"
+          },
+          "at": [
+            520,
+            120
+          ]
+        },
+        {
+          "id": "expired",
+          "card": "flow.switch",
+          "config": {
+            "cases": [
+              "auth_required",
+              "invalid_session"
+            ]
+          },
+          "at": [
+            560,
+            240
+          ]
+        },
+        {
+          "id": "ret",
+          "card": "function.return",
+          "at": [
+            600,
+            360
+          ]
+        },
+        {
+          "id": "again",
+          "card": "function.call",
+          "config": {
+            "function": "login"
+          },
+          "at": [
+            640,
+            480
+          ]
+        },
+        {
+          "id": "if_again",
+          "card": "flow.if",
+          "at": [
+            680,
+            600
+          ]
+        },
+        {
+          "id": "ret_again",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            720,
+            720
+          ]
+        },
+        {
+          "id": "retry_s",
+          "card": "var.get",
+          "config": {
+            "name": "session"
+          },
+          "at": [
+            760,
+            840
+          ]
+        },
+        {
+          "id": "retry",
+          "card": "http.request",
+          "config": {
+            "headers": [
+              "Accept",
+              "X-Fbx-App-Auth"
+            ],
+            "method": "GET",
+            "path": "/api/{v}/{+rel}",
+            "setting": "box"
+          },
+          "values": {
+            "header_1": "application/json"
+          },
+          "at": [
+            800,
+            960
+          ]
+        },
+        {
+          "id": "retry_env",
+          "card": "function.call",
+          "config": {
+            "function": "envelope"
+          },
+          "at": [
+            840,
+            1080
+          ]
+        },
+        {
+          "id": "ret_retry",
+          "card": "function.return",
+          "at": [
+            880,
+            1200
+          ]
+        },
+        {
+          "id": "down",
+          "card": "text.format",
+          "config": {
+            "template": "la Freebox ne répond pas : {e}"
+          },
+          "at": [
+            920,
+            1320
+          ]
+        },
+        {
+          "id": "ret_down",
+          "card": "function.return",
+          "values": {
+            "code": "",
+            "ok": false,
+            "result": null
+          },
+          "at": [
+            960,
+            0
+          ]
+        }
+      ],
+      "links": [
+        {
+          "from": "held.value",
+          "to": "has.secret"
+        },
+        {
+          "from": "has.result",
+          "to": "if_has.condition"
+        },
+        {
+          "from": "first.ok",
+          "to": "if_first.condition"
+        },
+        {
+          "from": "first.message",
+          "to": "ret_first.message"
+        },
+        {
+          "from": "api.ok",
+          "to": "if_api.condition"
+        },
+        {
+          "from": "api.message",
+          "to": "ret_api.message"
+        },
+        {
+          "from": "get_s.value",
+          "to": "get.header_2"
+        },
+        {
+          "from": "entry.rel",
+          "to": "get.rel"
+        },
+        {
+          "from": "api.v",
+          "to": "get.v"
+        },
+        {
+          "from": "get.body",
+          "to": "get_env.body"
+        },
+        {
+          "from": "get.status",
+          "to": "get_env.status"
+        },
+        {
+          "from": "get_env.code",
+          "to": "expired.value"
+        },
+        {
+          "from": "get_env.code",
+          "to": "ret.code"
+        },
+        {
+          "from": "get_env.message",
+          "to": "ret.message"
+        },
+        {
+          "from": "get_env.ok",
+          "to": "ret.ok"
+        },
+        {
+          "from": "get_env.result",
+          "to": "ret.result"
+        },
+        {
+          "from": "again.ok",
+          "to": "if_again.condition"
+        },
+        {
+          "from": "again.message",
+          "to": "ret_again.message"
+        },
+        {
+          "from": "retry_s.value",
+          "to": "retry.header_2"
+        },
+        {
+          "from": "entry.rel",
+          "to": "retry.rel"
+        },
+        {
+          "from": "api.v",
+          "to": "retry.v"
+        },
+        {
+          "from": "retry.body",
+          "to": "retry_env.body"
+        },
+        {
+          "from": "retry.status",
+          "to": "retry_env.status"
+        },
+        {
+          "from": "retry_env.code",
+          "to": "ret_retry.code"
+        },
+        {
+          "from": "retry_env.message",
+          "to": "ret_retry.message"
+        },
+        {
+          "from": "retry_env.ok",
+          "to": "ret_retry.ok"
+        },
+        {
+          "from": "retry_env.result",
+          "to": "ret_retry.result"
+        },
+        {
+          "from": "try.error",
+          "to": "down.e"
+        },
+        {
+          "from": "down.text",
+          "to": "ret_down.message"
+        },
+        {
+          "from": "entry.then",
+          "to": "if_has.exec"
+        },
+        {
+          "from": "if_has.false",
+          "to": "first.exec"
+        },
+        {
+          "from": "first.then",
+          "to": "if_first.exec"
+        },
+        {
+          "from": "if_first.false",
+          "to": "ret_first.exec"
+        },
+        {
+          "from": "if_first.true",
+          "to": "api.exec"
+        },
+        {
+          "from": "if_has.true",
+          "to": "api.exec"
+        },
+        {
+          "from": "api.then",
+          "to": "if_api.exec"
+        },
+        {
+          "from": "if_api.false",
+          "to": "ret_api.exec"
+        },
+        {
+          "from": "if_api.true",
+          "to": "try.exec"
+        },
+        {
+          "from": "try.body",
+          "to": "get.exec"
+        },
+        {
+          "from": "get.then",
+          "to": "get_env.exec"
+        },
+        {
+          "from": "get_env.then",
+          "to": "expired.exec"
+        },
+        {
+          "from": "expired.default",
+          "to": "ret.exec"
+        },
+        {
+          "from": "expired.case_1",
+          "to": "again.exec"
+        },
+        {
+          "from": "expired.case_2",
+          "to": "again.exec"
+        },
+        {
+          "from": "again.then",
+          "to": "if_again.exec"
+        },
+        {
+          "from": "if_again.false",
+          "to": "ret_again.exec"
+        },
+        {
+          "from": "if_again.true",
+          "to": "retry.exec"
+        },
+        {
+          "from": "retry.then",
+          "to": "retry_env.exec"
+        },
+        {
+          "from": "retry_env.then",
+          "to": "ret_retry.exec"
+        },
+        {
+          "from": "try.catch",
+          "to": "ret_down.exec"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ev",
+      "card": "event.tv_channels",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "bq",
+      "card": "function.call",
+      "config": {
+        "function": "open"
+      },
+      "values": {
+        "rel": "tv/bouquets/freeboxtv/channels/"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "if_bq",
+      "card": "flow.if",
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "bq_failed",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "names",
+      "card": "function.call",
+      "config": {
+        "function": "open"
+      },
+      "values": {
+        "rel": "tv/channels/"
+      },
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "if_names",
+      "card": "flow.if",
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "names_failed",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "box",
+      "card": "settings.get",
+      "config": {
+        "key": "box"
+      },
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "box_base",
+      "card": "text.regex",
+      "config": {
+        "op": "replace",
+        "pattern": "/+$"
+      },
+      "values": {
+        "replacement": ""
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "box_host_raw",
+      "card": "text.regex",
+      "config": {
+        "op": "replace",
+        "pattern": "^https?://([^/:?#@]+).*$"
+      },
+      "values": {
+        "replacement": "$1"
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "box_host",
+      "card": "text.transform",
+      "config": {
+        "op": "lower"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "entries_j",
+      "card": "json.items",
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "entries",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "avail_j",
+      "card": "json.get",
+      "config": {
+        "path": "available"
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "avail",
+      "card": "json.text",
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "pub_j",
+      "card": "json.get",
+      "config": {
+        "path": "pub_service"
+      },
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "pub",
+      "card": "json.text",
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "num_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "number"
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "num_t",
+      "card": "json.text",
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "sub_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "sub_number"
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "sub_t",
+      "card": "json.text",
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "uuid_j",
+      "card": "json.get",
+      "config": {
+        "path": "uuid"
+      },
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "uuid",
+      "card": "json.text",
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "num",
+      "card": "number.parse",
+      "at": [
+        920,
+        1320
+      ]
+    },
+    {
+      "id": "sub",
+      "card": "number.parse",
+      "at": [
+        960,
+        0
+      ]
+    },
+    {
+      "id": "is_avail",
+      "card": "text.equals",
+      "values": {
+        "b": "true"
+      },
+      "at": [
+        1000,
+        120
+      ]
+    },
+    {
+      "id": "is_pub",
+      "card": "text.equals",
+      "values": {
+        "b": "true"
+      },
+      "at": [
+        1040,
+        240
+      ]
+    },
+    {
+      "id": "numbered",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        1080,
+        360
+      ]
+    },
+    {
+      "id": "both",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        1120,
+        480
+      ]
+    },
+    {
+      "id": "wanted",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        1160,
+        600
+      ]
+    },
+    {
+      "id": "if_wanted",
+      "card": "flow.if",
+      "at": [
+        1200,
+        720
+      ]
+    },
+    {
+      "id": "info",
+      "card": "json.key",
+      "at": [
+        1240,
+        840
+      ]
+    },
+    {
+      "id": "name_raw_j",
+      "card": "json.get",
+      "config": {
+        "path": "name"
+      },
+      "at": [
+        1280,
+        960
+      ]
+    },
+    {
+      "id": "name_raw",
+      "card": "json.text",
+      "at": [
+        1320,
+        1080
+      ]
+    },
+    {
+      "id": "logo_path_j",
+      "card": "json.get",
+      "config": {
+        "path": "logo_url"
+      },
+      "at": [
+        1360,
+        1200
+      ]
+    },
+    {
+      "id": "logo_path",
+      "card": "json.text",
+      "at": [
+        1400,
+        1320
+      ]
+    },
+    {
+      "id": "name",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        1440,
+        0
+      ]
+    },
+    {
+      "id": "unnamed",
+      "card": "value.is_empty",
+      "at": [
+        1480,
+        120
+      ]
+    },
+    {
+      "id": "if_named",
+      "card": "flow.if",
+      "at": [
+        1520,
+        240
+      ]
+    },
+    {
+      "id": "v_clear",
+      "card": "var.set",
+      "config": {
+        "name": "variants"
+      },
+      "values": {
+        "value": []
+      },
+      "at": [
+        1560,
+        360
+      ]
+    },
+    {
+      "id": "streams_j",
+      "card": "json.get",
+      "config": {
+        "path": "streams"
+      },
+      "at": [
+        1600,
+        480
+      ]
+    },
+    {
+      "id": "streams",
+      "card": "json.items",
+      "at": [
+        1640,
+        600
+      ]
+    },
+    {
+      "id": "st",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        1680,
+        720
+      ]
+    },
+    {
+      "id": "rtsp_j",
+      "card": "json.get",
+      "config": {
+        "path": "rtsp"
+      },
+      "at": [
+        1720,
+        840
+      ]
+    },
+    {
+      "id": "rtsp",
+      "card": "json.text",
+      "at": [
+        1760,
+        960
+      ]
+    },
+    {
+      "id": "q_raw_j",
+      "card": "json.get",
+      "config": {
+        "path": "quality"
+      },
+      "at": [
+        1800,
+        1080
+      ]
+    },
+    {
+      "id": "q_raw",
+      "card": "json.text",
+      "at": [
+        1840,
+        1200
+      ]
+    },
+    {
+      "id": "is_rtsp",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "^rtsp://[^/?#@]+(/|$)"
+      },
+      "at": [
+        1880,
+        1320
+      ]
+    },
+    {
+      "id": "s_host_raw",
+      "card": "text.regex",
+      "config": {
+        "op": "replace",
+        "pattern": "^rtsp://([^/:?#@]+).*$"
+      },
+      "values": {
+        "replacement": "$1"
+      },
+      "at": [
+        1920,
+        0
+      ]
+    },
+    {
+      "id": "s_host",
+      "card": "text.transform",
+      "config": {
+        "op": "lower"
+      },
+      "at": [
+        1960,
+        120
+      ]
+    },
+    {
+      "id": "on_name",
+      "card": "text.equals",
+      "values": {
+        "b": "mafreebox.freebox.fr"
+      },
+      "at": [
+        2000,
+        240
+      ]
+    },
+    {
+      "id": "on_set",
+      "card": "text.equals",
+      "at": [
+        2040,
+        360
+      ]
+    },
+    {
+      "id": "on_box",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        2080,
+        480
+      ]
+    },
+    {
+      "id": "rtsp_ok",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        2120,
+        600
+      ]
+    },
+    {
+      "id": "if_rtsp",
+      "card": "flow.if",
+      "at": [
+        2160,
+        720
+      ]
+    },
+    {
+      "id": "q_low",
+      "card": "text.transform",
+      "config": {
+        "op": "lower"
+      },
+      "at": [
+        2200,
+        840
+      ]
+    },
+    {
+      "id": "q_none",
+      "card": "value.is_empty",
+      "at": [
+        2240,
+        960
+      ]
+    },
+    {
+      "id": "q",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_true": "auto"
+      },
+      "at": [
+        2280,
+        1080
+      ]
+    },
+    {
+      "id": "variant",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "quality",
+          "url"
+        ]
+      },
+      "at": [
+        2320,
+        1200
+      ]
+    },
+    {
+      "id": "v_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "variants"
+      },
+      "at": [
+        2360,
+        1320
+      ]
+    },
+    {
+      "id": "v_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        2400,
+        0
+      ]
+    },
+    {
+      "id": "v_add",
+      "card": "var.set",
+      "config": {
+        "name": "variants"
+      },
+      "at": [
+        2440,
+        120
+      ]
+    },
+    {
+      "id": "vs",
+      "card": "var.get",
+      "config": {
+        "name": "variants"
+      },
+      "at": [
+        2480,
+        240
+      ]
+    },
+    {
+      "id": "v_none",
+      "card": "value.is_empty",
+      "at": [
+        2520,
+        360
+      ]
+    },
+    {
+      "id": "if_vs",
+      "card": "flow.if",
+      "at": [
+        2560,
+        480
+      ]
+    },
+    {
+      "id": "has_logo",
+      "card": "value.is_empty",
+      "at": [
+        2600,
+        600
+      ]
+    },
+    {
+      "id": "logo_full",
+      "card": "text.format",
+      "config": {
+        "template": "{b}{p}"
+      },
+      "at": [
+        2640,
+        720
+      ]
+    },
+    {
+      "id": "logo",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_true": ""
+      },
+      "at": [
+        2680,
+        840
+      ]
+    },
+    {
+      "id": "ch",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "name",
+          "number",
+          "sub",
+          "logo",
+          "variants"
+        ]
+      },
+      "at": [
+        2720,
+        960
+      ]
+    },
+    {
+      "id": "so_far",
+      "card": "var.get",
+      "config": {
+        "name": "kept"
+      },
+      "at": [
+        2760,
+        1080
+      ]
+    },
+    {
+      "id": "more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        2800,
+        1200
+      ]
+    },
+    {
+      "id": "add",
+      "card": "var.set",
+      "config": {
+        "name": "kept"
+      },
+      "at": [
+        2840,
+        1320
+      ]
+    },
+    {
+      "id": "kept",
+      "card": "var.get",
+      "config": {
+        "name": "kept"
+      },
+      "at": [
+        2880,
+        0
+      ]
+    },
+    {
+      "id": "by_sub",
+      "card": "list.sort",
+      "config": {
+        "field": "sub",
+        "order": "asc",
+        "type": "record"
+      },
+      "at": [
+        2920,
+        120
+      ]
+    },
+    {
+      "id": "one_each",
+      "card": "list.unique",
+      "config": {
+        "field": "number",
+        "type": "record"
+      },
+      "at": [
+        2960,
+        240
+      ]
+    },
+    {
+      "id": "by_number",
+      "card": "list.sort",
+      "config": {
+        "field": "number",
+        "order": "asc",
+        "type": "record"
+      },
+      "at": [
+        3000,
+        360
+      ]
+    },
+    {
+      "id": "guide",
+      "card": "settings.get",
+      "config": {
+        "key": "guide"
+      },
+      "at": [
+        3040,
+        480
+      ]
+    },
+    {
+      "id": "guide_t",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        3080,
+        600
+      ]
+    },
+    {
+      "id": "none_kept",
+      "card": "value.is_empty",
+      "at": [
+        3120,
+        720
+      ]
+    },
+    {
+      "id": "if_none_kept",
+      "card": "flow.if",
+      "at": [
+        3160,
+        840
+      ]
+    },
+    {
+      "id": "empty",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "values": {
+        "message": "la Freebox ne partage aucune chaîne de l'abonnement avec les autres appareils (multiposte)"
+      },
+      "at": [
+        3200,
+        960
+      ]
+    },
+    {
+      "id": "ret",
+      "card": "return.tv_channels",
+      "at": [
+        3240,
+        1080
+      ]
+    },
+    {
+      "id": "ev_recs",
+      "card": "event.tv_recordings",
+      "at": [
+        3280,
+        1200
+      ]
+    },
+    {
+      "id": "want_recs",
+      "card": "settings.get",
+      "config": {
+        "key": "recordings"
+      },
+      "at": [
+        3320,
+        1320
+      ]
+    },
+    {
+      "id": "if_want",
+      "card": "flow.if",
+      "at": [
+        3360,
+        0
+      ]
+    },
+    {
+      "id": "no_recs",
+      "card": "return.tv_recordings",
+      "values": {
+        "recordings": []
+      },
+      "at": [
+        3400,
+        120
+      ]
+    },
+    {
+      "id": "fin",
+      "card": "function.call",
+      "config": {
+        "function": "signed"
+      },
+      "values": {
+        "rel": "pvr/finished/"
+      },
+      "at": [
+        3440,
+        240
+      ]
+    },
+    {
+      "id": "if_fin",
+      "card": "flow.if",
+      "at": [
+        3480,
+        360
+      ]
+    },
+    {
+      "id": "fin_failed",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        3520,
+        480
+      ]
+    },
+    {
+      "id": "epoch_t",
+      "card": "date.parse",
+      "values": {
+        "text": "1970-01-01T00:00:00Z"
+      },
+      "at": [
+        3560,
+        600
+      ]
+    },
+    {
+      "id": "fin_list",
+      "card": "json.items",
+      "at": [
+        3600,
+        720
+      ]
+    },
+    {
+      "id": "r",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        3640,
+        840
+      ]
+    },
+    {
+      "id": "r_id_j",
+      "card": "json.get",
+      "config": {
+        "path": "id"
+      },
+      "at": [
+        3680,
+        960
+      ]
+    },
+    {
+      "id": "r_id",
+      "card": "json.text",
+      "at": [
+        3720,
+        1080
+      ]
+    },
+    {
+      "id": "r_name_j",
+      "card": "json.get",
+      "config": {
+        "path": "name"
+      },
+      "at": [
+        3760,
+        1200
+      ]
+    },
+    {
+      "id": "r_name",
+      "card": "json.text",
+      "at": [
+        3800,
+        1320
+      ]
+    },
+    {
+      "id": "r_sub_j",
+      "card": "json.get",
+      "config": {
+        "path": "subname"
+      },
+      "at": [
+        3840,
+        0
+      ]
+    },
+    {
+      "id": "r_sub",
+      "card": "json.text",
+      "at": [
+        3880,
+        120
+      ]
+    },
+    {
+      "id": "r_chan_j",
+      "card": "json.get",
+      "config": {
+        "path": "channel_name"
+      },
+      "at": [
+        3920,
+        240
+      ]
+    },
+    {
+      "id": "r_chan",
+      "card": "json.text",
+      "at": [
+        3960,
+        360
+      ]
+    },
+    {
+      "id": "r_state_j",
+      "card": "json.get",
+      "config": {
+        "path": "state"
+      },
+      "at": [
+        4000,
+        480
+      ]
+    },
+    {
+      "id": "r_state",
+      "card": "json.text",
+      "at": [
+        4040,
+        600
+      ]
+    },
+    {
+      "id": "r_start_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "start"
+      },
+      "at": [
+        4080,
+        720
+      ]
+    },
+    {
+      "id": "r_start_t",
+      "card": "json.text",
+      "at": [
+        4120,
+        840
+      ]
+    },
+    {
+      "id": "r_end_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "end"
+      },
+      "at": [
+        4160,
+        960
+      ]
+    },
+    {
+      "id": "r_end_t",
+      "card": "json.text",
+      "at": [
+        4200,
+        1080
+      ]
+    },
+    {
+      "id": "r_size_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "byte_size"
+      },
+      "at": [
+        4240,
+        1200
+      ]
+    },
+    {
+      "id": "r_size_t",
+      "card": "json.text",
+      "at": [
+        4280,
+        1320
+      ]
+    },
+    {
+      "id": "r_start_n",
+      "card": "number.parse",
+      "at": [
+        4320,
+        0
+      ]
+    },
+    {
+      "id": "r_end_n",
+      "card": "number.parse",
+      "at": [
+        4360,
+        120
+      ]
+    },
+    {
+      "id": "r_size",
+      "card": "number.parse",
+      "at": [
+        4400,
+        240
+      ]
+    },
+    {
+      "id": "r_start",
+      "card": "date.add",
+      "config": {
+        "unit": "seconds"
+      },
+      "at": [
+        4440,
+        360
+      ]
+    },
+    {
+      "id": "r_end",
+      "card": "date.add",
+      "config": {
+        "unit": "seconds"
+      },
+      "at": [
+        4480,
+        480
+      ]
+    },
+    {
+      "id": "rec",
+      "card": "record.make",
+      "config": {
+        "fields": [
+          "id",
+          "title",
+          "subtitle",
+          "channel",
+          "start",
+          "end",
+          "size",
+          "state"
+        ]
+      },
+      "at": [
+        4520,
+        600
+      ]
+    },
+    {
+      "id": "r_so_far",
+      "card": "var.get",
+      "config": {
+        "name": "recs"
+      },
+      "at": [
+        4560,
+        720
+      ]
+    },
+    {
+      "id": "r_more",
+      "card": "list.append",
+      "config": {
+        "type": "record"
+      },
+      "at": [
+        4600,
+        840
+      ]
+    },
+    {
+      "id": "r_add",
+      "card": "var.set",
+      "config": {
+        "name": "recs"
+      },
+      "at": [
+        4640,
+        960
+      ]
+    },
+    {
+      "id": "r_all",
+      "card": "var.get",
+      "config": {
+        "name": "recs"
+      },
+      "at": [
+        4680,
+        1080
+      ]
+    },
+    {
+      "id": "ret_recs",
+      "card": "return.tv_recordings",
+      "at": [
+        4720,
+        1200
+      ]
+    },
+    {
+      "id": "ev_rec",
+      "card": "event.tv_recording",
+      "at": [
+        4760,
+        1320
+      ]
+    },
+    {
+      "id": "if_want_one",
+      "card": "flow.if",
+      "at": [
+        4800,
+        0
+      ]
+    },
+    {
+      "id": "off",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_found"
+      },
+      "values": {
+        "message": "les enregistrements ne sont pas activés"
+      },
+      "at": [
+        4840,
+        120
+      ]
+    },
+    {
+      "id": "all",
+      "card": "function.call",
+      "config": {
+        "function": "signed"
+      },
+      "values": {
+        "rel": "pvr/finished/"
+      },
+      "at": [
+        4880,
+        240
+      ]
+    },
+    {
+      "id": "if_all",
+      "card": "flow.if",
+      "at": [
+        4920,
+        360
+      ]
+    },
+    {
+      "id": "all_failed",
+      "card": "return.refusal",
+      "config": {
+        "kind": "unavailable"
+      },
+      "at": [
+        4960,
+        480
+      ]
+    },
+    {
+      "id": "one_list",
+      "card": "json.items",
+      "at": [
+        5000,
+        600
+      ]
+    },
+    {
+      "id": "one",
+      "card": "flow.for_each",
+      "config": {
+        "type": "json"
+      },
+      "at": [
+        5040,
+        720
+      ]
+    },
+    {
+      "id": "o_id_j",
+      "card": "json.get",
+      "config": {
+        "path": "id"
+      },
+      "at": [
+        5080,
+        840
+      ]
+    },
+    {
+      "id": "o_id",
+      "card": "json.text",
+      "at": [
+        5120,
+        960
+      ]
+    },
+    {
+      "id": "o_path_j",
+      "card": "json.get",
+      "config": {
+        "path": "path"
+      },
+      "at": [
+        5160,
+        1080
+      ]
+    },
+    {
+      "id": "o_path",
+      "card": "json.text",
+      "at": [
+        5200,
+        1200
+      ]
+    },
+    {
+      "id": "is_it",
+      "card": "text.equals",
+      "at": [
+        5240,
+        1320
+      ]
+    },
+    {
+      "id": "if_it",
+      "card": "flow.if",
+      "at": [
+        5280,
+        0
+      ]
+    },
+    {
+      "id": "o_api",
+      "card": "function.call",
+      "config": {
+        "function": "api"
+      },
+      "at": [
+        5320,
+        120
+      ]
+    },
+    {
+      "id": "o_esc",
+      "card": "text.transform",
+      "config": {
+        "op": "url"
+      },
+      "at": [
+        5360,
+        240
+      ]
+    },
+    {
+      "id": "o_esc_sp",
+      "card": "text.replace",
+      "values": {
+        "new": "%20",
+        "old": "+"
+      },
+      "at": [
+        5400,
+        360
+      ]
+    },
+    {
+      "id": "o_url",
+      "card": "text.format",
+      "config": {
+        "template": "{b}/api/{v}/dl/{p}"
+      },
+      "at": [
+        5440,
+        480
+      ]
+    },
+    {
+      "id": "o_session",
+      "card": "var.get",
+      "config": {
+        "name": "session"
+      },
+      "at": [
+        5480,
+        600
+      ]
+    },
+    {
+      "id": "ret_rec",
+      "card": "return.tv_recording",
+      "values": {
+        "header": "X-Fbx-App-Auth"
+      },
+      "at": [
+        5520,
+        720
+      ]
+    },
+    {
+      "id": "not_found",
+      "card": "return.refusal",
+      "config": {
+        "kind": "not_found"
+      },
+      "values": {
+        "message": "cet enregistrement n'est plus sur la Freebox"
+      },
+      "at": [
+        5560,
+        840
+      ]
+    },
+    {
+      "id": "ev_page",
+      "card": "event.surface_render",
+      "config": {
+        "surface": "pairing"
+      },
+      "at": [
+        5600,
+        960
+      ]
+    },
+    {
+      "id": "p_token",
+      "card": "var.get",
+      "config": {
+        "name": "token"
+      },
+      "at": [
+        5640,
+        1080
+      ]
+    },
+    {
+      "id": "p_track",
+      "card": "var.get",
+      "config": {
+        "name": "track"
+      },
+      "at": [
+        5680,
+        1200
+      ]
+    },
+    {
+      "id": "p_has",
+      "card": "secret.is_set",
+      "at": [
+        5720,
+        1320
+      ]
+    },
+    {
+      "id": "if_p_has",
+      "card": "flow.if",
+      "at": [
+        5760,
+        0
+      ]
+    },
+    {
+      "id": "p_pending",
+      "card": "number.compare",
+      "config": {
+        "op": "gt"
+      },
+      "values": {
+        "b": 0
+      },
+      "at": [
+        5800,
+        120
+      ]
+    },
+    {
+      "id": "if_pending",
+      "card": "flow.if",
+      "at": [
+        5840,
+        240
+      ]
+    },
+    {
+      "id": "btn_pair_a",
+      "card": "ui.action_invoke",
+      "config": {
+        "action": "pair"
+      },
+      "at": [
+        5880,
+        360
+      ]
+    },
+    {
+      "id": "btn_pair",
+      "card": "ui.button",
+      "config": {
+        "icon": "tv",
+        "style": "primary"
+      },
+      "values": {
+        "label": "Associer la Freebox"
+      },
+      "at": [
+        5920,
+        480
+      ]
+    },
+    {
+      "id": "btn_check_a",
+      "card": "ui.action_invoke",
+      "config": {
+        "action": "check_pairing"
+      },
+      "at": [
+        5960,
+        600
+      ]
+    },
+    {
+      "id": "btn_check",
+      "card": "ui.button",
+      "config": {
+        "icon": "check",
+        "style": "primary"
+      },
+      "values": {
+        "label": "J'ai validé sur la Freebox"
+      },
+      "at": [
+        6000,
+        720
+      ]
+    },
+    {
+      "id": "btn_forget_a",
+      "card": "ui.action_invoke",
+      "config": {
+        "action": "forget",
+        "destructive": true
+      },
+      "at": [
+        6040,
+        840
+      ]
+    },
+    {
+      "id": "btn_forget",
+      "card": "ui.button",
+      "config": {
+        "icon": "trash-2",
+        "style": "primary"
+      },
+      "values": {
+        "label": "Oublier l'association"
+      },
+      "at": [
+        6080,
+        960
+      ]
+    },
+    {
+      "id": "pg_none_n",
+      "card": "ui.notice",
+      "values": {
+        "text": "La Freebox n'est pas encore associée : ses chaînes sont là, ses enregistrements demandent l'association. Associez-la, puis validez sur l'écran de la Freebox Server.",
+        "tone": "neutral"
+      },
+      "at": [
+        6120,
+        1080
+      ]
+    },
+    {
+      "id": "pg_none_l",
+      "card": "list.make",
+      "config": {
+        "count": 1,
+        "type": "record"
+      },
+      "at": [
+        6160,
+        1200
+      ]
+    },
+    {
+      "id": "pg_none_b",
+      "card": "ui.actions",
+      "at": [
+        6200,
+        1320
+      ]
+    },
+    {
+      "id": "pg_none_j",
+      "card": "ui.join",
+      "config": {
+        "count": 2
+      },
+      "at": [
+        6240,
+        0
+      ]
+    },
+    {
+      "id": "pg_none",
+      "card": "return.page",
+      "at": [
+        6280,
+        120
+      ]
+    },
+    {
+      "id": "pg_pending_n",
+      "card": "ui.notice",
+      "values": {
+        "text": "Validez la demande sur l'écran de la Freebox Server (flèche de droite, puis OK), puis revenez ici.",
+        "tone": "warning"
+      },
+      "at": [
+        6320,
+        240
+      ]
+    },
+    {
+      "id": "pg_pending_l",
+      "card": "list.make",
+      "config": {
+        "count": 2,
+        "type": "record"
+      },
+      "at": [
+        6360,
+        360
+      ]
+    },
+    {
+      "id": "pg_pending_b",
+      "card": "ui.actions",
+      "at": [
+        6400,
+        480
+      ]
+    },
+    {
+      "id": "pg_pending_j",
+      "card": "ui.join",
+      "config": {
+        "count": 2
+      },
+      "at": [
+        6440,
+        600
+      ]
+    },
+    {
+      "id": "pg_pending",
+      "card": "return.page",
+      "at": [
+        6480,
+        720
+      ]
+    },
+    {
+      "id": "pg_done_n",
+      "card": "ui.notice",
+      "values": {
+        "text": "La Freebox est associée : ses enregistrements sont lus avec son accord.",
+        "tone": "ok"
+      },
+      "at": [
+        6520,
+        840
+      ]
+    },
+    {
+      "id": "pg_done_l",
+      "card": "list.make",
+      "config": {
+        "count": 1,
+        "type": "record"
+      },
+      "at": [
+        6560,
+        960
+      ]
+    },
+    {
+      "id": "pg_done_b",
+      "card": "ui.actions",
+      "at": [
+        6600,
+        1080
+      ]
+    },
+    {
+      "id": "pg_done_j",
+      "card": "ui.join",
+      "config": {
+        "count": 2
+      },
+      "at": [
+        6640,
+        1200
+      ]
+    },
+    {
+      "id": "pg_done",
+      "card": "return.page",
+      "at": [
+        6680,
+        1320
+      ]
+    },
+    {
+      "id": "ev_pair",
+      "card": "event.surface_action",
+      "config": {
+        "action": "pair",
+        "surface": "pairing"
+      },
+      "at": [
+        6720,
+        0
+      ]
+    },
+    {
+      "id": "pair_api",
+      "card": "function.call",
+      "config": {
+        "function": "api"
+      },
+      "at": [
+        6760,
+        120
+      ]
+    },
+    {
+      "id": "if_pair_api",
+      "card": "flow.if",
+      "at": [
+        6800,
+        240
+      ]
+    },
+    {
+      "id": "pair_api_failed",
+      "card": "return.toast",
+      "values": {
+        "tone": "error"
+      },
+      "at": [
+        6840,
+        360
+      ]
+    },
+    {
+      "id": "pair_try",
+      "card": "flow.try",
+      "at": [
+        6880,
+        480
+      ]
+    },
+    {
+      "id": "pair_post",
+      "card": "http.request",
+      "config": {
+        "headers": [
+          "Accept",
+          "Content-Type"
+        ],
+        "method": "POST",
+        "path": "/api/{v}/login/authorize/",
+        "setting": "box"
+      },
+      "values": {
+        "body": "{\"app_id\":\"fr.protoflix.module.freebox\",\"app_name\":\"ProtoFlix (module Freebox)\",\"app_version\":\"1.0\",\"device_name\":\"ProtoFlix\"}",
+        "header_1": "application/json",
+        "header_2": "application/json"
+      },
+      "at": [
+        6920,
+        600
+      ]
+    },
+    {
+      "id": "pair_env",
+      "card": "function.call",
+      "config": {
+        "function": "envelope"
+      },
+      "at": [
+        6960,
+        720
+      ]
+    },
+    {
+      "id": "if_pair_env",
+      "card": "flow.if",
+      "at": [
+        7000,
+        840
+      ]
+    },
+    {
+      "id": "pair_refused",
+      "card": "return.toast",
+      "values": {
+        "tone": "error"
+      },
+      "at": [
+        7040,
+        960
+      ]
+    },
+    {
+      "id": "pair_token_j",
+      "card": "json.get",
+      "config": {
+        "path": "app_token"
+      },
+      "at": [
+        7080,
+        1080
+      ]
+    },
+    {
+      "id": "pair_token",
+      "card": "json.text",
+      "at": [
+        7120,
+        1200
+      ]
+    },
+    {
+      "id": "pair_track_t_j",
+      "card": "json.get",
+      "config": {
+        "path": "track_id"
+      },
+      "at": [
+        7160,
+        1320
+      ]
+    },
+    {
+      "id": "pair_track_t",
+      "card": "json.text",
+      "at": [
+        7200,
+        0
+      ]
+    },
+    {
+      "id": "pair_track",
+      "card": "number.parse",
+      "at": [
+        7240,
+        120
+      ]
+    },
+    {
+      "id": "pair_keep_token",
+      "card": "var.set",
+      "config": {
+        "name": "token"
+      },
+      "at": [
+        7280,
+        240
+      ]
+    },
+    {
+      "id": "pair_keep_track",
+      "card": "var.set",
+      "config": {
+        "name": "track"
+      },
+      "at": [
+        7320,
+        360
+      ]
+    },
+    {
+      "id": "pair_forget_session",
+      "card": "var.set",
+      "config": {
+        "name": "session"
+      },
+      "values": {
+        "value": ""
+      },
+      "at": [
+        7360,
+        480
+      ]
+    },
+    {
+      "id": "pair_done",
+      "card": "return.refresh",
+      "at": [
+        7400,
+        600
+      ]
+    },
+    {
+      "id": "pair_down_t",
+      "card": "text.format",
+      "config": {
+        "template": "la Freebox ne répond pas : {e}"
+      },
+      "at": [
+        7440,
+        720
+      ]
+    },
+    {
+      "id": "pair_down",
+      "card": "return.toast",
+      "values": {
+        "tone": "error"
+      },
+      "at": [
+        7480,
+        840
+      ]
+    },
+    {
+      "id": "ev_check",
+      "card": "event.surface_action",
+      "config": {
+        "action": "check_pairing",
+        "surface": "pairing"
+      },
+      "at": [
+        7520,
+        960
+      ]
+    },
+    {
+      "id": "ck_track",
+      "card": "var.get",
+      "config": {
+        "name": "track"
+      },
+      "at": [
+        7560,
+        1080
+      ]
+    },
+    {
+      "id": "ck_track_t",
+      "card": "number.format",
+      "config": {
+        "style": "plain"
+      },
+      "at": [
+        7600,
+        1200
+      ]
+    },
+    {
+      "id": "ck_rel",
+      "card": "text.format",
+      "config": {
+        "template": "login/authorize/{t}"
+      },
+      "at": [
+        7640,
+        1320
+      ]
+    },
+    {
+      "id": "ck",
+      "card": "function.call",
+      "config": {
+        "function": "open"
+      },
+      "at": [
+        7680,
+        0
+      ]
+    },
+    {
+      "id": "if_ck",
+      "card": "flow.if",
+      "at": [
+        7720,
+        120
+      ]
+    },
+    {
+      "id": "ck_failed",
+      "card": "return.toast",
+      "values": {
+        "tone": "error"
+      },
+      "at": [
+        7760,
+        240
+      ]
+    },
+    {
+      "id": "ck_status_j",
+      "card": "json.get",
+      "config": {
+        "path": "status"
+      },
+      "at": [
+        7800,
+        360
+      ]
+    },
+    {
+      "id": "ck_status",
+      "card": "json.text",
+      "at": [
+        7840,
+        480
+      ]
+    },
+    {
+      "id": "ck_which",
+      "card": "flow.switch",
+      "config": {
+        "cases": [
+          "granted",
+          "pending"
+        ]
+      },
+      "at": [
+        7880,
+        600
+      ]
+    },
+    {
+      "id": "ck_granted",
+      "card": "var.set",
+      "config": {
+        "name": "track"
+      },
+      "values": {
+        "value": 0
+      },
+      "at": [
+        7920,
+        720
+      ]
+    },
+    {
+      "id": "ck_ok",
+      "card": "return.refresh",
+      "at": [
+        7960,
+        840
+      ]
+    },
+    {
+      "id": "ck_wait",
+      "card": "return.toast",
+      "values": {
+        "text": "La Freebox attend encore votre réponse, sur son écran.",
+        "tone": "warning"
+      },
+      "at": [
+        8000,
+        960
+      ]
+    },
+    {
+      "id": "ck_drop_token",
+      "card": "var.set",
+      "config": {
+        "name": "token"
+      },
+      "values": {
+        "value": ""
+      },
+      "at": [
+        8040,
+        1080
+      ]
+    },
+    {
+      "id": "ck_drop_track",
+      "card": "var.set",
+      "config": {
+        "name": "track"
+      },
+      "values": {
+        "value": 0
+      },
+      "at": [
+        8080,
+        1200
+      ]
+    },
+    {
+      "id": "ck_why",
+      "card": "text.format",
+      "config": {
+        "template": "La Freebox n'a pas accordé l'accès ({s}) : recommencez l'association."
+      },
+      "at": [
+        8120,
+        1320
+      ]
+    },
+    {
+      "id": "ck_no",
+      "card": "return.toast",
+      "values": {
+        "tone": "error"
+      },
+      "at": [
+        8160,
+        0
+      ]
+    },
+    {
+      "id": "ev_forget",
+      "card": "event.surface_action",
+      "config": {
+        "action": "forget",
+        "surface": "pairing"
+      },
+      "at": [
+        8200,
+        120
+      ]
+    },
+    {
+      "id": "f_token",
+      "card": "var.set",
+      "config": {
+        "name": "token"
+      },
+      "values": {
+        "value": ""
+      },
+      "at": [
+        8240,
+        240
+      ]
+    },
+    {
+      "id": "f_track",
+      "card": "var.set",
+      "config": {
+        "name": "track"
+      },
+      "values": {
+        "value": 0
+      },
+      "at": [
+        8280,
+        360
+      ]
+    },
+    {
+      "id": "f_session",
+      "card": "var.set",
+      "config": {
+        "name": "session"
+      },
+      "values": {
+        "value": ""
+      },
+      "at": [
+        8320,
+        480
+      ]
+    },
+    {
+      "id": "f_done",
+      "card": "return.refresh",
+      "at": [
+        8360,
+        600
+      ]
+    },
+    {
+      "id": "ev_c",
+      "card": "event.check",
+      "at": [
+        8400,
+        720
+      ]
+    },
+    {
+      "id": "c_api",
+      "card": "function.call",
+      "config": {
+        "function": "api"
+      },
+      "at": [
+        8440,
+        840
+      ]
+    },
+    {
+      "id": "if_c_api",
+      "card": "flow.if",
+      "at": [
+        8480,
+        960
+      ]
+    },
+    {
+      "id": "c_bad",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "at": [
+        8520,
+        1080
+      ]
+    },
+    {
+      "id": "c_want",
+      "card": "settings.get",
+      "config": {
+        "key": "recordings"
+      },
+      "at": [
+        8560,
+        1200
+      ]
+    },
+    {
+      "id": "c_token",
+      "card": "var.get",
+      "config": {
+        "name": "token"
+      },
+      "at": [
+        8600,
+        1320
+      ]
+    },
+    {
+      "id": "c_has",
+      "card": "secret.is_set",
+      "at": [
+        8640,
+        0
+      ]
+    },
+    {
+      "id": "c_unpaired",
+      "card": "bool.not",
+      "at": [
+        8680,
+        120
+      ]
+    },
+    {
+      "id": "c_needs",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        8720,
+        240
+      ]
+    },
+    {
+      "id": "if_c_needs",
+      "card": "flow.if",
+      "at": [
+        8760,
+        360
+      ]
+    },
+    {
+      "id": "c_pair",
+      "card": "return.check",
+      "config": {
+        "state": "setup_needed"
+      },
+      "values": {
+        "message": "associez la Freebox depuis la page du module pour lire ses enregistrements"
+      },
+      "at": [
+        8800,
+        480
+      ]
+    },
+    {
+      "id": "c_ok",
+      "card": "return.check",
+      "config": {
+        "state": "ok"
+      },
+      "at": [
+        8840,
+        600
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "bq.ok",
+      "to": "if_bq.condition"
+    },
+    {
+      "from": "bq.message",
+      "to": "bq_failed.message"
+    },
+    {
+      "from": "names.ok",
+      "to": "if_names.condition"
+    },
+    {
+      "from": "names.message",
+      "to": "names_failed.message"
+    },
+    {
+      "from": "box.value",
+      "to": "box_base.text"
+    },
+    {
+      "from": "box_base.text",
+      "to": "box_host_raw.text"
+    },
+    {
+      "from": "box_host_raw.text",
+      "to": "box_host.text"
+    },
+    {
+      "from": "bq.result",
+      "to": "entries_j.json"
+    },
+    {
+      "from": "entries_j.list",
+      "to": "entries.list"
+    },
+    {
+      "from": "entries.item",
+      "to": "avail_j.json"
+    },
+    {
+      "from": "avail_j.json",
+      "to": "avail.json"
+    },
+    {
+      "from": "entries.item",
+      "to": "pub_j.json"
+    },
+    {
+      "from": "pub_j.json",
+      "to": "pub.json"
+    },
+    {
+      "from": "entries.item",
+      "to": "num_t_j.json"
+    },
+    {
+      "from": "num_t_j.json",
+      "to": "num_t.json"
+    },
+    {
+      "from": "entries.item",
+      "to": "sub_t_j.json"
+    },
+    {
+      "from": "sub_t_j.json",
+      "to": "sub_t.json"
+    },
+    {
+      "from": "entries.item",
+      "to": "uuid_j.json"
+    },
+    {
+      "from": "uuid_j.json",
+      "to": "uuid.json"
+    },
+    {
+      "from": "num_t.text",
+      "to": "num.text"
+    },
+    {
+      "from": "sub_t.text",
+      "to": "sub.text"
+    },
+    {
+      "from": "avail.text",
+      "to": "is_avail.a"
+    },
+    {
+      "from": "pub.text",
+      "to": "is_pub.a"
+    },
+    {
+      "from": "num.number",
+      "to": "numbered.a"
+    },
+    {
+      "from": "is_avail.result",
+      "to": "both.a"
+    },
+    {
+      "from": "is_pub.result",
+      "to": "both.b"
+    },
+    {
+      "from": "both.result",
+      "to": "wanted.a"
+    },
+    {
+      "from": "numbered.result",
+      "to": "wanted.b"
+    },
+    {
+      "from": "wanted.result",
+      "to": "if_wanted.condition"
+    },
+    {
+      "from": "names.result",
+      "to": "info.json"
+    },
+    {
+      "from": "uuid.text",
+      "to": "info.key"
+    },
+    {
+      "from": "info.json",
+      "to": "name_raw_j.json"
+    },
+    {
+      "from": "name_raw_j.json",
+      "to": "name_raw.json"
+    },
+    {
+      "from": "info.json",
+      "to": "logo_path_j.json"
+    },
+    {
+      "from": "logo_path_j.json",
+      "to": "logo_path.json"
+    },
+    {
+      "from": "name_raw.text",
+      "to": "name.text"
+    },
+    {
+      "from": "name.text",
+      "to": "unnamed.value"
+    },
+    {
+      "from": "unnamed.result",
+      "to": "if_named.condition"
+    },
+    {
+      "from": "entries.item",
+      "to": "streams_j.json"
+    },
+    {
+      "from": "streams_j.json",
+      "to": "streams.json"
+    },
+    {
+      "from": "streams.list",
+      "to": "st.list"
+    },
+    {
+      "from": "st.item",
+      "to": "rtsp_j.json"
+    },
+    {
+      "from": "rtsp_j.json",
+      "to": "rtsp.json"
+    },
+    {
+      "from": "st.item",
+      "to": "q_raw_j.json"
+    },
+    {
+      "from": "q_raw_j.json",
+      "to": "q_raw.json"
+    },
+    {
+      "from": "rtsp.text",
+      "to": "is_rtsp.text"
+    },
+    {
+      "from": "rtsp.text",
+      "to": "s_host_raw.text"
+    },
+    {
+      "from": "s_host_raw.text",
+      "to": "s_host.text"
+    },
+    {
+      "from": "s_host.text",
+      "to": "on_name.a"
+    },
+    {
+      "from": "s_host.text",
+      "to": "on_set.a"
+    },
+    {
+      "from": "box_host.text",
+      "to": "on_set.b"
+    },
+    {
+      "from": "on_name.result",
+      "to": "on_box.a"
+    },
+    {
+      "from": "on_set.result",
+      "to": "on_box.b"
+    },
+    {
+      "from": "is_rtsp.result",
+      "to": "rtsp_ok.a"
+    },
+    {
+      "from": "on_box.result",
+      "to": "rtsp_ok.b"
+    },
+    {
+      "from": "rtsp_ok.result",
+      "to": "if_rtsp.condition"
+    },
+    {
+      "from": "q_raw.text",
+      "to": "q_low.text"
+    },
+    {
+      "from": "q_low.text",
+      "to": "q_none.value"
+    },
+    {
+      "from": "q_none.result",
+      "to": "q.condition"
+    },
+    {
+      "from": "q_low.text",
+      "to": "q.if_false"
+    },
+    {
+      "from": "q.value",
+      "to": "variant.quality"
+    },
+    {
+      "from": "rtsp.text",
+      "to": "variant.url"
+    },
+    {
+      "from": "variant.record",
+      "to": "v_more.item"
+    },
+    {
+      "from": "v_so_far.value",
+      "to": "v_more.list"
+    },
+    {
+      "from": "v_more.list",
+      "to": "v_add.value"
+    },
+    {
+      "from": "vs.value",
+      "to": "v_none.value"
+    },
+    {
+      "from": "v_none.result",
+      "to": "if_vs.condition"
+    },
+    {
+      "from": "logo_path.text",
+      "to": "has_logo.value"
+    },
+    {
+      "from": "box_base.text",
+      "to": "logo_full.b"
+    },
+    {
+      "from": "logo_path.text",
+      "to": "logo_full.p"
+    },
+    {
+      "from": "has_logo.result",
+      "to": "logo.condition"
+    },
+    {
+      "from": "logo_full.text",
+      "to": "logo.if_false"
+    },
+    {
+      "from": "logo.value",
+      "to": "ch.logo"
+    },
+    {
+      "from": "name.text",
+      "to": "ch.name"
+    },
+    {
+      "from": "num.number",
+      "to": "ch.number"
+    },
+    {
+      "from": "sub.number",
+      "to": "ch.sub"
+    },
+    {
+      "from": "vs.value",
+      "to": "ch.variants"
+    },
+    {
+      "from": "ch.record",
+      "to": "more.item"
+    },
+    {
+      "from": "so_far.value",
+      "to": "more.list"
+    },
+    {
+      "from": "more.list",
+      "to": "add.value"
+    },
+    {
+      "from": "kept.value",
+      "to": "by_sub.list"
+    },
+    {
+      "from": "by_sub.list",
+      "to": "one_each.list"
+    },
+    {
+      "from": "one_each.list",
+      "to": "by_number.list"
+    },
+    {
+      "from": "guide.value",
+      "to": "guide_t.text"
+    },
+    {
+      "from": "by_number.list",
+      "to": "none_kept.value"
+    },
+    {
+      "from": "none_kept.result",
+      "to": "if_none_kept.condition"
+    },
+    {
+      "from": "by_number.list",
+      "to": "ret.channels"
+    },
+    {
+      "from": "guide_t.text",
+      "to": "ret.guide_url"
+    },
+    {
+      "from": "ev.then",
+      "to": "bq.exec"
+    },
+    {
+      "from": "bq.then",
+      "to": "if_bq.exec"
+    },
+    {
+      "from": "if_bq.false",
+      "to": "bq_failed.exec"
+    },
+    {
+      "from": "if_bq.true",
+      "to": "names.exec"
+    },
+    {
+      "from": "names.then",
+      "to": "if_names.exec"
+    },
+    {
+      "from": "if_names.false",
+      "to": "names_failed.exec"
+    },
+    {
+      "from": "if_names.true",
+      "to": "entries.exec"
+    },
+    {
+      "from": "entries.body",
+      "to": "if_wanted.exec"
+    },
+    {
+      "from": "if_wanted.true",
+      "to": "if_named.exec"
+    },
+    {
+      "from": "if_named.false",
+      "to": "v_clear.exec"
+    },
+    {
+      "from": "v_clear.then",
+      "to": "st.exec"
+    },
+    {
+      "from": "st.body",
+      "to": "if_rtsp.exec"
+    },
+    {
+      "from": "if_rtsp.true",
+      "to": "v_add.exec"
+    },
+    {
+      "from": "st.done",
+      "to": "if_vs.exec"
+    },
+    {
+      "from": "if_vs.false",
+      "to": "add.exec"
+    },
+    {
+      "from": "entries.done",
+      "to": "if_none_kept.exec"
+    },
+    {
+      "from": "if_none_kept.true",
+      "to": "empty.exec"
+    },
+    {
+      "from": "if_none_kept.false",
+      "to": "ret.exec"
+    },
+    {
+      "from": "want_recs.value",
+      "to": "if_want.condition"
+    },
+    {
+      "from": "fin.ok",
+      "to": "if_fin.condition"
+    },
+    {
+      "from": "fin.message",
+      "to": "fin_failed.message"
+    },
+    {
+      "from": "fin.result",
+      "to": "fin_list.json"
+    },
+    {
+      "from": "fin_list.list",
+      "to": "r.list"
+    },
+    {
+      "from": "r.item",
+      "to": "r_id_j.json"
+    },
+    {
+      "from": "r_id_j.json",
+      "to": "r_id.json"
+    },
+    {
+      "from": "r.item",
+      "to": "r_name_j.json"
+    },
+    {
+      "from": "r_name_j.json",
+      "to": "r_name.json"
+    },
+    {
+      "from": "r.item",
+      "to": "r_sub_j.json"
+    },
+    {
+      "from": "r_sub_j.json",
+      "to": "r_sub.json"
+    },
+    {
+      "from": "r.item",
+      "to": "r_chan_j.json"
+    },
+    {
+      "from": "r_chan_j.json",
+      "to": "r_chan.json"
+    },
+    {
+      "from": "r.item",
+      "to": "r_state_j.json"
+    },
+    {
+      "from": "r_state_j.json",
+      "to": "r_state.json"
+    },
+    {
+      "from": "r.item",
+      "to": "r_start_t_j.json"
+    },
+    {
+      "from": "r_start_t_j.json",
+      "to": "r_start_t.json"
+    },
+    {
+      "from": "r.item",
+      "to": "r_end_t_j.json"
+    },
+    {
+      "from": "r_end_t_j.json",
+      "to": "r_end_t.json"
+    },
+    {
+      "from": "r.item",
+      "to": "r_size_t_j.json"
+    },
+    {
+      "from": "r_size_t_j.json",
+      "to": "r_size_t.json"
+    },
+    {
+      "from": "r_start_t.text",
+      "to": "r_start_n.text"
+    },
+    {
+      "from": "r_end_t.text",
+      "to": "r_end_n.text"
+    },
+    {
+      "from": "r_size_t.text",
+      "to": "r_size.text"
+    },
+    {
+      "from": "r_start_n.number",
+      "to": "r_start.amount"
+    },
+    {
+      "from": "epoch_t.date",
+      "to": "r_start.date"
+    },
+    {
+      "from": "r_end_n.number",
+      "to": "r_end.amount"
+    },
+    {
+      "from": "epoch_t.date",
+      "to": "r_end.date"
+    },
+    {
+      "from": "r_chan.text",
+      "to": "rec.channel"
+    },
+    {
+      "from": "r_end.date",
+      "to": "rec.end"
+    },
+    {
+      "from": "r_id.text",
+      "to": "rec.id"
+    },
+    {
+      "from": "r_size.number",
+      "to": "rec.size"
+    },
+    {
+      "from": "r_start.date",
+      "to": "rec.start"
+    },
+    {
+      "from": "r_state.text",
+      "to": "rec.state"
+    },
+    {
+      "from": "r_sub.text",
+      "to": "rec.subtitle"
+    },
+    {
+      "from": "r_name.text",
+      "to": "rec.title"
+    },
+    {
+      "from": "rec.record",
+      "to": "r_more.item"
+    },
+    {
+      "from": "r_so_far.value",
+      "to": "r_more.list"
+    },
+    {
+      "from": "r_more.list",
+      "to": "r_add.value"
+    },
+    {
+      "from": "r_all.value",
+      "to": "ret_recs.recordings"
+    },
+    {
+      "from": "ev_recs.then",
+      "to": "if_want.exec"
+    },
+    {
+      "from": "if_want.false",
+      "to": "no_recs.exec"
+    },
+    {
+      "from": "if_want.true",
+      "to": "fin.exec"
+    },
+    {
+      "from": "fin.then",
+      "to": "if_fin.exec"
+    },
+    {
+      "from": "if_fin.false",
+      "to": "fin_failed.exec"
+    },
+    {
+      "from": "if_fin.true",
+      "to": "r.exec"
+    },
+    {
+      "from": "r.body",
+      "to": "r_add.exec"
+    },
+    {
+      "from": "r.done",
+      "to": "ret_recs.exec"
+    },
+    {
+      "from": "want_recs.value",
+      "to": "if_want_one.condition"
+    },
+    {
+      "from": "all.ok",
+      "to": "if_all.condition"
+    },
+    {
+      "from": "all.message",
+      "to": "all_failed.message"
+    },
+    {
+      "from": "all.result",
+      "to": "one_list.json"
+    },
+    {
+      "from": "one_list.list",
+      "to": "one.list"
+    },
+    {
+      "from": "one.item",
+      "to": "o_id_j.json"
+    },
+    {
+      "from": "o_id_j.json",
+      "to": "o_id.json"
+    },
+    {
+      "from": "one.item",
+      "to": "o_path_j.json"
+    },
+    {
+      "from": "o_path_j.json",
+      "to": "o_path.json"
+    },
+    {
+      "from": "o_id.text",
+      "to": "is_it.a"
+    },
+    {
+      "from": "ev_rec.id",
+      "to": "is_it.b"
+    },
+    {
+      "from": "is_it.result",
+      "to": "if_it.condition"
+    },
+    {
+      "from": "o_path.text",
+      "to": "o_esc.text"
+    },
+    {
+      "from": "o_esc.text",
+      "to": "o_esc_sp.text"
+    },
+    {
+      "from": "box_base.text",
+      "to": "o_url.b"
+    },
+    {
+      "from": "o_esc_sp.text",
+      "to": "o_url.p"
+    },
+    {
+      "from": "o_api.v",
+      "to": "o_url.v"
+    },
+    {
+      "from": "o_url.text",
+      "to": "ret_rec.url"
+    },
+    {
+      "from": "o_session.value",
+      "to": "ret_rec.value"
+    },
+    {
+      "from": "ev_rec.then",
+      "to": "if_want_one.exec"
+    },
+    {
+      "from": "if_want_one.false",
+      "to": "off.exec"
+    },
+    {
+      "from": "if_want_one.true",
+      "to": "all.exec"
+    },
+    {
+      "from": "all.then",
+      "to": "if_all.exec"
+    },
+    {
+      "from": "if_all.false",
+      "to": "all_failed.exec"
+    },
+    {
+      "from": "if_all.true",
+      "to": "one.exec"
+    },
+    {
+      "from": "one.body",
+      "to": "if_it.exec"
+    },
+    {
+      "from": "if_it.true",
+      "to": "o_api.exec"
+    },
+    {
+      "from": "o_api.then",
+      "to": "ret_rec.exec"
+    },
+    {
+      "from": "one.done",
+      "to": "not_found.exec"
+    },
+    {
+      "from": "p_token.value",
+      "to": "p_has.secret"
+    },
+    {
+      "from": "p_has.result",
+      "to": "if_p_has.condition"
+    },
+    {
+      "from": "p_track.value",
+      "to": "p_pending.a"
+    },
+    {
+      "from": "p_pending.result",
+      "to": "if_pending.condition"
+    },
+    {
+      "from": "btn_pair_a.action",
+      "to": "btn_pair.action"
+    },
+    {
+      "from": "btn_check_a.action",
+      "to": "btn_check.action"
+    },
+    {
+      "from": "btn_forget_a.action",
+      "to": "btn_forget.action"
+    },
+    {
+      "from": "btn_pair.button",
+      "to": "pg_none_l.item_1"
+    },
+    {
+      "from": "pg_none_l.list",
+      "to": "pg_none_b.buttons"
+    },
+    {
+      "from": "pg_none_n.blocks",
+      "to": "pg_none_j.blocks_1"
+    },
+    {
+      "from": "pg_none_b.blocks",
+      "to": "pg_none_j.blocks_2"
+    },
+    {
+      "from": "pg_none_j.blocks",
+      "to": "pg_none.blocks"
+    },
+    {
+      "from": "btn_check.button",
+      "to": "pg_pending_l.item_1"
+    },
+    {
+      "from": "btn_forget.button",
+      "to": "pg_pending_l.item_2"
+    },
+    {
+      "from": "pg_pending_l.list",
+      "to": "pg_pending_b.buttons"
+    },
+    {
+      "from": "pg_pending_n.blocks",
+      "to": "pg_pending_j.blocks_1"
+    },
+    {
+      "from": "pg_pending_b.blocks",
+      "to": "pg_pending_j.blocks_2"
+    },
+    {
+      "from": "pg_pending_j.blocks",
+      "to": "pg_pending.blocks"
+    },
+    {
+      "from": "btn_forget.button",
+      "to": "pg_done_l.item_1"
+    },
+    {
+      "from": "pg_done_l.list",
+      "to": "pg_done_b.buttons"
+    },
+    {
+      "from": "pg_done_n.blocks",
+      "to": "pg_done_j.blocks_1"
+    },
+    {
+      "from": "pg_done_b.blocks",
+      "to": "pg_done_j.blocks_2"
+    },
+    {
+      "from": "pg_done_j.blocks",
+      "to": "pg_done.blocks"
+    },
+    {
+      "from": "ev_page.then",
+      "to": "if_p_has.exec"
+    },
+    {
+      "from": "if_p_has.false",
+      "to": "pg_none.exec"
+    },
+    {
+      "from": "if_p_has.true",
+      "to": "if_pending.exec"
+    },
+    {
+      "from": "if_pending.true",
+      "to": "pg_pending.exec"
+    },
+    {
+      "from": "if_pending.false",
+      "to": "pg_done.exec"
+    },
+    {
+      "from": "pair_api.ok",
+      "to": "if_pair_api.condition"
+    },
+    {
+      "from": "pair_api.message",
+      "to": "pair_api_failed.text"
+    },
+    {
+      "from": "pair_api.v",
+      "to": "pair_post.v"
+    },
+    {
+      "from": "pair_post.body",
+      "to": "pair_env.body"
+    },
+    {
+      "from": "pair_post.status",
+      "to": "pair_env.status"
+    },
+    {
+      "from": "pair_env.ok",
+      "to": "if_pair_env.condition"
+    },
+    {
+      "from": "pair_env.message",
+      "to": "pair_refused.text"
+    },
+    {
+      "from": "pair_env.result",
+      "to": "pair_token_j.json"
+    },
+    {
+      "from": "pair_token_j.json",
+      "to": "pair_token.json"
+    },
+    {
+      "from": "pair_env.result",
+      "to": "pair_track_t_j.json"
+    },
+    {
+      "from": "pair_track_t_j.json",
+      "to": "pair_track_t.json"
+    },
+    {
+      "from": "pair_track_t.text",
+      "to": "pair_track.text"
+    },
+    {
+      "from": "pair_token.text",
+      "to": "pair_keep_token.value"
+    },
+    {
+      "from": "pair_track.number",
+      "to": "pair_keep_track.value"
+    },
+    {
+      "from": "pair_try.error",
+      "to": "pair_down_t.e"
+    },
+    {
+      "from": "pair_down_t.text",
+      "to": "pair_down.text"
+    },
+    {
+      "from": "ev_pair.then",
+      "to": "pair_api.exec"
+    },
+    {
+      "from": "pair_api.then",
+      "to": "if_pair_api.exec"
+    },
+    {
+      "from": "if_pair_api.false",
+      "to": "pair_api_failed.exec"
+    },
+    {
+      "from": "if_pair_api.true",
+      "to": "pair_try.exec"
+    },
+    {
+      "from": "pair_try.body",
+      "to": "pair_post.exec"
+    },
+    {
+      "from": "pair_post.then",
+      "to": "pair_env.exec"
+    },
+    {
+      "from": "pair_env.then",
+      "to": "if_pair_env.exec"
+    },
+    {
+      "from": "if_pair_env.false",
+      "to": "pair_refused.exec"
+    },
+    {
+      "from": "if_pair_env.true",
+      "to": "pair_keep_token.exec"
+    },
+    {
+      "from": "pair_keep_token.then",
+      "to": "pair_keep_track.exec"
+    },
+    {
+      "from": "pair_keep_track.then",
+      "to": "pair_forget_session.exec"
+    },
+    {
+      "from": "pair_forget_session.then",
+      "to": "pair_done.exec"
+    },
+    {
+      "from": "pair_try.catch",
+      "to": "pair_down.exec"
+    },
+    {
+      "from": "ck_track.value",
+      "to": "ck_track_t.number"
+    },
+    {
+      "from": "ck_track_t.text",
+      "to": "ck_rel.t"
+    },
+    {
+      "from": "ck_rel.text",
+      "to": "ck.rel"
+    },
+    {
+      "from": "ck.ok",
+      "to": "if_ck.condition"
+    },
+    {
+      "from": "ck.message",
+      "to": "ck_failed.text"
+    },
+    {
+      "from": "ck.result",
+      "to": "ck_status_j.json"
+    },
+    {
+      "from": "ck_status_j.json",
+      "to": "ck_status.json"
+    },
+    {
+      "from": "ck_status.text",
+      "to": "ck_which.value"
+    },
+    {
+      "from": "ck_status.text",
+      "to": "ck_why.s"
+    },
+    {
+      "from": "ck_why.text",
+      "to": "ck_no.text"
+    },
+    {
+      "from": "ev_check.then",
+      "to": "ck.exec"
+    },
+    {
+      "from": "ck.then",
+      "to": "if_ck.exec"
+    },
+    {
+      "from": "if_ck.false",
+      "to": "ck_failed.exec"
+    },
+    {
+      "from": "if_ck.true",
+      "to": "ck_which.exec"
+    },
+    {
+      "from": "ck_which.case_1",
+      "to": "ck_granted.exec"
+    },
+    {
+      "from": "ck_granted.then",
+      "to": "ck_ok.exec"
+    },
+    {
+      "from": "ck_which.case_2",
+      "to": "ck_wait.exec"
+    },
+    {
+      "from": "ck_which.default",
+      "to": "ck_drop_token.exec"
+    },
+    {
+      "from": "ck_drop_token.then",
+      "to": "ck_drop_track.exec"
+    },
+    {
+      "from": "ck_drop_track.then",
+      "to": "ck_no.exec"
+    },
+    {
+      "from": "ev_forget.then",
+      "to": "f_token.exec"
+    },
+    {
+      "from": "f_token.then",
+      "to": "f_track.exec"
+    },
+    {
+      "from": "f_track.then",
+      "to": "f_session.exec"
+    },
+    {
+      "from": "f_session.then",
+      "to": "f_done.exec"
+    },
+    {
+      "from": "c_api.ok",
+      "to": "if_c_api.condition"
+    },
+    {
+      "from": "c_api.message",
+      "to": "c_bad.message"
+    },
+    {
+      "from": "c_token.value",
+      "to": "c_has.secret"
+    },
+    {
+      "from": "c_has.result",
+      "to": "c_unpaired.a"
+    },
+    {
+      "from": "c_want.value",
+      "to": "c_needs.a"
+    },
+    {
+      "from": "c_unpaired.result",
+      "to": "c_needs.b"
+    },
+    {
+      "from": "c_needs.result",
+      "to": "if_c_needs.condition"
+    },
+    {
+      "from": "ev_c.then",
+      "to": "c_api.exec"
+    },
+    {
+      "from": "c_api.then",
+      "to": "if_c_api.exec"
+    },
+    {
+      "from": "if_c_api.false",
+      "to": "c_bad.exec"
+    },
+    {
+      "from": "if_c_api.true",
+      "to": "if_c_needs.exec"
+    },
+    {
+      "from": "if_c_needs.true",
+      "to": "c_pair.exec"
+    },
+    {
+      "from": "if_c_needs.false",
+      "to": "c_ok.exec"
+    }
+  ]
+}

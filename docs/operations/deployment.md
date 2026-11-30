@@ -1,0 +1,345 @@
+# Déploiement
+
+## Installer
+
+Essayé sur des systèmes vierges avec un vrai systemd : Debian 13 et Ubuntu 24.04 (`deploy/package/test/run.sh`). La lecture y est faite par le processeur : aucune accélération matérielle n'y est validée.
+
+**Le paquet, l'archive et l'image apportent le FFmpeg de ProtoFlix** (ADR 0041) : rien à installer à part. Ils demandent une distribution récente (glibc 2.36) : Debian 12 et 13, Ubuntu 24.04 et plus récents. Sur Ubuntu 22.04, passez par l'image Docker.
+
+Un FFmpeg du système reste accepté à partir de la 5.1, celle de Debian 12, avec `PROTOFLIX_FFMPEG_PATH` et `PROTOFLIX_FFPROBE_PATH`. Avec un FFmpeg trop ancien, le serveur démarre, l'écrit dans son journal et n'analyse ni ne convertit rien, sans toucher à ce qu'il connaît déjà.
+
+Avec un FFmpeg du système antérieur à la 6.1, deux différences :
+- **Le fichier est rouvert.** Avant FFmpeg 6.0, le moteur ne sait pas lire le fichier que le serveur lui a ouvert : il le rouvre par `/dev/fd/3`, et seuls les formats de fichiers multimédias lui sont permis. Sous le compte séparé du service média (ADR 0028), ce compte doit pouvoir lire la bibliothèque.
+- **Le démarrage est un peu plus lent.** La conversion ne prend pas d'avance au démarrage : elle travaille aussi vite qu'elle peut, mise en pause quand elle a trop d'avance sur le lecteur.
+
+Les tests du moteur passent sous FFmpeg 5.1, Debian 12, VAAPI compris. Le paquet lui-même n'a pas encore été installé sur un Debian 12 vierge.
+
+### Debian, Ubuntu
+
+```bash
+sudo apt install ./protoflix_<version>_amd64.deb
+```
+
+Le paquet apporte son FFmpeg, crée l'utilisateur `protoflix` (dans les groupes `video` et `render`), démarre le service et donne l'adresse à ouvrir pour créer le compte administrateur.
+
+- **Premier compte** : sa création demande un code que le serveur écrit dans son journal, nouveau à chaque démarrage (`journalctl -u protoflix`), et n'est possible que depuis le réseau local. `PROTOFLIX_SETUP_TOKEN` le fixe d'avance (16 caractères au moins).
+
+- **Vos films** doivent être lisibles par l'utilisateur `protoflix`, et hors de `/var/lib`.
+- **Réglages** : `/etc/protoflix/protoflix.env`, gardés lors des mises à jour.
+- **Mise à jour** : la même commande avec le nouveau paquet. La base est migrée au démarrage, après une sauvegarde vérifiée.
+- **Retrait** : `sudo apt remove protoflix` garde la base. `sudo apt purge protoflix` efface aussi la base et les réglages. Vos films ne sont jamais touchés.
+- **Journal** : `journalctl -u protoflix`.
+
+### Autres systèmes avec systemd
+
+```bash
+tar xzf protoflix-<version>-linux-amd64.tar.gz
+cd protoflix-<version>-linux-amd64
+sudo sh install.sh
+```
+
+Il faut systemd. L'archive apporte son FFmpeg ; s'il ne démarre pas, il manque `libva2` et `libva-drm2`. `sudo sh install.sh --remove` retire le service et garde la base.
+
+### Docker
+
+```bash
+docker compose -f deploy/docker/compose.yaml up -d
+```
+
+L'image vient de `updates.protoflix.club/protoflix` (amd64 et arm64). Pour la construire depuis ce dépôt : ajoutez `-f deploy/docker/compose.build.yaml` et `--build`. Il faut BuildKit (`docker buildx`) : sur Debian et Ubuntu, le paquet `docker.io` ne l'a pas, installez aussi `docker-buildx`. Sans lui, Docker se rabat sur l'ancien constructeur, qui refuse le Dockerfile (« failed to parse platform »). Indiquez d'abord vos dossiers dans `compose.yaml`. Dans l'interface, ajoutez la bibliothèque sous son chemin dans le conteneur (`/media/films`). L'image contient le FFmpeg de ProtoFlix (ADR 0041) : avant de la diffuser hors de votre serveur, voir `risks.md`.
+
+- **Mise à jour** : comme pour le paquet, en un clic ou automatiquement, depuis Administration › Mises à jour. Le conteneur `updater` a le socket Docker : il fait tirer l'image de la nouvelle version, par l'empreinte que la version signe, refait le conteneur du serveur dessus, puis le sien. Tout change donc, le système de l'image et ses pilotes compris. Si le serveur ne répond pas dans la nouvelle version, l'ancien conteneur revient, avec la base d'avant (ADR 0027, « Sous Docker, avec le socket »). Un `docker compose up -d` ensuite garde la nouvelle version.
+- **Sans le socket** : le socket vaut root sur la machine. Si vous ne voulez pas le donner, retirez sa ligne dans `compose.yaml`. L'`updater` installe alors le serveur, l'interface et FFmpeg dans le volume `protoflix-app`. Le système de l'image ne change qu'avec `docker compose pull && docker compose up -d`.
+- **Sans mises à jour intégrées** : retirez le service `updater` et `PROTOFLIX_SELF_UPDATE` ; l'image se met alors à jour seulement en la remplaçant.
+
+### Carte graphique
+
+Le serveur essaie au démarrage ce que la machine sait faire, et n'utilise que ce qui a fonctionné. Si ça échoue en cours de route, le processeur prend le relais.
+
+- **Nvidia** : installez le pilote de la carte, avec la bibliothèque `libnvidia-encode`. En Docker, décommentez `gpus` dans `compose.yaml`. Mesuré sur une GTX 1080 par le pilote Windows dans Docker ; **pas encore essayé sur un vrai Linux**, le service systemd avec ses protections compris. Voir `docs/testing/benchmarks/nvidia-gtx1080.md`.
+- **Intel et AMD (VAAPI)** : la partie graphique intégrée décode le H.264 et le HEVC (10 bits compris), réduit l'image et l'encode en H.264. Il faut le pilote VAAPI de la carte : `intel-media-va-driver-non-free` pour Intel, `mesa-va-drivers` pour AMD ; le paquet met déjà l'utilisateur du service dans le groupe `render`. Mesuré sur un Intel UHD 750 : six conversions 4K vers 1080p tiennent ensemble le temps réel, la limite est fixée à quatre (`docs/testing/benchmarks/vaapi-intel-uhd750.md`), et les tons HDR se calculent sur la carte. Les Radeon n'ont **pas encore été essayées** sur du vrai matériel.
+
+### Port
+
+Le paquet et l'image écoutent sur le port **8097**, car 8096 est celui de Jellyfin et les deux peuvent tourner côte à côte. Le binaire lancé seul reste sur `127.0.0.1:8096`.
+
+### Construire les paquets
+
+```bash
+sh deploy/package/build.sh <version>
+sh deploy/package/test/run.sh <version>
+```
+
+Ils sortent dans `dist/`, depuis le dernier commit. Il faut seulement git et Docker.
+
+## 1. Plateformes
+
+| Plateforme | Statut |
+|---|---|
+| Linux x86_64 | Cible prioritaire. Installation essayée sur Debian 13 et Ubuntu 24.04 |
+| Linux ARM64 | Paquet construit, pas essayé tel quel. Le serveur tourne sur un Pixel 6, installé à la main, avec sa chaîne matérielle |
+| Windows, macOS | Non supportés comme serveur en V1 (le développement local fonctionne) |
+
+Dépendances d'exécution :
+
+- **aucune base de données à installer** : la base est un fichier SQLite embarqué dans le binaire (ADR 0019), `protoflix.db` dans `PROTOFLIX_DATA_DIR`. `DATA_DIR` doit être sur un **disque local** : le serveur refuse de démarrer si la base est sur un montage SMB ou NFS, car le verrouillage de SQLite n'y est pas fiable ;
+- FFmpeg et ffprobe, version 5.1 ou plus, vérifiée au démarrage ;
+- pour l'accélération matérielle : pilotes et périphériques exposés (`/dev/dri` pour VA-API/QSV, runtime NVIDIA pour NVENC/NVDEC). Aucune combinaison n'est déclarée supportée avant test (`docs/media/`).
+
+Pas de serveur de base de données, pas de Redis, pas de broker, pas de moteur de recherche externe (ADR 0013, 0019).
+
+## 2. Configuration
+
+Configuration validée au démarrage : une combinaison invalide arrête le processus avec un message explicite. Valeurs par défaut sûres.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `PROTOFLIX_HTTP_ADDR` | `127.0.0.1:8096` | Adresse HTTP. Loopback par défaut : l'exposition passe par un reverse proxy |
+| `PROTOFLIX_DATA_DIR` | `/var/lib/protoflix` | Données persistantes : base SQLite `protoflix.db` (avec `-wal` et `-shm`), clé de chiffrement des secrets, artwork, sauvegardes. **Disque local obligatoire** |
+| `PROTOFLIX_AUTO_MIGRATE` | `false` (`true` dans l'image Docker) | Migre une base existante au démarrage, après une sauvegarde vérifiée. Sinon, le serveur refuse de démarrer et indique `protoflix migrate up`. Une base neuve est toujours initialisée |
+| `PROTOFLIX_FEDERATION_LOOPBACK` | `false` | Liens entre serveurs (ADR 0050) : autorise un serveur lié sur cette même machine (deux serveurs côte à côte, pour un essai). Sinon une adresse de lien vers cette machine est refusée, comme le link-local toujours |
+| `PROTOFLIX_CACHE_DIR` | `DATA_DIR/cache` | Caches régénérables : images des fournisseurs (`artwork/`), plus tard miniatures. Peut être supprimé sans perte (tout est retéléchargé), ou placé sur un autre disque |
+| `PROTOFLIX_TRANSCODE_DIR` | `CACHE_DIR/transcode` | Segments temporaires des conversions. **Vidé à chaque démarrage** : ne jamais le faire pointer vers un dossier contenant autre chose. Une conversion peut occuper autant que le fichier source (40 Gio au plus) |
+| `PROTOFLIX_DISCOVERY` | activé | `off` : le serveur ne s'annonce plus sur le réseau local (mDNS, réseaux privés seulement). Les clients saisissent alors son adresse |
+| `PROTOFLIX_FFMPEG_PATH` | `ffmpeg` trouvé dans le `PATH` | Chemin absolu de FFmpeg, utilisé par les conversions de lecture et la TV en direct (ADR 0021). Introuvable : seuls les fichiers lisibles tels quels sont lus, la TV répond `tv_unavailable`, le reste du serveur fonctionne. Version 5.1 au moins ; la TV en direct profite de la 7.0 (`-readrate_initial_burst`) |
+| `PROTOFLIX_FFPROBE_PATH` | `ffprobe` à côté de `PROTOFLIX_FFMPEG_PATH`, sinon celui du `PATH` | Chemin absolu de ffprobe, utilisé pour analyser les fichiers (pistes, HDR, chapitres). Introuvable : les fichiers sont indexés mais pas analysés, un avertissement est journalisé au démarrage. L'image Docker contient le FFmpeg de ProtoFlix, choisi par défaut |
+| `PROTOFLIX_PLAYBACK_EXPERIMENTAL` | `true` | Laisse les règles de compatibilité non encore mesurées par le banc décider de la lecture directe (`compatibility-matrix.md`). À `false`, seules les règles validées servent ; il n'y en a aucune tant que le banc n'existe pas |
+| `PROTOFLIX_READAHEAD_MIB` | `256` | Mémoire de fichiers que la lecture anticipée peut remplir devant toutes les lectures en cours ensemble, sur les disques lents seulement : mécaniques, USB, partages réseau (ADR 0029). Entre 32 et 4096, ou `0` pour l'arrêter |
+| `PROTOFLIX_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `PROTOFLIX_LOG_FORMAT` | `json` | `json` ou `text` (développement) |
+| `PROTOFLIX_ERROR_REPORTS_URL` | `https://protoflix.club/api/error-reports` | Où partent les rapports d'erreur, une fois l'envoi activé par l'administrateur dans les paramètres (désactivé par défaut) ; `off` retire ce choix (ADR 0053) |
+| `PROTOFLIX_ROLES` | `api,worker,scanner` | Rôles actifs dans ce processus (ADR 0002) |
+| `PROTOFLIX_TRUSTED_PROXIES` | vide | CIDR des reverse proxies dont les en-têtes `X-Forwarded-*` sont crus. Vide = aucun |
+| `PROTOFLIX_PUBLIC_URL` | — | URL publique (vérification `Origin`, liens d'invitation) |
+| `PROTOFLIX_ADMIN_ADDR` | vide (désactivé) | Écoute d'administration sans authentification (`/metrics`, `/debug/pprof/`), ex. `127.0.0.1:9096`. Jamais derrière le proxy public |
+| `PROTOFLIX_OTLP_ENDPOINT` | vide (désactivé) | Export des traces en OTLP/HTTP vers un collecteur choisi par l'administrateur, ex. `http://127.0.0.1:4318` |
+| `PROTOFLIX_INTERNAL_ADDR` | vide (désactivé) | API interne coordinateur ↔ workers distants (ADR 0020). Jamais derrière le proxy public ; TLS obligatoire hors `localhost` |
+| `PROTOFLIX_MEDIA_SERVICE` | — | Socket du service média (ADR 0028), pour les noyaux sans Landlock : voir `deploy/systemd/protoflix-media.service` |
+| `PROTOFLIX_ISOLATE_MEDIA` | `true` | Confine FFmpeg et ffprobe (ADR 0028). À ne couper qu'en dernier recours |
+| `PROTOFLIX_PRIVATE_MAX_GIB` | `0` | Plafond de tous les espaces privés ensemble, 0 pour aucun |
+| `PROTOFLIX_GUARDIAN_RATE_MIB` | `25` | Débit de lecture du gardien de la bibliothèque, en Mio/s (ADR 0032). `0` arrête les sommes de contrôle |
+| `PROTOFLIX_GUARDIAN_VERIFY_DAYS` | `90` | Chaque fichier est relu et vérifié après ce nombre de jours |
+| `PROTOFLIX_SMART_DIR` | `/var/lib/protoflix/smart` (paquet et tar : `/var/lib/protoflix-smart`) | Rapports SMART déposés par le minuteur root optionnel de `deploy/smart`, dans un dossier de root : le compte du serveur ne doit pas pouvoir y détourner les écritures de root (audit V1, 10.5). Le serveur ne lance jamais `smartctl` |
+| `PROTOFLIX_PUSH_RELAY` | vide (désactivé) | Relais de notifications du projet (ADR 0034), `https://push.protoflix.club` pour le relais officiel. Vide : rien ne part vers le projet, les applications vérifient le serveur toutes les 15 minutes. Voir [push-relay.md](push-relay.md) |
+| `PROTOFLIX_PRIVATE_DIR` | `/var/lib/protoflix/private` | Bibliothèques privées des comptes (quota par compte fixé dans l'admin) |
+| `PROTOFLIX_DOWNLOADS_DIR` | `/var/lib/protoflix/downloads` | Quarantaine du module Téléchargements (désactivé par défaut) |
+| `PROTOFLIX_ALLOWED_ORIGINS` | vide | Origines navigateur supplémentaires autorisées à appeler l'API avec cookies, ex. `http://localhost:5173` pour le serveur de développement web. L'origine du serveur est toujours autorisée |
+| `PROTOFLIX_LOCAL_NETWORKS` | plages privées RFC 1918, ULA IPv6, loopback | Plages considérées comme « local » pour l'accès distant et le code rapide |
+| `PROTOFLIX_TRANSCODE_QUOTA` | `20GiB` | Plafond du répertoire de transcodage |
+| `PROTOFLIX_CACHE_QUOTA` | `10GiB` | Plafond du cache |
+
+Les noms définitifs seront figés avec l'implémentation de `internal/platform/config` ; ce tableau est la référence de départ.
+
+## 3. Répertoires
+
+| Répertoire | Contenu | Sauvegarde | Quota |
+|---|---|---|---|
+| `DATA_DIR` | base SQLite (`protoflix.db`, `-wal`, `-shm`), clé de secrets, artwork d'origine téléchargé ou importé, configuration locale, `backups/` | **Oui**, via `protoflix backup create` (jamais une copie à chaud de `protoflix.db` seul, voir `backup-restore-upgrade.md`) | Surveillé ; écritures refusées proprement sous un seuil d'espace libre |
+| `CACHE_DIR` | dérivés régénérables | Non | Oui, éviction LRU |
+| `TRANSCODE_DIR` | segments temporaires par job | Non | Oui, nettoyage au démarrage et par TTL ; nouvelles sessions refusées si saturé |
+| `PRIVATE_DIR` | fichiers des bibliothèques privées, un sous-répertoire opaque par compte | Option (voir sauvegarde) | Quota par compte + plafond global |
+| `DOWNLOADS_DIR` | quarantaine des téléchargements avant import | Non | Oui ; refus de nouveaux téléchargements sous un seuil d'espace libre |
+| Journaux | stdout/stderr → journald ou Docker | Selon politique | Rotation par journald / pilote Docker |
+| Bibliothèques | médias originaux ; un dossier caché `.protoflix` à la racine d'une bibliothèque ouverte aux téléchargements reçoit ce qui arrive (téléchargement, extraction, fichiers déposés sur le site, ADR 0035 §7 et 0047) avant d'être rangé par un lien, sans copie | Hors périmètre ProtoFlix | — (écrite seulement par les téléchargements) |
+
+Recommandation : `TRANSCODE_DIR` sur un disque rapide distinct ou un `tmpfs` de taille bornée, jamais sur le même système de fichiers que `DATA_DIR` sans quota : une saturation du disque bloquerait les écritures de la base.
+
+## 4. Service systemd natif
+
+Utilisateur dédié sans shell ni répertoire personnel :
+
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin protoflix
+```
+
+Unité proposée (`deploy/systemd/protoflix.service`, à créer et tester) :
+
+```ini
+[Unit]
+Description=ProtoFlix media server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=protoflix
+Group=protoflix
+# Accès GPU uniquement si l'accélération est activée :
+# SupplementaryGroups=render video
+EnvironmentFile=/etc/protoflix/protoflix.env
+ExecStart=/usr/bin/protoflix serve
+Restart=on-failure
+TimeoutStopSec=30
+
+StateDirectory=protoflix
+CacheDirectory=protoflix
+# Bibliothèques en lecture seule :
+ReadOnlyPaths=/srv/media
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# À tester avec l'accélération matérielle avant activation :
+# PrivateDevices=yes   (incompatible avec /dev/dri sans DeviceAllow=)
+# SystemCallFilter=@system-service
+MemoryMax=8G
+TasksMax=512
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`Type=notify` suppose que le binaire signale sa disponibilité (`sd_notify`) une fois la base ouverte et les migrations appliquées ; sinon `Type=exec` (choix actuel de `deploy/systemd/protoflix.service`). À trancher à l'implémentation.
+
+Le fichier `protoflix.db` est créé avec les permissions `0600`, propriétaire `protoflix` (`StateDirectoryMode=0750`, `UMask=0027`). Il n'existe pas de mot de passe de base : la protection de la base repose sur les permissions du fichier et du répertoire.
+
+## 5. Docker Compose
+
+Docker est une option, pas une obligation (accès GPU et montages parfois plus simples en natif).
+
+Le fichier de référence est `deploy/docker/compose.yaml` : un conteneur `server` sans privilèges ni capacités, un conteneur `updater` pour les mises à jour (ADR 0027), et les volumes `protoflix-data` (base, images, sauvegardes) et `protoflix-app` (versions installées). Pour une carte Intel ou AMD, décommentez `devices` et `group_add`, avec le GID du groupe `render` de l'hôte. Pour Nvidia, décommentez `gpus`.
+
+Points à vérifier : volume `protoflix-data` sur un disque local de l'hôte (pas un montage réseau), GID `render` différent selon l'hôte, montages SMB/NFS des **bibliothèques** déjà montés sur l'hôte puis exposés en `:ro`. Un seul coordinateur doit ouvrir le volume de données : ne jamais lancer deux conteneurs `protoflix` coordinateurs sur le même `protoflix.db`.
+
+**Liens entre serveurs (ADR 0050) sous Docker.** La clé qui fait l'identité du serveur (`push-install.key`) est dans `protoflix-data` : recréer le conteneur garde les liens. Il n'y a rien à ouvrir. Un serveur que personne ne peut joindre se relie lui-même à l'autre et partage par cette connexion : c'est lui qui accepte l'invitation. Quelques points propres au conteneur :
+
+- **VPN de l'hôte (Tailscale, WireGuard).** Le conteneur, sur le réseau de Docker, ne voit pas les interfaces de l'hôte : ProtoFlix ne peut pas mettre seul l'adresse VPN dans ses invitations. La page Liens le dit, et « Ajouter une adresse » permet de la donner, avec le port publié (`100.101.102.103:8097`). La page la retient pour les invitations suivantes. Sortir vers un VPN de l'hôte marche sans réglage, par la route de l'hôte. Avec `network_mode: host`, ou Tailscale en conteneur voisin (`network_mode: service:tailscale`), ProtoFlix voit le VPN et met son adresse lui-même.
+- **Noms MagicDNS** (`machine.tailnet.ts.net`) : le DNS du conteneur ne les résout pas toujours. Donnez plutôt l'adresse 100.x.
+- **Port publié autre que 8097** (`18097:8097`) : l'invitation porte l'adresse que le navigateur utilise, donc le bon port. Pour une adresse ajoutée à la main, mettez le port publié.
+- Essayé le 28 novembre 2026 : un serveur dans un conteneur limité (2 cœurs, 2 Go), dont l'adresse était inconnue de l'autre serveur, a accepté une invitation d'un serveur de l'hôte (adresse ajoutée `host.docker.internal:8193`). Les deux titres sont arrivés chez l'autre serveur. L'un a été lu par la connexion inversée, identique octet pour octet, et la copie permise de l'autre est faite. La copie d'un titre seulement lisible est refusée (403 `federation_copy_denied`).
+
+## 6. Reverse proxy
+
+Le serveur n'assure pas TLS lui-même en V1 : il écoute en HTTP sur loopback (ou un réseau Docker privé) derrière un reverse proxy.
+
+Exigences :
+
+- TLS terminé au proxy ; HSTS côté proxy une fois la configuration stable.
+- `PROTOFLIX_TRUSTED_PROXIES` restreint à l'adresse du proxy ; sinon `X-Forwarded-For` est ignoré.
+- **Le proxy doit envoyer `X-Forwarded-For`** (Caddy le fait seul, nginx avec la ligne ci-dessous). Sans cet en-tête, chaque visiteur arrive de l'adresse du proxy, que le serveur prend pour la maison : l'accès à distance par compte et le code rapide réservé à la maison ne protègent plus rien (audit V1, 10.3). Il en va de même pour un tunnel `ssh -R`, Docker sans pare-feu en IPv6, ou Docker et Podman sans root.
+- Les exemples visent `127.0.0.1:8096`, l'adresse du binaire seul ; le paquet et l'image écoutent sur **8097**.
+- Pas de mise en mémoire tampon des réponses de streaming et de SSE.
+- Délais longs pour SSE ; requêtes `Range` transmises telles quelles.
+- Taille maximale de corps modeste, sauf sur les routes d'envoi de « Ma bibliothèque » (envoi reprenable par morceaux, ADR 0018) : la taille de morceau est à fixer, et le proxy doit l'accepter.
+
+### Caddy
+
+```caddyfile
+media.example.org {
+    reverse_proxy 127.0.0.1:8096 {
+        flush_interval -1          # SSE et streaming sans tampon
+        transport http {
+            read_timeout 0         # flux longs
+        }
+    }
+    request_body {
+        max_size 10MB
+    }
+}
+```
+
+### nginx
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name media.example.org;
+    # ssl_certificate ... ; ssl_certificate_key ... ;
+
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8096;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;           # streaming
+        proxy_request_buffering off;
+        proxy_read_timeout 1h;         # SSE, lectures longues
+    }
+
+    # Liens entre serveurs (ADR 0050) : la connexion inversée est une mise à
+    # niveau HTTP/1.1, comme un WebSocket. Caddy la laisse passer sans réglage.
+    location /api/v1/federation/peer/tunnel {
+        proxy_pass http://127.0.0.1:8096;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+        proxy_read_timeout 1h;         # fermée plus tôt : l'autre serveur en rouvre une
+    }
+
+    location /api/v1/events {
+        proxy_pass http://127.0.0.1:8096;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 24h;
+    }
+}
+```
+
+Le chemin SSE exact sera fixé par la spécification OpenAPI (`api/openapi.yaml`).
+
+## 7. Exposition à distance
+
+- Ne jamais exposer directement le port 8096 sur Internet.
+- Les endpoints d'administration restent accessibles via le même domaine mais exigent le rôle admin ; une option pour restreindre `/api/v1/admin/*` aux réseaux locaux est planifiée.
+- `/metrics` n'est jamais exposé par le proxy (écoute séparée, voir `observability.md`).
+- Le caractère local ou distant d'une connexion (droit « accès distant », code rapide) est déduit de l'IP client vue à travers `PROTOFLIX_TRUSTED_PROXIES` et de `PROTOFLIX_LOCAL_NETWORKS`. Un proxy mal déclaré fait apparaître tout le monde comme local : `protoflix doctor` doit le signaler.
+
+## 8. Workers distants (planifié, ADR 0020)
+
+Par défaut, tous les rôles tournent dans un seul processus, le **coordinateur**, qui est le seul à ouvrir `protoflix.db`. Un worker distant (autre processus ou autre machine) n'accède **jamais** à la base : il parle au coordinateur par l'API interne.
+
+- **Coordinateur** : `PROTOFLIX_INTERNAL_ADDR` (désactivé par défaut), par exemple `10.0.0.5:8097` sur le réseau local, ou `127.0.0.1:8097` pour un worker sur la même machine. Cette adresse n'est **jamais** publiée par le reverse proxy public. TLS obligatoire hors `localhost` (certificat fourni par l'administrateur ; mTLS à évaluer en phase 6).
+- **Enrôlement** : `protoflix worker enroll --name gpu-1`, lancé sur le coordinateur, produit un jeton de worker (stocké haché, révocable dans l'administration). Le jeton est transmis au worker par fichier (`PROTOFLIX_WORKER_TOKEN_FILE`), jamais en ligne de commande.
+- **Correspondance des sources** : chaque worker déclare `source_id → racine locale` pour les sources qu'il voit (le même NAS peut être monté à un autre chemin). Un worker ne réclame que les jobs des sources qu'il peut lire.
+- **Panne** : un worker perdu laisse expirer son lease. Le job repart vers un autre worker, et une lecture transcodée par ce worker est renégociée par le client.
+
+Exemple de worker GPU (cible, non testé) :
+
+```ini
+# /etc/protoflix/worker.env sur la machine GPU
+PROTOFLIX_ROLES=worker
+PROTOFLIX_COORDINATOR_URL=https://10.0.0.5:8097
+PROTOFLIX_WORKER_TOKEN_FILE=/etc/protoflix/secrets/worker-token
+PROTOFLIX_SOURCE_MAP=src_01JD…=/mnt/nas/films,src_01JE…=/mnt/nas/series
+PROTOFLIX_TRANSCODE_DIR=/var/cache/protoflix/transcode
+```
+
+Le service systemd du worker reprend l'unité du serveur, avec `SupplementaryGroups=render video` et `DeviceAllow=/dev/dri/renderD128 rw` pour l'accès au GPU. Un worker n'a pas besoin de `DATA_DIR` contenant une base. Les noms des variables du worker seront figés à l'implémentation.
+
+## 9. Module Téléchargements BitTorrent (si activé)
+
+Le client BitTorrent n'est pas embarqué dans le binaire : il tourne comme **démon externe isolé** (ADR 0017), sous un compte dédié, avec écriture limitée à `DOWNLOADS_DIR`, sans accès aux bibliothèques ni à la base. Port entrant fermé par défaut ; seed désactivé par défaut. Choix du démon et exemple de déploiement à fixer avec l'ADR.
+- Alternatives à un port ouvert (VPN maillé, tunnel) : documentées comme choix de l'administrateur, non intégrées au produit.
+
+## 10. Mot de passe oublié (ADR 0056)
+
+Un membre demande un code à l'administrateur (Administration › Utilisateurs, sur son compte). L'administrateur qui a oublié le sien lance, sur la machine du serveur, sans l'arrêter :
+
+```bash
+sudo protoflix account reset-password votre@adresse
+docker compose exec server protoflix account reset-password votre@adresse
+```
+
+La commande affiche un code, valable 30 min et une fois, et le lien de la page qui l'ouvre. Elle lit `/etc/protoflix/protoflix.env` si `PROTOFLIX_DATA_DIR` n'est pas dans son environnement. Le nouveau mot de passe ferme toutes les sessions du compte.
+
+## 11. Vérification après installation (planifiée)
+
+Commande `protoflix doctor` : base ouverte en lecture et en écriture, `DATA_DIR` sur un système de fichiers local (refus des montages SMB/NFS), mode WAL actif, `PRAGMA quick_check`, migrations à jour, permissions de `protoflix.db` (`0600`), FFmpeg trouvé et version, permissions des répertoires, espace disque, accès en lecture aux bibliothèques, présence d'en-têtes proxy attendus, avertissements de configuration (écoute non loopback sans proxy de confiance, fichiers de secrets trop permissifs, `PROTOFLIX_INTERNAL_ADDR` joignable depuis Internet ou sans TLS hors `localhost`).

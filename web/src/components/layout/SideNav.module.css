@@ -1,0 +1,647 @@
+.nav {
+  --item: 44px;
+  position: fixed;
+  z-index: 40;
+  top: var(--topbar-h);
+  bottom: 0;
+  left: 0;
+  width: var(--sidenav-w);
+  padding: 20px 0 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-left: calc((var(--sidenav-w) - var(--item)) / 2);
+  /* What the hover capsule wears: floating over the page, or the rail's own ground. */
+  --capsule-bg: var(--float-bg);
+  --rail-open: 268px;
+  view-transition-name: sidenav;
+}
+
+.group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/*
+ * Changing role (viewer ⇄ management): the new entries cascade in from the
+ * rail's edge, one after another, while a band of light runs down it.
+ */
+.entries > .item {
+  animation: rail-in 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(120ms + var(--i, 0) * 55ms);
+}
+
+@keyframes rail-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px) scale(0.7);
+  }
+}
+
+.sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -30%;
+  height: 30%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in oklab, var(--tone-mark) 14%, transparent) 50%,
+    transparent
+  );
+  animation: sweep 900ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes sweep {
+  to {
+    transform: translateY(440%);
+    opacity: 0;
+  }
+}
+
+/*
+ * Management mode: the rail becomes a panel. Its ground runs up behind the
+ * logo to the top edge, and unfolds to the right when the mark is clicked.
+ */
+.nav::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * var(--topbar-h));
+  bottom: 0;
+  left: 0;
+  width: var(--sidenav-w);
+  background: var(--rail-bg);
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.06);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    width 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 400ms,
+    box-shadow 520ms;
+}
+
+.nav[data-mode='admin'] {
+  --capsule-bg: var(--rail-bg);
+}
+
+.nav[data-mode='admin']::before {
+  opacity: 1;
+}
+
+.nav[data-expanded]::before {
+  width: var(--rail-open);
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.06),
+    24px 0 60px -20px rgb(0 0 0 / 0.7);
+}
+
+/* Labels: folded away until the rail unfolds, then they slide in. */
+.railLabel {
+  justify-self: start;
+  padding-left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    max-width 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms,
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav[data-expanded] .railLabel {
+  max-width: 180px;
+  opacity: 1;
+  transform: none;
+  transition:
+    max-width 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 260ms 140ms,
+    transform 520ms cubic-bezier(0.16, 1, 0.3, 1) 80ms;
+}
+
+/* Unfolded, an entry is a full-width row: icon in its column, label beside it. */
+.nav[data-expanded] .item {
+  width: calc(var(--rail-open) - (var(--sidenav-w) - var(--item)));
+}
+
+.nav[data-expanded] .item:hover,
+.nav[data-expanded] .active {
+  background: rgb(255 255 255 / 0.06);
+}
+
+/* No capsules when the labels are already there. */
+.nav[data-expanded] .tip {
+  display: none;
+}
+
+.nav[data-expanded] .railCount {
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  box-shadow: none;
+}
+
+.nav[data-expanded] .railDot {
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+}
+
+/* Live counts and attention dots on the icons themselves. */
+.railCount {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--bg);
+  background: var(--tone-mark);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.railCount[data-alert] {
+  color: var(--on-fill);
+  background: var(--danger-fill);
+}
+
+.railDot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* The way home wears the brand mark, red only on hover. */
+.home svg {
+  transition:
+    color var(--dur),
+    transform 420ms var(--ease-out);
+}
+
+.home:hover svg {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--item) auto;
+  align-items: center;
+  justify-items: center;
+  width: var(--item);
+  height: var(--item);
+  transition:
+    width 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    color var(--dur-fast),
+    background-color var(--dur-fast);
+  border-radius: var(--r-pill);
+  /* Quiet at rest: grey, not white. */
+  color: rgb(178 178 184 / 0.62);
+}
+
+.item svg {
+  /* Centred shadow: an offset one makes glyphs look low in their circle. */
+  filter: drop-shadow(0 0 6px rgb(0 0 0 / 0.45));
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.item:hover {
+  color: var(--text);
+  background: var(--capsule-bg);
+}
+
+
+
+.item:active svg {
+  transform: scale(0.92);
+}
+
+.active {
+  color: var(--text);
+}
+
+/*
+ * Active mark: each item owns its bar, which draws in from the centre.
+ * No measuring and no travel, so it can't drift during page transitions.
+ */
+.item::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * (var(--sidenav-w) - var(--item)) / 2);
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tone-mark);
+  transform: scaleY(0);
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.active::before {
+  transform: scaleY(1);
+}
+
+/* ---------- Hover capsule ---------- */
+/*
+ * The tooltip is the hover circle itself, grown into a capsule that holds
+ * the label: circle, capsule and words arrive as one piece, in one fade
+ * with a short glide (never a circle first, then a stretch, then the words).
+ * Opacity and transform only: the compositor runs them alone, smooth over
+ * any page.
+ */
+.item {
+  isolation: isolate;
+}
+
+.tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  height: var(--item);
+  display: flex;
+  align-items: center;
+  padding: 0 18px 0 calc(var(--item) + 2px);
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+  background:
+    radial-gradient(26px circle at calc(var(--item) / 2) 50%, rgb(255 255 255 / 0.07), transparent 100%),
+    var(--capsule-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    0 12px 28px -12px rgb(0 0 0 / 0.75);
+  opacity: 0;
+  transform: translateX(-6px);
+  will-change: transform, opacity;
+  pointer-events: none;
+  transition:
+    transform 160ms var(--ease-in),
+    opacity 120ms;
+}
+
+.tipLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text);
+}
+
+.item:hover .tip,
+.item:focus-visible .tip {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform 280ms var(--ease-cine),
+    opacity 140ms;
+}
+
+/* Where there is a capsule, it is the hover circle: no second circle drawn before it. */
+@media (hover: hover) {
+  .nav:not([data-expanded]) .item:hover:has(.tip):not([aria-expanded='true']) {
+    background: transparent;
+  }
+}
+
+/* Where you are: a dot in the film's tone on the active entry. */
+.tipDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.active .tipDot {
+  background: var(--tone-mark);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--tone-mark) 25%, transparent);
+}
+
+.tipKbd {
+  height: 20px;
+  min-width: 20px;
+  padding: 0 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.08);
+}
+
+.tipCount {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 650;
+  color: #fff;
+  background: var(--accent);
+}
+
+.tipMuted {
+  font-weight: 450;
+  color: var(--text-muted);
+}
+
+/* ---------- Search ---------- */
+.search {
+  position: relative;
+}
+
+/* While the bubble is open, the icon stays lit and its tooltip steps aside. */
+.search[data-open] > .item {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.1);
+}
+
+.search[data-open] > .item .tip {
+  display: none;
+}
+
+/* Separates search from the places you can go. */
+.rule {
+  width: 20px;
+  height: 1px;
+  margin: 2px auto;
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* ---------- Notifications ---------- */
+.bell:hover svg {
+  animation: ring 700ms var(--ease-out);
+  transform-origin: 50% 8%;
+}
+
+@keyframes ring {
+  0% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  35% {
+    transform: rotate(-13deg);
+  }
+  55% {
+    transform: rotate(8deg);
+  }
+  75% {
+    transform: rotate(-4deg);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+
+/* Unread: brand red, an alert rather than a film accent. */
+.badge {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.badge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: ping 2.4s var(--ease-out) 1.2s 3;
+}
+
+@keyframes ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* ---------- Profile ---------- */
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: #0a0a0b;
+  background: var(--hue, #e0645a);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.12);
+  transition:
+    box-shadow var(--dur-fast),
+    transform var(--dur) var(--ease-out);
+}
+
+.profile:hover .avatar {
+  box-shadow: 0 0 0 2px var(--text);
+  transform: scale(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entries > .item,
+  .sweep {
+    animation: none;
+  }
+  .sweep {
+    display: none;
+  }
+  .tip,
+  .item:hover .tip,
+  .tipLabel,
+  .item:hover .tipLabel {
+    transition: opacity 120ms;
+    transform: none;
+  }
+  .bell:hover svg,
+  .badge::after {
+    animation: none;
+  }
+}
+
+/* Management mode: the capsule is the rail's own ground, no outline, so it melts out of it. */
+.nav[data-mode='admin'] .tip {
+  box-shadow: 18px 10px 30px -14px rgb(0 0 0 / 0.7);
+}
+
+/* Touch screens: no hover, so no capsule (the label is the button's own name). */
+@media (hover: none) {
+  .tip {
+    display: none;
+  }
+}
+
+/*
+ * Phones: the rail becomes a tab bar along the bottom edge, within the
+ * thumb's reach; notifications, management and the profile move to the top
+ * right, across from the brand. The bar scrolls sideways when the console's
+ * entries outnumber the width.
+ */
+@media (max-width: 700px) {
+  .nav {
+    z-index: var(--z-modal);
+    top: auto;
+    right: 0;
+    width: auto;
+    height: var(--dock);
+    padding: 0 8px env(safe-area-inset-bottom);
+    flex-direction: row;
+    align-items: center;
+    --capsule-bg: transparent;
+  }
+
+  .nav::before,
+  .nav[data-mode='admin']::before,
+  .nav[data-expanded]::before {
+    top: 0;
+    right: 0;
+    width: auto;
+    opacity: 1;
+    background: color-mix(in oklab, var(--bg) 94%, transparent);
+    backdrop-filter: blur(20px) saturate(1.4);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  }
+
+  .sweep,
+  .rule,
+  .railLabel {
+    display: none;
+  }
+
+  .group:first-of-type {
+    flex: 1;
+    min-width: 0;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .entries {
+    display: contents;
+  }
+
+  .group:last-of-type {
+    position: fixed;
+    top: 10px;
+    right: 8px;
+    flex-direction: row;
+    gap: 0;
+  }
+
+  .item,
+  .nav[data-expanded] .item {
+    flex: none;
+    width: var(--item);
+  }
+
+  /* The active mark lies under the icon instead of beside it. */
+  .item::before {
+    left: 50%;
+    top: auto;
+    bottom: 3px;
+    width: 16px;
+    height: 3px;
+    margin-left: -8px;
+    border-radius: 3px;
+    transform: scaleX(0);
+  }
+
+  .active::before {
+    transform: scaleX(1);
+  }
+
+  .entries > .item {
+    animation: none;
+  }
+}
+
+/*
+ * Phones: when the bar holds more than the width, its edges fade where
+ * entries lie beyond, so the scroll is seen. Driven by the bar's own
+ * scroll; a bar that does not scroll has no timeline, and no fade.
+ */
+@property --bar-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --bar-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes barFade {
+  0% {
+    --bar-fade-start: 0px;
+    --bar-fade-end: 36px;
+  }
+  8%,
+  92% {
+    --bar-fade-start: 36px;
+    --bar-fade-end: 36px;
+  }
+  100% {
+    --bar-fade-start: 36px;
+    --bar-fade-end: 0px;
+  }
+}
+
+@media (max-width: 700px) {
+  @supports (animation-timeline: scroll()) {
+    .group:first-of-type {
+      mask-image: linear-gradient(90deg, transparent 0, black var(--bar-fade-start), black calc(100% - var(--bar-fade-end)), transparent 100%);
+      animation: barFade linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+}

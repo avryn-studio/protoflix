@@ -1,0 +1,188 @@
+// Command protoflix is the ProtoFlix media server.
+//
+// Usage:
+//
+//	protoflix serve [-roles api,worker,scanner]
+//	protoflix migrate up|status
+//	protoflix backup create [-o file] | verify <file> | restore <file>
+//	protoflix module install [-accept digest] [-accept-risk] <file>
+//	protoflix account reset-password <email>
+//	protoflix config check
+//	protoflix version
+//
+// Configuration is read from PROTOFLIX_* environment variables; flags
+// override them.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"protoflix/server/internal/blueprint/review"
+	"slices"
+	"syscall"
+
+	"protoflix/server/internal/app"
+	"protoflix/server/internal/modules/sandbox"
+	"protoflix/server/internal/platform/buildinfo"
+	"protoflix/server/internal/platform/config"
+	"protoflix/server/internal/platform/logging"
+)
+
+// Exit codes.
+const (
+	exitOK    = 0
+	exitError = 1
+	// exitUsage: bad arguments or configuration, or a precondition the
+	// operator must fix (e.g. the server is running during a restore).
+	exitUsage = 2
+)
+
+func main() {
+	// A review's trial runs in a child of this program, capped (review.Isolate).
+	if code, ok := review.Child(os.Args); ok {
+		os.Exit(code)
+	}
+	review.Isolate = true
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		usage(stderr)
+		return exitUsage
+	}
+	switch args[0] {
+	case "serve":
+		return serve(args[1:], stderr)
+	case "migrate":
+		return migrateCmd(args[1:], stdout, stderr)
+	case "backup":
+		return backupCmd(args[1:], stdout, stderr)
+	case "config":
+		if len(args) == 2 && args[1] == "check" {
+			return configCheck(stdout, stderr)
+		}
+		usage(stderr)
+		return exitUsage
+	case "module":
+		return moduleCmd(args[1:], stdout, stderr)
+	case "account":
+		return accountCmd(args[1:], stdout, stderr)
+	case "media-service":
+		// The engines' own account (ADR 0028), for kernels without Landlock.
+		return mediaService(args[1:], stderr)
+	case "media-run":
+		// Internal: how the server starts an engine through the media service.
+		return mediaRun(args[1:], stderr)
+	case "update-apply":
+		// Internal: run as root by protoflix-update.service (ADR 0027).
+		return updateApply(stderr)
+	case "launch":
+		// The server container's entry point (ADR 0027, Docker).
+		return launch(args[1:], stderr)
+	case "update-agent":
+		// The updater container's: root, beside the server's (ADR 0027).
+		return updateAgent(stderr)
+	case "module-exec":
+		// Internal: how the server starts an external module (ADR 0024).
+		return sandbox.Main(args[1:], stderr)
+	case "version":
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(buildinfo.Get())
+		return exitOK
+	case "-h", "--help", "help":
+		usage(stdout)
+		return exitOK
+	default:
+		fmt.Fprintf(stderr, "unknown command %q\n\n", args[0])
+		usage(stderr)
+		return exitUsage
+	}
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `Usage: protoflix <command>
+
+Commands:
+  serve [-roles api,worker,scanner]  run the server (all roles by default)
+  migrate up|status                  apply pending migrations (backup first) or list them
+  backup create [-o file]            consistent copy of the database, safe while running
+  backup verify <file>               integrity check of a backup
+  backup restore <file>              replace the database (server stopped; old file kept)
+  module install <file>              install a module from a file (server stopped)
+  account reset-password <email>     one-time code for a new password (on the server itself)
+  config check                       validate configuration and print it, secrets masked
+  version                            print build information
+
+Configuration: the environment, then /etc/protoflix/protoflix.env for what it lacks (not for serve).
+  PROTOFLIX_HTTP_ADDR, PROTOFLIX_DATA_DIR (holds the SQLite database;
+local disk only), PROTOFLIX_AUTO_MIGRATE, PROTOFLIX_LOG_LEVEL, PROTOFLIX_ROLES, PROTOFLIX_TRUSTED_PROXIES, PROTOFLIX_SHUTDOWN_TIMEOUT.
+`)
+}
+
+func serve(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	rolesFlag := fs.String("roles", "", "comma-separated roles to run (default: all, or PROTOFLIX_ROLES)")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+
+	cfg, err := config.Load(os.LookupEnv)
+	if err != nil {
+		fmt.Fprintf(stderr, "invalid configuration:\n%v\n", err)
+		return exitUsage
+	}
+	if *rolesFlag != "" {
+		roles, err := config.ParseRoles(*rolesFlag)
+		if err != nil {
+			fmt.Fprintf(stderr, "-roles: %v\n", err)
+			return exitUsage
+		}
+		cfg.Roles = roles
+	}
+
+	// The latest warnings and errors stay in memory too, for the admin page.
+	log := logging.NewWith(stderr, logging.Options{Format: cfg.LogFormat, Level: logging.NewLevel(cfg.LogLevel), Recent: logging.NewRecent(0, 0)})
+	confineMedia(cfg, log)
+	// A crash in any goroutine leaves its stack here; the next start logs it as an error (ADR 0053).
+	if c, err := logging.WatchCrashes(filepath.Join(cfg.DataDir, "crash.log"), log); err != nil {
+		log.Warn("crashes will not be kept", slog.Any("error", err))
+	} else {
+		defer c.Close()
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := app.Run(ctx, cfg, log, app.Options{}); err != nil {
+		log.Error("protoflix exited with error", "error", err)
+		return exitError
+	}
+	return exitOK
+}
+
+func configCheck(stdout, stderr io.Writer) int {
+	cfg, err := config.Load(envWithFile(os.LookupEnv, packageEnvFile))
+	if err != nil {
+		fmt.Fprintf(stderr, "invalid configuration:\n%v\n", err)
+		return exitUsage
+	}
+	red := cfg.Redacted()
+	keys := make([]string, 0, len(red))
+	for k := range red {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		fmt.Fprintf(stdout, "%-17s %s\n", k, red[k])
+	}
+	return exitOK
+}

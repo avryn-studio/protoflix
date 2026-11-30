@@ -1,0 +1,175 @@
+package ffmpeg
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"protoflix/server/internal/transcoding"
+)
+
+func TestNvidiaArgsKeepThePictureOnTheCardWhenTheyCan(t *testing.T) {
+	args := func(e transcoding.VideoEncode) (string, string) {
+		e.Hardware, e.Width, e.Height, e.Bitrate = hardwareNVIDIA, 1920, 1080, 12e6
+		p := strings.Join(prefix(transcoding.Spec{VideoCodec: "hevc", Encode: &e}), " ")
+		return p, strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1, Encode: &e}), " ")
+	}
+	// All on the card.
+	p, a := args(transcoding.VideoEncode{HWDecode: true})
+	if !strings.Contains(p, "-hwaccel cuda -hwaccel_output_format cuda") || !strings.Contains(a, "scale_cuda=1920:1080:format=nv12:interp_algo=lanczos") ||
+		!strings.Contains(a, "-c:v h264_nvenc") || strings.Contains(a, "format=nv12,") || strings.Contains(a, ",format=") {
+		t.Errorf("on the card:\n%s\n%s", p, a)
+	}
+	// HEVC out, and HDR10 kept: scaled in 10 bits, nothing mapped.
+	if _, a = args(transcoding.VideoEncode{HWDecode: true, HEVC: true}); !strings.Contains(a, "-c:v hevc_nvenc -profile:v main -tag:v hvc1") {
+		t.Errorf("hevc:\n%s", a)
+	}
+	p, a = args(transcoding.VideoEncode{HWDecode: true, HEVC: true, KeepHDR: true})
+	if !strings.Contains(p, "-hwaccel_output_format cuda") || !strings.Contains(a, "scale_cuda=1920:1080:format=p010le:interp_algo=lanczos") ||
+		!strings.Contains(a, "-c:v hevc_nvenc -profile:v main10 -tag:v hvc1") || strings.Contains(a, "tonemap") || strings.Contains(a, "hwdownload") {
+		t.Errorf("HDR kept:\n%s\n%s", p, a)
+	}
+	// Tones on the processor, decoding and scaling still on the card.
+	p, a = args(transcoding.VideoEncode{HWDecode: true, ToneMap: true, SoftToneMap: true})
+	if !strings.Contains(p, "-hwaccel_output_format cuda") || !strings.Contains(a, "hwdownload") || !strings.Contains(a, "zscale") {
+		t.Errorf("tones:\n%s\n%s", p, a)
+	}
+	// Not decoded by the card: read by the processor, encoded by the card.
+	p, a = args(transcoding.VideoEncode{})
+	if strings.Contains(p, "hwaccel") || strings.Contains(a, "scale_cuda") || !strings.Contains(a, "-c:v h264_nvenc") {
+		t.Errorf("software decode:\n%s\n%s", p, a)
+	}
+	// Subtitles are drawn in memory.
+	sub := 3
+	p, a = args(transcoding.VideoEncode{HWDecode: true, BurnSubtitle: &sub})
+	if strings.Contains(p, "hwaccel_output_format") || strings.Contains(a, "scale_cuda") || !strings.Contains(a, "overlay") {
+		t.Errorf("subtitles:\n%s\n%s", p, a)
+	}
+}
+
+// Only runs with a card: docker run --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all.
+func TestNvidiaChainOnARealCard(t *testing.T) {
+	ff, probe := tools(t)
+	hw := Engine{Path: ff}.Hardware(context.Background())
+	if hw.Name != hardwareNVIDIA {
+		t.Skip("no Nvidia card here")
+	}
+	if hw.Decodes == nil || !hw.Decodes(transcoding.Source{Codec: "hevc", Profile: "Main 10", PixFmt: "yuv420p10le"}) {
+		t.Fatal("HEVC 10 bits not decoded")
+	}
+	t.Logf("tones on the card: %v", hw.ToneFilterCUDA)
+	// HEVC out and HDR10 kept (steps B and C), as on the iGPU.
+	if !hw.EncodesHEVC || hw.EncoderHEVC != encoderNVIDIAHEVC || !hw.KeepsHDR10 {
+		t.Errorf("HEVC %v (%q), HDR10 kept %v", hw.EncodesHEVC, hw.EncoderHEVC, hw.KeepsHDR10)
+	} else {
+		hdr := gen(t, ff, "kept.mkv", "-f", "lavfi", "-t", "8", "-i", "testsrc2=size=3840x2160:rate=24", "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le",
+			"-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400")
+		enc := transcoding.VideoEncode{Width: 1920, Height: 1080, Bitrate: 8000000, HWDecode: true, HEVC: true, KeepHDR: true}
+		path, _, _ := encodeRun(t, ff, hdr, "kept.mkv", transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1, Encode: &enc})
+		if v := probeVideo(t, probe, path).Streams[0]; v.CodecName != "hevc" || v.Width != 1920 || v.PixFmt != "yuv420p10le" || v.ColorTransfer != "smpte2084" {
+			t.Errorf("HDR kept: %+v", v)
+		}
+		// The segments say what the film is: a television reads it from them.
+		dir := filepath.Dir(path)
+		joined := filepath.Join(dir, "joined.mp4")
+		init, _ := os.ReadFile(filepath.Join(dir, transcoding.InitName))
+		seg, _ := os.ReadFile(filepath.Join(dir, "seg00000.m4s"))
+		if err := os.WriteFile(joined, append(init, seg...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if !(Engine{Path: ff}).selfTestShows(context.Background(), dir, "joined.mp4", hdr10Signs...) {
+			t.Error("HDR kept: mastering display or light levels lost")
+		}
+	}
+	src := gen(t, ff, "film.mkv", "-f", "lavfi", "-t", "8", "-i", "testsrc2=size=1920x1080:rate=24", "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le",
+		"-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc")
+	for name, enc := range map[string]transcoding.VideoEncode{
+		"on the card": {Width: 1280, Height: 720, Bitrate: 2000000, HWDecode: true},
+		"tones":       {Width: 1280, Height: 720, Bitrate: 2000000, HWDecode: true, ToneMap: true, SoftToneMap: true},
+		"table":       {Width: 1280, Height: 720, Bitrate: 2000000, HWDecode: true, ToneMap: true, SoftToneMap: true, TonePeakNits: 1000},
+		"processor":   {Width: 1280, Height: 720, Bitrate: 2000000},
+		"hevc":        {Width: 1280, Height: 720, Bitrate: 2000000, HWDecode: true, HEVC: true},
+		"hevc, tones": {Width: 1280, Height: 720, Bitrate: 2000000, HWDecode: true, HEVC: true, ToneMap: true, SoftToneMap: true},
+		"tones on the card": {Width: 1280, Height: 720, Bitrate: 2000000, HWDecode: true, ToneMap: true, SoftToneMap: true,
+			ToneFilter: true, ToneDynamic: true, CardTones: hw.ToneFilterCUDA},
+	} {
+		path, _, _ := encodeRun(t, ff, src, "film.mkv", transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1, Encode: &enc})
+		v := probeVideo(t, probe, path).Streams[0]
+		want := "h264"
+		if enc.HEVC {
+			want = "hevc"
+		}
+		if v.CodecName != want || v.Width != 1280 || v.Height != 720 || v.PixFmt != "yuv420p" {
+			t.Errorf("%s: %+v", name, v)
+		}
+		// Every segment starts where it should: jumps depend on it.
+		if _, text := playlistDuration(t, path); strings.Count(text, "#EXTINF:2.0") < 3 {
+			t.Errorf("%s: segments:\n%s", name, text)
+		}
+	}
+}
+
+// With ProtoFlix's tone filter on the card, an HDR10 or HLG film never leaves
+// it; Dolby Vision profile 5, a subtitle drawn or no such filter go to memory
+// as before.
+func TestNvidiaCardTones(t *testing.T) {
+	args := func(e transcoding.VideoEncode) (string, string) {
+		e.Hardware, e.Width, e.Height, e.Bitrate = hardwareNVIDIA, 1920, 802, 12e6
+		e.HWDecode, e.ToneMap, e.SoftToneMap, e.ToneFilter = true, true, true, true
+		p := strings.Join(prefix(transcoding.Spec{VideoCodec: "hevc", Encode: &e}), " ")
+		return p, strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1, Encode: &e}), " ")
+	}
+	p, a := args(transcoding.VideoEncode{CardTones: true, ToneDynamic: true, TonePeakNits: 1000})
+	if !strings.Contains(p, "-hwaccel_output_format cuda") || strings.Contains(a, "hwdownload") ||
+		!strings.Contains(a, "scale_cuda=1920:802:format=p010le:interp_algo=lanczos,tonemap_protoflix_cuda=peak=1000:dynamic=1 -c:v h264_nvenc") {
+		t.Errorf("HDR10:\n%s\n%s", p, a)
+	}
+	if _, a = args(transcoding.VideoEncode{CardTones: true, ToneHLG: true}); !strings.Contains(a, "tonemap_protoflix_cuda=trc=hlg") {
+		t.Errorf("HLG:\n%s", a)
+	}
+	if _, a = args(transcoding.VideoEncode{CardTones: true, CardTonesDoVi: true, ToneDoVi: true, ToneDynamic: true}); !strings.Contains(a, "tonemap_protoflix_cuda=trc=dovi:dynamic=1 -c:v h264_nvenc") ||
+		strings.Contains(a, "hwdownload") {
+		t.Errorf("Dolby Vision 5 on the card:\n%s", a)
+	}
+	sub := 2
+	for name, e := range map[string]transcoding.VideoEncode{
+		"dolby vision 5": {CardTones: true, ToneDoVi: true},
+		"subtitle":       {CardTones: true, BurnSubtitle: &sub},
+		"no such filter": {},
+	} {
+		if _, a := args(e); strings.Contains(a, "tonemap_protoflix_cuda") || !strings.Contains(a, "tonemap_protoflix") {
+			t.Errorf("%s:\n%s", name, a)
+		}
+	}
+}
+
+// NVENC p3 for H.264 from 12 Mb/s, p4 below and for HEVC (README, 2026-11-29).
+func TestNvidiaPresetByBitrate(t *testing.T) {
+	for _, c := range []struct {
+		e    transcoding.VideoEncode
+		want string
+	}{
+		{transcoding.VideoEncode{Bitrate: 12_000_000}, "p3"},
+		{transcoding.VideoEncode{Bitrate: 20_000_000}, "p3"},
+		{transcoding.VideoEncode{Bitrate: 8_000_000}, "p4"},
+		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true}, "p4"},
+		{transcoding.VideoEncode{Bitrate: 12_000_000, KeepHDR: true}, "p4"},
+	} {
+		a := nvidiaCodec(c.e)
+		if i := slices.Index(a, "-preset"); i < 0 || a[i+1] != c.want {
+			t.Errorf("%+v: %v, want %s", c.e, a, c.want)
+		}
+	}
+}
+
+// The encodes a card holds, from its memory (README, 2026-11-29).
+func TestNvidiaEncodesFor(t *testing.T) {
+	for mem, want := range map[int]int{0: nvidiaMaxEncodes, 2048: 2, 4096: 5, 6144: 6, 24576: 6, 1024: 2} {
+		if got := nvidiaEncodesFor(mem); got != want {
+			t.Errorf("%d MiB: %d, want %d", mem, got, want)
+		}
+	}
+}

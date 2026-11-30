@@ -1,0 +1,20 @@
+{
+  "protocol": 1,
+  "id": "downloads.bittorrent",
+  "version": "1.0.0",
+  "name": "BitTorrent",
+  "description": "Récupère les liens magnet directement, sans service de débridage. Votre adresse IP est visible des autres participants, et la responsabilité de ce que vous téléchargez vous revient. Par défaut, rien n'est envoyé aux autres, sauf ce qu'exige le protocole, et rien n'est partagé une fois le fichier arrivé. Seuls les fichiers audio et vidéo d'un torrent sont récupérés.",
+  "category": "acquisition",
+  "support": "experimental",
+  "requires": ["downloads"],
+  "program": "torrent",
+  "capabilities": {
+    "network_raw": { "why": "Échanger directement avec les autres participants et les annuaires : leurs adresses ne sont pas connues à l'avance. Le réseau local reste refusé, sauf si vous l'ouvrez ci-dessous." }
+  },
+  "settings": [
+    { "key": "max_mbps", "label": "Débit maximal (Mbit/s)", "type": "int", "default": 0, "help": "0 : illimité." },
+    { "key": "upload", "label": "Envoyer aux autres pendant le téléchargement", "type": "bool", "default": false, "help": "Accélère souvent le téléchargement : la plupart des participants servent d'abord ceux qui envoient. Ce que vous envoyez est sous votre responsabilité." },
+    { "key": "accept_incoming", "label": "Accepter les connexions entrantes", "type": "bool", "default": false, "help": "Plus de participants joignables, mais un port ouvert sur le serveur." },
+    { "key": "allow_lan", "label": "Autoriser le réseau local", "type": "bool", "default": false, "help": "Laisse le module joindre des adresses privées. Sans cela, un torrent ne peut pas s'en servir pour sonder votre réseau." }
+  ]
+}

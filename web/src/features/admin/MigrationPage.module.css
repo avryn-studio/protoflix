@@ -1,0 +1,378 @@
+/* Coming from Jellyfin (ADR 0031). Tokens only: no raw colours or font sizes. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  max-width: 1100px;
+}
+
+/* ---------- Source ---------- */
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-5);
+}
+
+.kind {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.kind[data-on] {
+  color: var(--text);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.kind small {
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.source {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--sp-5);
+  align-items: start;
+}
+
+.secret {
+  position: relative;
+  display: block;
+}
+
+.secret input {
+  padding-right: 48px;
+}
+
+.eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  background: transparent;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.eye:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.note,
+.hint,
+.warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.note {
+  grid-column: 1 / -1;
+}
+
+.note svg,
+.hint svg,
+.warn svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.warn {
+  color: var(--warning);
+}
+
+.actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--sp-3);
+}
+
+.error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+/* ---------- Summary ---------- */
+.server {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.lead {
+  margin: 0 0 var(--sp-5);
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.lead[data-done] {
+  color: var(--success);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: var(--sp-4);
+}
+
+/* ---------- Folders ---------- */
+.folders,
+.users,
+.unmatched {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.folderAction {
+  margin-left: auto;
+}
+
+.folderError {
+  flex-basis: 100%;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+.link {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.folders + .note {
+  margin-top: var(--sp-3);
+  color: var(--text-secondary);
+}
+
+.lib {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.folder code,
+.unmatched code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.rewrites {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-5);
+}
+
+.rewrite {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--text-dim);
+}
+
+.remove {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.remove:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* ---------- Accounts ---------- */
+.user {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(200px, 1.2fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--sp-2) var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.user[data-skipped] {
+  opacity: 0.6;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pick small,
+.aside {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+.aside {
+  grid-column: 1 / -1;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-5);
+  margin: 0;
+}
+
+.counts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.counts dt {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+.counts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
+  .user {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rewrite {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rewrite > span[aria-hidden] {
+    display: none;
+  }
+}
+
+/* ---------- Unmatched ---------- */
+.unmatched {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.unmatched li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.unmatched li small {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+.kindTag {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.year {
+  color: var(--text-muted);
+}
+
+.more {
+  color: var(--text-muted);
+}
+
+/* ---------- Run ---------- */
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding-bottom: var(--sp-8);
+}
+
+.done {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--success);
+}
+
+.done svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.done b {
+  font-weight: 600;
+}
+
+.run p {
+  max-width: 60ch;
+}

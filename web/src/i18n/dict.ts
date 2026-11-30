@@ -1,0 +1,62 @@
+import { fr, type FrConsole } from './fr'
+import { applyLocale, getLocale, type Locale } from './locale'
+
+/*
+ * The dictionaries (frontend.md §3.8, decision D3: no dependency). French is
+ * the reference: every shipped language has its type, so a key missing in
+ * en/ breaks the build. Plain strings, or functions for text with values
+ * (counts, names): `t.downloads.left(3)`.
+ */
+
+export type Dict = typeof fr & FrConsole
+
+/**
+ * French ships in the first load (the reference, and the language of most
+ * accounts), except the management console's text (manage, server), which
+ * only administrators read: it comes with the console (loadConsoleText).
+ * Every other language is its own chunk, whole, fetched when chosen.
+ */
+const dictionaries: Partial<Record<Locale, Dict>> = { fr: fr as Dict }
+const loaders: Record<Exclude<Locale, 'fr'>, () => Promise<Dict>> = {
+  // Two chunks fetched together, each within the chunk budget: the whole language is there at once.
+  en: () => Promise.all([import('./en'), import('./en/console')]).then(([m, c]) => ({ ...m.en, ...c.enConsole }) as Dict),
+}
+
+/** Namespaces that are not there until the console's text is fetched (migration too, read only under /admin: left out to spare the first load). */
+const CONSOLE = new Set<PropertyKey>(['manage', 'server']) // i18n-ignore: namespace names
+let consoleText: Promise<void> | null = null
+
+/** Fetches the console's French text, once (awaited by the /admin route before it renders). */
+export function loadConsoleText() {
+  consoleText ??= import('./fr/console').then((m) => {
+    Object.assign(fr, m.frConsole)
+  })
+  return consoleText
+}
+
+/** Fetches a language's dictionary, once. */
+export async function loadLocale(l: Locale) {
+  if (!dictionaries[l] && l !== 'fr') dictionaries[l] = await loaders[l]()
+}
+
+/** Shows the interface in this language, its dictionary fetched first if needed. */
+export async function setLocale(l: Locale) {
+  await loadLocale(l)
+  applyLocale(l)
+}
+
+/**
+ * The text of the language shown now: `t.common.cancel`. Read it while
+ * rendering (or in a function called then), never into a module constant:
+ * a constant keeps the language the module was loaded in.
+ */
+export const t: Dict = new Proxy({} as Dict, {
+  get: (_, ns) => {
+    const text = (dictionaries[getLocale()] ?? (fr as Dict))[ns as keyof Dict] ?? (fr as Dict)[ns as keyof Dict]
+    if (text === undefined && CONSOLE.has(ns)) throw new Error(`console text read before loadConsoleText(): t.${String(ns)}`) // i18n-ignore: developer error
+    return text
+  },
+})
+
+/** One language's text, whatever is shown, once loaded (French until then). */
+export const dictionary = (l: Locale): Dict => dictionaries[l] ?? (fr as Dict)

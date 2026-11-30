@@ -1,0 +1,538 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://protoflix.dev/api/blueprints/graph.schema.json",
+  "title": "graph.json d'un module décrit, format 1 (ADR 0038)",
+  "description": "La logique d'un module fait sans code : des cartes reliées, exécutées par le moteur officiel engine.blueprint. Ce schéma fixe la forme ; le sens (types des liens, boucles, secrets, hôtes, événements) est vérifié par server/internal/blueprint, que le serveur, le moteur et l'éditeur partagent. Le catalogue des cartes, leurs réglages et leurs broches : api/blueprints/cards.json. Exemples : api/blueprints/examples ; graphes refusés : api/blueprints/hostile.",
+  "type": "object",
+  "required": [
+    "format",
+    "nodes",
+    "links"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "enum": [
+        1,
+        2
+      ],
+      "description": "1, ou 2 pour un graphe qui a des écrans (ADR 0037)"
+    },
+    "variables": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/Variable"
+      }
+    },
+    "functions": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/Function"
+      }
+    },
+    "nodes": {
+      "$ref": "#/$defs/Nodes"
+    },
+    "links": {
+      "$ref": "#/$defs/Links"
+    },
+    "comments": {
+      "$ref": "#/$defs/Comments"
+    },
+    "screens": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Screen"
+      },
+      "description": "Les mises en page des surfaces, par nom de surface (format 2, ADR 0037)"
+    }
+  },
+  "$defs": {
+    "Name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Type": {
+      "description": "bool, number, text, date, record, json, item, blocks, secret, ou list<T> (trois niveaux au plus, jamais de liste de secrets)",
+      "type": "string",
+      "pattern": "^(list<){0,3}(bool|number|text|date|record|json|item|blocks|secret)>{0,3}$"
+    },
+    "Variable": {
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "scope"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "type": {
+          "$ref": "#/$defs/Type"
+        },
+        "scope": {
+          "enum": [
+            "run",
+            "session",
+            "subject",
+            "module"
+          ],
+          "description": "run : le temps d'une exécution ; session : en mémoire entre deux exécutions, perdue à l'arrêt du moteur (un numéro de session, un cookie) ; subject : gardée pour chaque personne, sous son pseudonyme ; module : gardée pour tous"
+        },
+        "default": {
+          "description": "Une valeur littérale du type de la variable"
+        }
+      }
+    },
+    "Param": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "type": {
+          "$ref": "#/$defs/Type"
+        }
+      }
+    },
+    "Function": {
+      "type": "object",
+      "required": [
+        "name",
+        "nodes",
+        "links"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "inputs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Param"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Param"
+          }
+        },
+        "nodes": {
+          "$ref": "#/$defs/Nodes"
+        },
+        "links": {
+          "$ref": "#/$defs/Links"
+        },
+        "comments": {
+          "$ref": "#/$defs/Comments"
+        }
+      }
+    },
+    "Nodes": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Node"
+      }
+    },
+    "Node": {
+      "type": "object",
+      "required": [
+        "id",
+        "card"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        },
+        "card": {
+          "enum": [
+            "event.check",
+            "event.search",
+            "event.transfer_add",
+            "event.transfer_status",
+            "event.debrid_connect",
+            "event.debrid_unlock",
+            "event.debrid_submit",
+            "event.debrid_torrent",
+            "event.subtitles_search",
+            "event.subtitles_fetch",
+            "event.metadata_search",
+            "event.metadata_details",
+            "event.metadata_season",
+            "event.metadata_find",
+            "event.metadata_images",
+            "event.metadata_image",
+            "event.metadata_videos",
+            "event.downloads_route",
+            "event.music_search",
+            "event.music_cover",
+            "event.tv_channels",
+            "event.tv_recordings",
+            "event.tv_recording",
+            "event.settings_changed",
+            "event.surface_action",
+            "event.surface_render",
+            "event.timer",
+            "return.check",
+            "return.results",
+            "return.transfer",
+            "return.debrid_account",
+            "return.debrid_link",
+            "return.debrid_torrent",
+            "return.refusal",
+            "return.subtitles",
+            "return.subtitle_file",
+            "return.metadata_candidates",
+            "return.metadata_details",
+            "return.metadata_season",
+            "return.metadata_found",
+            "return.metadata_images",
+            "return.metadata_image",
+            "return.metadata_videos",
+            "return.downloads_route",
+            "return.music_releases",
+            "return.music_cover",
+            "return.tv_channels",
+            "return.tv_recordings",
+            "return.tv_recording",
+            "return.form",
+            "return.open_item",
+            "return.open_surface",
+            "return.page",
+            "return.screen",
+            "return.refresh",
+            "return.toast",
+            "flow.fail",
+            "flow.for_each",
+            "flow.if",
+            "flow.sequence",
+            "flow.switch",
+            "flow.try",
+            "flow.wait",
+            "bool.logic",
+            "bool.not",
+            "convert.to",
+            "date.add",
+            "date.diff",
+            "date.format",
+            "date.now",
+            "date.parse",
+            "json.get",
+            "json.key",
+            "json.items",
+            "json.text",
+            "json.parse",
+            "json.stringify",
+            "list.append",
+            "list.concat",
+            "list.contains",
+            "list.count",
+            "list.filter",
+            "list.get",
+            "list.make",
+            "list.reverse",
+            "list.slice",
+            "list.sort",
+            "list.unique",
+            "text.title_key",
+            "text.age_min",
+            "text.magnet_hash",
+            "number.compare",
+            "number.format",
+            "number.math",
+            "number.parse",
+            "number.round",
+            "record.get",
+            "record.make",
+            "record.set",
+            "text.contains",
+            "text.equals",
+            "text.format",
+            "text.join",
+            "text.length",
+            "text.regex",
+            "text.repeat",
+            "text.replace",
+            "text.slice",
+            "text.split",
+            "text.transform",
+            "text.unique_id",
+            "value.is_empty",
+            "value.select",
+            "http.request",
+            "http.public",
+            "rss.parse",
+            "m3u.parse",
+            "xml.parse",
+            "store.delete",
+            "store.get",
+            "store.keys",
+            "store.set",
+            "var.get",
+            "var.set",
+            "secret.format",
+            "secret.encode",
+            "secret.hmac",
+            "secret.if",
+            "secret.is_set",
+            "secret.matches",
+            "settings.get",
+            "ui.action_invoke",
+            "ui.action_open_item",
+            "ui.action_open_surface",
+            "ui.action_play",
+            "ui.actions",
+            "ui.button",
+            "ui.card",
+            "ui.cards",
+            "ui.choice",
+            "ui.empty",
+            "ui.field",
+            "ui.form",
+            "ui.image_asset",
+            "ui.image_item",
+            "ui.join",
+            "ui.list",
+            "ui.notice",
+            "ui.row",
+            "ui.section",
+            "ui.stat",
+            "ui.stats",
+            "ui.text",
+            "log.write",
+            "function.call",
+            "function.entry",
+            "function.return"
+          ]
+        },
+        "config": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          }
+        },
+        "values": {
+          "description": "Valeurs littérales des broches d'entrée sans lien. Un texte peut être donné par langue : {\"fr\": \"…\", \"en\": \"…\"}",
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          }
+        },
+        "at": {
+          "$ref": "#/$defs/Point"
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "Links": {
+      "type": "array",
+      "maxItems": 6000,
+      "items": {
+        "$ref": "#/$defs/Link"
+      }
+    },
+    "Link": {
+      "description": "D'une sortie vers une entrée, chacune écrite carte.broche. Un lien d'exécution va d'une sortie d'exécution (then, true, body…) vers l'entrée exec de la carte suivante.",
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PinRef"
+        },
+        "to": {
+          "$ref": "#/$defs/PinRef"
+        },
+        "via": {
+          "description": "Les points par où le fil passe sur le canevas (format 2), pour le lecteur ; le moteur les ignore.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "PinRef": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}[.][a-z][a-z0-9_]{0,31}$"
+    },
+    "Point": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Comments": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": [
+          "text",
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "at": {
+            "$ref": "#/$defs/Point"
+          },
+          "size": {
+            "$ref": "#/$defs/Point"
+          }
+        }
+      }
+    },
+    "Screen": {
+      "type": "object",
+      "required": [
+        "blocks"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/Param"
+          }
+        },
+        "title": {
+          "description": "Un texte, un texte par langue, ou {\"bind\": …}"
+        },
+        "blocks": {
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "$ref": "#/$defs/Widget"
+          }
+        }
+      }
+    },
+    "Widget": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "kind": {
+          "enum": [
+            "section",
+            "text",
+            "notice",
+            "empty",
+            "list",
+            "row",
+            "cards",
+            "card",
+            "stats",
+            "stat",
+            "actions",
+            "button",
+            "form",
+            "field",
+            "choice"
+          ]
+        },
+        "props": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[a-z_]{1,32}$"
+          },
+          "description": "Écrite (texte, {fr, en}, nombre, oui ou non, choix) ou liée ({\"bind\": \"valeur\"} ou {\"bind\": \"élément.champ\"}) ; images {asset} ou {item} ; actions {invoke}, {open_surface}, {open_item}, {play}"
+        },
+        "children": {
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "$ref": "#/$defs/Widget"
+          }
+        },
+        "repeat": {
+          "type": "object",
+          "required": [
+            "over",
+            "as"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "over": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[A-Za-z0-9_]{1,64})?$"
+            },
+            "as": {
+              "$ref": "#/$defs/Name"
+            }
+          }
+        },
+        "visible": {
+          "type": "object",
+          "required": [
+            "bind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "bind": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[A-Za-z0-9_]{1,64})?$"
+            },
+            "not": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

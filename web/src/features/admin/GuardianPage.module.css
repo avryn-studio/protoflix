@@ -1,0 +1,478 @@
+/* Gestion › Gardien de la bibliothèque (ADR 0032). */
+.wait {
+  margin-bottom: 28px;
+  padding: 18px 22px;
+  border-radius: var(--r-xl);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.path {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+/* ---------- The band ---------- */
+.band {
+  --tone: var(--success);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 36px;
+  padding: 24px 28px;
+  border-radius: var(--r-xl);
+  background:
+    radial-gradient(60% 160% at 0% 0%, color-mix(in oklab, var(--tone) 14%, transparent), transparent 70%),
+    var(--surface-1);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 28%, var(--border-subtle));
+  animation: card-in 520ms var(--ease-cine) backwards;
+}
+
+.band[data-tone='warn'] {
+  --tone: var(--warning);
+}
+
+.band[data-tone='down'] {
+  --tone: var(--danger);
+}
+
+.band[data-tone='calm'] {
+  --tone: var(--info);
+}
+
+.bandIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  color: var(--tone);
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+}
+
+.bandTitle {
+  font-size: var(--fs-xl);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.bandText {
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* ---------- Sections ---------- */
+.section {
+  min-width: 0;
+  margin-bottom: 36px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 14px;
+}
+
+.sectionHead h2 {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sectionHead p {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.card {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+  padding: 22px 24px;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.progress {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.passState {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.passState[data-state='running'] {
+  color: var(--success);
+}
+
+.passState[data-state='paused'] {
+  color: var(--warning);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 24px;
+  width: 100%;
+  margin: 0;
+}
+
+.facts dt {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+/* ---------- Alerts ---------- */
+.alerts,
+.disks,
+.recent,
+.works,
+.lossCounts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alerts {
+  display: grid;
+  gap: 10px;
+}
+
+.alert {
+  --tone: var(--warning);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  background: color-mix(in oklab, var(--tone) 7%, var(--surface-1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 30%, var(--border-subtle));
+  animation: card-in 420ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+.alert[data-severity='critical'] {
+  --tone: var(--danger);
+}
+
+.alertIcon {
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+.alertMain {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.alertTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-weight: 650;
+}
+
+.when {
+  font-size: var(--fs-xs);
+  font-weight: 450;
+  color: var(--text-muted);
+}
+
+.alertWhat {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.detail {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.alertActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---------- Disks ---------- */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.disks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 14px;
+}
+
+.disk {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  animation: card-in 480ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 50ms);
+}
+
+.disk[data-state='absent'] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 45%, var(--border-subtle));
+}
+
+.disk[data-alert] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 40%, var(--border-subtle));
+}
+
+.diskHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.diskIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-md);
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.diskName {
+  display: grid;
+  min-width: 0;
+}
+
+.diskName b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.diskName span {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.pills {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.volume {
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+.lowText {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.smart {
+  font-size: var(--fs-sm);
+}
+
+.smart[data-state='failing'] b {
+  color: var(--danger);
+}
+
+.smart[data-state='ok'] b {
+  color: var(--success);
+}
+
+/* ---------- What a disk's death would cost ---------- */
+.loss {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.lossHead {
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.lossCounts {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+
+.lossCounts li::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--success);
+}
+
+.lossCounts li[data-tone='warn']::before {
+  background: var(--warning);
+}
+
+.lossCounts li[data-tone='down']::before {
+  background: var(--danger);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  padding: 2px 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: none;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  color: var(--text);
+}
+
+.toggle svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.toggle svg[data-open] {
+  transform: rotate(180deg);
+}
+
+.lossLists {
+  display: grid;
+  gap: 12px;
+}
+
+.works {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  overflow: auto;
+  font-size: var(--fs-sm);
+}
+
+.works li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ---------- Latest events ---------- */
+.recent {
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-sm);
+}
+
+.recent li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.recent li[data-severity='warning'] .dot {
+  background: var(--warning);
+}
+
+.recent li[data-severity='critical'] .dot {
+  background: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .alert {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .alertActions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .recent li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .recent li .path {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band,
+  .alert,
+  .disk {
+    animation: none;
+  }
+}

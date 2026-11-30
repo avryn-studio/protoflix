@@ -1,0 +1,15 @@
+{
+  "params": {
+    "scope": "mine"
+  },
+  "values": {
+    "title": "Dune, deuxième partie",
+    "kind": "movie",
+    "season": 1,
+    "urgent": false
+  },
+  "context": {
+    "item_id": "itm_01JD8XQ3R5V7W9Y1Z3A5C7E9G2",
+    "position_ms": 3720000
+  }
+}

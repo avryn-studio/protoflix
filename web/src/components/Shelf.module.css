@@ -1,0 +1,144 @@
+@property --fade-start {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+.shelf {
+  --gap: clamp(14px, 1.4vw, 22px);
+  position: relative;
+  /* Items size from the row's real width (cqw), so columns land exactly on the gutter. */
+  container-type: inline-size;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.title {
+  font-size: var(--fs-lg);
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+
+.all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: color var(--dur-fast);
+}
+
+.all svg {
+  transition: transform 420ms var(--ease-out);
+}
+
+.all:hover {
+  color: var(--text);
+}
+
+.all:hover svg {
+  transform: translateX(3px);
+}
+
+/*
+ * The track bleeds to the page's right edge so cards slide out of view
+ * instead of being cut by the gutter; a soft mask fades the edges that
+ * still have content beyond them.
+ */
+.viewport {
+  position: relative;
+  margin-right: calc(-1 * var(--page-gutter));
+}
+
+.track {
+  list-style: none;
+  margin: 0;
+  /* Room for hover lift and card shadows inside the scroll box. */
+  padding: 8px var(--page-gutter) 28px 0;
+  margin-block: -8px -28px;
+  display: flex;
+  gap: var(--gap);
+  overflow-x: auto;
+  /* Rows only ever scroll sideways, whatever a hovered card does inside. */
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0;
+  scrollbar-width: none;
+  /* One mask; only the fade widths change, and they animate. */
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent 100%
+  );
+  transition:
+    --fade-start 320ms var(--ease-out),
+    --fade-end 320ms var(--ease-out);
+}
+
+.shelf {
+  --fade-start: 56px;
+  --fade-end: 72px;
+}
+
+.shelf[data-start] {
+  --fade-start: 0px;
+}
+
+.shelf[data-end] {
+  --fade-end: 0px;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.item {
+  flex: none;
+  width: var(--item-w);
+  scroll-snap-align: start;
+}
+
+/* Arrows float over the row, only while the pointer is on it. */
+.nav {
+  position: absolute;
+  top: calc(50% - 30px);
+  z-index: 3;
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.prev {
+  left: -18px;
+}
+
+.next {
+  right: calc(var(--page-gutter) - 18px);
+}
+
+.shelf:hover .nav:not(:disabled),
+.nav:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    animation: none;
+  }
+}

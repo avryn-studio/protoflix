@@ -1,0 +1,411 @@
+/* One module, or one offer, in detail: its head, what it needs, its sections, its data. */
+.detail {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 30px 30px;
+  background: radial-gradient(120% 220px at 0% 0%, color-mix(in oklab, var(--hue) 13%, transparent), transparent 70%);
+  animation: detail-in var(--dur) var(--ease-out);
+}
+
+.back {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.detailHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.detailTitle h2 {
+  font-size: var(--fs-xl);
+  font-weight: 720;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* Its badges sit on the line's own gap. */
+.origin > span {
+  margin-left: 0;
+}
+
+.origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 5px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.detailSwitch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.detailDesc {
+  max-width: 62ch;
+  margin-top: 18px;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.callouts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  text-align: left;
+  color: var(--text);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.cta:hover {
+  background: var(--surface-3);
+}
+
+.cta:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--hue) 70%, white);
+  outline-offset: 2px;
+}
+
+.cta > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cta b {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.cta small {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.section {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.section h3 {
+  margin-bottom: 14px;
+  font-size: var(--fs-sm);
+  font-weight: 680;
+  color: var(--text);
+}
+
+.sectionText {
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.nextLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: color-mix(in oklab, var(--hue) 55%, white);
+}
+
+.nextLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rollback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+
+.rollback > span {
+  margin: 0;
+}
+
+.dangerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.eraseBtn:not(:disabled) {
+  color: var(--danger);
+}
+
+.purge {
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  background: var(--danger-soft);
+}
+
+.purgeActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@keyframes detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail {
+    animation: none;
+  }
+}
+
+/* ---------- Narrower screens: one pane at a time ---------- */
+@media (max-width: 1080px) {
+
+  .back {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .detail {
+    padding: 20px 18px 24px;
+  }
+
+  .detailHead {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .detailSwitch {
+    grid-column: 1 / -1;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+.detailError {
+  margin-top: 14px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px;
+  margin: 22px 0 0;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--border-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  background: var(--surface-1);
+}
+
+.facts dt {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+/* ---------- Two zones on a wide screen ---------- */
+.body {
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  min-width: 0;
+  max-width: 720px;
+}
+
+.aside {
+  min-width: 0;
+}
+
+@media (min-width: 1600px) {
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 720px) 280px;
+    justify-content: start;
+    column-gap: 64px;
+  }
+
+  /* Beside the main column: its sections sit as a quieter column, without the first rule. */
+  .aside {
+    padding-top: 18px;
+  }
+
+  .aside > .section:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .aside .dangerRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* What the module needs, said once: its words and its button. Neutral: the module's colour stays in its mark. */
+.todo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.todo > svg {
+  color: var(--text-secondary);
+}
+
+.todo[data-tone='warning'] {
+  background: var(--warning-soft);
+  box-shadow: none;
+}
+
+.todo[data-tone='warning'] > svg {
+  color: var(--warning);
+}
+
+.todo > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.todo b {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.todo small {
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.aboutList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.aboutList dt {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.aboutList dd {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .todo {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .todo > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* The name takes the focus back after its data is erased: shown, never a browser default. */
+.detailTitle h2:focus {
+  outline: none;
+}
+
+.detailTitle h2:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--hue) 70%, white);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+
+/* The yes, last: after what it agrees to, with what is still missing beside it. */
+.decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-5);
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+
+.decisionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.decisionHint {
+  margin: 0;
+  max-width: 52ch;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+}

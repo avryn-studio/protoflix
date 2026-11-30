@@ -1,0 +1,675 @@
+/*
+ * Catalogue: a band of key art sets the light (the page takes its colour,
+ * like the home), then a toolbar that sticks under the top edge while the
+ * grid scrolls beneath it.
+ */
+.page {
+  --tone: oklch(from var(--ambient) 0.55 clamp(0.09, c, 0.17) h);
+  --tone-hover: oklch(from var(--ambient) 0.62 clamp(0.1, c, 0.18) h);
+  --tone-mark: oklch(from var(--ambient) 0.72 clamp(0.09, c, 0.16) h);
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  isolation: isolate;
+  /* At least the screen's height: its ground (::before) reaches the bottom edge on a short page. */
+  min-height: 100vh;
+  padding: 0 var(--page-gutter) 96px var(--inset);
+}
+
+.page::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: calc(-1 * var(--sidenav-w));
+  right: 0;
+  /* As tall as the page, at most 1400px: a short page does not scroll on into an empty ground. */
+  bottom: 0;
+  max-height: 1400px;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--page-tint) 0, var(--page-tint) 360px, var(--bg) 1300px);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Band ---------- */
+.band {
+  --tint-ground: var(--page-tint, var(--bg));
+  position: relative;
+  height: clamp(260px, 34vh, 340px);
+  margin: 0 calc(-1 * var(--page-gutter)) 0 calc(-1 * (var(--sidenav-w) + var(--inset)));
+  padding: 0 var(--page-gutter) 28px calc(var(--sidenav-w) + var(--inset));
+  display: flex;
+  align-items: flex-end;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.bandArt {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  transform-origin: 50% 0;
+  animation: band-in 1600ms var(--ease-cine) both;
+}
+
+@keyframes band-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.bandPhoto {
+  width: 100%;
+  height: 100%;
+}
+
+.bandShade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, var(--tint-ground) 2%, color-mix(in oklab, var(--tint-ground) 55%, transparent) 50%, color-mix(in oklab, var(--tint-ground) 35%, transparent) 100%),
+    linear-gradient(90deg, color-mix(in oklab, var(--tint-ground) 80%, transparent) 0%, transparent 60%);
+}
+
+.bandBody {
+  animation: rise 800ms var(--ease-cine) 120ms both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.title {
+  font-size: clamp(2.75rem, 4.4vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-shadow: 0 2px 24px rgb(0 0 0 / 0.4);
+}
+
+.count {
+  margin-top: 8px;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+
+.bandCredit {
+  position: absolute;
+  right: var(--page-gutter);
+  bottom: 30px;
+  font-size: var(--fs-xs);
+  color: rgb(255 255 255 / 0.55);
+  transition: color var(--dur-fast);
+}
+
+.bandCredit:hover {
+  color: var(--text);
+}
+
+/* ---------- Toolbar ---------- */
+.sentinel {
+  height: 1px;
+}
+
+.toolbar {
+  position: sticky;
+  top: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 0 -10px 22px;
+  padding: 8px 10px;
+  border-radius: 22px;
+  transition:
+    background 300ms,
+    box-shadow 300ms;
+}
+
+/* Stuck: it floats over the grid on the same ground as the rail's bubbles. */
+.toolbar[data-stuck] {
+  background: var(--float-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    var(--float-shadow);
+}
+
+.genres {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.genrePill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  transition:
+    transform 420ms var(--ease-cine),
+    width 420ms var(--ease-cine),
+    height 420ms var(--ease-cine),
+    opacity 200ms;
+  pointer-events: none;
+}
+
+.genre {
+  position: relative;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text-secondary);
+  transition:
+    color 300ms,
+    background var(--dur-fast);
+}
+
+.genre:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.genre[aria-pressed='true'] {
+  color: var(--bg);
+  background: transparent;
+}
+
+.divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+}
+
+.qualities {
+  display: flex;
+  gap: 6px;
+}
+
+.quality {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition:
+    color var(--dur-fast),
+    background var(--dur-fast),
+    box-shadow var(--dur-fast),
+    transform 120ms var(--ease-out);
+}
+
+.quality:hover {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.quality:active,
+.genre:active {
+  transform: scale(0.96);
+}
+
+.quality[aria-pressed='true'] {
+  color: var(--gold);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--gold) 45%, transparent);
+}
+
+.tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search,
+.sort {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  color: var(--text-dim);
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition:
+    box-shadow var(--dur-fast),
+    color var(--dur-fast),
+    width 420ms var(--ease-cine);
+}
+
+.search {
+  width: 220px;
+}
+
+.search:focus-within {
+  width: 280px;
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+
+.sort:hover,
+.sort:focus-within {
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.search input,
+.sort select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.search input::placeholder {
+  color: var(--text-dim);
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.sort select {
+  cursor: pointer;
+  appearance: none;
+  padding-right: 2px;
+}
+
+.sort option {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* ---------- Active chips ---------- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 20px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 13px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  transition: background var(--dur-fast);
+  animation: pop 360ms var(--ease-cine) backwards;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+.chip svg {
+  color: var(--text-muted);
+  transition: color var(--dur-fast);
+}
+
+.chip:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.chip:hover svg {
+  color: var(--text);
+}
+
+.clearAll {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.25);
+  text-underline-offset: 3px;
+  transition: color var(--dur-fast);
+}
+
+.clearAll:hover {
+  color: var(--text);
+}
+
+/* ---------- Film grid ---------- */
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 22px 18px;
+}
+
+.cell {
+  animation: cell-in 520ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 28ms);
+}
+
+@keyframes cell-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+/* A handful of films: larger posters (the grid's script uses the same width). */
+.gridFew {
+  composes: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 26px 22px;
+}
+
+/* ---------- Series grid ---------- */
+.seriesGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 18px;
+}
+
+/* A handful of series: wider cards (the grid's script uses the same width). */
+.seriesGridFew {
+  composes: seriesGrid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
+}
+
+.seriesItem {
+  animation: cell-in 560ms var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 50ms);
+}
+
+.seriesCard {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16 / 9;
+  padding: 18px 20px;
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--surface-1);
+  box-shadow: 0 18px 40px -22px rgb(0 0 0 / 0.9);
+  transition: transform 500ms var(--ease-cine);
+}
+
+.seriesCard::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  background: radial-gradient(360px circle at var(--mx) var(--my), rgb(255 255 255 / 0.1), transparent 70%);
+  opacity: 0;
+  transition:
+    opacity var(--dur),
+    box-shadow var(--dur);
+  pointer-events: none;
+}
+
+.seriesCard:hover {
+  transform: translateY(-3px);
+}
+
+.seriesCard:hover::after,
+.seriesCard:focus-visible::after {
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28);
+}
+
+.seriesMedia {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  transition: transform 1200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.seriesCard:hover .seriesMedia {
+  transform: scale(1.04);
+}
+
+.seriesArt {
+  width: 100%;
+  height: 100%;
+}
+
+.seriesShade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, rgb(10 10 11 / 0.92) 0%, rgb(10 10 11 / 0.45) 40%, transparent 70%);
+}
+
+.seriesBadges {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  gap: 6px;
+}
+
+.seriesBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.seriesTitle {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-shadow: 0 2px 16px rgb(0 0 0 / 0.5);
+}
+
+.seriesLogo {
+  display: block;
+  max-width: 220px;
+  max-height: 56px;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 4px 16px rgb(0 0 0 / 0.55));
+}
+
+.seriesMeta {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.seriesNext {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  color: var(--text);
+}
+
+.seriesBar {
+  width: 72px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.25);
+  overflow: hidden;
+}
+
+.seriesBar span {
+  display: block;
+  height: 100%;
+  background: var(--text);
+  transform-origin: left;
+}
+
+/* ---------- Empty ---------- */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 56px 0;
+}
+
+.emptyTitle {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.emptyText {
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.ghostLink {
+  height: 36px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  transition: background var(--dur-fast);
+}
+
+.ghostLink:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+
+/*
+ * Phones: a shorter band, the genres in one row that scrolls sideways,
+ * search and sort sharing a full line, and three posters a row (the grid's
+ * script uses the same widths: BrowseView).
+ */
+@media (max-width: 700px) {
+  .band {
+    height: 200px;
+    padding-bottom: 20px;
+  }
+  .title {
+    font-size: 2.5rem;
+  }
+  .count {
+    font-size: var(--fs-sm);
+  }
+  .bandCredit {
+    display: none;
+  }
+  .toolbar {
+    top: calc(var(--topbar-h) - 6px);
+    gap: 10px;
+  }
+  .genres {
+    flex-wrap: nowrap;
+    max-width: calc(100% + 20px);
+    margin-inline: -10px;
+    padding-inline: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .genre {
+    flex: none;
+  }
+  .divider {
+    display: none;
+  }
+  /* Servers, search and order: they go to a second line rather than widen the page. */
+  .tools {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+  .search,
+  .search:focus-within {
+    flex: 1 1 160px;
+    width: auto;
+    min-width: 0;
+  }
+  .search,
+  .sort {
+    height: 40px;
+  }
+  /* The order reads whole (« Ajoutés récemment »); the search field takes what is left. */
+  .sort {
+    flex: none;
+  }
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 14px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bandArt,
+  .bandBody,
+  .cell,
+  .seriesItem,
+  .chip {
+    animation: none;
+  }
+  /* The pill goes to the chosen genre without travelling. */
+  .genrePill {
+    transition: none;
+  }
+}
+
+.loadingNote {
+  color: var(--text-dim);
+}
+
+/* Filters that would narrow nothing are not offered. */
+.genres[hidden],
+.qualities[hidden] {
+  display: none;
+}
+
+/* Further pages: loaded as the grid's end comes near; the button stays for keyboards. */
+.more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-6);
+}

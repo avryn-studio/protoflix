@@ -1,0 +1,53 @@
+# Server checks. Runs the same script as developers (server/scripts/check.sh).
+# Written 2026-11-05; not executed yet: the repository has no GitHub remote.
+name: server
+
+on:
+  push:
+    paths: ["server/**", "api/**", ".github/workflows/server.yml"]
+  pull_request:
+    paths: ["server/**", "api/**", ".github/workflows/server.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          # go.mod pins the toolchain (go1.27.3: stdlib security fixes).
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      # Ubuntu runners have gcc (for -race) and Docker (sqlc, OpenAPI validator).
+      - name: Full checks
+        working-directory: server
+        run: sh scripts/check.sh --full
+      # It has its own go.mod, so that the server gains none of its dependencies.
+      - name: BitTorrent module
+        working-directory: server/modules/torrent
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+          go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      # Same for the archives module (RAR): its decoder stays out of the server.
+      - name: Archives module
+        working-directory: server/modules/archives
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+          go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      # And the YouTube Music module: QuickJS stays out of the server. Its live
+      # test only runs with YTM_LIVE set, never here.
+      - name: YouTube Music module
+        working-directory: server/modules/ytmusic
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+          go run golang.org/x/vuln/cmd/govulncheck@latest ./...

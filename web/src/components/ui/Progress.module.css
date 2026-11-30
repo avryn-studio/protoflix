@@ -1,0 +1,39 @@
+.track {
+  width: 100%;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.16);
+  overflow: hidden;
+}
+
+.xs {
+  height: 3px;
+}
+
+.sm {
+  height: 6px;
+}
+
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width var(--dur-slow) var(--ease-out);
+}
+
+.accent {
+  background: var(--tone-mark);
+}
+.info {
+  background: var(--info);
+}
+.success {
+  background: var(--success);
+}
+.warning {
+  background: var(--warning);
+}
+.danger {
+  background: var(--danger);
+}
+.neutral {
+  background: var(--text-muted);
+}

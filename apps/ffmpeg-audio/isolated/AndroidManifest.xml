@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FFmpeg's sound decoding in a process of its own, isolated by Android (audit V1, zone 12): IsolatedAudioService. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="androidx.media3.decoder.ffmpeg.IsolatedAudioService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":ffmpeg" />
+    </application>
+</manifest>

@@ -1,0 +1,7 @@
+/bin/
+/protoflix
+/protoflix.exe
+*.test
+*.out
+/data/
+/pfclub-dev/

@@ -1,0 +1,12 @@
+# Build context is the repository root; only the server, the web interface and
+# ProtoFlix's FFmpeg are needed.
+*
+!server/
+!web/
+!engine/ffmpeg/
+server/bin/
+server/data/
+web/node_modules/
+web/dist/
+web/public/media/
+engine/ffmpeg/bench/

@@ -1,0 +1,29 @@
+/* A screen in small: drawn at the site's width, then scaled to the card's. */
+.thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 260 / 150;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  pointer-events: none;
+}
+
+.scaled {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 960px;
+  transform: scale(var(--thumb-scale, 0.3));
+  transform-origin: 0 0;
+}
+
+/* The fade at the bottom says the screen goes on. */
+.thumb::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 32%;
+  background: linear-gradient(transparent, var(--bg-elevated));
+}

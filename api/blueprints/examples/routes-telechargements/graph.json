@@ -1,0 +1,417 @@
+{
+  "format": 1,
+  "nodes": [
+    {
+      "id": "ev",
+      "card": "event.downloads_route",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "magnet",
+      "card": "text.equals",
+      "values": {
+        "b": "magnet"
+      },
+      "at": [
+        40,
+        120
+      ]
+    },
+    {
+      "id": "link",
+      "card": "text.equals",
+      "values": {
+        "b": "url"
+      },
+      "at": [
+        80,
+        240
+      ]
+    },
+    {
+      "id": "host",
+      "card": "text.regex",
+      "config": {
+        "op": "find",
+        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?([^/?#:]*)"
+      },
+      "at": [
+        120,
+        360
+      ]
+    },
+    {
+      "id": "host_lower",
+      "card": "text.transform",
+      "config": {
+        "op": "lower"
+      },
+      "at": [
+        160,
+        480
+      ]
+    },
+    {
+      "id": "hoster",
+      "card": "text.regex",
+      "config": {
+        "op": "match",
+        "pattern": "1fichier|uptobox|rapidgator|turbobit|nitroflare|uploaded|mega\\.nz|mega\\.co|mediafire|katfile|ddownload|fikper|hexupload|filefactory|dailyuploads|send\\.cm|doodstream|uploady"
+      },
+      "at": [
+        200,
+        600
+      ]
+    },
+    {
+      "id": "hoster_any",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        240,
+        720
+      ]
+    },
+    {
+      "id": "t1",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        280,
+        840
+      ]
+    },
+    {
+      "id": "h1",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        320,
+        960
+      ]
+    },
+    {
+      "id": "h2",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        360,
+        1080
+      ]
+    },
+    {
+      "id": "worth",
+      "card": "bool.logic",
+      "config": {
+        "op": "or"
+      },
+      "at": [
+        400,
+        1200
+      ]
+    },
+    {
+      "id": "to_debrid",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        440,
+        1320
+      ]
+    },
+    {
+      "id": "to_client",
+      "card": "bool.logic",
+      "config": {
+        "op": "and"
+      },
+      "at": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "other",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_false": "direct",
+        "if_true": "client"
+      },
+      "at": [
+        520,
+        120
+      ]
+    },
+    {
+      "id": "route",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "values": {
+        "if_true": "debrid"
+      },
+      "at": [
+        560,
+        240
+      ]
+    },
+    {
+      "id": "dn",
+      "card": "text.regex",
+      "config": {
+        "op": "find",
+        "pattern": "[?\u0026]dn=([^\u0026#]*)"
+      },
+      "at": [
+        600,
+        360
+      ]
+    },
+    {
+      "id": "dn_text",
+      "card": "text.transform",
+      "config": {
+        "op": "unescape_query"
+      },
+      "at": [
+        640,
+        480
+      ]
+    },
+    {
+      "id": "dn_trim",
+      "card": "text.transform",
+      "config": {
+        "op": "trim"
+      },
+      "at": [
+        680,
+        600
+      ]
+    },
+    {
+      "id": "path",
+      "card": "text.regex",
+      "config": {
+        "op": "find",
+        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*([^?#]*)"
+      },
+      "at": [
+        720,
+        720
+      ]
+    },
+    {
+      "id": "path_text",
+      "card": "text.transform",
+      "config": {
+        "op": "unescape_path"
+      },
+      "at": [
+        760,
+        840
+      ]
+    },
+    {
+      "id": "base",
+      "card": "text.regex",
+      "config": {
+        "op": "find",
+        "pattern": "([^/]*)/*$"
+      },
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "id": "base_text",
+      "card": "text.transform",
+      "config": {
+        "op": "unescape_path"
+      },
+      "at": [
+        840,
+        1080
+      ]
+    },
+    {
+      "id": "name",
+      "card": "value.select",
+      "config": {
+        "type": "text"
+      },
+      "at": [
+        880,
+        1200
+      ]
+    },
+    {
+      "id": "ret",
+      "card": "return.downloads_route",
+      "at": [
+        920,
+        1320
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "ev.kind",
+      "to": "magnet.a"
+    },
+    {
+      "from": "ev.kind",
+      "to": "link.a"
+    },
+    {
+      "from": "ev.source",
+      "to": "host.text"
+    },
+    {
+      "from": "host.found",
+      "to": "host_lower.text"
+    },
+    {
+      "from": "host_lower.text",
+      "to": "hoster.text"
+    },
+    {
+      "from": "hoster.result",
+      "to": "hoster_any.a"
+    },
+    {
+      "from": "ev.hoster",
+      "to": "hoster_any.b"
+    },
+    {
+      "from": "magnet.result",
+      "to": "t1.a"
+    },
+    {
+      "from": "ev.route_torrents",
+      "to": "t1.b"
+    },
+    {
+      "from": "link.result",
+      "to": "h1.a"
+    },
+    {
+      "from": "ev.route_hosters",
+      "to": "h1.b"
+    },
+    {
+      "from": "h1.result",
+      "to": "h2.a"
+    },
+    {
+      "from": "hoster_any.result",
+      "to": "h2.b"
+    },
+    {
+      "from": "t1.result",
+      "to": "worth.a"
+    },
+    {
+      "from": "h2.result",
+      "to": "worth.b"
+    },
+    {
+      "from": "ev.debrid",
+      "to": "to_debrid.a"
+    },
+    {
+      "from": "worth.result",
+      "to": "to_debrid.b"
+    },
+    {
+      "from": "magnet.result",
+      "to": "to_client.a"
+    },
+    {
+      "from": "ev.client",
+      "to": "to_client.b"
+    },
+    {
+      "from": "to_client.result",
+      "to": "other.condition"
+    },
+    {
+      "from": "to_debrid.result",
+      "to": "route.condition"
+    },
+    {
+      "from": "other.value",
+      "to": "route.if_false"
+    },
+    {
+      "from": "ev.source",
+      "to": "dn.text"
+    },
+    {
+      "from": "dn.found",
+      "to": "dn_text.text"
+    },
+    {
+      "from": "dn_text.text",
+      "to": "dn_trim.text"
+    },
+    {
+      "from": "ev.source",
+      "to": "path.text"
+    },
+    {
+      "from": "path.found",
+      "to": "path_text.text"
+    },
+    {
+      "from": "path_text.text",
+      "to": "base.text"
+    },
+    {
+      "from": "base.found",
+      "to": "base_text.text"
+    },
+    {
+      "from": "magnet.result",
+      "to": "name.condition"
+    },
+    {
+      "from": "base_text.text",
+      "to": "name.if_false"
+    },
+    {
+      "from": "dn_trim.text",
+      "to": "name.if_true"
+    },
+    {
+      "from": "name.value",
+      "to": "ret.name"
+    },
+    {
+      "from": "route.value",
+      "to": "ret.route"
+    },
+    {
+      "from": "ev.then",
+      "to": "ret.exec"
+    }
+  ]
+}

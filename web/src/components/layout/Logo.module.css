@@ -1,0 +1,107 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mark {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The mark "plays" when hovered: a short forward nudge. */
+.logo:hover .mark {
+  transform: translateX(3px) scale(1.06);
+}
+
+/*
+ * The wordmark retreats into the mark: it slides left behind it while a
+ * soft mask closes from the right and the letters lose focus.
+ */
+.word {
+  display: inline-flex;
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  /* A fixed soft edge; sliding the mask closes the word from the right. */
+  mask-image: linear-gradient(90deg, #000 42%, transparent 58%);
+  mask-size: 300% 100%;
+  mask-repeat: no-repeat;
+  mask-position: 0% 0;
+  transition:
+    mask-position 520ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 420ms;
+}
+
+.inner {
+  display: inline-block;
+  transition:
+    transform 560ms cubic-bezier(0.65, 0, 0.35, 1),
+    filter 420ms;
+}
+
+.flix {
+  color: var(--accent);
+}
+
+/*
+ * Folded away, the word also gives back its room (and the gap before it):
+ * the button is the mark alone, nothing invisible to click beside it. The
+ * letters still play their exit, overflowing the shrinking box.
+ */
+.word {
+  max-width: 12rem;
+  transition:
+    mask-position 520ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 420ms,
+    max-width 520ms cubic-bezier(0.65, 0, 0.35, 1),
+    margin 520ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.word[data-collapsed] {
+  max-width: 0;
+  margin-left: -10px;
+  mask-position: 100% 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.word[data-collapsed] .inner {
+  transform: translateX(-28px);
+  filter: blur(4px);
+}
+
+/* Coming back: the mark gives a small kick as it releases the word. */
+.word:not([data-collapsed]) .inner {
+  transition-delay: 40ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word,
+  .inner {
+    transition: opacity 200ms;
+  }
+  .word[data-collapsed] .inner {
+    transform: none;
+    filter: none;
+  }
+}
+
+/* As the rail's toggle, the mark turns to point back when the rail is open. */
+button.logo[aria-expanded='true'] .mark {
+  transform: rotate(180deg);
+}
+
+button.logo:hover .mark {
+  transform: scale(1.08);
+}
+
+button.logo[aria-expanded='true']:hover .mark {
+  transform: rotate(180deg) scale(1.08);
+}

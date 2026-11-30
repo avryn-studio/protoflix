@@ -1,0 +1,72 @@
+/*
+ * Shared motion, composed by components:
+ *   .card { composes: rise from '../../design/motion.module.css'; }
+ * The cascade order comes from --i on the element (0, 1, 2…).
+ * Reduced motion: the durations collapse to 0 (tokens.css).
+ */
+
+.rise {
+  animation: rise var(--dur-enter) var(--ease-cine) backwards;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+
+.fade {
+  animation: fade var(--dur) ease backwards;
+}
+
+.pop {
+  animation: pop var(--dur-enter) var(--ease-cine) backwards;
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* A live dot's halo. */
+.ping {
+  animation: ping 2.4s var(--ease-cine) infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ping {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .ping {
+    animation: none;
+  }
+}

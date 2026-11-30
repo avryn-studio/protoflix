@@ -1,0 +1,78 @@
+.svg {
+  display: block;
+}
+
+/*
+ * Each plane shifts by its depth (--d) times the pointer position
+ * (--px / --py, set on an ancestor). The long transition smooths the
+ * motion so it feels like a camera drifting, not a cursor being tracked.
+ */
+.plane {
+  transform: translate(calc(var(--px, 0) * var(--d, 0) * -1px), calc(var(--py, 0) * var(--d, 0) * -0.5px));
+  transition: transform 1400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Static artwork (cards, posters) doesn't twinkle. */
+.svg:not([data-alive]) .twinkle {
+  animation: none;
+}
+
+.twinkle {
+  animation: twinkle 4s ease-in-out infinite alternate;
+}
+
+@keyframes twinkle {
+  0%,
+  40% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.12;
+  }
+}
+
+.meteor {
+  opacity: 0;
+  animation: meteor 11s cubic-bezier(0.3, 0, 0.6, 1) infinite;
+}
+
+.meteor rect {
+  transform-box: fill-box;
+  animation: meteor-run 11s cubic-bezier(0.3, 0, 0.6, 1) infinite;
+  animation-delay: inherit;
+}
+
+@keyframes meteor {
+  0% {
+    opacity: 0;
+  }
+  2% {
+    opacity: 1;
+  }
+  8%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes meteor-run {
+  0% {
+    transform: translateX(0);
+  }
+  8%,
+  100% {
+    transform: translateX(420px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plane {
+    transform: none;
+    transition: none;
+  }
+  .twinkle,
+  .meteor,
+  .meteor rect {
+    animation: none;
+  }
+}

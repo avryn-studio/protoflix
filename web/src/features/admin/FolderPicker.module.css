@@ -1,0 +1,363 @@
+.picker {
+  --ease: var(--ease-out);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+/* ---------- Where we are ---------- */
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+}
+
+.up,
+.toggle {
+  flex: none;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 11px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+  transition:
+    background 200ms,
+    color 200ms;
+}
+
+.up {
+  width: 36px;
+}
+
+.toggle {
+  padding: 0 12px;
+}
+
+.up:hover:not(:disabled),
+.toggle:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.12);
+}
+
+.toggle[data-on] {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.14);
+}
+
+.up:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.trail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, black 12px, black calc(100% - 12px), transparent);
+  padding: 0 8px;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.sep {
+  color: var(--text-dim);
+}
+
+.crumb {
+  flex: none;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--text-muted);
+  transition:
+    background 200ms,
+    color 200ms;
+}
+
+.crumb:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.07);
+}
+
+.crumb[data-here] {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.typeForm {
+  flex: 1;
+  min-width: 0;
+}
+
+.typeInput {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  outline: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.typeInput:focus {
+  box-shadow: inset 0 0 0 1.5px var(--hue, var(--text-secondary));
+}
+
+/* ---------- The folders ---------- */
+.view {
+  flex: 1;
+  min-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  scrollbar-width: thin;
+}
+
+.grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.grid[data-roots] {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+.grid li {
+  animation: in 420ms var(--ease) both;
+  animation-delay: calc(var(--i) * 18ms);
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.tile {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  text-align: left;
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition:
+    background 200ms,
+    box-shadow 200ms,
+    transform 300ms var(--ease);
+}
+
+.tile:hover:not(:disabled) {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transform: translateY(-1px);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+
+.tile[data-media] {
+  background: color-mix(in oklab, var(--hue, var(--hue-private)) 9%, var(--surface-1));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue, var(--hue-private)) 32%, transparent);
+}
+
+.tile[data-refused] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.grid[data-roots] .icon {
+  width: 48px;
+  height: 48px;
+}
+
+.tile[data-media] .icon {
+  color: color-mix(in oklab, var(--hue, var(--hue-private)) 85%, white);
+  background: color-mix(in oklab, var(--hue, var(--hue-private)) 16%, transparent);
+}
+
+.tileText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tileName {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tileText small {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+.tileText .hint {
+  color: color-mix(in oklab, var(--hue, var(--hue-private)) 80%, white);
+}
+
+.ghost {
+  height: 64px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, var(--surface-1), var(--surface-2), var(--surface-1));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.empty {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.empty p {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.empty small {
+  font-size: var(--fs-xs);
+}
+
+.empty[data-bad] > svg {
+  color: var(--warning);
+}
+
+.link {
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Too many folders: the rest is reached by typing. */
+.more {
+  margin-top: 14px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ---------- What the server says about the folder in view ---------- */
+.verdict {
+  flex: none;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  background: var(--surface-1);
+}
+
+.verdict > svg {
+  flex: none;
+}
+
+.verdict[data-ok] {
+  color: var(--success);
+}
+
+.verdict[data-ok] b {
+  color: var(--text);
+}
+
+.verdict[data-ok] span {
+  color: var(--text-secondary);
+}
+
+.verdict[data-bad] {
+  color: var(--warning);
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid li,
+  .ghost,
+  .spin {
+    animation: none;
+  }
+}

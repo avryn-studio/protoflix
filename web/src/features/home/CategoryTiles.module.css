@@ -1,0 +1,216 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.2vw, 18px);
+}
+
+/*
+ * Neutral tiles that carry the library itself: posters or stills fanned
+ * on the right, the label on the left; the plates spread on hover and
+ * the film's tone glows under the pointer.
+ */
+.tile {
+  position: relative;
+  height: 124px;
+  display: flex;
+  align-items: center;
+  padding: 0 26px;
+  border-radius: var(--r-xl);
+  background: var(--page-raise);
+  box-shadow: 0 14px 32px -18px rgb(0 0 0 / 0.9);
+  isolation: isolate;
+  overflow: hidden;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 300ms;
+}
+
+/* Hairline on top of everything, so the corner stays clean. */
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  pointer-events: none;
+  transition: box-shadow var(--dur);
+}
+
+/* The film's tone follows the pointer on hover. */
+.tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    360px circle at var(--mx, 80%) var(--my, 100%),
+    color-mix(in oklab, var(--tone-mark) 22%, transparent),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 400ms;
+}
+
+.tile:hover {
+  background: var(--page-raise-2);
+}
+
+.tile:hover::before {
+  opacity: 1;
+}
+
+.tile:hover::after,
+.tile:focus-visible::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+.tile:active {
+  transform: scale(0.985);
+}
+
+.text {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--fs-xl);
+  font-weight: 550;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.count {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Plates ---------- */
+.plate {
+  position: absolute;
+  inset: 0 0 0 38%;
+  z-index: 0;
+  pointer-events: none;
+  /* Fades into the tile under the label. */
+  mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+}
+
+.fan img,
+.stack img,
+.fan .square {
+  position: absolute;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: 0 8px 18px -6px rgb(0 0 0 / 0.8);
+  filter: saturate(0.85) brightness(0.8);
+  transition:
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 400ms;
+}
+
+/* Posters: a fanned hand, spreading on hover. */
+.poster {
+  width: 64px;
+  aspect-ratio: 2 / 3;
+  top: 22px;
+  right: calc(14px + var(--n) * 40px);
+  transform: rotate(calc((var(--n) - 1) * -7deg)) translateY(calc(var(--n) * 3px));
+  z-index: calc(3 - var(--n));
+}
+
+.tile:hover .poster {
+  filter: saturate(1) brightness(0.95);
+  transform: rotate(calc((var(--n) - 1) * -11deg)) translate(calc(var(--n) * -6px), calc(var(--n) * 2px - 4px));
+}
+
+/* Stills: a landscape fan, spreading on hover. */
+.still {
+  width: 104px;
+  aspect-ratio: 16 / 9;
+  top: calc(32px + var(--n) * 4px);
+  right: calc(12px + var(--n) * 54px);
+  z-index: calc(3 - var(--n));
+  transform: rotate(calc((var(--n) - 1) * -6deg));
+}
+
+.tile:hover .still {
+  filter: saturate(1) brightness(0.95);
+  transform: rotate(calc((var(--n) - 1) * -9deg)) translateX(calc(var(--n) * -8px)) translateY(-3px);
+}
+
+/* Live TV: cards in each channel's colour, glyph in front. */
+.blank {
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  background:
+    linear-gradient(160deg, color-mix(in oklab, var(--ch, var(--tone)) 34%, var(--surface-2)), var(--surface-1));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 8px 18px -6px rgb(0 0 0 / 0.8);
+  border-radius: 6px;
+  position: absolute;
+  transition:
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 400ms;
+  filter: brightness(0.85);
+}
+
+.tile:hover .blank {
+  filter: none;
+}
+
+/* A channel's logo on a dark card, as the TV page shows it: the box's logos are light, so the card stays dark and undimmed. */
+.logoCard {
+  background: linear-gradient(160deg, var(--surface-2), var(--bg));
+  filter: none;
+}
+
+.logoCard img {
+  max-width: 64%;
+  max-height: 58%;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}
+
+.chShort {
+  font-size: 15px;
+  font-weight: 800;
+  color: color-mix(in oklab, var(--ch) 80%, white);
+}
+
+/* Music: album covers are square, in the same fanned hand as posters. */
+.square {
+  width: 72px;
+  aspect-ratio: 1;
+  top: 30px;
+  overflow: hidden;
+}
+
+.squareArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    animation: none;
+  }
+  .tile:hover .poster,
+  .tile:hover .still {
+    transform: none;
+  }
+}

@@ -1,0 +1,56 @@
+package httpapi
+
+import (
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// withWeb serves the built web interface from dir, so that a server needs no
+// second program for it. A path that is no file gets index.html: the
+// interface routes in the browser. What belongs to the server (/api/, health)
+// is never answered with a page: its 404 stays structured.
+// webCSP allows what the client uses: its own files, images from the server
+// or over https (programme guides), video from blobs (HLS), and the trailer
+// player, loaded only after the viewer agrees.
+const webCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob: https:; media-src 'self' blob:; worker-src 'self' blob:; " +
+	"frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; " +
+	"form-action 'self'; frame-ancestors 'none'"
+
+func withWeb(dir string, api http.Handler) http.Handler {
+	files := http.FileServer(http.Dir(dir))
+	index := filepath.Join(dir, "index.html")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := path.Clean("/" + r.URL.Path)
+		if (r.Method != http.MethodGet && r.Method != http.MethodHead) || strings.HasPrefix(p, "/api/") || p == "/api" || p == "/livez" || p == "/readyz" {
+			api.ServeHTTP(w, r)
+			return
+		}
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Content-Security-Policy", webCSP)
+		if p != "/" {
+			if st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(p))); err == nil && !st.IsDir() {
+				if strings.HasPrefix(p, "/assets/") { // names carry a content hash
+					h.Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					h.Set("Cache-Control", "no-cache")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+			if path.Ext(p) != "" { // a missing file is not a page
+				http.NotFound(w, r)
+				return
+			}
+		}
+		h.Set("Cache-Control", "no-cache")
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		http.ServeFile(w, r, index)
+	})
+}

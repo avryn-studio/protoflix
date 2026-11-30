@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Envoyer sur une TV et la piloter (ADR 0044). -->
+<resources>
+    <string name="cast_to">Lire sur la TV</string>
+    <string name="cast_title">Lire sur…</string>
+    <string name="cast_none">Aucune TV trouvée. Ouvrez ProtoFlix sur la TV, ou activez « Piloter depuis le téléphone » dans ses réglages.</string>
+    <string name="cast_ask">Demande l’accord de la TV</string>
+    <string name="cast_waiting">En attente de l’accord sur %1$s…</string>
+    <string name="cast_refused">La TV a refusé.</string>
+    <string name="cast_refused_later">Cette TV a refusé. Réessayez plus tard.</string>
+    <string name="cast_closed">ProtoFlix n’est pas ouvert sur cette TV : ouvrez-le d’abord.</string>
+    <string name="cast_failed">La TV n’a pas pu le lire.</string>
+    <string name="cast_unreachable">Cette TV n’est plus joignable.</string>
+    <string name="remote_title">Télécommande</string>
+    <string name="remote_idle">Rien en lecture sur %1$s</string>
+    <string name="remote_audio">Audio</string>
+    <string name="remote_subtitles">Sous-titres</string>
+    <string name="remote_volume">Volume</string>
+    <string name="remote_back10">Reculer de 10 s</string>
+    <string name="remote_fwd30">Avancer de 30 s</string>
+    <string name="remote_next">Suivant</string>
+    <string name="remote_previous">Précédent</string>
+    <string name="remote_stop">Arrêter</string>
+    <string name="remote_keys">Naviguer</string>
+    <string name="remote_ok">OK</string>
+    <string name="remote_home">Accueil</string>
+    <string name="remote_up">Haut</string>
+    <string name="remote_down">Bas</string>
+    <string name="remote_left">Gauche</string>
+    <string name="remote_right">Droite</string>
+    <string name="remote_vol_down">Baisser le volume</string>
+    <string name="remote_vol_up">Monter le volume</string>
+    <string name="remote_mute">Couper le son</string>
+    <string name="remote_on">Sur %1$s</string>
+    <string name="cast_asleep">La TV affiche son économiseur d’écran : appuyez sur une touche de sa télécommande, puis renvoyez.</string>
+</resources>

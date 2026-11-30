@@ -1,0 +1,431 @@
+package updates
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// With the Docker socket (compose.yaml), the updater replaces the image
+// itself, not only what the app volume holds: the system of the image, its VA
+// drivers and the updater too. Nothing it is told is trusted: it reads a
+// request, checks the manifest against its own keys, pulls the image by the
+// digest the manifest signs, and makes the server's container again with
+// everything it had, on the new image. If the server does not answer in the
+// new version, the old container comes back, with the database as it was.
+//
+// The socket is root on the host, as the root service is on a machine with
+// systemd: the updater has no network but the one that leads to the server,
+// and no input but the request file.
+
+// Image is the container image of a release for one architecture.
+type Image struct {
+	// Ref is the repository, "updates.protoflix.club/protoflix".
+	Ref string `json:"ref"`
+	// Digest is the one of this architecture's image, "sha256:…".
+	Digest string `json:"digest"`
+}
+
+var (
+	digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	refRe    = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+$`)
+)
+
+func (im Image) valid() bool { return refRe.MatchString(im.Ref) && digestRe.MatchString(im.Digest) }
+
+func (im Image) pinned() string { return im.Ref + "@" + im.Digest }
+
+// agentFile: the updater says there what it can do; the server reads it.
+const agentFile = "agent.json"
+
+type agentInfo struct {
+	Images bool `json:"images"`
+}
+
+// ImagesByAgent reports whether the updater of this server replaces images.
+func ImagesByAgent(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, agentFile))
+	if err != nil {
+		return false
+	}
+	var i agentInfo
+	return json.Unmarshal(b, &i) == nil && i.Images
+}
+
+// Names the updater looks for, set by compose.
+const (
+	labelProject = "com.docker.compose.project"
+	labelService = "com.docker.compose.service"
+	// replacesEnv tells a new updater which old one to take the place of.
+	replacesEnv = "PROTOFLIX_AGENT_REPLACES"
+	stopTimeout = time.Minute
+)
+
+// UseDocker gives the updater the Docker socket. self is this container's id
+// or host name.
+func (a *Applier) UseDocker(socket, self string) {
+	a.docker, a.self = newDockerAPI(socket), self
+}
+
+// imagesReady checks that the socket answers and that this container is found
+// in a compose project, and says so to the server. why says what is missing
+// when the socket was given but cannot be used.
+func (a *Applier) imagesReady(ctx context.Context) (ok bool, why error) {
+	if a.docker != nil {
+		if why = a.docker.ping(ctx); why == nil {
+			c, err := a.docker.inspect(ctx, a.self)
+			switch {
+			case err != nil:
+				why = fmt.Errorf("this container (%s): %w", a.self, err)
+			case c.labels()[labelProject] == "":
+				why = errors.New("this container is not in a compose project")
+			default:
+				ok = true
+			}
+		}
+	}
+	if ok {
+		a.makeFolder()
+	}
+	data, root, err := a.openDir()
+	if err != nil {
+		return ok, why
+	}
+	defer data.Close()
+	defer root.Close()
+	if !ok {
+		_ = root.Remove(agentFile)
+		return false, why
+	}
+	b, _ := json.Marshal(agentInfo{Images: true})
+	_ = root.Remove(agentFile + ".tmp")
+	if f, err := root.OpenFile(agentFile+".tmp", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
+		_, err = f.Write(b)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			_ = root.Rename(agentFile+".tmp", agentFile)
+		}
+	}
+	return true, nil
+}
+
+// installImage replaces the server's container with one on the release's image.
+func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Result) error {
+	d := a.docker
+	self, err := d.inspect(ctx, a.self)
+	if err != nil {
+		return fmt.Errorf("updates: this container: %w", err)
+	}
+	project := self.labels()[labelProject]
+	ids, err := d.find(ctx, project, "server")
+	if err != nil {
+		return err
+	}
+	if len(ids) != 1 {
+		return fmt.Errorf("updates: %d server containers in project %s", len(ids), project)
+	}
+	old, err := d.inspect(ctx, ids[0])
+	if err != nil {
+		return err
+	}
+	if err := d.pull(ctx, im.Ref, im.Digest); err != nil {
+		return err
+	}
+	next, err := d.image(ctx, im.pinned())
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(next.RepoDigests, im.pinned()) {
+		return errors.New("updates: the image pulled is not the signed one")
+	}
+	prev, err := d.image(ctx, old.Image)
+	if err != nil {
+		return err
+	}
+	a.installing = m.Version
+	if err := os.RemoveAll(a.Work); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(a.saved("db"), 0o700); err != nil {
+		return err
+	}
+	// From here the server is stopped: any failure goes back to what was.
+	if err := d.stop(ctx, old.ID, stopTimeout); err != nil {
+		return err
+	}
+	if err := a.saveDB(); err != nil {
+		_ = d.start(ctx, old.ID)
+		return fmt.Errorf("updates: nothing changed, the copy of the database failed: %w", err)
+	}
+	name := strings.TrimPrefix(old.Name, "/")
+	if err := d.rename(ctx, old.ID, name+"-previous"); err != nil {
+		_ = d.start(ctx, old.ID)
+		return err
+	}
+	id, err := a.remake(ctx, old, prev, next, im.pinned(), name, nil)
+	if err == nil {
+		err = d.start(ctx, id)
+	}
+	if err == nil {
+		err = a.healthyWhileRunning(ctx, id, m.Version)
+	}
+	if err != nil {
+		rerr := a.backToContainer(ctx, old.ID, id, name)
+		if rerr != nil {
+			return fmt.Errorf("%w; going back also failed: %v", err, rerr)
+		}
+		r.RolledBack = true
+		return err
+	}
+	_ = d.remove(ctx, old.ID)
+	// The name compose knows now means the new image: "compose up" keeps it.
+	if repo, tag, ok := tagOf(configImage(old.Config)); ok {
+		_ = d.tag(ctx, next.ID, repo, tag)
+	}
+	// What the volume held is older than the image now.
+	if v := ReadRelease(a.appDir()); v != "" && !Newer(v, m.Version) {
+		_ = a.emptyApp()
+	}
+	a.replaceSelf(ctx, self, next, im.pinned())
+	return nil
+}
+
+// backToContainer puts the old server back, with its database.
+func (a *Applier) backToContainer(ctx context.Context, oldID, newID, name string) error {
+	d := a.docker
+	if newID != "" {
+		_ = d.stop(ctx, newID, stopTimeout)
+		if err := d.remove(ctx, newID); err != nil {
+			return err
+		}
+	}
+	if err := d.rename(ctx, oldID, name); err != nil {
+		return err
+	}
+	if err := a.restoreDB(); err != nil {
+		return err
+	}
+	if err := d.start(ctx, oldID); err != nil {
+		return err
+	}
+	return a.Healthy(ctx, a.Version)
+}
+
+// replaceSelf starts an updater on the new image, which then removes this one
+// (takeOver). If it does not start, this one stays.
+func (a *Applier) replaceSelf(ctx context.Context, self container, next image, pinned string) {
+	if self.Image == next.ID {
+		return
+	}
+	prev, err := a.docker.image(ctx, self.Image)
+	if err != nil {
+		return
+	}
+	name := strings.TrimPrefix(self.Name, "/")
+	id, err := a.remake(ctx, self, prev, next, pinned, name+"-next", []string{replacesEnv + "=" + self.ID})
+	if err == nil {
+		err = a.docker.start(ctx, id)
+	}
+	if err != nil && id != "" {
+		_ = a.docker.remove(ctx, id)
+	}
+}
+
+// takeOver is the start of an updater made by replaceSelf: the old one goes,
+// and this one takes its name.
+func (a *Applier) takeOver(ctx context.Context, logf func(string, ...any)) {
+	old := os.Getenv(replacesEnv)
+	if a.docker == nil || old == "" {
+		return
+	}
+	self, err := a.docker.inspect(ctx, a.self)
+	if err != nil || !strings.HasSuffix(self.Name, "-next") {
+		return
+	}
+	if c, err := a.docker.inspect(ctx, old); err == nil && c.ID != self.ID {
+		_ = a.docker.stop(ctx, c.ID, 10*time.Second)
+		if err := a.docker.remove(ctx, c.ID); err != nil {
+			logf("update-agent: the previous updater stays: %v", err)
+			return
+		}
+	}
+	if err := a.docker.rename(ctx, self.ID, strings.TrimSuffix(strings.TrimPrefix(self.Name, "/"), "-next")); err != nil {
+		logf("update-agent: %v", err)
+	}
+}
+
+// remake creates a container like c on another image. What c had from its
+// old image (environment, command, labels…) is left to the new image's own.
+func (a *Applier) remake(ctx context.Context, c container, prev, next image, pinned, name string, env []string) (string, error) {
+	var cfg, was map[string]any
+	if err := json.Unmarshal(c.Config, &cfg); err != nil {
+		return "", err
+	}
+	if err := json.Unmarshal(prev.Config, &was); err != nil {
+		was = map[string]any{}
+	}
+	keepOwn(cfg, was)
+	delete(cfg, "Hostname")
+	cfg["Image"] = pinned
+	e, _ := cfg["Env"].([]any)
+	e = slices.DeleteFunc(e, func(v any) bool { s, _ := v.(string); return strings.HasPrefix(s, replacesEnv+"=") })
+	for _, s := range env {
+		e = append(e, s)
+	}
+	cfg["Env"] = e
+	var host map[string]any
+	if err := json.Unmarshal(c.HostConfig, &host); err != nil {
+		return "", err
+	}
+	cfg["HostConfig"] = host
+	mode, _ := host["NetworkMode"].(string)
+	var first string
+	if _, ok := c.NetworkSettings.Networks[mode]; ok {
+		first = mode
+	}
+	if first != "" {
+		cfg["NetworkingConfig"] = map[string]any{"EndpointsConfig": map[string]any{first: endpoint(c.NetworkSettings.Networks[first], c.ID)}}
+	}
+	id, err := a.docker.create(ctx, name, cfg)
+	if err != nil {
+		return "", err
+	}
+	for n, ep := range c.NetworkSettings.Networks {
+		if n == first {
+			continue
+		}
+		if err := a.docker.connect(ctx, n, id, endpoint(ep, c.ID)); err != nil {
+			_ = a.docker.remove(ctx, id)
+			return "", err
+		}
+	}
+	return id, nil
+}
+
+// keepOwn removes from a container's configuration what is the same as its
+// image's: the new image then brings its own.
+func keepOwn(cfg, image map[string]any) {
+	for _, k := range []string{"Cmd", "Entrypoint", "WorkingDir", "User", "Healthcheck", "StopSignal", "Shell", "OnBuild"} {
+		if v, ok := cfg[k]; ok && jsonEqual(v, image[k]) {
+			delete(cfg, k)
+		}
+	}
+	if env, ok := cfg["Env"].([]any); ok {
+		base, _ := image["Env"].([]any)
+		cfg["Env"] = slices.DeleteFunc(env, func(v any) bool { return slices.Contains(base, v) })
+	}
+	if labels, ok := cfg["Labels"].(map[string]any); ok {
+		base, _ := image["Labels"].(map[string]any)
+		for k, v := range labels {
+			if bv, ok := base[k]; ok && bv == v {
+				delete(labels, k)
+			}
+		}
+	}
+}
+
+func jsonEqual(a, b any) bool {
+	x, err1 := json.Marshal(a)
+	y, err2 := json.Marshal(b)
+	return err1 == nil && err2 == nil && string(x) == string(y)
+}
+
+// endpoint keeps what was chosen for a network, not what Docker assigned.
+func endpoint(raw json.RawMessage, oldID string) map[string]any {
+	var ep map[string]any
+	if json.Unmarshal(raw, &ep) != nil {
+		return map[string]any{}
+	}
+	out := map[string]any{}
+	for _, k := range []string{"IPAMConfig", "Links", "DriverOpts"} {
+		if v, ok := ep[k]; ok && v != nil {
+			out[k] = v
+		}
+	}
+	if al, ok := ep["Aliases"].([]any); ok {
+		al = slices.DeleteFunc(al, func(v any) bool { s, _ := v.(string); return s != "" && strings.HasPrefix(oldID, s) })
+		out["Aliases"] = al
+	}
+	return out
+}
+
+func configImage(raw json.RawMessage) string {
+	var cfg struct {
+		Image string `json:"Image"`
+	}
+	_ = json.Unmarshal(raw, &cfg)
+	return cfg.Image
+}
+
+// tagOf splits "repo:tag", and refuses an image named by id or digest.
+func tagOf(name string) (repo, tag string, ok bool) {
+	if name == "" || strings.Contains(name, "@") || strings.HasPrefix(name, "sha256:") {
+		return "", "", false
+	}
+	i := strings.LastIndexByte(name, ':')
+	if i < 0 || strings.Contains(name[i:], "/") {
+		return name, "latest", true
+	}
+	return name[:i], name[i+1:], true
+}
+
+// makeFolder creates the updates folder, the server's own, when the server
+// has not yet: it does only once it installs something.
+func (a *Applier) makeFolder() {
+	data, err := os.OpenRoot(a.DataDir)
+	if err != nil {
+		return
+	}
+	defer data.Close()
+	if _, err := data.Lstat(FolderName); err == nil {
+		return
+	}
+	if data.Mkdir(FolderName, 0o750) != nil {
+		return
+	}
+	_ = a.chown(data, FolderName)
+}
+
+// healthyWhileRunning waits for the server to answer in version, and gives up
+// as soon as its container has stopped: no need to wait minutes for a server
+// that ended at once.
+func (a *Applier) healthyWhileRunning(ctx context.Context, id, version string) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		down := 0
+		for ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+			// Stopped, or brought back by the restart policy: either way it
+			// ended, and a server that ends at its start will not answer.
+			c, err := a.docker.inspect(ctx, id)
+			if err == nil && (!c.State.Running || c.State.Restarting || c.RestartCount > 0) {
+				down++
+			} else {
+				down = 0
+			}
+			if down >= 2 {
+				cancel(errors.New("updates: the new server's container stopped"))
+				return
+			}
+		}
+	}()
+	err := a.Healthy(ctx, version)
+	if cause := context.Cause(ctx); err != nil && cause != nil && !errors.Is(cause, context.Canceled) {
+		return cause
+	}
+	return err
+}
