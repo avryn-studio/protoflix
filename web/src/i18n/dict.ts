@@ -18,8 +18,11 @@ export type Dict = typeof fr & FrConsole
  */
 const dictionaries: Partial<Record<Locale, Dict>> = { fr: fr as Dict }
 const loaders: Record<Exclude<Locale, 'fr'>, () => Promise<Dict>> = {
-  // Two chunks fetched together, each within the chunk budget: the whole language is there at once.
-  en: () => Promise.all([import('./en'), import('./en/console')]).then(([m, c]) => ({ ...m.en, ...c.enConsole }) as Dict),
+  // Chunks fetched together, each within the chunk budget: the whole language is there at once.
+  en: () =>
+    Promise.all([import('./en'), import('./en/console'), import('./en/serverModules')]).then(
+      ([m, c, x]) => ({ ...m.en, ...c.enConsole, server: { ...c.enConsole.server, ...x.default } }) as Dict,
+    ),
 }
 
 /** Namespaces that are not there until the console's text is fetched (migration too, read only under /admin: left out to spare the first load). */
@@ -28,8 +31,9 @@ let consoleText: Promise<void> | null = null
 
 /** Fetches the console's French text, once (awaited by the /admin route before it renders). */
 export function loadConsoleText() {
-  consoleText ??= import('./fr/console').then((m) => {
-    Object.assign(fr, m.frConsole)
+  // Two chunks, each within the page budget: the modules' and the studio's text apart.
+  consoleText ??= Promise.all([import('./fr/console'), import('./fr/serverModules')]).then(([m, x]) => {
+    Object.assign(fr, m.frConsole, { server: { ...m.frConsole.server, ...x.default } })
   })
   return consoleText
 }

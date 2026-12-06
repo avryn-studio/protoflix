@@ -13,9 +13,13 @@ import ui from './ui'
 import type manage from './manage'
 import type server from './server'
 import type migration from './migration'
+import type serverModules from './serverModules'
 
 /** What every page reads: in the first load. */
 export const fr = { common, units, errors, shell, auth, account, catalog, title, player, tv, downloads, ui }
 
-/** The management console's text (manage, server): its own chunk, fetched on entering /admin (dict.ts). */
-export type FrConsole = { manage: typeof manage; server: typeof server; migration: typeof migration }
+/**
+ * The management console's text (manage, server): two chunks of their own, fetched together on
+ * entering /admin (dict.ts); `server` is server.ts and serverModules.ts (the modules and the studio).
+ */
+export type FrConsole = { manage: typeof manage; server: typeof server & typeof serverModules; migration: typeof migration }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { t, useLocale } from '../../../i18n'
@@ -13,7 +13,6 @@ import { Dialog } from '../../../design/primitives/Dialog'
 import { useModuleStore } from '../../../lib/moduleStore'
 import type { ModuleOffer } from '../../../lib/moduleStore'
 import { PageHeader } from '../ui'
-import { Canvas } from './Canvas'
 import { SplitPane } from './SplitPane'
 import { shapesOf, typeLabel } from './pins'
 import { arrange, arrangeByEvent } from './layout'
@@ -26,12 +25,7 @@ import { Palette, Structure } from './Palette'
 import { studioApi } from './api'
 import type { Check, Manifest } from './api'
 import { withCapabilities } from './capabilities'
-import { TrialDrawer } from './TrialDrawer'
-import { SubmitDialog } from './SubmitDialog'
-import { ModuleForm } from './ModuleForm'
 import { ModuleSummary } from './ModuleSummary'
-import { Drafts } from './Drafts'
-import { Designer } from './screens/Designer'
 import { KINDS, withEngineFormat, withScreens } from './screens/tree'
 import { takeOver } from './screens/fromLogic'
 import { CheckPill, MenuButton, SaveState } from './Toolbar'
@@ -61,6 +55,14 @@ import {
 import type { Card, Graph, GraphNode, History, NodeInfo, Scope, Screen, WidgetSpec } from './model'
 import type { TrialStep } from './TrialDrawer'
 import styles from './Studio.module.css'
+
+// Each its own chunk, fetched when shown: the studio's chunk stays within the page budget.
+const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
+const ModuleForm = lazy(() => import('./ModuleForm').then((m) => ({ default: m.ModuleForm })))
+const Drafts = lazy(() => import('./Drafts').then((m) => ({ default: m.Drafts })))
+const Designer = lazy(() => import('./screens/Designer').then((m) => ({ default: m.Designer })))
+const TrialDrawer = lazy(() => import('./TrialDrawer').then((m) => ({ default: m.TrialDrawer })))
+const SubmitDialog = lazy(() => import('./SubmitDialog').then((m) => ({ default: m.SubmitDialog })))
 
 
 type Doc = { manifest: Manifest; graph: Graph }
@@ -225,7 +227,9 @@ export function StudioPage() {
   return id ? (
     <Editor key={id} id={id} tidy={tidy} onTidied={() => setParams({ vue: 'studio', brouillon: id }, { replace: true })} onClose={() => setParams({ vue: 'studio' }, { replace: true })} />
   ) : (
-    <Drafts onOpen={(d, fromExample) => setParams(fromExample ? { vue: 'studio', brouillon: d, ranger: '1' } : { vue: 'studio', brouillon: d })} />
+    <Suspense fallback={null}>
+      <Drafts onOpen={(d, fromExample) => setParams(fromExample ? { vue: 'studio', brouillon: d, ranger: '1' } : { vue: 'studio', brouillon: d })} />
+    </Suspense>
   )
 }
 
@@ -769,60 +773,64 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
       )}
 
       {mode === 'screens' && (
-        <Designer
-          manifest={present.manifest}
-          graph={present.graph}
-          settings={trialSettings}
-          onTakeOver={(surface) => {
-            const typeOf = (node: string, pin: string) => check?.nodes['']?.[node]?.outputs.find((o) => o.name === pin)?.type
-            const r = takeOver(present.graph, surface, widgets, typeOf)
-            if ('why' in r) {
-              setNotice(ts.designer.takeOverFailed)
-              return
+        <Suspense fallback={null}>
+          <Designer
+            manifest={present.manifest}
+            graph={present.graph}
+            settings={trialSettings}
+            onTakeOver={(surface) => {
+              const typeOf = (node: string, pin: string) => check?.nodes['']?.[node]?.outputs.find((o) => o.name === pin)?.type
+              const r = takeOver(present.graph, surface, widgets, typeOf)
+              if ('why' in r) {
+                setNotice(ts.designer.takeOverFailed)
+                return
+              }
+              const graph = withScreens(r.graph, r.graph.screens ?? {})
+              edit((d) => ({ graph, manifest: withEngineFormat(d.manifest, graph) }))
+              setInfo(ts.designer.takenOver(r.widgets, r.values))
+              setTimeout(() => setInfo(''), 9000)
+            }}
+            onTry={() => {
+              setLayout({ trialOpen: true })
+              setForce((n) => n + 1)
+            }}
+            screens={present.graph.screens ?? {}}
+            specs={widgets}
+            locale={locale}
+            draft={id}
+            assets={assets}
+            inLogic={new Set(inLogic)}
+            logicFor={new Set(present.graph.nodes.filter((n) => n.card === KINDS.render).map((n) => String(n.config?.surface)))}
+            handled={new Set(present.graph.nodes.filter((n) => n.card === KINDS.action).map((n) => `${n.config?.surface}.${n.config?.action}`))}
+            faulty={check?.error?.screen && check.error.widget ? { screen: check.error.screen, widget: check.error.widget } : undefined}
+            leftOpen={layout.leftOpen}
+            rightOpen={layout.rightOpen}
+            assetUrl={(name) => `/api/v1/admin/blueprints/drafts/${encodeURIComponent(id)}/assets/${encodeURIComponent(name)}`}
+            onChange={(screens: Record<string, Screen>) =>
+              edit((d) => {
+                const graph = withScreens(d.graph, screens)
+                return { graph, manifest: withEngineFormat(d.manifest, graph) }
+              })
             }
-            const graph = withScreens(r.graph, r.graph.screens ?? {})
-            edit((d) => ({ graph, manifest: withEngineFormat(d.manifest, graph) }))
-            setInfo(ts.designer.takenOver(r.widgets, r.values))
-            setTimeout(() => setInfo(''), 9000)
-          }}
-          onTry={() => {
-            setLayout({ trialOpen: true })
-            setForce((n) => n + 1)
-          }}
-          screens={present.graph.screens ?? {}}
-          specs={widgets}
-          locale={locale}
-          draft={id}
-          assets={assets}
-          inLogic={new Set(inLogic)}
-          logicFor={new Set(present.graph.nodes.filter((n) => n.card === KINDS.render).map((n) => String(n.config?.surface)))}
-          handled={new Set(present.graph.nodes.filter((n) => n.card === KINDS.action).map((n) => `${n.config?.surface}.${n.config?.action}`))}
-          faulty={check?.error?.screen && check.error.widget ? { screen: check.error.screen, widget: check.error.widget } : undefined}
-          leftOpen={layout.leftOpen}
-          rightOpen={layout.rightOpen}
-          assetUrl={(name) => `/api/v1/admin/blueprints/drafts/${encodeURIComponent(id)}/assets/${encodeURIComponent(name)}`}
-          onChange={(screens: Record<string, Screen>) =>
-            edit((d) => {
-              const graph = withScreens(d.graph, screens)
-              return { graph, manifest: withEngineFormat(d.manifest, graph) }
-            })
-          }
-          onLogic={openLogic}
-          onHandler={addHandler}
-          onScreen={setDesignSurface}
-          onManifest={(m) => edit((d) => ({ ...d, manifest: m }))}
-          onRemoveScreen={(name) =>
-            edit((d) => {
-              const screens = { ...(d.graph.screens ?? {}) }
-              delete screens[name]
-              return { graph: withScreens(d.graph, screens), manifest: { ...d.manifest, surfaces: (d.manifest.surfaces ?? []).filter((x) => x.name !== name) } }
-            })
-          }
-        />
+            onLogic={openLogic}
+            onHandler={addHandler}
+            onScreen={setDesignSurface}
+            onManifest={(m) => edit((d) => ({ ...d, manifest: m }))}
+            onRemoveScreen={(name) =>
+              edit((d) => {
+                const screens = { ...(d.graph.screens ?? {}) }
+                delete screens[name]
+                return { graph: withScreens(d.graph, screens), manifest: { ...d.manifest, surfaces: (d.manifest.surfaces ?? []).filter((x) => x.name !== name) } }
+              })
+            }
+          />
+        </Suspense>
       )}
       {mode === 'module' && (
         <ModulePage>
-          <ModuleForm draft={id} manifest={present.manifest} check={check} onChange={(m) => edit((d) => ({ ...d, manifest: m }))} onAssets={() => setAssetsRound((n) => n + 1)} />
+          <Suspense fallback={null}>
+            <ModuleForm draft={id} manifest={present.manifest} check={check} onChange={(m) => edit((d) => ({ ...d, manifest: m }))} onAssets={() => setAssetsRound((n) => n + 1)} />
+          </Suspense>
         </ModulePage>
       )}
       <div
@@ -846,76 +854,78 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
             <PanelHandle side="left" width={layout.left} onWidth={(w) => setLayout({ left: w })} />
           </>
         )}
-        <Canvas
-          scope={scope}
-          infos={infos}
-          cards={byKind}
-          locale={locale}
-          selected={selected}
-          pending={pending}
-          current={step && (step.function ?? '') === fn ? step.node : null}
-          values={values}
-          focus={focus}
-          arranged={arranged}
-          catalogue={logicCards}
-          inFunction={fn !== ''}
-          docs={docs}
-          explainError={(err) => explain(err, namer(fn))}
-          stops={stops}
-          canPaste={canPaste}
-          onAdd={addAt}
-          onDuplicate={duplicate}
-          onMoveMany={(places) => editScope((sc) => ({ ...sc, nodes: sc.nodes.map((n) => (places[n.id] ? { ...n, at: places[n.id] } : n)) }))}
-          onRemoveMany={(ids) => {
-            editScope((sc) => removeNodes(sc, new Set(ids)))
-            setSelected(null)
-          }}
-          onDuplicateMany={(ids) => editScope((sc) => duplicateMany(sc, ids))}
-          onEdit={(change) => editScope(change)}
-          onCopy={copy}
-          onPaste={(at) => paste(at ?? undefined)}
-          onDetach={(id) => editScope((sc) => ({ ...sc, links: sc.links.filter((l) => pinOf(l.from).node !== id && pinOf(l.to).node !== id) }))}
-          onToggleStop={(id) => {
-            const next = new Set(stops)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            setStops(next)
-          }}
-          onComment={(id) => {
-            setSelected(id)
-            setTab('card')
-            setTimeout(() => document.querySelector<HTMLTextAreaElement>('[data-comment]')?.focus(), 50)
-          }}
-          onTidy={tidy}
-          onExtract={(ids) => {
-            const typeOf = (node: string, pin: string) => check?.nodes[fn]?.[node]?.outputs.find((o) => o.name === pin)?.type
-            const r = extractFunction(present.graph, fn, ids, typeOf)
-            if ('why' in r) {
-              setNotice(ts.extract[r.why])
-              setTimeout(() => setNotice(''), 9000)
-              return
-            }
-            edit((d) => ({ ...d, graph: r.graph }))
-            setSelected(r.call)
-            setInfo(ts.extract.done(ids.length, r.name))
-            setTimeout(() => setInfo(''), 9000)
-          }}
-          onSelect={(n) => {
-            setSelected(n)
-            if (n) setTab('card')
-          }}
-          onPending={setPending}
-          onConnect={(from, to, exec) => {
-            editScope((s) => connect(s, from, to, exec))
-            setPending(null)
-          }}
-          onUnlink={(to) => editScope((s) => ({ ...s, links: s.links.filter((l) => l.to !== to) }))}
-          onMove={(n, at) => editScope((s) => moveNode(s, n, at))}
-          onRemove={(n) => {
-            editScope((s) => removeNodes(s, new Set([n])))
-            setSelected(null)
-          }}
-        />
+        <Suspense fallback={null}>
+          <Canvas
+            scope={scope}
+            infos={infos}
+            cards={byKind}
+            locale={locale}
+            selected={selected}
+            pending={pending}
+            current={step && (step.function ?? '') === fn ? step.node : null}
+            values={values}
+            focus={focus}
+            arranged={arranged}
+            catalogue={logicCards}
+            inFunction={fn !== ''}
+            docs={docs}
+            explainError={(err) => explain(err, namer(fn))}
+            stops={stops}
+            canPaste={canPaste}
+            onAdd={addAt}
+            onDuplicate={duplicate}
+            onMoveMany={(places) => editScope((sc) => ({ ...sc, nodes: sc.nodes.map((n) => (places[n.id] ? { ...n, at: places[n.id] } : n)) }))}
+            onRemoveMany={(ids) => {
+              editScope((sc) => removeNodes(sc, new Set(ids)))
+              setSelected(null)
+            }}
+            onDuplicateMany={(ids) => editScope((sc) => duplicateMany(sc, ids))}
+            onEdit={(change) => editScope(change)}
+            onCopy={copy}
+            onPaste={(at) => paste(at ?? undefined)}
+            onDetach={(id) => editScope((sc) => ({ ...sc, links: sc.links.filter((l) => pinOf(l.from).node !== id && pinOf(l.to).node !== id) }))}
+            onToggleStop={(id) => {
+              const next = new Set(stops)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              setStops(next)
+            }}
+            onComment={(id) => {
+              setSelected(id)
+              setTab('card')
+              setTimeout(() => document.querySelector<HTMLTextAreaElement>('[data-comment]')?.focus(), 50)
+            }}
+            onTidy={tidy}
+            onExtract={(ids) => {
+              const typeOf = (node: string, pin: string) => check?.nodes[fn]?.[node]?.outputs.find((o) => o.name === pin)?.type
+              const r = extractFunction(present.graph, fn, ids, typeOf)
+              if ('why' in r) {
+                setNotice(ts.extract[r.why])
+                setTimeout(() => setNotice(''), 9000)
+                return
+              }
+              edit((d) => ({ ...d, graph: r.graph }))
+              setSelected(r.call)
+              setInfo(ts.extract.done(ids.length, r.name))
+              setTimeout(() => setInfo(''), 9000)
+            }}
+            onSelect={(n) => {
+              setSelected(n)
+              if (n) setTab('card')
+            }}
+            onPending={setPending}
+            onConnect={(from, to, exec) => {
+              editScope((s) => connect(s, from, to, exec))
+              setPending(null)
+            }}
+            onUnlink={(to) => editScope((s) => ({ ...s, links: s.links.filter((l) => l.to !== to) }))}
+            onMove={(n, at) => editScope((s) => moveNode(s, n, at))}
+            onRemove={(n) => {
+              editScope((s) => removeNodes(s, new Set([n])))
+              setSelected(null)
+            }}
+          />
+        </Suspense>
         {layout.rightOpen && <PanelHandle side="right" width={layout.right} onWidth={(w) => setLayout({ right: w })} />}
         <aside className={styles.right} hidden={!layout.rightOpen}>
           <div className={styles.panel}>
@@ -967,36 +977,42 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
       </div>
 
       {layout.trialOpen && (
-        <TrialDrawer
-          draft={id}
-          manifest={present.manifest}
-          graph={present.graph}
-          settings={trialSettings}
-          onSettings={(st) => {
-            setTrialSettings(st)
-            const secret = new Set((present.manifest.settings ?? []).filter((x) => x.type === 'secret').map((x) => x.key))
-            writeTrial(id, Object.fromEntries(Object.entries(st).filter(([k]) => !secret.has(k))))
-          }}
-          surface={designSurface ?? present.manifest.surfaces?.[0]?.name}
-          force={force}
-          stops={stops}
-          onStep={(st) => {
-            setStep(st)
-            if (st) {
-              setMode('logic')
-              setFn(st.function ?? '')
-              setSelected(null)
-              setFocus((f) => ({ id: st.node, round: (f?.round ?? 0) + 1 }))
-            }
-          }}
-          eventLabel={eventName}
-          cardLabel={(k) => label(byKind[k]?.label, locale) || k}
-          height={layout.trial}
-          onHeight={(h) => setLayout({ trial: h })}
-          onClose={() => setLayout({ trialOpen: false })}
-        />
+        <Suspense fallback={null}>
+          <TrialDrawer
+            draft={id}
+            manifest={present.manifest}
+            graph={present.graph}
+            settings={trialSettings}
+            onSettings={(st) => {
+              setTrialSettings(st)
+              const secret = new Set((present.manifest.settings ?? []).filter((x) => x.type === 'secret').map((x) => x.key))
+              writeTrial(id, Object.fromEntries(Object.entries(st).filter(([k]) => !secret.has(k))))
+            }}
+            surface={designSurface ?? present.manifest.surfaces?.[0]?.name}
+            force={force}
+            stops={stops}
+            onStep={(st) => {
+              setStep(st)
+              if (st) {
+                setMode('logic')
+                setFn(st.function ?? '')
+                setSelected(null)
+                setFocus((f) => ({ id: st.node, round: (f?.round ?? 0) + 1 }))
+              }
+            }}
+            eventLabel={eventName}
+            cardLabel={(k) => label(byKind[k]?.label, locale) || k}
+            height={layout.trial}
+            onHeight={(h) => setLayout({ trial: h })}
+            onClose={() => setLayout({ trialOpen: false })}
+          />
+        </Suspense>
       )}
-      {submitting && <SubmitDialog draft={id} onClose={() => setSubmitting(false)} />}
+      {submitting && (
+        <Suspense fallback={null}>
+          <SubmitDialog draft={id} onClose={() => setSubmitting(false)} />
+        </Suspense>
+      )}
       {offer && (
         <Dialog label={ts.confirm.title(offer.name)} onClose={() => setOffer(null)}>
           <div className={styles.confirm}>

@@ -29,12 +29,10 @@ const BUDGET = {
 }
 /**
  * Chunks allowed over the page budget: hls.js (full and light), only loaded by
- * the player and live TV; and, for the administrators only, the management
- * console's text (i18n/<lang>/console.ts, about 38 kB gzip, fetched on
- * entering /admin) and the graph studio (StudioPage, about 60 kB), loaded when
- * it is opened.
+ * the player and live TV. The console's text and the graph studio are split
+ * to fit (i18n/<lang>/serverModules.ts apart, the studio's panels lazy).
  */
-const EXEMPT = [/^hls[.-]/, /^console-/, /^StudioPage-/]
+const EXEMPT = [/^hls[.-]/]
 
 const html = readFileSync(join(dist, 'index.html'), 'utf8')
 const first = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1])
