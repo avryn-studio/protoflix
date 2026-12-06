@@ -1,45 +1,82 @@
-# ProtoFlix
+<p align="center">
+  <a href="https://protoflix.club"><img src="https://protoflix.club/og/en/accueil.png" alt="ProtoFlix: played as is. Otherwise, we tell you why." width="720"></a>
+</p>
 
-Serveur multimédia propriétaire et auto-hébergé, avec ses clients, pour un usage personnel et non commercial. Vision produit : [`PRODUCT.md`](PRODUCT.md). Brief d'architecture : [`PROMPT_ARCHITECTURE_BACKEND_MEDIA_PLATFORM.md`](PROMPT_ARCHITECTURE_BACKEND_MEDIA_PLATFORM.md).
+<h1 align="center">ProtoFlix</h1>
 
-## État (2026-11-05)
+<p align="center">
+  A free, self-hosted media server, with its own apps for the browser, Android TV and phones.<br>
+  <a href="https://protoflix.club/en/"><b>Website</b></a> ·
+  <a href="https://protoflix.club/en/install/">Install</a> ·
+  <a href="https://protoflix.club/en/docs/">Docs</a> ·
+  <a href="https://protoflix.club/en/bench/">Benchmarks</a> ·
+  <a href="https://protoflix.club/en/support/">Support the project</a> ·
+  <a href="#en-français">Français</a>
+</p>
 
-| Partie | État |
+---
+
+Media servers can play almost anything. They rarely say how, and never what they gave up along the way. ProtoFlix plays your films, shows and music **as they are**, and when it has to convert something, the playback plan tells you **why**: an audio track, a container, an image-based subtitle.
+
+- **Every playback is explained.** Direct play first; any conversion is a visible line in the plan, never a silent re-encode.
+- **Your library never loses anything silently.** A sleeping disk or an unplugged cable does not make a title or its watch history vanish.
+- **Figures are measured, not claimed.** Hardware support comes from real machines (Intel N100 and UHD, AMD Radeon, Nvidia RTX, a Pixel 6), with the protocol published.
+- **One contract for every screen.** The web app, the Android TV app and the phone app follow the same API and the same playback rules.
+- **Nothing leaves your server without your yes.** No account with us, no telemetry, no ads.
+- **Signed, sandboxed modules** add what is missing (live TV, downloads, music) without touching the core.
+- **Coming from Jellyfin or Emby?** ProtoFlix picks up what each person has watched, where they stopped and their favourites, after a dry-run preview. Both servers can run side by side.
+
+## Install
+
+ProtoFlix runs on a recent Linux (Debian 12 and 13, Ubuntu 24.04 and later), on x86-64 or ARM64, as a `.deb` package, an archive, or with Docker. It brings its own FFmpeg build and updates itself, signed by the project's keys.
+
+```bash
+wget https://protoflix.club/compose.yaml
+docker compose up -d
+```
+
+Then open `http://<your-server>:8097`. Every system, with its exact commands and what was tried on it: **[protoflix.club/en/install](https://protoflix.club/en/install/)**.
+
+| Hardware | Acceleration |
 |---|---|
-| Client web (`web/`) | Design avancé, sur données factices |
-| Architecture (`docs/`) | Dossier de cadrage, première version : 18 ADR, contrat OpenAPI préliminaire |
-| Serveur (`server/`) | **Squelette uniquement** : configuration, cycle de vie, `/livez`, `/readyz`, `/api/v1/server/info` |
-| Lecture, transcodage, catalogue, comptes | Planifiés, non implémentés |
+| Intel integrated graphics | VAAPI, QSV |
+| AMD graphics | VAAPI |
+| Nvidia | NVENC |
+| No graphics card | CPU, always available |
 
-Aucune capacité média (codec, HDR, accélération matérielle) n'est déclarée prise en charge à ce stade.
-
-## Organisation
+## Repository
 
 ```text
-api/openapi.yaml   contrat d'API partagé par le serveur et tous les clients
-server/            backend Go (binaire unique « protoflix »)
-web/               client web React
-apps/              applications natives en Kotlin : core/ (partagé), tv/ (Android TV), mobile/ et mobile-android/ (ADR 0033)
-deploy/            systemd, Docker Compose
-docs/              architecture, ADR, API, média, sécurité, exploitation, tests
+server/      the Go server (single binary "protoflix")
+web/         the React web app
+apps/        native Kotlin apps: core/ (shared), tv/ (Android TV), mobile/ and mobile-android/
+engine/      ProtoFlix's FFmpeg build and its patches (also at avryn-studio/protoflix-ffmpeg)
+api/         the OpenAPI contract shared by the server and every client
+deploy/      packages, systemd units, Docker
+docs/        architecture, ADRs, guides, security, operations, benchmarks
 ```
 
-Point d'entrée de la documentation : [`docs/architecture/README.md`](docs/architecture/README.md).
+Developing locally needs Go 1.27 and Node 22: `cd server && go run ./cmd/protoflix serve`, then `npm --prefix web run dev`. Start with [`docs/architecture/README.md`](docs/architecture/README.md).
 
-## Démarrage local
+## How it is made
 
-Prérequis : Go 1.27, Node 22. FFmpeg n'est pas encore nécessaire. La base de données est un fichier SQLite embarqué (ADR 0019) : rien à installer.
-
-```bash
-cd server && go run ./cmd/protoflix serve
-```
-
-```bash
-npm --prefix web run dev
-```
-
-Le serveur écoute sur `http://127.0.0.1:8096` et le client web sur `http://localhost:5173`.
+ProtoFlix is built by one developer at [AVRYN](https://avryn.studio), an independent studio in France. A large part of the code is written with Claude, Anthropic's AI model, used as a development tool; nothing ships without being tried on real hardware and reviewed by hand. More on [the Why page](https://protoflix.club/en/why/).
 
 ## Licence
 
-Propriétaire, texte à définir. Les visuels de `web/public/media/` proviennent de TMDB et servent **uniquement au développement local**.
+ProtoFlix is free software under the **GNU Affero General Public License v3** ([`LICENSE`](LICENSE)). You may use, study, modify and share it; any modified version, including one offered as an online service, must publish its code under the same licence. There is no copyright assignment: ProtoFlix cannot be closed again, by anyone, its author included.
+
+- The FFmpeg patches (`engine/ffmpeg/patches/`, mirrored at [avryn-studio/protoflix-ffmpeg](https://github.com/avryn-studio/protoflix-ffmpeg)) follow FFmpeg's licence (LGPL 2.1 or later, GPL when built with x264). Fonts keep theirs (SIL OFL). The Blender Foundation films used in the demo are under Creative Commons Attribution.
+- The licence covers the code, not the name and logo: a modified version must use another name, and cannot present itself as the official updates or module repository, which are signed by the project's keys.
+
+ProtoFlix is free and stays free. If it is useful to you, [a donation](https://protoflix.club/en/support/) helps pay for its servers.
+
+---
+
+## En français
+
+ProtoFlix est un serveur multimédia libre et auto-hébergé, avec ses applications pour le navigateur, la TV Android et le téléphone. Il lit vos films, séries et musique **tels quels**, et quand il doit convertir, le plan de lecture dit **pourquoi**. Gratuit pour toujours : sans abonnement, sans publicité, rien de chez vous ne part chez nous.
+
+- Le site : **[protoflix.club](https://protoflix.club)**, l'installation : [protoflix.club/installer](https://protoflix.club/installer/), la documentation : [protoflix.club/docs](https://protoflix.club/docs/).
+- Licence **AGPL-3.0**, sans cession de droits : une fois publié, ProtoFlix ne peut plus être refermé. Les correctifs de FFmpeg gardent la licence de FFmpeg ; le nom et le logo ne sont pas couverts par la licence.
+- Fait par [AVRYN](https://avryn.studio), studio indépendant en Aveyron, en grande partie avec Claude, le modèle d'IA d'Anthropic. Pour aider : [soutenir le projet](https://protoflix.club/soutenir/).

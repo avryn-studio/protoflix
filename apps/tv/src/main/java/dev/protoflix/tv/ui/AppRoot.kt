@@ -41,6 +41,7 @@ import dev.protoflix.tv.app
 import dev.protoflix.tv.data.AppUpdate
 import dev.protoflix.tv.data.ModuleSurfaces
 import dev.protoflix.tv.data.ServerModules
+import dev.protoflix.tv.data.Trust
 import dev.protoflix.tv.ui.design.BrandMark
 import dev.protoflix.tv.ui.design.Effects
 import dev.protoflix.tv.ui.design.EffectsPolicy
@@ -61,6 +62,7 @@ import dev.protoflix.tv.ui.screens.YouTubePageScreen
 import dev.protoflix.tv.ui.screens.YouTubeScreen
 import dev.protoflix.tv.ui.screens.YouTubeSearchScreen
 import dev.protoflix.tv.ui.screens.BrowseScreen
+import dev.protoflix.tv.ui.screens.ServerChangedScreen
 import dev.protoflix.tv.ui.screens.ConnectScreen
 import dev.protoflix.tv.ui.screens.HomeScreen
 import dev.protoflix.tv.ui.screens.LiveScreen
@@ -118,6 +120,7 @@ fun AppRoot() {
     val look = remember { Look(context) }
     val session = context.app.session
     val nav = remember { Nav() }
+    val guard = context.app.guard
 
     // The whole app is drawn in 1920×1080 units: a value in the code is a pixel of a Full HD picture,
     // whatever the set reports (Full HD, 4K, or a density its maker picked).
@@ -145,8 +148,13 @@ fun AppRoot() {
         Box(Modifier.fillMaxSize().background(Tok.Bg)) {
             when {
                 session.server == null -> ConnectScreen()
+                // Another key at the address (audit V1, 6.6): nothing is sent, the viewer chooses.
+                guard.trust == Trust.Changed -> ServerChangedScreen()
                 session.token == null -> LoginScreen()
-                else -> Signed()
+                // The first check of this run, a few tens of ms: the home screen does not ask for its rows before it.
+                !guard.settled -> Unit
+                // Keyed on the address: a server followed to a new one (ServerGuard) is asked there from scratch.
+                else -> androidx.compose.runtime.key(session.server) { Signed() }
             }
             // Signing in, its codes, the private space and what was opened from it stay out of captures.
             if (session.token == null || nav.stack.any { it.screen == Screen.MyLibrary || it.screen is Screen.Photo }) SecureWindow()

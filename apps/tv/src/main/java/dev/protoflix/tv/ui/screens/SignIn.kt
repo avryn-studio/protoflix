@@ -424,3 +424,22 @@ private fun AccountFace(account: DeviceAccount?, default: Boolean, onClick: () -
         T(account?.display_name ?: stringResource(R.string.login_other), Type.Label, Tok.TextSecondary, maxLines = 1)
     }
 }
+
+/**
+ * Another key answers at the remembered address (audit V1, 6.6): the TV sent it nothing, neither its session nor a
+ * password. Trying again, signing in again (the server was reinstalled: its new key is pinned), or forgetting it.
+ */
+@Composable
+fun ServerChangedScreen() {
+    val session = LocalSession.current
+    val guard = LocalContext.current.app.guard
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    SignInFrame(stringResource(R.string.server_changed_title), stringResource(R.string.server_changed_detail, session.server?.substringAfter("://").orEmpty())) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Button(stringResource(R.string.server_changed_retry), Modifier.focusRequester(first), kind = ButtonKind.Contrast) { guard.recheck(force = true) }
+            Button(stringResource(R.string.server_changed_sign_in)) { guard.acceptNewServer() }
+            Button(stringResource(R.string.login_change_server)) { session.forgetServer() }
+        }
+    }
+}

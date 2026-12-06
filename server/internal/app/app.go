@@ -7,6 +7,7 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,6 +39,7 @@ import (
 	modstore "protoflix/server/internal/modules/store"
 	"protoflix/server/internal/musicplayer"
 	mpsqlstore "protoflix/server/internal/musicplayer/sqlstore"
+	"protoflix/server/internal/notify"
 	"protoflix/server/internal/offline"
 	"protoflix/server/internal/platform/buildinfo"
 	"protoflix/server/internal/platform/config"
@@ -215,7 +217,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 	}
 	if cfg.HasRole(config.RoleWorker) {
 		if queue != nil {
-			specs := append(maintenanceHandlers(queue), libraryHandlers(libs)...)
+			specs := append(maintenanceHandlers(queue, cdb.db), libraryHandlers(libs)...)
 			specs = append(specs, scanHandlers(libs, scan, queue, an != nil)...)
 			specs = append(specs, analysisHandlers(libs, an, anDB, queue, previews != nil)...)
 			specs = append(specs, previewHandlers(libs, catDB, previews)...)
@@ -421,6 +423,9 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		meta.meet.attach(fed)
 	}
 	go fed.RunMeet(ctx) // through two boxes, when the meeting point is on (ADR 0052)
+	if err := play.LoadPlacement(ctx); err != nil {
+		log.WarnContext(ctx, "transcoding: the placement chosen in the administration could not be read: the defaults stand", slog.Any("error", err))
+	}
 	if n, err := play.Recover(ctx); err != nil {
 		return fmt.Errorf("playback: %w", err)
 	} else if n > 0 {
@@ -545,8 +550,13 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		}
 		player = musicplayer.New(po)
 	}
+	serverKey, err := notify.LoadOrCreateInstallKey(cfg.DataDir)
+	if err != nil {
+		return err
+	}
 	handler := httpapi.NewHandler(httpapi.Options{
 		Logger:          log,
+		ServerKey:       serverKey,
 		RecentErrors:    logging.RecentOf(log),
 		LogLevel:        logging.LevelOf(log),
 		ErrorReports:    errorReports(cfg, log, bus, sys),
@@ -597,10 +607,13 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		}
 	}
 	outbound.AddOwnPort(ln.Addr())
+	ln = httpapi.LimitListener(ln, httpapi.MaxConns, httpapi.MaxConnsPerAddr, cfg.TrustedProxies)
 	log.InfoContext(ctx, "http listening", slog.String("addr", ln.Addr().String()))
 	if !cfg.DiscoveryOff {
 		if addr, ok := ln.Addr().(*net.TCPAddr); ok {
-			go discovery.Run(ctx, discoveryRecords(serverName(ctx, cdb), addr.Port), log.With(slog.String("component", "discovery")))
+			rec := discoveryRecords(serverName(ctx, cdb), addr.Port)
+			rec.Fingerprint = discovery.Fingerprint(serverKey.Public().(ed25519.PublicKey))
+			go discovery.Run(ctx, rec, log.With(slog.String("component", "discovery")))
 		}
 	}
 

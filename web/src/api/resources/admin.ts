@@ -1,7 +1,11 @@
 import { api, ApiError } from '../../lib/api'
 import type { ApiJob, ApiLibrary } from '../../lib/serverAdmin'
 import type { ApiItem } from '../../lib/library'
+import type { components } from '../schema'
 import { RELOAD, removeById, resource, upsertById } from '../store'
+
+type TranscodePlacement = components['schemas']['TranscodePlacement']
+type TranscodePlacementView = components['schemas']['TranscodePlacementView']
 
 /*
  * Management resources (frontend.md §3.3). Event effects follow what the
@@ -273,4 +277,16 @@ export const historyApi = {
     api<{ retention_days: number | null }>('/api/v1/admin/sessions/history/settings', { method: 'PUT', body: { retention_days: days } }), // i18n-ignore: API path
   /** Every finished play and its timeline, for good. */
   clear: () => api<{ deleted: number }>('/api/v1/admin/sessions/history', { method: 'DELETE', headers: { 'X-Confirm-Delete': 'history' } }), // i18n-ignore: API path and confirmation word
+}
+
+/** Transcoding on several cards at once (ADR 0061 § 6): the owner's choices and every chain found, with its load. */
+export const transcodePlacementResource = resource<[], TranscodePlacementView>({
+  name: 'admin.transcode-placement',
+  fetch: (_, signal) => api('/api/v1/admin/transcoding/placement', { signal }), // i18n-ignore: API path
+  fresh: 15_000,
+})
+
+export const transcodePlacementApi = {
+  /** Applies from the next conversion; running ones finish on their chain. */
+  save: (p: TranscodePlacement) => api<TranscodePlacementView>('/api/v1/admin/transcoding/placement', { method: 'PUT', body: p }), // i18n-ignore: API path
 }

@@ -64,6 +64,22 @@ func TestArgsAreBuiltFromTheSpec(t *testing.T) {
 	if p := strings.Join(prefix(transcoding.Spec{VideoIndex: 0, Encode: &transcoding.VideoEncode{Hardware: hardwareNVIDIA, HWDecode: true, Height: 1080}}), " "); !strings.Contains(p, "-threads 1 -hwaccel cuda") {
 		t.Errorf("card decode: %s", p)
 	}
+	// HEVC decoded on the processor skips the loop filter on unreferenced
+	// pictures; the card's decoder, H.264 and copied video keep it.
+	skip := "-skip_loop_filter noref"
+	if p := strings.Join(prefix(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", Encode: &transcoding.VideoEncode{Height: 1080}}), " "); !strings.Contains(p, skip) {
+		t.Errorf("software HEVC: %s", p)
+	}
+	for name, spec := range map[string]transcoding.Spec{
+		"card":   {VideoIndex: 0, VideoCodec: "hevc", Encode: &transcoding.VideoEncode{Hardware: hardwareNVIDIA, HWDecode: true, Height: 1080}},
+		"gs101":  {VideoIndex: 0, VideoCodec: "hevc", Encode: &transcoding.VideoEncode{Hardware: hardwareGS101, HWDecode: true, Height: 1080}},
+		"h264":   {VideoIndex: 0, VideoCodec: "h264", Encode: &transcoding.VideoEncode{Height: 1080}},
+		"copied": {VideoIndex: 0, VideoCodec: "hevc"},
+	} {
+		if p := strings.Join(prefix(spec), " "); strings.Contains(p, skip) {
+			t.Errorf("%s: %s", name, p)
+		}
+	}
 }
 
 // The tests below need ffmpeg and ffprobe: test image, check.sh --full.

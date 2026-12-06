@@ -114,8 +114,7 @@ func (p *Prober) Probe(ctx context.Context, root *storage.Root, rel string) (ma.
 	if len(a.Streams) == 0 {
 		return ma.Analysis{}, fmt.Errorf("%w: no stream found", ma.ErrUnreadable)
 	}
-	p.readFirstFrame(ctx, root, rel, &a)
-	p.readWPP(ctx, root, rel, &a)
+	p.readDetails(ctx, root, rel, &a)
 	return a, nil
 }
 

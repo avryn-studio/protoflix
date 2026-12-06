@@ -12,6 +12,7 @@ import (
 
 	"protoflix/server/internal/livetv"
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/secretbox"
 	"protoflix/server/internal/sqlitedb"
 	"protoflix/server/internal/sqlitedb/dbgen"
 )
@@ -19,8 +20,9 @@ import (
 // Store is the SQLite live TV store: reads on the reader pool, writes in
 // short transactions.
 type Store struct {
-	db *sqlitedb.DB
-	q  *dbgen.Queries
+	db  *sqlitedb.DB
+	q   *dbgen.Queries
+	box *secretbox.Box // seals IPTV addresses (sealed.go); nil: kept clear
 }
 
 // New returns a store on db.
@@ -78,7 +80,15 @@ func (s *Store) Freebox(ctx context.Context) (livetv.Source, bool, error) {
 	if err != nil {
 		return livetv.Source{}, false, err
 	}
-	return toSource(r), true, nil
+	return s.withSealed(ctx, toSource(r))
+}
+
+func (s *Store) withSealed(ctx context.Context, src livetv.Source) (livetv.Source, bool, error) {
+	sealed, err := s.sealedOf(ctx, src.ID.Bytes())
+	if err != nil {
+		return livetv.Source{}, false, err
+	}
+	return s.unseal(src, sealed[src.ID]), true, nil
 }
 
 func (s *Store) Sources(ctx context.Context) ([]livetv.Source, error) {
@@ -86,9 +96,14 @@ func (s *Store) Sources(ctx context.Context) ([]livetv.Source, error) {
 	if err != nil {
 		return nil, err
 	}
+	sealed, err := s.sealedOf(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]livetv.Source, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, toSource(r))
+		src := toSource(r)
+		out = append(out, s.unseal(src, sealed[src.ID]))
 	}
 	return out, nil
 }
@@ -101,18 +116,36 @@ func (s *Store) Source(ctx context.Context, sourceID id.ID) (livetv.Source, bool
 	if err != nil {
 		return livetv.Source{}, false, err
 	}
-	return toSource(r), true, nil
+	return s.withSealed(ctx, toSource(r))
 }
 
 func (s *Store) SaveSource(ctx context.Context, src livetv.Source) error {
 	if len(src.LastError) > 500 {
 		src.LastError = src.LastError[:500]
 	}
-	return s.q.UpsertTVSource(ctx, s.db.Writer(), dbgen.UpsertTVSourceParams{
-		ID: src.ID.Bytes(), Kind: kindOf(src), Name: src.Name, Url: src.URL, AllowLocal: b2i(src.AllowLocal), Host: src.Host, Model: src.Model, BoxUid: src.BoxUID, State: src.State, Scope: src.Scope,
-		Epg: b2i(src.EPG), Pvr: b2i(src.PVR), XmltvUrl: src.XMLTVURL, MaxStreams: int64(src.MaxStreams),
-		AppTokenSealed: src.AppTokenSealed, LastSyncAt: ms(src.LastSyncAt), LastGuideAt: ms(src.LastGuideAt),
-		LastError: src.LastError, CreatedAt: ms(src.CreatedAt), UpdatedAt: ms(src.UpdatedAt),
+	clearURL, clearGuide := src.URL, src.XMLTVURL
+	var urlSealed, guideSealed []byte
+	if s.box != nil {
+		var err error
+		if urlSealed, err = s.seal(src.URL, sourceAD("url", src.ID)); err != nil {
+			return err
+		}
+		if guideSealed, err = s.seal(src.XMLTVURL, sourceAD("xmltv_url", src.ID)); err != nil {
+			return err
+		}
+		clearURL, clearGuide = shown(src.URL), shown(src.XMLTVURL)
+	}
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		if err := s.q.UpsertTVSource(ctx, tx, dbgen.UpsertTVSourceParams{
+			ID: src.ID.Bytes(), Kind: kindOf(src), Name: src.Name, Url: clearURL, AllowLocal: b2i(src.AllowLocal), Host: src.Host, Model: src.Model, BoxUid: src.BoxUID, State: src.State, Scope: src.Scope,
+			Epg: b2i(src.EPG), Pvr: b2i(src.PVR), XmltvUrl: clearGuide, MaxStreams: int64(src.MaxStreams),
+			AppTokenSealed: src.AppTokenSealed, LastSyncAt: ms(src.LastSyncAt), LastGuideAt: ms(src.LastGuideAt),
+			LastError: src.LastError, CreatedAt: ms(src.CreatedAt), UpdatedAt: ms(src.UpdatedAt),
+		}); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE tv_sources SET url_sealed = ?, xmltv_url_sealed = ? WHERE id = ?`, urlSealed, guideSealed, src.ID.Bytes())
+		return err
 	})
 }
 
@@ -129,13 +162,17 @@ func (s *Store) ReplaceChannels(ctx context.Context, sourceID id.ID, chs []livet
 		}
 		keep := make(map[id.ID]bool, len(chs))
 		for _, c := range chs {
-			variants, err := json.Marshal(c.Variants)
+			raw, err := json.Marshal(c.Variants)
+			if err != nil {
+				return err
+			}
+			variants, err := s.sealVariants(c.ID, raw)
 			if err != nil {
 				return err
 			}
 			if err := s.q.UpsertTVChannel(ctx, tx, dbgen.UpsertTVChannelParams{
 				ID: c.ID.Bytes(), SourceID: sourceID.Bytes(), Number: int64(c.Number), Name: c.Name,
-				Service: c.Service, Variants: string(variants), Logo: c.Logo, Grp: c.Group, GuideID: c.GuideID, UpdatedAt: ms(c.UpdatedAt),
+				Service: c.Service, Variants: variants, Logo: c.Logo, Grp: c.Group, GuideID: c.GuideID, UpdatedAt: ms(c.UpdatedAt),
 			}); err != nil {
 				return err
 			}
@@ -152,12 +189,18 @@ func (s *Store) ReplaceChannels(ctx context.Context, sourceID id.ID, chs []livet
 	})
 }
 
-func toChannel(r dbgen.TvChannel) (livetv.Channel, error) {
+func (s *Store) toChannel(r dbgen.TvChannel) (livetv.Channel, error) {
 	c := livetv.Channel{
 		ID: toID(r.ID), SourceID: toID(r.SourceID), Number: int(r.Number), Name: r.Name,
 		Service: r.Service, Logo: r.Logo, Group: r.Grp, GuideID: r.GuideID, UpdatedAt: at(r.UpdatedAt),
 	}
-	if err := json.Unmarshal([]byte(r.Variants), &c.Variants); err != nil {
+	raw, err := s.openVariants(c.ID, r.Variants)
+	if err != nil {
+		// A key that cannot open them: the channel stays listed, without addresses, until
+		// the playlist is imported again.
+		return c, nil
+	}
+	if err := json.Unmarshal(raw, &c.Variants); err != nil {
 		return c, fmt.Errorf("livetv/sqlstore: channel variants: %w", err)
 	}
 	return c, nil
@@ -170,7 +213,7 @@ func (s *Store) Channels(ctx context.Context) ([]livetv.Channel, error) {
 	}
 	out := make([]livetv.Channel, 0, len(rows))
 	for _, r := range rows {
-		c, err := toChannel(r)
+		c, err := s.toChannel(r)
 		if err != nil {
 			return nil, err
 		}
@@ -187,7 +230,7 @@ func (s *Store) Channel(ctx context.Context, channelID id.ID) (livetv.Channel, b
 	if err != nil {
 		return livetv.Channel{}, false, err
 	}
-	c, err := toChannel(r)
+	c, err := s.toChannel(r)
 	return c, err == nil, err
 }
 

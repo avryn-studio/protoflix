@@ -63,13 +63,25 @@ paths:
     get:
       tags: [health]
       summary: Version et rôles actifs, sans information sensible (implémenté)
+      description: |
+        Donne aussi la clé d'installation du serveur (`key`, `fingerprint`). Avec `nonce`, la réponse
+        porte `proof` : la signature Ed25519 de `protoflix-server-proof-v1` et d'un saut de ligne, suivis du nonce. Une
+        application épingle `key` à la première connexion. Avant de renvoyer un mot de passe ou un
+        jeton à la même adresse, elle vérifie `proof` sur un nonce neuf (audit V1, 6.6).
       security: []
+      parameters:
+        - name: nonce
+          in: query
+          required: false
+          description: 16 à 64 octets aléatoires, en base64url sans remplissage
+          schema: { type: string }
       responses:
         '200':
           description: Informations publiques
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ServerInfo' }
+        '400': { $ref: '#/components/responses/Problem' }
   /api/v1/clients/android-tv:
     get:
       tags: [health]
@@ -1685,7 +1697,7 @@ paths:
     delete:
       tags: [me]
       summary: Efface mon historique — implémenté
-      description: "Efface l'historique seulement : la position dans chaque œuvre et la marque « vu » restent, c'est ce qui permet de reprendre."
+      description: "Efface l'historique, et avec lui la position et la marque « vu » des œuvres qu'il contenait : elles quittent « Reprendre ». Une œuvre commencée et jamais finie n'est pas dans l'historique et garde sa place."
       responses: { '204': { description: Effacé } }
   /api/v1/me/history/{entryId}:
     parameters:
@@ -1694,8 +1706,8 @@ paths:
       tags: [me]
       summary: Retire une entrée de mon historique — implémenté
       description: |
-        Retire ce visionnage seulement : une œuvre revue garde ses autres entrées. Comme pour l'historique entier,
-        la position dans l'œuvre et la marque « vu » restent (« Reprendre » et l'épisode suivant ne changent pas).
+        Retire ce visionnage : une œuvre revue garde ses autres entrées dans l'historique. La position dans l'œuvre
+        et sa marque « vu » partent : l'œuvre quitte « Reprendre », et un épisode ne mène plus au suivant.
         Avec la dernière entrée d'une œuvre, les séances terminées de ce compte sur cette œuvre quittent aussi
         l'historique de l'administrateur. L'entrée d'un autre compte, ou déjà retirée, reçoit `404`.
       responses:
@@ -2772,6 +2784,7 @@ paths:
                         in_bit_depth: { type: integer, description: Bits per sample of the source, for a transcoded track. }
                         out_bitrate: { type: integer }
                         out_channels: { type: integer }
+                        in_sample_rate: { type: integer, description: Samples a second of the source, for a transcoded audio track; above 48 kHz the AAC is made at 48 kHz. }
                         deinterlace: { type: boolean }
                 required: [mode, reasons]
         '403': { $ref: '#/components/responses/Problem' }
@@ -4365,6 +4378,41 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PlaybackHistorySettings' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/transcoding/placement:
+    get:
+      tags: [admin]
+      summary: Plusieurs cartes à la fois, les choix et les chaînes (admin, ADR 0061) — implémenté
+      description: |
+        Les choix de placement des conversions et chaque chaîne trouvée au démarrage, avec ce qu'elle fait, ce qu'elle seule
+        fait parmi celles permises, sa charge, sa mémoire et si elle est éveillée. Le processeur y figure, en dernier, une fois
+        timé (il l'est quand toutes les cartes et le processeur sont permis). `saved` faux : les choix par défaut.
+      responses:
+        '200':
+          description: Choix et chaînes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodePlacementView' }
+        '403': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [admin]
+      summary: Change les choix de placement (admin, ADR 0061) — implémenté
+      description: |
+        Gardés dans la base, appliqués dès la conversion suivante, sans redémarrer ; ce qui tourne finit sur sa chaîne, et ses
+        sauts y restent. Les noms sont ceux de `chains[].name` ; un nom inconnu est gardé (une carte absente ce jour-là).
+        Refus 400 : plus de 16 noms par liste, un nom vide ou de plus de 128 caractères, un nombre hors de 1 à 64.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranscodePlacement' }
+      responses:
+        '200':
+          description: Enregistrés
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodePlacementView' }
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/server/transcoding:
@@ -6224,6 +6272,9 @@ components:
         roles: { type: array, items: { enum: [api, worker, scanner] } }
         setup_required: { type: boolean, description: Vrai tant qu'aucun compte n'existe }
         default_locale: { type: string, description: 'Langue par défaut du serveur (`fr` si personne n''en a choisi), lisible avant la connexion' }
+        key: { type: string, description: 'Clé publique d''installation, `ed25519:` puis base64 (audit V1, 6.6)' }
+        fingerprint: { type: string, description: '16 premiers octets du SHA-256 de la clé, en hexadécimal ; aussi annoncés en mDNS (`fp=`)' }
+        proof: { type: string, description: 'Signature du nonce demandé, en base64url ; absente sans nonce' }
       required: [version, api_version]
     Role: { enum: [admin, adult, child] }
     FolderReason:
@@ -6722,6 +6773,50 @@ components:
         height: { type: integer }
         dominant_color: { type: string, description: "#rrggbb. Connue une fois l'image téléchargée par le serveur ; absente avant, ou si le fichier est illisible" }
         focus_x: { type: number, minimum: 0, maximum: 1, description: "Où se rassemblent les contrastes, pour cadrer sur écran étroit : une estimation. Absent comme dominant_color" }
+    TranscodePlacement:
+      type: object
+      description: Les choix de l'administrateur pour plusieurs cartes (ADR 0061 § 6).
+      required: [all_cards, reserve, processor]
+      properties:
+        all_cards: { type: boolean, description: 'Toutes les cartes à la fois ; faux : la première trouvée seule, comme avant.' }
+        disabled: { type: array, maxItems: 16, items: { type: string }, description: Chaînes laissées de côté. }
+        order: { type: array, maxItems: 16, items: { type: string }, description: 'Préférence à image égale ; les chaînes absentes suivent dans l''ordre par défaut. Vide : l''ordre par défaut.' }
+        max_encodes: { type: object, additionalProperties: { type: integer, minimum: 1, maximum: 64 }, description: 'Conversions au plus par chaîne, à la place de sa capacité mesurée.' }
+        reserve: { type: boolean, description: Une chaîne qui seule fait quelque chose garde de la place pour cela. }
+        processor: { type: boolean, description: 'Les cartes pleines, tout sur le processeur, s''il suit.' }
+    TranscodePlacementView:
+      type: object
+      required: [saved, settings, default_order, chains]
+      properties:
+        saved: { type: boolean }
+        settings: { $ref: '#/components/schemas/TranscodePlacement' }
+        default_order: { type: array, items: { type: string }, description: 'D''abord ce qui partage la mémoire du système et ne dort pas, puis ce qui fait le moins seul.' }
+        chains:
+          type: array
+          items:
+            type: object
+            required: [name, label, kind, integrated, enabled, abilities, exclusives, capacity, max_runs, measured_max_encodes, load, runs, hybrid, memory_used_bytes, system_memory, awake, hybrid_decode]
+            properties:
+              name: { type: string, examples: [nvidia, 'vaapi:/dev/dri/renderD129', processor] }
+              label: { type: string, examples: [NVIDIA GeForce RTX 3050 Laptop GPU, AMD · renderD129] }
+              kind: { enum: [nvidia, vaapi, gs101, processor] }
+              driver: { type: string, examples: [nvidia, amdgpu, i915] }
+              integrated: { type: boolean, description: Partage la mémoire du système et ne dort pas. }
+              enabled: { type: boolean }
+              abilities: { type: array, items: { type: string }, examples: [[decode_hevc10, card_tones, keep_hdr10, encode_hevc_any_rate]] }
+              exclusives: { type: array, items: { type: string }, description: Ce qu'elle seule fait parmi les chaînes permises. }
+              capacity: { type: [number, 'null'], description: 'En charges (un film 4K à 24 images/s vaut 1) ; null : un nombre de conversions choisi à la place.' }
+              max_runs: { type: integer }
+              measured_max_encodes: { type: integer }
+              load: { type: number }
+              runs: { type: integer }
+              hybrid: { type: integer, description: Dont décodées par le processeur. }
+              memory_used_bytes: { type: integer, description: 'Ce que ses conversions retiennent, de la carte ou du système.' }
+              memory_budget_bytes: { type: integer, description: 'Ce que les conversions peuvent prendre de la carte ; absent : non compté.' }
+              system_memory: { type: boolean }
+              free_system_bytes: { type: integer }
+              awake: { type: boolean }
+              hybrid_decode: { type: boolean }
     TranscodeSettings:
       type: object
       required: [hybrid_decode, hybrid_available, when_too_slow]
@@ -7205,6 +7300,7 @@ components:
                   codec: { type: string }
                   out_codec: { type: string }
                   out_channels: { type: integer }
+                  in_sample_rate: { type: integer, description: Samples a second of the source, for a transcoded audio track; above 48 kHz the AAC is made at 48 kHz. }
                   out_width: { type: integer }
                   out_height: { type: integer }
                   in_width: { type: integer, description: Size of the source picture, for a transcoded track. }
@@ -7218,6 +7314,17 @@ components:
                   encoder: { type: string, examples: [libx264, h264_v4l2m2m] }
             encoder: { type: [string, 'null'], description: 'Encodeur vidéo si la vidéo est réencodée, sinon null' }
             transcode_speed: { type: [number, 'null'], description: Vitesse de production en multiple du temps réel ; null si inconnue ou sans conversion }
+            chain:
+              type: object
+              description: 'Plusieurs cartes à la fois (ADR 0061) : la chaîne qui fait cette conversion, et pourquoi elle. Absent avec une seule chaîne.'
+              required: [chain, load, reason]
+              properties:
+                chain: { type: string, examples: [nvidia, 'vaapi:/dev/dri/renderD129', processor] }
+                label: { type: string }
+                hybrid: { type: boolean, description: Décodée par le processeur, encodée par la carte. }
+                load: { type: number, description: 'Sa charge (un film 4K à 24 images/s vaut 1).' }
+                memory: { type: integer, description: Mémoire retenue, en octets. }
+                reason: { enum: [only_chain, best_picture, preferred, awake, least_loaded, best_chain_full, cards_full_hybrid, cards_full_processor] }
             started_at: { type: string, format: date-time }
             last_activity_at: { type: string, format: date-time }
     AdminSourceTrack:
@@ -7530,7 +7637,7 @@ components:
         code:
           type: string
           description: |
-            `network_too_slow`, `server_too_slow`, `device_struggles`, `hardware_gave_way`, `client_error` (ce que le lecteur a dit avoir raté : `params.error`, son code, et `params.detail`, ses mots), ou `plan.<raison>` pour une raison du plan de lecture.
+            `network_too_slow`, `server_too_slow`, `device_struggles`, `hardware_gave_way`, `chain_busy` (plusieurs cartes, ADR 0061 : sa meilleure chaîne était pleine ; `params.chain`, `params.reason`), `client_error` (ce que le lecteur a dit avoir raté : `params.error`, son code, et `params.detail`, ses mots), ou `plan.<raison>` pour une raison du plan de lecture.
         cause: { enum: [network, server, client, file, settings] }
         severity: { enum: [info, warning, problem] }
         fix:

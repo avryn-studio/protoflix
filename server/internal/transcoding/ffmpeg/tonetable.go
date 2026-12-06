@@ -137,8 +137,14 @@ func (e Engine) toneTableWorks(ctx context.Context) bool {
 		"-vf", "format=yuv420p10le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc," + filter}, "-f", "null", "-") == nil
 }
 
+// escapeFilterPath: a path as an option's value inside -vf, escaped twice:
+// for the option (\ : ') and then, quoted, for the graph, which would
+// otherwise take one level of backslashes away. Escaped once, a Windows path
+// (C:\…) lost its colon's backslash in the graph and was cut at "C"; FFmpeg
+// 9.0.2 (gyan.dev), 2026-12-05.
 func escapeFilterPath(p string) string {
-	return strings.NewReplacer(`\`, `\\`, `:`, `\:`, `'`, `\'`, `,`, `\,`).Replace(p)
+	opt := strings.NewReplacer(`\`, `\\`, `:`, `\:`, `'`, `\'`).Replace(p)
+	return "'" + strings.ReplaceAll(opt, "'", `'\''`) + "'"
 }
 
 // writeToneTable puts the table where the filter reads it.

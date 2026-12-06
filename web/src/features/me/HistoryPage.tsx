@@ -8,7 +8,7 @@ import type { HistoryEntry } from '../../data/history'
 import { getTitle } from '../../data/titles'
 import { playerPath, titlePath } from '../../lib/routes'
 import { toTitleDetail, useOnServer } from '../../lib/library'
-import { historyPage, historyResource } from '../../api/resources/me'
+import { continueResource, historyPage, historyResource } from '../../api/resources/me'
 import type { ApiHistoryEntry } from '../../api/resources/me'
 import { errorText } from '../../api/errors'
 import { at, mutate, put, useResource } from '../../api/store'
@@ -148,7 +148,7 @@ function ServerRow({ h, order, onRemove }: { h: ApiHistoryEntry; order: number; 
           <RotateCcw size={14} aria-hidden="true" />
           {th.rewatch}
         </Link>
-        {/* This viewing only: a title seen twice keeps its other row, and « Reprendre » does not change. */}
+        {/* This viewing goes, and the server also clears that work's position and « vu » mark: it leaves « Reprendre ». */}
         <IconButton size="sm" tooltip="top" /* i18n-ignore: tooltip position */ label={th.removeTitle(episode && !!h.season_number && !!it.index_number ? `${name}, ${th.episode(h.season_number, it.index_number, it.title)}` : name)} onClick={onRemove}>
           <X size={15} aria-hidden="true" />
         </IconButton>
@@ -188,7 +188,7 @@ function ServerHistory() {
           api<void>(`/api/v1/me/history/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch((e) => {
             if (!(e instanceof ApiError && e.status === 404)) throw e
           }),
-        { optimistic: [{ target: at(historyResource), update: (p) => { const page = p as { items: ApiHistoryEntry[]; next_cursor: string | null }; return { ...page, items: page.items.filter((x) => x.id !== id) } } }] },
+        { optimistic: [{ target: at(historyResource), update: (p) => { const page = p as { items: ApiHistoryEntry[]; next_cursor: string | null }; return { ...page, items: page.items.filter((x) => x.id !== id) } } }], invalidate: [at(continueResource)] },
       )
     } catch (e) {
       setError(errorText(e, 'general'))
@@ -201,6 +201,8 @@ function ServerHistory() {
     try {
       await mutate(() => api<void>('/api/v1/me/history', { method: 'DELETE' }), {
         optimistic: [{ target: at(historyResource), update: () => ({ items: [], next_cursor: null }) }],
+        // The server cleared those works' positions too: « Reprendre » is read again.
+        invalidate: [at(continueResource)],
       })
       setConfirm(false)
       toast(t.account.history.cleared)

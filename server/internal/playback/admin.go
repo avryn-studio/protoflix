@@ -83,8 +83,10 @@ type AdminSession struct {
 	Tracks         []Track     `json:"tracks"`
 	Encoder        *string     `json:"encoder"`
 	TranscodeSpeed *float64    `json:"transcode_speed"`
-	StartedAt      time.Time   `json:"started_at"`
-	LastActivityAt time.Time   `json:"last_activity_at"`
+	// Chain: where the conversion runs, when every chain is used (ADR 0061).
+	Chain          *Placed   `json:"chain,omitempty"`
+	StartedAt      time.Time `json:"started_at"`
+	LastActivityAt time.Time `json:"last_activity_at"`
 }
 
 // Publisher sends events to connected clients (events.Bus).
@@ -231,6 +233,7 @@ func (s *Service) liveSessions(ctx context.Context) ([]AdminSession, error) {
 		if r.ParentID != nil {
 			a.ParentID = id.Encode(id.Item, *r.ParentID)
 		}
+		a.Chain = r.Plan.Placement
 		for _, t := range r.Plan.Tracks {
 			src, known := r.Streams[t.Stream]
 			switch {

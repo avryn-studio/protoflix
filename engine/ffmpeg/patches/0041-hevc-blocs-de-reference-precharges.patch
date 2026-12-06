@@ -1,6 +1,6 @@
 --- a/libavcodec/hevc/hevcdec.c
 +++ b/libavcodec/hevc/hevcdec.c
-@@ -2103,6 +2103,52 @@
+@@ -2103,6 +2103,57 @@
      }
  }
  
@@ -10,6 +10,10 @@
 + * Asking for every cache line of the block (filter taps included) before
 + * the interpolation lets the misses overlap: luma first, then chroma, which
 + * is read only after the luma filter. No effect on the decoded samples.
++ * Each cache line once (aligned), and blocks of 16x16 or more only: a smaller
++ * one's reference is mostly in the cache already, its neighbours' having been
++ * read, and asking cost more than it saved (2026-12-01: Heart, 8 bits, 1.3 to
++ * 2.5 % less processor on a Ryzen 5600H and an N100, Forrest unchanged).
 + */
 +static void hevc_prefetch_plane(const HEVCContext *s, const uint8_t *base, ptrdiff_t stride,
 +                                int x, int y, int w, int h, int pic_w, int pic_h, int sh)
@@ -25,9 +29,8 @@
 +        return;
 +    p     = base + y * stride + (x << sh);
 +    bytes = w << sh;
-+    for (int off = 0; off < bytes; off += 64)
-+        s->vdsp.prefetch(p + off, stride, h);
-+    s->vdsp.prefetch(p + bytes - 1, stride, h);
++    for (uintptr_t l = (uintptr_t)p & ~(uintptr_t)63; l <= ((uintptr_t)p + bytes - 1); l += 64)
++        s->vdsp.prefetch((const uint8_t *)l, stride, h);
 +}
 +
 +static void hevc_prefetch_ref(const HEVCContext *s, const HEVCSPS *sps, const AVFrame *ref,
@@ -35,6 +38,8 @@
 +{
 +    int sh = sps->pixel_shift;
 +
++    if (w < 16 || h < 16)
++        return;
 +    hevc_prefetch_plane(s, ref->data[0], ref->linesize[0],
 +                        x0 + (mv->x >> 2) - QPEL_EXTRA_BEFORE, y0 + (mv->y >> 2) - QPEL_EXTRA_BEFORE,
 +                        w + QPEL_EXTRA, h + QPEL_EXTRA, sps->width, sps->height, sh);
@@ -53,7 +58,7 @@
  static void hevc_luma_mv_mvp_mode(HEVCLocalContext *lc,
                                    const HEVCPPS *pps, const HEVCSPS *sps,
                                    int x0, int y0, int nPbW,
-@@ -2217,6 +2263,10 @@
+@@ -2217,6 +2268,10 @@
              return;
          hevc_await_progress(s, ref1, &current_mv.mv[1], y0, nPbH);
      }

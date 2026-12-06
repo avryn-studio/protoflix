@@ -78,6 +78,24 @@ Un NFO qui ne contient qu'un lien IMDb ou TMDB donne l'identifiant.
 - Sa taille est limitée à 1 Mio, et les entités XML externes ne sont pas résolues.
 - Les valeurs sont nettoyées (caractères de contrôle, UTF-8 invalide) et tronquées.
 
+## 5 bis. Images posées à côté des fichiers
+
+Les affiches, fonds, logos et vignettes rangés à côté des vidéos sont repris, aux noms de Kodi, Jellyfin et Plex (`.jpg`, `.jpeg`, `.png` ou `.webp`, casse ignorée).
+
+| Pour | Noms lus, dans l'ordre |
+|---|---|
+| Affiche d'un film | `<nom du fichier>-poster`, `<nom du fichier>`, puis `poster`, `folder`, `cover`, `movie` |
+| Fond d'un film | `<nom du fichier>-fanart`, `-backdrop`, `-background`, puis `fanart`, `backdrop`, `background`, `art` |
+| Logo d'un film | `<nom du fichier>-clearlogo`, `-logo`, puis `clearlogo`, `logo` |
+| Série (dans son dossier) | `poster`, `folder`, `cover`, `show` ; `fanart`, `backdrop`, `background`, `art` ; `clearlogo`, `logo` |
+| Saison | `season01-poster` (ou `season-specials-poster`) dans le dossier de la série, sinon `poster`, `folder`, `cover` dans le dossier de la saison |
+| Épisode | `<nom du fichier>-thumb`, puis `<nom du fichier>` |
+
+- Un nom de dossier (`poster.jpg`) ne compte que dans un dossier qui ne contient qu'une œuvre ; un nom lié au fichier compte toujours.
+- L'image de la bibliothèque passe avant celle du fournisseur, sauf si un administrateur a choisi celle du fournisseur.
+- Les images sont relues après chaque scan : une image remplacée prend une nouvelle adresse, une image retirée disparaît.
+- Elle est lue par la racine confinée de la source, limitée à 16 Mio, et son type vient de ses octets. Elle est copiée une fois dans le cache des images, puis servie telle quelle, quelle que soit la largeur demandée.
+
 ## 6. Métadonnées et arbitrage
 
 Chaque champ est conservé avec sa source (`metadata_values`). Pour chaque champ, la valeur affichée est :

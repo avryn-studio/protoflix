@@ -1,0 +1,424 @@
+package transcoding
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math"
+	"os"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"protoflix/server/internal/platform/id"
+)
+
+// The Manager's side of several chains at once (ADR 0061): it keeps every
+// chain found, counts what each holds, and starts a placed conversion on its
+// chain or not at all. Choosing the chain is the playback decision's.
+
+// chainRun is a chain and when it was last used.
+type chainRun struct {
+	Chain
+	woken atomic.Int64 // last use or wake, in Unix nanoseconds
+}
+
+func (c *chainRun) used() { c.woken.Store(time.Now().UnixNano()) }
+
+// awakeFor: a laptop's Nvidia card sleeps 5 s after its last use.
+const awakeFor = 5 * time.Second
+
+func (c *chainRun) awake() bool {
+	return c.Integrated || time.Since(time.Unix(0, c.woken.Load())) < awakeFor
+}
+
+// applyHardware sets what a chain does on an encode planned for it.
+func applyHardware(enc *VideoEncode, hw Hardware) {
+	enc.Hardware = hw.Name
+	enc.ZScale = hw.SoftToneMap // the filters it tried are zscale's
+	enc.CardTones = hw.ToneFilterCUDA || hw.ToneFilterVulkan || hw.ToneFilterVulkanVAAPI
+	enc.CardTonesVAAPI = hw.ToneFilterVulkanVAAPI && !hw.ToneFilterVulkan
+	enc.CardTonesVAAPIDirect = enc.CardTonesVAAPI && hw.ToneFilterVulkanVAAPIDirect
+	enc.LowPower, enc.LowPowerHEVC = hw.LowPower, hw.LowPowerHEVC
+	enc.CardDeinterlace = hw.DeinterlaceCard
+	enc.QSV = hw.EncoderQSV
+	enc.CardTonesDoVi = hw.CardToneDoVi
+	enc.FrameQueue1 = hw.FrameQueue1
+	if hw.HEVCHeight16 && (enc.HEVC || enc.KeepHDR) {
+		enc.Height -= enc.Height % 16 // Hardware.HEVCHeight16
+	}
+}
+
+// chainNamed finds a chain by name, the processor included once timed.
+func (m *Manager) chainNamed(name string) (*chainRun, Hardware, bool) {
+	if name == ChainProcessor {
+		if p := m.proc.Load(); p != nil {
+			return nil, *p, true
+		}
+		return nil, Hardware{}, false
+	}
+	if c := m.chainRunNamed(name); c != nil {
+		return c, c.Hardware, true
+	}
+	return nil, Hardware{}, false
+}
+
+func (m *Manager) chainRunNamed(name string) *chainRun {
+	if name == "" {
+		return nil
+	}
+	for _, c := range m.chains {
+		if c.Hardware.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+// processorShare: conversions decoded on the processor (hybrid or all
+// there), a quarter of its logical processors, at least one.
+func processorShare() int { return max(runtime.NumCPU()/4, 1) }
+
+// maxRuns: sessions with a run, copies included. With every chain, room for
+// each chain's own, the processor's and two copies.
+func (m *Manager) maxRuns() int {
+	n := m.o.MaxRuns
+	if !m.autoRuns {
+		return n
+	}
+	n = max(n, m.o.MaxEncodes+m.hybridMax()+2)
+	if m.place.AllCards {
+		all := processorShare() + 2
+		for _, c := range m.chains {
+			all += m.runsOf(c)
+		}
+		n = max(n, all)
+	}
+	return n
+}
+
+// runsOf: conversions a chain takes at most.
+func (m *Manager) runsOf(c *chainRun) int {
+	if n := m.place.MaxEncodes[c.Hardware.Name]; n > 0 {
+		return n
+	}
+	// NVENC holds 8 sessions on a consumer card; twice the measured count
+	// lets small sources share what large ones use up.
+	return 2 * max(c.Hardware.MaxEncodes, 1)
+}
+
+// roomOf: what a chain holds, in loads; +Inf when the administrator set a
+// count of conversions instead.
+func (m *Manager) roomOf(c *chainRun) float64 {
+	if m.place.MaxEncodes[c.Hardware.Name] > 0 {
+		return math.Inf(1)
+	}
+	if c.Capacity > 0 {
+		return c.Capacity
+	}
+	return float64(max(c.Hardware.MaxEncodes, 1))
+}
+
+func (m *Manager) enabled(name string) bool {
+	return !slices.Contains(m.place.Disabled, name)
+}
+
+// roomFor says, under mu, whether a placed conversion fits its chain now. A
+// seek or a track change on the chain it already holds always does.
+func (m *Manager) roomFor(spec Spec, sessionID id.ID, prev *entry) (ok bool, why string) {
+	if prev != nil && prev.chain == spec.Chain && prev.encode {
+		return true, ""
+	}
+	if spec.Encode == nil {
+		return true, "" // a copy: no chain to hold
+	}
+	onProcessor := spec.Chain == ChainProcessor || spec.Hybrid
+	if !m.enabled(spec.Chain) || (spec.Chain == ChainProcessor && !m.place.Processor) || (spec.Hybrid && !m.hybrid.Load()) {
+		return false, "not_allowed"
+	}
+	var load float64
+	var mem, coming int64
+	runs, proc := 0, 0
+	for sid, e := range m.sessions {
+		if sid == sessionID || !e.encode {
+			continue
+		}
+		if e.chain == spec.Chain {
+			runs++
+			load += e.load
+			mem += e.mem
+		}
+		if !e.shown && time.Since(e.started) < settling {
+			coming += e.sys
+		}
+		if e.hybrid || e.chain == ChainProcessor {
+			proc++
+		}
+	}
+	if onProcessor && proc >= processorShare() {
+		return false, "processor_share"
+	}
+	// Every conversion takes some of the system's memory, on a card too: a
+	// conversion killed for want of it is a viewer lost.
+	if free := memAvailable(); free > 0 && free-coming-m.systemCost(spec) < systemSpare {
+		return false, "system_memory"
+	}
+	if spec.Chain == ChainProcessor {
+		return true, ""
+	}
+	c := m.chainRunNamed(spec.Chain)
+	if c == nil || (spec.Hybrid && !c.Hardware.HybridDecode) {
+		return false, "no_such_chain"
+	}
+	if runs >= m.runsOf(c) {
+		return false, "conversions"
+	}
+	// A hybrid one leaves the card's decoder alone: only its memory counts.
+	if !spec.Hybrid && load+spec.Load > m.roomOf(c)+1e-9 {
+		return false, "load"
+	}
+	if c.MemoryBudget > 0 && mem+spec.Memory > c.MemoryBudget {
+		return false, "card_memory"
+	}
+	return true, ""
+}
+
+// systemSpare: the system memory a conversion on an iGPU leaves to the rest.
+const systemSpare = 1 << 30
+
+// systemCost: what a placed conversion takes of the system's memory. On an
+// iGPU, its estimate (SharedMemory); on a card, FFmpeg's own with one decoder
+// thread (maxrss 249 MB, 4K HDR10 on the RTX 3050, 2026-11-29); decoded on the
+// processor, a 4K film's pictures as well (741 to 914 MB measured).
+func (m *Manager) systemCost(spec Spec) int64 {
+	switch c := m.chainRunNamed(spec.Chain); {
+	case spec.Chain == ChainProcessor || spec.Hybrid:
+		return 900 << 20
+	case c != nil && c.SystemMemory:
+		return spec.Memory
+	}
+	return 250 << 20
+}
+
+// settling: a conversion that has not made its first segment yet counts by
+// its estimate, at most this long: its memory does not show in the system's
+// before (four placed in 0.6 s on the live laptop, 2026-11-29, ran it out of
+// memory), and counting it twice after refused viewers the memory could hold.
+const settling = 20 * time.Second
+
+// StartFirst starts the first of these conversions, each planned for its
+// chain, that its chain has room for, and says which (ADR 0061 § 3): the
+// room is checked and taken at once, so two playbacks placed together never
+// both take the last place.
+func (m *Manager) StartFirst(ctx context.Context, sessionID id.ID, specs []Spec) (int, error) {
+	for i, spec := range specs {
+		err := m.Start(ctx, sessionID, spec)
+		if errors.Is(err, ErrChainFull) {
+			continue
+		}
+		return i, err
+	}
+	return -1, ErrBusy
+}
+
+// Placement is the administrator's choice in force.
+func (m *Manager) Placement() Placement {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := clonePlacement(m.place)
+	p.Hybrid = m.hybrid.Load()
+	return p
+}
+
+// SetPlacement changes it: from the next conversion on, what runs is not
+// touched. With every chain and the processor, it is timed once, in the
+// background.
+func (m *Manager) SetPlacement(p Placement) {
+	m.mu.Lock()
+	m.place = clonePlacement(p)
+	m.mu.Unlock()
+	hybrid := m.hybrid.Load()
+	if p.AllCards && (p.Processor || hybrid) {
+		m.timeProcessor() // the hybrid ones ask it too
+	}
+	m.o.Logger.Info("transcoding: placement set", slog.Bool("all_cards", p.AllCards), slog.Any("disabled", p.Disabled), slog.Any("order", p.Order),
+		slog.Any("max_encodes", p.MaxEncodes), slog.Bool("reserve", p.Reserve), slog.Bool("hybrid", hybrid), slog.Bool("processor", p.Processor))
+}
+
+func clonePlacement(p Placement) Placement {
+	p.Disabled = slices.Clone(p.Disabled)
+	p.Order = slices.Clone(p.Order)
+	if p.MaxEncodes != nil {
+		mx := make(map[string]int, len(p.MaxEncodes))
+		for k, v := range p.MaxEncodes {
+			mx[k] = v
+		}
+		p.MaxEncodes = mx
+	}
+	return p
+}
+
+// timeProcessor times the processor once, after the detection.
+func (m *Manager) timeProcessor() {
+	t, ok := m.engine.(ProcessorTimer)
+	if !ok || !m.procTiming.CompareAndSwap(false, true) {
+		return
+	}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		select {
+		case <-m.ready:
+		case <-m.ctx.Done():
+			return
+		}
+		if len(m.chains) == 0 {
+			return // the processor is already the one chain
+		}
+		ctx, cancel := context.WithTimeout(m.ctx, time.Minute)
+		defer cancel()
+		hw := t.Processor(ctx)
+		if hw.SoftwareEncode <= 0 {
+			m.o.Logger.Warn("transcoding: the processor could not be timed: it takes no conversion beside the cards")
+			m.procTiming.Store(false)
+			return
+		}
+		m.proc.Store(&hw)
+		m.o.Logger.Info("transcoding: processor timed as a chain", slog.Int("max_height", hw.MaxHeight),
+			slog.Float64("encode_mpx_s", math.Round(hw.SoftwareEncode/1e5)/10),
+			slog.Float64("decode_h264_mpx_s", math.Round(hw.SoftwareDecode["h264"]/1e5)/10),
+			slog.Float64("decode_hevc_mpx_s", math.Round(hw.SoftwareDecode["hevc"]/1e5)/10),
+			slog.Float64("decode_hevc8_mpx_s", math.Round(hw.SoftwareDecode["hevc8"]/1e5)/10))
+	}()
+}
+
+// Chains: every chain as it stands, the processor last once timed. Waits
+// for the detection.
+func (m *Manager) Chains() []ChainState {
+	<-m.ready
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var hws []Hardware
+	for _, c := range m.chains {
+		if m.enabled(c.Hardware.Name) {
+			hws = append(hws, c.Hardware)
+		}
+	}
+	excl := Exclusives(hws)
+	free := memAvailable()
+	out := make([]ChainState, 0, len(m.chains)+1)
+	k := 0
+	for _, c := range m.chains {
+		st := ChainState{Chain: c.Chain, Enabled: m.enabled(c.Hardware.Name), Room: m.roomOf(c), MaxRuns: m.runsOf(c), Awake: c.awake()}
+		if st.Enabled {
+			st.Exclusives = excl[k]
+			k++
+		}
+		if c.SystemMemory {
+			st.FreeSystem = free
+		}
+		m.usage(&st)
+		out = append(out, st)
+	}
+	if p := m.proc.Load(); p != nil {
+		n := processorShare()
+		st := ChainState{Chain: Chain{Hardware: *p, Kind: ChainProcessor, Label: ChainProcessor, Integrated: true}, Enabled: m.place.Processor,
+			Room: float64(n), MaxRuns: n, Awake: true}
+		m.usage(&st)
+		out = append(out, st)
+	}
+	return out
+}
+
+// usage counts, under mu, what a chain's conversions hold.
+func (m *Manager) usage(st *ChainState) {
+	name := st.Hardware.Name
+	if st.Kind == ChainProcessor {
+		name = ChainProcessor
+	}
+	for _, e := range m.sessions {
+		if !e.encode || e.chain != name {
+			continue
+		}
+		st.Runs++
+		st.Load += e.load
+		st.Memory += e.mem
+		if e.hybrid {
+			st.Hybrid++
+		}
+		st.Awake = true
+	}
+	if name == ChainProcessor {
+		// Hybrid conversions take the processor's share too.
+		for _, e := range m.sessions {
+			if e.hybrid && e.chain != ChainProcessor {
+				st.Hybrid++
+			}
+		}
+	}
+}
+
+// WakeChain wakes one chain ahead of a playback planned for it (ADR 0061
+// § 4): the one the plan chose, and it alone.
+func (m *Manager) WakeChain(name string) {
+	w, ok := m.engine.(Waker)
+	if !ok {
+		return
+	}
+	select {
+	case <-m.ready:
+	default:
+		return
+	}
+	c := m.chainRunNamed(name)
+	if c == nil || c.Integrated {
+		return
+	}
+	now, last := time.Now().UnixNano(), c.woken.Load()
+	if now-last < int64(wakeEvery) || !c.woken.CompareAndSwap(last, now) {
+		return
+	}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
+		defer cancel()
+		w.Wake(ctx, name)
+	}()
+}
+
+// logChains writes one line per chain found.
+func (m *Manager) logChains() {
+	var hws []Hardware
+	for _, c := range m.chains {
+		hws = append(hws, c.Hardware)
+	}
+	excl := Exclusives(hws)
+	for i, c := range m.chains {
+		m.o.Logger.Info("transcoding: chain found", slog.String("name", c.Hardware.Name), slog.String("label", c.Label),
+			slog.String("driver", c.Driver), slog.Bool("integrated", c.Integrated), slog.Int("max_encodes", c.Hardware.MaxEncodes),
+			slog.Float64("capacity", c.Capacity), slog.Int64("memory_budget_mb", c.MemoryBudget>>20),
+			slog.String("abilities", strings.Join(Abilities(c.Hardware), ",")), slog.String("exclusives", strings.Join(excl[i], ",")))
+	}
+}
+
+// memAvailable: the system's available memory (MemAvailable), 0 when unknown.
+var memAvailable = func() int64 {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if rest, ok := strings.CutPrefix(line, "MemAvailable:"); ok {
+			kb, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "kB")), 10, 64)
+			if err != nil {
+				return 0
+			}
+			return kb << 10
+		}
+	}
+	return 0
+}

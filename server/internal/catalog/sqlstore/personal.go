@@ -152,6 +152,9 @@ func (s *Store) RemoveFromHistory(ctx context.Context, account, entryID id.ID) e
 		if err != nil {
 			return err
 		}
+		if err := s.q.ClearProgressOfItem(ctx, tx, dbgen.ClearProgressOfItemParams{AccountID: account.Bytes(), ItemID: item}); err != nil {
+			return err
+		}
 		return s.q.ClearEndedSessionsOfItemIfUnwatched(ctx, tx, dbgen.ClearEndedSessionsOfItemIfUnwatchedParams{AccountID: account.Bytes(), ItemID: item})
 	})
 }
@@ -159,6 +162,9 @@ func (s *Store) RemoveFromHistory(ctx context.Context, account, entryID id.ID) e
 // ClearHistory erases an account's history.
 func (s *Store) ClearHistory(ctx context.Context, account id.ID) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		if err := s.q.ClearProgressOfWatched(ctx, tx, account.Bytes()); err != nil {
+			return err
+		}
 		if err := s.q.ClearWatchHistory(ctx, tx, account.Bytes()); err != nil {
 			return err
 		}

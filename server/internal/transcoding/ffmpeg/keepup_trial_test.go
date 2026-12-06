@@ -6,9 +6,13 @@ package ffmpeg
 //
 //   go test -c -o keepup.test ./internal/transcoding/ffmpeg
 //   KEEPUP_CLIP=/path/film.mkv KEEPUP_FFMPEG=… KEEPUP_FFPROBE=… [KEEPUP=1] [KEEPUP_HEIGHT=1080] \
-//     [KEEPUP_SECONDS=150] [KEEPUP_RESUME=2] [KEEPUP_NOCAP=1] [KEEPUP_MAXBITRATE=bps] ./keepup.test -test.run TestKeepUpTrial -test.v
+//     [KEEPUP_SECONDS=150] [KEEPUP_RESUME=2] [KEEPUP_NOCAP=1] [KEEPUP_MAXBITRATE=bps] [KEEPUP_RESTART=1] \
+//     ./keepup.test -test.run TestKeepUpTrial -test.v
 //
-// KEEPUP=1 turns the setting on. Each line: what the player saw (waits, their
+// KEEPUP=1 turns the setting on. KEEPUP_RESTART=1: the run is restarted at a
+// lower size even with an FFmpeg that can lower it in place (patches 0090,
+// 0091), to compare both. At each decision, the time until 6 s of film more
+// than was listed then are ready. Each line: what the player saw (waits, their
 // length), the size the run went to and when, and the production speed
 // measured by 10 s of wall time.
 
@@ -20,6 +24,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -51,7 +56,15 @@ func TestKeepUpTrial(t *testing.T) {
 	resume := time.Duration(envInt("KEEPUP_RESUME", 2)) * time.Second
 
 	work := t.TempDir()
-	m, err := transcoding.NewManager(e, transcoding.Options{Dir: work, Logger: slog.New(slog.NewTextHandler(os.Stdout, nil))})
+	if ms := envInt("KEEPUP_MARGIN_MS", 0); ms > 0 {
+		resizeMargin = time.Duration(ms) * time.Millisecond
+	}
+	var engine transcoding.Engine = e
+	if os.Getenv("KEEPUP_RESTART") == "1" {
+		engine = restartOnly{e}
+	}
+	sw := &switchClock{}
+	m, err := transcoding.NewManager(engine, transcoding.Options{Dir: work, Logger: slog.New(switchHook{slog.NewTextHandler(os.Stdout, nil), sw})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +110,7 @@ func TestKeepUpTrial(t *testing.T) {
 		lowered              int
 		lastProduced         time.Duration
 		lastSample           = time.Now()
+		switches             []pendingSwitch
 	)
 	total := a.Duration
 	start := time.Now()
@@ -127,6 +141,16 @@ func TestKeepUpTrial(t *testing.T) {
 			}
 		}
 		m.Report(sid, pos, !waiting)
+		if at, ok := sw.take(); ok {
+			switches = append(switches, pendingSwitch{at: at, target: avail + 6*time.Second})
+			fmt.Printf("TRIAL   decision at %.1f s of playback, %.1f s of film listed\n", at.Sub(start).Seconds(), avail.Seconds())
+		}
+		for i := range switches {
+			if s := &switches[i]; !s.done && avail >= s.target {
+				s.done = true
+				fmt.Printf("TRIAL   switch: 6 s of film past the decision ready %.2f s after it\n", now.Sub(s.at).Seconds())
+			}
+		}
 		in, _ := m.Info(sid)
 		if in.LoweredHeight != lowered {
 			lowered = in.LoweredHeight
@@ -154,6 +178,66 @@ func TestKeepUpTrial(t *testing.T) {
 		}
 	}
 }
+
+// restartOnly: this FFmpeg, as if it could not lower a run's size in place
+// (KEEPUP_RESTART=1): "never pause" then restarts the run, as before 0090.
+type restartOnly struct{ Engine }
+
+func (e restartOnly) Hardware(ctx context.Context) transcoding.Hardware {
+	hw := e.Engine.Hardware(ctx)
+	hw.ResizeInRun = false
+	return hw
+}
+
+func (e restartOnly) Chains(ctx context.Context) []transcoding.Chain {
+	c := e.Engine.Chains(ctx)
+	for i := range c {
+		c[i].Hardware.ResizeInRun = false
+	}
+	return c
+}
+
+// switchClock notes when the Manager decides to lower the size (its log).
+type switchClock struct {
+	mu sync.Mutex
+	at []time.Time
+}
+
+func (c *switchClock) take() (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.at) == 0 {
+		return time.Time{}, false
+	}
+	t := c.at[0]
+	c.at = c.at[1:]
+	return t, true
+}
+
+type pendingSwitch struct {
+	at     time.Time
+	target time.Duration
+	done   bool
+}
+
+type switchHook struct {
+	slog.Handler
+	c *switchClock
+}
+
+func (h switchHook) Handle(ctx context.Context, r slog.Record) error {
+	if strings.Contains(r.Message, "does not keep up, lower size") {
+		h.c.mu.Lock()
+		h.c.at = append(h.c.at, time.Now())
+		h.c.mu.Unlock()
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h switchHook) WithAttrs(a []slog.Attr) slog.Handler {
+	return switchHook{h.Handler.WithAttrs(a), h.c}
+}
+func (h switchHook) WithGroup(n string) slog.Handler { return switchHook{h.Handler.WithGroup(n), h.c} }
 
 // playlistMedia is the media time the session's playlist holds, and whether it is whole.
 func playlistMedia(m *transcoding.Manager, sid id.ID) (time.Duration, bool) {

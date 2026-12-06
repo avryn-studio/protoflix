@@ -642,6 +642,10 @@ func TestPlaylistLifecycle(t *testing.T) {
 	if chs, _ = e.svc.Channels(ctx, viewer); len(chs) != 0 {
 		t.Fatalf("disabled list still shown: %d", len(chs))
 	}
+	// Nor its logos, to whoever kept the identifier (audit V1, 4.3).
+	if _, _, err := e.svc.ChannelLogo(ctx, viewer, before); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("logo of a disabled list: %v", err)
+	}
 	if err := e.svc.DeletePlaylist(ctx, admin, pl.ID); err != nil {
 		t.Fatal(err)
 	}

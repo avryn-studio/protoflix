@@ -15,6 +15,11 @@
     <string name="server_continue">Continue</string>
 
     <string name="sign_in_title">Sign in</string>
+    <string name="server_changed_title">This is no longer the same server</string>
+    <string name="server_changed_lead">A different server than the one you first signed in to answers at %1$s. Nothing was sent to it, neither your session nor your password. If it was reinstalled, sign in again. Otherwise, check the network.</string>
+    <string name="server_changed_retry">Try again</string>
+    <string name="server_changed_trust">Sign in to this server again</string>
+    <string name="server_changed_other">Choose another server</string>
     <string name="second_factor_title">Two-step sign-in</string>
     <string name="second_factor_lead">Open your authenticator app and enter ProtoFlix’s 6-digit code.</string>
     <string name="second_factor_lead_recovery">Enter one of your recovery codes. Each works only once.</string>

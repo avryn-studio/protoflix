@@ -31,6 +31,12 @@ const doctor: typeof fr = {
     server_too_slow: 'The server was not converting fast enough: the player waited for pictures not yet made.',
     device_struggles: 'The network and the server kept up: the device itself struggled to play.',
     hardware_gave_way: 'Hardware acceleration gave way during playback: the processor took over, more slowly.',
+    chain_busy: (chain: string, reason: string) =>
+      reason === 'cards_full_hybrid'
+        ? `The cards were full: this playback was decoded by the processor, then encoded by ${chain}.`
+        : reason === 'cards_full_processor'
+          ? 'The cards were full: this playback was converted by the processor alone.'
+          : `The best card for this playback was full: it went through ${chain}.`,
     /** What the player said failed (client_error): its code, then its own words. */
     client_error: (error: string, detail: string) => {
       const what =

@@ -22,6 +22,11 @@ EnvironmentFile=/etc/protoflix/protoflix.env
 Environment=PROTOFLIX_SELF_UPDATE=1
 ExecStart=/usr/local/bin/protoflix serve
 Restart=on-failure
+# A conversion the kernel kills for want of memory is that conversion only:
+# each engine asks to go first (oom_score_adj 1000), and the server and the
+# other playbacks stay. systemd's default would stop the whole unit
+# (several cards at once on a laptop booted from a live key, 2026-11-29).
+OOMPolicy=continue
 RestartSec=5s
 TimeoutStopSec=30s
 KillSignal=SIGTERM

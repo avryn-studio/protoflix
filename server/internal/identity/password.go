@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -32,23 +34,49 @@ const (
 // Hasher hashes and verifies secrets with Argon2id. A semaphore bounds how
 // many hashes run at once: each one allocates MemoryKiB, so a burst of
 // sign-in attempts must not exhaust the memory of a small home server.
+//
+// The queue in front of it is bounded too (audit V1, 2.9): past a few waiting
+// requests per slot, or after hashWait, a request is turned away as "too many
+// attempts" instead of holding a goroutine and its connection.
 type Hasher struct {
-	params Argon2Params
-	slots  chan struct{}
+	params  Argon2Params
+	slots   chan struct{}
+	waiting atomic.Int32
+	maxWait int32
 }
+
+const (
+	waitPerSlot = 8
+	hashWait    = 15 * time.Second
+	busyRetry   = 5 * time.Second
+)
 
 // NewHasher returns a hasher allowing maxConcurrent simultaneous hashes.
 func NewHasher(p Argon2Params, maxConcurrent int) *Hasher {
 	if maxConcurrent < 1 {
 		maxConcurrent = 1
 	}
-	return &Hasher{params: p, slots: make(chan struct{}, maxConcurrent)}
+	return &Hasher{params: p, slots: make(chan struct{}, maxConcurrent), maxWait: int32(waitPerSlot * maxConcurrent)}
 }
 
 func (h *Hasher) acquire(ctx context.Context) error {
 	select {
 	case h.slots <- struct{}{}:
 		return nil
+	default:
+	}
+	if h.waiting.Add(1) > h.maxWait {
+		h.waiting.Add(-1)
+		return rateLimited(busyRetry)
+	}
+	defer h.waiting.Add(-1)
+	t := time.NewTimer(hashWait)
+	defer t.Stop()
+	select {
+	case h.slots <- struct{}{}:
+		return nil
+	case <-t.C:
+		return rateLimited(busyRetry)
 	case <-ctx.Done():
 		return ctx.Err()
 	}

@@ -17,4 +17,5 @@ val SharedHttp: OkHttpClient = OkHttpClient.Builder()
 private val Transport = OkHttpTransport(SharedHttp)
 
 /** The API as the TV speaks it: over [SharedHttp], announcing itself as `tv` where the server chooses what to show. */
-fun tvApi(baseUrl: String, token: () -> String?, deviceSecret: () -> String?) = Api(baseUrl, token, deviceSecret, Transport, "tv")
+fun tvApi(baseUrl: String, token: () -> String?, deviceSecret: () -> String?, ready: (suspend () -> Unit)? = null) =
+    Api(baseUrl, token, deviceSecret, Transport, "tv", ready)

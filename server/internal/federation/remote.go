@@ -422,3 +422,39 @@ func (r *Runner) Wake() {
 
 // HasLocal: this server converts too (playback asks before planning one).
 func (r *Runner) HasLocal() bool { return r.Local != nil }
+
+// Placement, Chains, StartFirst and WakeChain pass this server's several
+// chains through (ADR 0061): what another server converts is placed there.
+func (r *Runner) Placement() transcoding.Placement {
+	if p, ok := r.Local.(playback.Placer); ok {
+		return p.Placement()
+	}
+	return transcoding.Placement{}
+}
+
+func (r *Runner) Chains() []transcoding.ChainState {
+	if p, ok := r.Local.(playback.Placer); ok {
+		return p.Chains()
+	}
+	return nil
+}
+
+func (r *Runner) StartFirst(ctx context.Context, sid id.ID, specs []transcoding.Spec) (int, error) {
+	if p, ok := r.Local.(playback.Placer); ok {
+		return p.StartFirst(ctx, sid, specs)
+	}
+	return -1, transcoding.ErrBusy
+}
+
+func (r *Runner) WakeChain(name string) {
+	if p, ok := r.Local.(playback.Placer); ok {
+		p.WakeChain(name)
+	}
+}
+
+// SetPlacement gives this server's conversions the administrator's choices.
+func (r *Runner) SetPlacement(p transcoding.Placement) {
+	if ps, ok := r.Local.(interface{ SetPlacement(transcoding.Placement) }); ok {
+		ps.SetPlacement(p)
+	}
+}

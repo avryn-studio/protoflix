@@ -140,11 +140,11 @@ func sum(b []byte) string {
 
 func (s *source) raw() []byte {
 	if s.image {
-		b, _ := json.Marshal(Manifest{Version: s.version, ReleasedAt: time.Unix(1, 0).UTC(), Images: map[string]Image{
+		b, _ := json.Marshal(Manifest{Version: s.version, Expires: testExpiry, ReleasedAt: time.Unix(1, 0).UTC(), Images: map[string]Image{
 			runtime.GOARCH: {Ref: "updates.protoflix.club/protoflix", Digest: "sha256:" + strings.Repeat("1", 64)}}})
 		return b
 	}
-	b, err := json.Marshal(Manifest{Version: s.version, ReleasedAt: time.Unix(1, 0).UTC(), Notes: "Du neuf", Artifacts: map[string]Artifact{
+	b, err := json.Marshal(Manifest{Version: s.version, Expires: testExpiry, ReleasedAt: time.Unix(1, 0).UTC(), Notes: "Du neuf", Artifacts: map[string]Artifact{
 		LayoutDeb + "-" + runtime.GOARCH: {URL: s.srv.URL + "/file", SHA256: sum(s.body), Size: int64(len(s.body))}}})
 	if err != nil {
 		s.t.Fatal(err)
@@ -464,7 +464,7 @@ func read(t *testing.T, path string) string {
 func signedRelease(t *testing.T, version, layout string, body []byte) (ed25519.PublicKey, []byte, []byte) {
 	t.Helper()
 	pub, priv := keys(t)
-	raw, err := json.Marshal(Manifest{Version: version, Artifacts: map[string]Artifact{
+	raw, err := json.Marshal(Manifest{Version: version, Expires: testExpiry, Artifacts: map[string]Artifact{
 		layout + "-" + runtime.GOARCH: {URL: "https://x.test/f", SHA256: sum(body), Size: int64(len(body))}}})
 	if err != nil {
 		t.Fatal(err)
@@ -498,6 +498,30 @@ func TestApplyInstalls(t *testing.T) {
 	f.ran = nil
 	if err := f.a.Main(context.Background()); err != nil || len(f.ran) != 0 {
 		t.Errorf("%v %v", f.ran, err)
+	}
+}
+
+// A replace that leaves the old server in place (apt seeing the version as
+// installed after a rollback, 2026-12-01) fails at once and goes back,
+// without waiting the whole health check with the server down.
+func TestApplyFailsFastWhenTheOldServerStays(t *testing.T) {
+	body := []byte("un paquet")
+	pub, raw, sig := signedRelease(t, "1.1.0", LayoutDeb, body)
+	f := newFixture(t, LayoutDeb, raw, sig, body)
+	f.a.Keys = []ed25519.PublicKey{pub}
+	f.a.Installed = func(context.Context) (string, error) { return "1.0.0", nil }
+	if err := f.a.Main(context.Background()); err == nil {
+		t.Fatal("no error")
+	}
+	res, err := ReadResult(filepath.Join(f.data, FolderName))
+	if err != nil || res.OK || !res.RolledBack {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if slices.Contains(f.ran, "healthy 1.1.0") {
+		t.Errorf("waited for the health check: %v", f.ran)
+	}
+	if !slices.ContainsFunc(f.ran, func(s string) bool { return strings.Contains(s, "--reinstall") }) {
+		t.Errorf("apt without --reinstall: %v", f.ran)
 	}
 }
 

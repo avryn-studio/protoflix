@@ -32,6 +32,16 @@ type Records struct {
 	Instance string // the human name, "ProtoFlix (salon)"
 	Host     string // the host name to resolve, without ".local."
 	Port     uint16
+	// Fingerprint of the installation key (Fingerprint), announced as "fp=…": a client that
+	// pinned this server knows at once that another one now holds the address (audit V1, 6.6).
+	Fingerprint string
+}
+
+func (r Records) txt() []string {
+	if r.Fingerprint == "" {
+		return []string{"api=v1"}
+	}
+	return []string{"api=v1", "fp=" + r.Fingerprint}
 }
 
 func (r Records) instanceName() string {
@@ -77,7 +87,7 @@ func (r Records) announcement(ip net.IP) ([]byte, error) {
 		Answers: []dnsmessage.Resource{
 			{Header: head(service, dnsmessage.TypePTR), Body: &dnsmessage.PTRResource{PTR: instance}},
 			{Header: head(instance, dnsmessage.TypeSRV), Body: &dnsmessage.SRVResource{Port: r.Port, Target: host}},
-			{Header: head(instance, dnsmessage.TypeTXT), Body: &dnsmessage.TXTResource{TXT: []string{"api=v1"}}},
+			{Header: head(instance, dnsmessage.TypeTXT), Body: &dnsmessage.TXTResource{TXT: r.txt()}},
 			{Header: head(host, dnsmessage.TypeA), Body: &dnsmessage.AResource{A: [4]byte{ip4[0], ip4[1], ip4[2], ip4[3]}}},
 		},
 	}

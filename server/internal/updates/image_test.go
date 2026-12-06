@@ -225,7 +225,7 @@ func newFakeDocker() *fakeDocker {
 func imageFixture(t *testing.T, digest string) (*fixture, *fakeDocker) {
 	t.Helper()
 	pub, priv := keys(t)
-	raw, _ := json.Marshal(Manifest{Version: "1.1.0", Artifacts: map[string]Artifact{},
+	raw, _ := json.Marshal(Manifest{Version: "1.1.0", Expires: testExpiry, Artifacts: map[string]Artifact{},
 		Images: map[string]Image{runtime.GOARCH: {Ref: imageRepo, Digest: digest}}})
 	f := newFixture(t, LayoutDocker, raw, Sign(raw, priv), nil)
 	app := filepath.Join(t.TempDir(), "app")
@@ -355,7 +355,7 @@ func TestImageRefusesAnotherImage(t *testing.T) {
 func TestManifestImagesAreChecked(t *testing.T) {
 	pub, priv := keys(t)
 	for _, im := range []Image{{Ref: imageRepo, Digest: "sha256:abc"}, {Ref: "Bad Ref", Digest: newDigest}, {Ref: imageRepo + "@x", Digest: newDigest}} {
-		raw, _ := json.Marshal(Manifest{Version: "1.1.0", Images: map[string]Image{"amd64": im}})
+		raw, _ := json.Marshal(Manifest{Version: "1.1.0", Expires: testExpiry, Images: map[string]Image{"amd64": im}})
 		if _, err := Verify(raw, Sign(raw, priv), []ed25519.PublicKey{pub}); err == nil {
 			t.Errorf("%+v accepted", im)
 		}

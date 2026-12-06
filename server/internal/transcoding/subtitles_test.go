@@ -234,3 +234,70 @@ func TestSubtitleEngineWritesInItsJobFolderOnly(t *testing.T) {
 		t.Errorf("tracks: %v", vtts)
 	}
 }
+
+// groupExtractor writes every track it is given, and counts its runs.
+type groupExtractor struct {
+	extractor
+	groups  atomic.Int32
+	fail    int // a stream whose presence fails the group run
+	streams [][]int
+	mu      sync.Mutex
+}
+
+func (e *groupExtractor) ExtractSubtitles(_ context.Context, _ transcoding.SubtitleSource, streams []int, dir string, names []string) error {
+	e.groups.Add(1)
+	e.mu.Lock()
+	e.streams = append(e.streams, streams)
+	e.mu.Unlock()
+	for i, s := range streams {
+		if s == e.fail {
+			return errors.New("unreadable track")
+		}
+		if err := os.WriteFile(filepath.Join(dir, names[i]), []byte(twoCues), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Asking one track makes the file's other text tracks in the same run; they
+// are then read from the cache, with no run of their own (PLAN-V2.md, A-2).
+func TestSubtitleOtherTracksComeWithTheFirst(t *testing.T) {
+	ex := &groupExtractor{extractor: extractor{body: twoCues}}
+	c := cache(t, ex, transcoding.SubtitleOptions{})
+	f := id.New()
+	src := transcoding.SubtitleSource{FileID: f, Stream: 2, Others: []int{3, 4, 2}}
+	if d, err := c.Read(context.Background(), src); err != nil || !d.Complete {
+		t.Fatalf("read: %v %v", d, err)
+	}
+	if ex.groups.Load() != 1 || len(ex.streams[0]) != 3 || ex.streams[0][0] != 2 {
+		t.Fatalf("runs: %d groups %v", ex.groups.Load(), ex.streams)
+	}
+	for _, s := range []int{3, 4} {
+		if d, err := c.Read(context.Background(), transcoding.SubtitleSource{FileID: f, Stream: s, Others: []int{2, 3, 4}}); err != nil || !d.Complete || string(d.Body) != twoCues {
+			t.Fatalf("track %d: %v %v", s, d, err)
+		}
+	}
+	if ex.groups.Load() != 1 || ex.runs.Load() != 0 {
+		t.Fatalf("more runs: %d groups, %d single", ex.groups.Load(), ex.runs.Load())
+	}
+}
+
+// A track that cannot be made does not cost the asked one: it is made alone,
+// and the bad one is not remembered as failed, only tried when asked.
+func TestSubtitleBadOtherTrackFallsBackToTheAskedOne(t *testing.T) {
+	ex := &groupExtractor{extractor: extractor{body: twoCues}, fail: 5}
+	c := cache(t, ex, transcoding.SubtitleOptions{})
+	f := id.New()
+	if d, err := c.Read(context.Background(), transcoding.SubtitleSource{FileID: f, Stream: 2, Others: []int{5}}); err != nil || !d.Complete {
+		t.Fatalf("read: %v %v", d, err)
+	}
+	if ex.groups.Load() != 1 || ex.runs.Load() != 1 {
+		t.Fatalf("runs: %d groups, %d single", ex.groups.Load(), ex.runs.Load())
+	}
+	// Asked itself, it is tried at once, alone.
+	_, _ = c.Read(context.Background(), transcoding.SubtitleSource{FileID: f, Stream: 5})
+	if ex.runs.Load() != 2 {
+		t.Fatalf("bad track not tried when asked: %d single runs", ex.runs.Load())
+	}
+}

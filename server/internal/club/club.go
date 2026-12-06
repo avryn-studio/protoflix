@@ -61,7 +61,7 @@ const (
 	maxReportsPerDay       = 10
 	maxRatingsPerDay       = 30
 	maxChallengeAttempts   = 5
-	minPassword            = 10
+	minPassword            = 8
 	maxPassword            = 256
 	maxRatingText          = 1000
 	maxReportText          = 4000
@@ -95,6 +95,9 @@ type Options struct {
 	// accounts made on the server (pfclub account), until the legal texts are
 	// reviewed (ADR 0045).
 	SignupClosed bool
+	// CountsLogs are Caddy's logs without addresses that the download and
+	// install counters read (counts.go); none turns the counters off.
+	CountsLogs []string
 }
 
 // Service is safe for concurrent use.
@@ -113,6 +116,8 @@ type Service struct {
 	onDelete []func(ctx context.Context, accountID string)
 	// catalog: the official module index, verified by Watch (catalog.go)
 	catalog atomic.Pointer[Catalog]
+	// counts: how the last reading of the counting logs went (counts.go)
+	counts countsState
 }
 
 // Error is a refusal the site shows: a code for the page, a message in French.

@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Network changes: the saved server proves who it is again on each (audit V1, 6.6). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- What the server has to say, as the system's notifications (ADR 0034). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The periodic check survives a restart of the phone. -->

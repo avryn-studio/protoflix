@@ -49,7 +49,8 @@ class ServerSearch(context: Context, private val onFound: (FoundServer) -> Unit)
                 resolving = false
                 val host: InetAddress? = resolved.host
                 if (host != null && running && given.size < MAX_FOUND) {
-                    val server = FoundServer(resolved.serviceName, serverUrl(host.hostAddress.orEmpty(), host is Inet6Address, resolved.port))
+                    val fp = runCatching { resolved.attributes["fp"]?.decodeToString() }.getOrNull()?.takeIf { FINGERPRINT.matches(it) }
+                    val server = FoundServer(resolved.serviceName, serverUrl(host.hostAddress.orEmpty(), host is Inet6Address, resolved.port), fp)
                     if (given.add(server.url)) onFound(server)
                 }
                 next()
@@ -73,5 +74,6 @@ class ServerSearch(context: Context, private val onFound: (FoundServer) -> Unit)
     private companion object {
         const val MAX_WAITING = 32
         const val MAX_FOUND = 16
+        val FINGERPRINT = Regex("[0-9a-f]{32}")
     }
 }

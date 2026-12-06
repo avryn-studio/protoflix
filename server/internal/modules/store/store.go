@@ -197,6 +197,9 @@ type state struct {
 	// its floor goes with it.
 	IndexKey map[string]string `json:"index_keys"`
 	SeqKey   map[string]string `json:"sequence_keys"`
+	// The highest version each key signed, for each module: revoking the key behind the floor
+	// brings it down to what the keys still trusted signed, not to zero (audit V1, 5.4).
+	SeqsByKey map[string]map[string]uint64 `json:"sequences_by_key,omitempty"`
 	// Revoked keys of each source only ever grow: a later root that forgets one
 	// does not bring it back.
 	Revoked map[string][]string `json:"revoked"`
@@ -335,7 +338,7 @@ func (s *Store) dataDir(id string) string { return filepath.Join(s.moduleDir(id)
 func (s *Store) readState() error {
 	s.st = state{Install: map[string]*install{}, Roots: map[string][]byte{}, RootVer: map[string]uint64{},
 		Indexes: map[string]uint64{}, Seqs: map[string]uint64{}, IndexKey: map[string]string{}, SeqKey: map[string]string{},
-		Revoked: map[string][]string{}}
+		Revoked: map[string][]string{}, SeqsByKey: map[string]map[string]uint64{}}
 	b, err := os.ReadFile(filepath.Join(s.stateDir(), stateFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -345,6 +348,9 @@ func (s *Store) readState() error {
 	}
 	if err := json.Unmarshal(b, &s.st); err != nil {
 		return fmt.Errorf("modules state: %w", err)
+	}
+	if s.st.SeqsByKey == nil {
+		s.st.SeqsByKey = map[string]map[string]uint64{}
 	}
 	return nil
 }

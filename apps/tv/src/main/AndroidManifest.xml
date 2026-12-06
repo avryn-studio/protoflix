@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A change of network makes the TV check its server's key again (audit V1, 6.6). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The app updates itself from its own server; Android asks for a confirmation each time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

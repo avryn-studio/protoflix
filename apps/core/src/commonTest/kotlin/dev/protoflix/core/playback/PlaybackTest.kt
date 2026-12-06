@@ -151,6 +151,49 @@ class PlaybackTest {
         assertTrue(!player.playWhenReady)
     }
 
+    /**
+     * Renewed from outside above the remote quality cap, the session is ended by the server (409 session_ended, audit
+     * V1, 11.1): a new one is asked at the place reached, and no error is shown.
+     */
+    @Test
+    fun aSessionEndedAtRenewalReopensWhereItStood() = runTest {
+        val renewing = DIRECT.replace("\"output_complete\":true", "\"output_complete\":true,\"renew_after_ms\":60000")
+        val server = Server(renewing)
+        val ended = object : Http {
+            override suspend fun open(request: HttpRequest): HttpResponse {
+                if (request.method != "GET" || !request.url.endsWith("/api/v1/playback/sessions/ps_1")) return server.open(request)
+                server.asked += "GET" to "/api/v1/playback/sessions/ps_1"
+                val bytes = """{"code":"session_ended","status":409}""".encodeToByteArray()
+                return object : HttpResponse {
+                    var done = false
+                    override val status = 409
+                    override fun header(name: String): String? = null
+                    override suspend fun read(buffer: ByteArray): Int {
+                        if (done) return -1
+                        done = true
+                        bytes.copyInto(buffer)
+                        return bytes.size
+                    }
+                    override fun close() {}
+                }
+            }
+        }
+        val player = Player()
+        val p = Playback(Api("http://srv", { "t" }, { null }, ended, "mobile"), player, ::declared, backgroundScope, { testScheduler.currentTime })
+        p.start("itm_1", null, fromStart = true)
+        // The link is measured first (no probe here): the session comes once that is given up.
+        while (p.session.value == null && testScheduler.currentTime < 30_000) advanceTimeBy(500)
+        assertEquals(60000L, p.session.value?.renew_after_ms, "renewal planned")
+        player.positionMs = 1_234_000
+        advanceTimeBy(61_000)
+        runCurrent()
+        assertTrue(server.asked.contains("GET" to "/api/v1/playback/sessions/ps_1"), "the session is renewed")
+        val opened = server.bodies.filter { "start_position_ms" in it }
+        assertEquals(2, opened.size, "a second session is asked: $opened")
+        assertTrue("\"start_position_ms\":1234000" in opened.last(), opened.last())
+        assertTrue(p.phase.value !is Playback.Phase.Failed, "no error: ${p.phase.value}")
+    }
+
     private val hls = """{"id":"ps_1","mode":"transcode","output_complete":false,"timeline_offset_ms":0,"duration_ms":7200000,
         "delivery":{"protocol":"hls-fmp4","url":"/api/v1/media/s/tok/hls/main.m3u8"}}"""
 

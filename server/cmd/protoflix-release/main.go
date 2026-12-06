@@ -38,11 +38,13 @@ func main() {
 
 func run(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: protoflix-release keygen|manifest|image|serverkeys|serve")
+		return fmt.Errorf("usage: protoflix-release keygen|manifest|renew|image|serverkeys|serve")
 	}
 	switch args[0] {
 	case "keygen":
 		return keygen(args[1:], stdout)
+	case "renew":
+		return renew(args[1:], stdout)
 	case "manifest":
 		return manifest(args[1:], stdout)
 	case "image":
@@ -104,7 +106,8 @@ func manifest(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("manifest: %w", err)
 	}
-	m := updates.Manifest{Version: *ver, ReleasedAt: time.Now().UTC().Truncate(time.Second), Artifacts: map[string]updates.Artifact{}}
+	now := time.Now().UTC().Truncate(time.Second)
+	m := updates.Manifest{Version: *ver, ReleasedAt: now, Expires: now.Add(updates.ManifestLife), Artifacts: map[string]updates.Artifact{}}
 	if *notes != "" {
 		b, err := os.ReadFile(*notes)
 		if err != nil {
@@ -240,5 +243,61 @@ func serverKeys(args []string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s: version %d, %d keys, signed by root %s\n", *out, k.Version, len(k.Keys), repo.KeyID(root.Public().(ed25519.PublicKey)))
+	return nil
+}
+
+// renew signs the published manifest again with a new expiry date, the release unchanged
+// (audit V1, 8.1): run at least once per updates.ManifestLife, new version or not
+// (deploy/package/renew-manifest.sh). It refuses a manifest it cannot verify with the key.
+func renew(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("renew", flag.ContinueOnError)
+	keyFile := fs.String("key", "", "private key file")
+	in := fs.String("i", "latest.json", "the published manifest (its .sig beside it)")
+	out := fs.String("o", "", "output (default: the input, replaced)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *keyFile == "" {
+		return fmt.Errorf("renew: -key is required")
+	}
+	if *out == "" {
+		*out = *in
+	}
+	key, err := readKey(*keyFile)
+	if err != nil {
+		return fmt.Errorf("renew: %w", err)
+	}
+	pub := []ed25519.PublicKey{key.Public().(ed25519.PublicKey)}
+	raw, err := os.ReadFile(*in)
+	if err != nil {
+		return err
+	}
+	sig, err := os.ReadFile(*in + ".sig")
+	if err != nil {
+		return err
+	}
+	m, err := updates.Verify(raw, sig, pub)
+	if err != nil {
+		return fmt.Errorf("renew: %s is not signed by this key: %w", *in, err)
+	}
+	m.Expires = time.Now().UTC().Truncate(time.Second).Add(updates.ManifestLife)
+	body, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	sig = updates.Sign(body, key)
+	if _, err := updates.Verify(body, sig, pub); err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out+".tmp", body, 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out+".sig", sig, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(*out+".tmp", *out); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%s: version %s, valid until %s\n", *out, m.Version, m.Expires.Format(time.DateOnly))
 	return nil
 }

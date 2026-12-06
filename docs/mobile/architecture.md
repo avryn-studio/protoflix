@@ -132,6 +132,17 @@ La musique continue écran éteint et application en arrière-plan : `AndroidMus
 
 Le jeton de session et le secret d'appareil sont scellés (AES-GCM) avec une clé du Keystore d'Android, qui ne quitte pas le matériel sécurisé du téléphone quand il en a un (`SealedSettings`). Une valeur écrite par une version plus ancienne est lue puis scellée. Une valeur que la clé n'ouvre plus se lit comme absente : le compte se reconnecte. La sauvegarde Android reste désactivée.
 
+**Identité du serveur (audit V1, 6.6).** Au premier contact, le téléphone retient la clé d'installation du serveur, après lui avoir fait signer un nonce neuf (`ServerIdentity`, partagé avec la TV, et `ServerPin`). Ensuite, le serveur refait cette preuve à chaque démarrage et à chaque changement de réseau. Le réseau est relu à chaque requête, de façon synchrone, et pas appris d'un rappel du système : une requête qui part sur un nouveau réseau avant que le système l'ait signalé attend aussi la preuve. C'est le cas d'un téléphone qui revient au premier plan sur un autre Wi-Fi. Tant qu'il ne l'a pas faite, rien ne part vers l'adresse enregistrée : ni le jeton, ni le secret d'appareil, ni un mot de passe. Le contrôle est un intercepteur sur le seul client HTTP de l'app (`ServerGate`), qui couvre aussi les images, Media3, la TV en direct et les tâches de fond. Un identifiant (`Authorization`, `X-Device-Secret`) adressé à une autre origine que celle du serveur enregistré n'est jamais envoyé. C'est le cas d'un objet `Api` gardé d'avant un déménagement.
+- **Autre clé, preuve fausse, ou plus de clé là où une était retenue :** l'écran « Ce n'est plus le même serveur » propose de réessayer, de se reconnecter, ou de choisir un autre serveur. Se reconnecter ne prévient pas ce serveur avec l'ancienne session.
+- **Serveur muet ou autre clé :** le téléphone cherche aussi son serveur en mDNS par l'empreinte annoncée (`fp=`), une fois par minute au plus, pendant 15 s. S'il le trouve et que la preuve tient à la nouvelle adresse, il le suit, avec le secret d'appareil.
+- **Serveur plus ancien, sans clé :** il passe comme avant et sa clé est retenue dès qu'elle apparaît.
+- **Limite :** ça arrête un appareil qui a pris l'adresse, pas un intermédiaire actif qui relaie vers le vrai serveur en HTTP. Le HTTPS reste la vraie parade.
+- **Essayé le 2026-12-01** sur le Pixel 9 Pro, app de debug, avec le serveur d'essai local :
+  - clé retenue au premier contact, une seule preuve demandée avant le reste ;
+  - un autre serveur, avec une clé neuve sur la même adresse, n'a reçu que `GET /server/info` : l'écran s'affiche, et « Réessayer » ne passe toujours pas ;
+  - le vrai serveur revenu, « Réessayer » rouvre l'accueil.
+- **Pas essayé :** le suivi par mDNS (le serveur d'essai est dans Docker), le changement de réseau, « Me reconnecter » (il faudrait retaper un mot de passe).
+
 ## Construire et installer
 
 ```bash

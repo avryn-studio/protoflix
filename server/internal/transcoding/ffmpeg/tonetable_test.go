@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -163,5 +164,24 @@ func TestToneFilterArguments(t *testing.T) {
 	e.Hardware, e.HWDecode = vaapiName("/dev/dri/renderD128"), true
 	if a := strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1, Encode: &e}), " "); !strings.Contains(a, "hwdownload,format=p010le,tonemap_protoflix,format=nv12,hwupload") {
 		t.Errorf("card: %s", a)
+	}
+}
+
+// A table in a folder whose path has what the filter graph and the option
+// parser both treat apart: a quote and a comma everywhere, and a drive's
+// colon and backslashes on Windows. Escaped once, a Windows path was cut at
+// its colon and the table never tried.
+func TestEscapeFilterPathReachesTheFile(t *testing.T) {
+	ff, _ := tools(t)
+	dir := filepath.Join(t.TempDir(), "it's, a table")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeToneTable(dir, 1000); err != nil {
+		t.Fatal(err)
+	}
+	vf := "format=gbrpf32le,lut3d=file=" + escapeFilterPath(filepath.Join(dir, toneTableFile)) + ":interp=tetrahedral"
+	if err := (Engine{Path: ff}).selfTestRun(context.Background(), []string{"-f", "lavfi", "-i", "testsrc2=size=64x64", "-frames:v", "1", "-vf", vf}, "-f", "null", "-"); err != nil {
+		t.Fatalf("%s: %v", vf, err)
 	}
 }

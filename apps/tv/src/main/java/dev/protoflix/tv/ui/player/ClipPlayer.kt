@@ -85,7 +85,7 @@ fun ClipPlayerScreen(args: Screen.Clip) {
     var lastEnd by remember { mutableLongStateOf(-1L) }
     val player = remember {
         MusicPlayback.stop()
-        val token = session.token
+        val token = session.token?.takeIf { session.sendable() } // not before the server proved its key (audit V1, 6.6)
         val data = OkHttpDataSource.Factory(SharedHttp).setDefaultRequestProperties(if (token != null) mapOf("Authorization" to "Bearer $token") else emptyMap())
         ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(data)).build().apply {
             setMediaItem(MediaItem.fromUri(session.api!!.absolute(args.url)))

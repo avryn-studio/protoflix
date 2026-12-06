@@ -79,7 +79,8 @@ const typeName = (ext: string) => {
  * Demo stand-in for the names Mega-Debrid returns for links that don't carry
  * one (1fichier, Uptobox…): its link-info call gives the real file name and size.
  */
-const hostedNames = !(import.meta.env.VITE_DEMO === 'true') ? [] : [
+// The public demo: the open movies' own files.
+const hostedNames = import.meta.env.VITE_DEMO_OPEN === 'true' ? ['Sintel.2010.1080p.mkv', 'tears_of_steel_1080p.mov', 'big_buck_bunny_1080p_h264.mov'] : !(import.meta.env.VITE_DEMO === 'true') ? [] : [
   // i18n-ignore: host or file names (demo data)
   'Interstellar.2014.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5.1-SWTYBLZ.mkv',
   // i18n-ignore: host or file names (demo data)

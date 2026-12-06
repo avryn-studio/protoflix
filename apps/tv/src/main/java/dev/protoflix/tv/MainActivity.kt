@@ -31,6 +31,16 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
+     * The server proves its key again at each return to the front (audit V1, 6.6). Before super.onStart(): the screens
+     * hear of the start after it, and their first request must already wait for the proof (seen on the TV: the home
+     * row asked with the token 2 s before the check, 2026-12-01).
+     */
+    override fun onStart() {
+        app.guard.recheck()
+        super.onStart()
+    }
+
+    /**
      * Coming back to the app is someone at the remote: the key that ended Android's screen saver, or opened the app,
      * never reached it, and the idle count would show the app's own screen saver again within seconds (2026-11-27).
      */

@@ -8,6 +8,8 @@ package httpapi
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -23,6 +25,7 @@ import (
 
 	"protoflix/server/internal/blueprint/studio"
 	"protoflix/server/internal/catalog"
+	"protoflix/server/internal/discovery"
 	"protoflix/server/internal/downloads"
 	"protoflix/server/internal/errorreport"
 	"protoflix/server/internal/events"
@@ -60,7 +63,11 @@ type Check struct {
 
 // Options configures the handler.
 type Options struct {
-	Logger         *slog.Logger
+	Logger *slog.Logger
+	// ServerKey is the installation key (notify.LoadOrCreateInstallKey): /server/info gives its
+	// public half and signs a client's nonce with it, so that phones and TVs pin this server
+	// (audit V1, 6.6). Nil: neither.
+	ServerKey      ed25519.PrivateKey
 	Build          buildinfo.Info
 	Roles          []string
 	ReadyChecks    []Check
@@ -398,6 +405,14 @@ type serverInfo struct {
 	SetupRequired *bool `json:"setup_required,omitempty"`
 	// DefaultLocale is the server's language, known before any login.
 	DefaultLocale string `json:"default_locale,omitempty"`
+	// Key is the installation's public key ("ed25519:" and base64), Fingerprint its short
+	// form, as announced over mDNS. Proof signs the "nonce" of the request (base64url,
+	// 16 to 64 bytes) after discovery.ProofPrefix: only the holder of the key can make it.
+	// A client pins Key at its first connection, then checks Proof before sending a
+	// password or a session token to that address again (audit V1, 6.6).
+	Key         string `json:"key,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Proof       string `json:"proof,omitempty"`
 }
 
 func (o Options) handleInfo(w http.ResponseWriter, r *http.Request) {
@@ -417,6 +432,20 @@ func (o Options) handleInfo(w http.ResponseWriter, r *http.Request) {
 		}
 		info.Name = shownServerName(r.Context(), o.Identity)
 	}
+	if o.ServerKey != nil {
+		pub := o.ServerKey.Public().(ed25519.PublicKey)
+		info.Key = "ed25519:" + base64.StdEncoding.EncodeToString(pub)
+		info.Fingerprint = discovery.Fingerprint(pub)
+		if raw := r.URL.Query().Get("nonce"); raw != "" {
+			nonce, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(raw, "="))
+			if err != nil || len(nonce) < 16 || len(nonce) > 64 {
+				writeProblem(w, r, apierror.New(http.StatusBadRequest, "invalid_nonce", "nonce: 16 to 64 bytes in base64url"))
+				return
+			}
+			info.Proof = base64.RawURLEncoding.EncodeToString(discovery.Proof(o.ServerKey, nonce))
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, info)
 }
 

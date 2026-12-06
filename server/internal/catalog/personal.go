@@ -274,16 +274,18 @@ func (s *Service) History(ctx context.Context, p identity.Principal, cursor stri
 	return page, nil
 }
 
-// ClearHistory erases the account's history. Where it stands in each work
-// stays: that is what lets it resume.
+// ClearHistory erases the account's history, and with it where the account
+// stands in the works it held: they leave « Reprendre » (the owner's decision,
+// 2026-12-01). Works started and not finished are not in the history and keep
+// their place.
 func (s *Service) ClearHistory(ctx context.Context, p identity.Principal) error {
 	return s.store.ClearHistory(ctx, p.AccountID)
 }
 
 // RemoveFromHistory takes one viewing out of the account's history (revue V1
-// 3.2: a film a child watched on the account). As with the whole history,
-// where it stands in the work and its « vu » mark stay; another account's
-// entry is not found.
+// 3.2: a film a child watched on the account). Where the account stands in
+// that work goes too, so it leaves « Reprendre » and its « vu » mark goes (the
+// owner's decision, 2026-12-01); another account's entry is not found.
 func (s *Service) RemoveFromHistory(ctx context.Context, p identity.Principal, entryID id.ID) error {
 	return s.store.RemoveFromHistory(ctx, p.AccountID, entryID)
 }

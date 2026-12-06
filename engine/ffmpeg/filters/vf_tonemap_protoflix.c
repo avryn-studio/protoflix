@@ -108,6 +108,7 @@ enum { MODE_PQ, MODE_HLG, MODE_DOVI };
 
 /* DoviMap, read from each frame's RPU: shared with the card filters. */
 #include "vf_tonemap_protoflix_dovi.h"
+#include "vf_tonemap_protoflix_noise.h"
 
 typedef struct TonemapProtoFlixContext {
     const AVClass *class;
@@ -121,7 +122,27 @@ typedef struct TonemapProtoFlixContext {
     DoviMap dovi;
     float *oetf;
     float *gtab;           /* SSE4.1: the gamma by exponent and mantissa (oetf_sse4) */
+    /* What is added before the 8-bit output is truncated, 64x64 and tiled:
+     * 0.5 everywhere (rounding) without dither; with it, blue noise in ]0, 1[
+     * (vf_tonemap_protoflix_noise.h), the same at every frame so that the
+     * encoder does not pay for it twice (PLAN-V2.md, Q-1). */
+    float *dtab;
+    int dither;
+    /* 1 (default since 2026-12-01): the chroma interpolated between its
+     * samples at the input, across and down, and sited left at the output, as
+     * HEVC and H.264 have it; 0: repeated, and boxed at the output, as before
+     * (PLAN-V2.md, Q-2: +10.9 dB of luma on coloured edges, the films equal or
+     * better, +2 to 6 % of the filter's time). */
+    int chroma;
     float white;           /* hable(peak) */
+    /* curve=bt2390 (PLAN-V2.md, Q-4): ITU-R BT.2390's EETF, in the PQ domain
+     * where it is defined, on the strongest BT.2020 channel: gain[code] is the
+     * ratio out / in for that channel's 13-bit PQ code, built when the peak
+     * moves; the channels keep their ratios, as with Hable. PQ only: HLG and
+     * Dolby Vision keep Hable. */
+    int curve;
+    float *gain;
+    double gain_for;
     double built_for;      /* peak the white was computed for */
     int dynamic;           /* the white follows each scene's peak (PQ) */
     double min_peak;       /* nits: the scene peak's floor */
@@ -169,9 +190,56 @@ static av_always_inline float hable(float x)
     return (x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f) - e / f;
 }
 
+/* PQ: linear nits to code value in [0, 1]. */
+static double linear_to_pq(double nits)
+{
+    const double m1 = 2610.0 / 16384, m2 = 2523.0 / 4096 * 128;
+    const double c1 = 3424.0 / 4096, c2 = 2413.0 / 4096 * 32, c3 = 2392.0 / 4096 * 32;
+    double y = pow(FFMAX(nits, 0) / 10000, m1);
+    return pow((c1 + c2 * y) / (1 + c3 * y), m2);
+}
+
+/*
+ * ITU-R BT.2390-10, 5.4.1: the source's range [0, peak] onto the target's
+ * [0, unit] (the white of the SDR picture: 100 nits, or 203 with the scene's
+ * peak, as Hable's normalisation has it), in PQ code values, a Hermite spline
+ * above the knee KS = 1.5 * maxLum - 0.5, the identity below it. No black
+ * lift: both blacks are 0. gain[i] = L_out / L_in for PQ code i / PQ_STEPS.
+ */
+static void build_bt2390(TonemapProtoFlixContext *s, double peak)
+{
+    const double pw = linear_to_pq(peak), maxlum = linear_to_pq(s->unit) / pw;
+    const double ks = 1.5 * maxlum - 0.5;
+    for (int i = 0; i <= PQ_STEPS; i++) {
+        const double e = (double)i / PQ_STEPS, lin = pq_to_linear(e);
+        double e1 = e / pw, e2;
+        if (lin <= 0) {
+            s->gain[i] = i ? s->gain[i - 1] : 1;
+            continue;
+        }
+        if (e1 >= 1) {
+            e2 = maxlum;
+        } else if (e1 < ks || ks >= 1) {
+            e2 = e1;
+        } else {
+            const double t = (e1 - ks) / (1 - ks), t2 = t * t, t3 = t2 * t;
+            e2 = (2 * t3 - 3 * t2 + 1) * ks + (t3 - 2 * t2 + t) * (1 - ks) + (-2 * t3 + 3 * t2) * maxlum;
+        }
+        s->gain[i] = pq_to_linear(e2 * pw) / lin;
+    }
+    s->gain_for = peak;
+}
+
 static av_cold int init(AVFilterContext *ctx)
 {
     TonemapProtoFlixContext *s = ctx->priv;
+
+    if (!(s->dtab = av_malloc_array(64 * 64, sizeof(*s->dtab))))
+        return AVERROR(ENOMEM);
+    if (s->curve && !(s->gain = av_malloc_array(PQ_STEPS + 1, sizeof(*s->gain))))
+        return AVERROR(ENOMEM);
+    for (int i = 0; i < 64 * 64; i++)
+        s->dtab[i] = s->dither ? (tonemap_protoflix_noise[i] + 0.5f) / 4096 : 0.5f;
     s->oetf = av_malloc_array(OETF_STEPS + 1, sizeof(*s->oetf));
     if (!s->oetf)
         return AVERROR(ENOMEM);
@@ -219,6 +287,8 @@ static av_cold void uninit(AVFilterContext *ctx)
     TonemapProtoFlixContext *s = ctx->priv;
     av_freep(&s->oetf);
     av_freep(&s->gtab);
+    av_freep(&s->dtab);
+    av_freep(&s->gain);
 }
 
 static int query_formats(const AVFilterContext *ctx,
@@ -226,7 +296,10 @@ static int query_formats(const AVFilterContext *ctx,
                          AVFilterFormatsConfig **cfg_out)
 {
     static const enum AVPixelFormat in_fmts[] = { AV_PIX_FMT_YUV420P10, AV_PIX_FMT_P010, AV_PIX_FMT_NONE };
-    static const enum AVPixelFormat out_fmts[] = { AV_PIX_FMT_YUV420P, AV_PIX_FMT_NONE };
+    /* NV12 for the encoders of cards (format=nv12,hwupload): the chroma
+     * written interleaved, where a scaler after interleaved it in a pass of
+     * its own. Same picture to the bit. */
+    static const enum AVPixelFormat out_fmts[] = { AV_PIX_FMT_YUV420P, AV_PIX_FMT_NV12, AV_PIX_FMT_NONE };
     int ret;
 
     if ((ret = ff_formats_ref(ff_make_pixel_format_list(in_fmts), &cfg_in[0]->formats)) < 0 ||
@@ -339,13 +412,6 @@ static av_always_inline void gather3_c(const float *t, vi a, vi b, vi c, vf *x, 
     *z = gather1_c(t, c);
 }
 
-static av_always_inline vf sqrt_c(vf v)
-{
-    for (int k = 0; k < LANES; k++)
-        v[k] = sqrtf(v[k]);
-    return v;
-}
-
 /* Eight 32-bit values, already in [0, 255], to eight bytes. Converted lane
  * by lane, GCC builds them a byte at a time with shifts and ors. */
 static av_always_inline void put8_c(uint8_t *dst, vi v)
@@ -370,6 +436,8 @@ static av_always_inline void put8_c(uint8_t *dst, vi v)
 #define VHALF vf4
 #define DUPLO(v) __builtin_shufflevector(v, v, 0, 0, 1, 1, 2, 2, 3, 3)
 #define DUPHI(v) __builtin_shufflevector(v, v, 4, 4, 5, 5, 6, 6, 7, 7)
+#define INTERLO(a, b) __builtin_shufflevector(a, b, 0, 8, 1, 9, 2, 10, 3, 11)
+#define INTERHI(a, b) __builtin_shufflevector(a, b, 4, 12, 5, 13, 6, 14, 7, 15)
 #define EVEN(v) __builtin_shufflevector(v, v, 0, 2, 4, 6)
 #define ODD(v) __builtin_shufflevector(v, v, 1, 3, 5, 7)
 #define JOIN(a, b) __builtin_shufflevector(a, b, 0, 1, 2, 3, 4, 5, 6, 7)
@@ -377,7 +445,6 @@ static av_always_inline void put8_c(uint8_t *dst, vi v)
 #define FUNC(name) name ## _c
 #define GATHER3(t, a, b, c, x, y, z) gather3_c(t, a, b, c, x, y, z)
 #define GATHER1(t, i) gather1_c(t, i)
-#define SQRT(v) sqrt_c(v)
 #define DIV(a, b) ((a) / (b))
 #define MINF(a, b) vmin(a, b)
 #define MAXF(a, b) vmax(a, b)
@@ -386,7 +453,6 @@ static av_always_inline void put8_c(uint8_t *dst, vi v)
 #undef FUNC
 #undef GATHER3
 #undef GATHER1
-#undef SQRT
 #undef DIV
 #undef MINF
 #undef MAXF
@@ -394,26 +460,6 @@ static av_always_inline void put8_c(uint8_t *dst, vi v)
 
 #if ARCH_X86 && defined(__GNUC__)
 #include <immintrin.h>
-
-/* The processor's estimates, 12 bits, refined once by Newton: within a few
- * units of the last float bit, a fraction of the cost of a division or a
- * square root. */
-__attribute__((target("avx2,fma")))
-static av_always_inline vf rcp_avx2(vf x)
-{
-    vf r = (vf)_mm256_rcp_ps((__m256)x);
-    return r * (2.0f - x * r);
-}
-
-__attribute__((target("avx2,fma")))
-static av_always_inline vf sqrt_avx2(vf x)
-{
-    const vf tiny = { 1e-20f, 1e-20f, 1e-20f, 1e-20f, 1e-20f, 1e-20f, 1e-20f, 1e-20f };
-    vf y = vmax(x, tiny);
-    vf r = (vf)_mm256_rsqrt_ps((__m256)y);
-    r = r * (1.5f - 0.5f * y * r * r);
-    return y * r;
-}
 
 /*
  * Gamma, x^(1/2.4) = x^(5/12), computed in registers. x = m * 2^e: the
@@ -441,7 +487,9 @@ static av_always_inline vf oetf_avx2(vf v)
     __m256 th = _mm256_permutevar8x32_ps(hi, (__m256i)(j - 8));
     vf two = (vf)_mm256_blendv_ps(tl, th, (__m256)(vi)(j > 7));
     vf out = p * two;
-    return (vf)((vi)out + (__builtin_convertvector(kf, vi) << 23));
+    /* The octave into the exponent: shifted unsigned, kf may be negative. */
+    typedef uint32_t vu __attribute__((vector_size(32)));
+    return (vf)((vi)out + (vi)((vu)__builtin_convertvector(kf, vi) << 23));
 }
 
 __attribute__((target("avx2,fma")))
@@ -458,7 +506,6 @@ static av_always_inline void put8_avx2(uint8_t *dst, vi v)
 #define FUNC(name) name ## _avx2
 #define GATHER3(t, a, b, c, x, y, z) gather3_c(t, a, b, c, x, y, z)
 #define GATHER1(t, i) gather1_c(t, i)
-#define SQRT(v) ((vf)_mm256_sqrt_ps((__m256)(v)))
 #define DIV(a, b) ((a) / (b))
 #define MINF(a, b) ((vf)_mm256_min_ps((__m256)(a), (__m256)(b)))
 #define MAXF(a, b) ((vf)_mm256_max_ps((__m256)(a), (__m256)(b)))
@@ -480,7 +527,6 @@ static av_always_inline vf gather1_avx2g(const float *t, vi i)
 #undef FUNC
 #undef GATHER3
 #undef GATHER1
-#undef SQRT
 #undef DIV
 #undef MINF
 #undef MAXF
@@ -493,6 +539,8 @@ static av_always_inline vf gather1_avx2g(const float *t, vi i)
 #undef VHALF
 #undef DUPLO
 #undef DUPHI
+#undef INTERLO
+#undef INTERHI
 #undef EVEN
 #undef ODD
 #undef JOIN
@@ -541,7 +589,8 @@ static av_always_inline vf16 oetf_avx512(vf16 v)
     vi16 j = __builtin_convertvector(e - 12.0f * kf, vi16);
     vf16 two = (vf16)_mm512_permutexvar_ps((__m512i)j, pow2);
     vf16 out = p * two;
-    return (vf16)((vi16)out + (__builtin_convertvector(kf, vi16) << 23));
+    typedef uint32_t vu16x32 __attribute__((vector_size(64)));
+    return (vf16)((vi16)out + (vi16)((vu16x32)__builtin_convertvector(kf, vi16) << 23));
 }
 
 /* Sixteen values in [0, 255] to sixteen bytes, in one instruction. */
@@ -559,6 +608,8 @@ static av_always_inline void put16_avx512(uint8_t *dst, vi16 v)
 #define LANES 16
 #define DUPLO(v) __builtin_shufflevector(v, v, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)
 #define DUPHI(v) __builtin_shufflevector(v, v, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15)
+#define INTERLO(a, b) __builtin_shufflevector(a, b, 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23)
+#define INTERHI(a, b) __builtin_shufflevector(a, b, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31)
 #define EVEN(v) __builtin_shufflevector(v, v, 0, 2, 4, 6, 8, 10, 12, 14)
 #define ODD(v) __builtin_shufflevector(v, v, 1, 3, 5, 7, 9, 11, 13, 15)
 #define JOIN(a, b) __builtin_shufflevector(a, b, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
@@ -611,6 +662,8 @@ static av_always_inline vf16 gather1_16g(const float *t, vi16 i)
 #undef VHALF
 #undef DUPLO
 #undef DUPHI
+#undef INTERLO
+#undef INTERHI
 #undef EVEN
 #undef ODD
 #undef JOIN
@@ -676,6 +729,8 @@ static av_always_inline void put4_sse4(uint8_t *dst, vi4s v)
 #define LANES 4
 #define DUPLO(v) __builtin_shufflevector(v, v, 0, 0, 1, 1)
 #define DUPHI(v) __builtin_shufflevector(v, v, 2, 2, 3, 3)
+#define INTERLO(a, b) __builtin_shufflevector(a, b, 0, 4, 1, 5)
+#define INTERHI(a, b) __builtin_shufflevector(a, b, 2, 6, 3, 7)
 #define EVEN(v) __builtin_shufflevector(v, v, 0, 2)
 #define ODD(v) __builtin_shufflevector(v, v, 1, 3)
 #define JOIN(a, b) __builtin_shufflevector(a, b, 0, 1, 2, 3)
@@ -704,6 +759,8 @@ static av_always_inline void put4_sse4(uint8_t *dst, vi4s v)
 #undef VHALF
 #undef DUPLO
 #undef DUPHI
+#undef INTERLO
+#undef INTERHI
 #undef EVEN
 #undef ODD
 #undef JOIN
@@ -758,7 +815,8 @@ static av_always_inline vf4 oetf_neon(vf4 v)
     vi4 idx = j * 0x04040404 + 0x03020100;
     vf4 two = (vf4)vqtbl3q_u8(pow2, (uint8x16_t)idx);
     vf4 out = p * two;
-    return (vf4)((vi4)out + (__builtin_convertvector(kf, vi4) << 23));
+    typedef uint32_t vu4 __attribute__((vector_size(16)));
+    return (vf4)((vi4)out + (vi4)((vu4)__builtin_convertvector(kf, vi4) << 23));
 }
 
 /* Four values in [0, 255] to four bytes. */
@@ -778,6 +836,8 @@ static av_always_inline void put4_neon(uint8_t *dst, vi4 v)
 #undef VHALF
 #undef DUPLO
 #undef DUPHI
+#undef INTERLO
+#undef INTERHI
 #undef EVEN
 #undef ODD
 #undef JOIN
@@ -790,6 +850,8 @@ static av_always_inline void put4_neon(uint8_t *dst, vi4 v)
 #define LANES 4
 #define DUPLO(v) __builtin_shufflevector(v, v, 0, 0, 1, 1)
 #define DUPHI(v) __builtin_shufflevector(v, v, 2, 2, 3, 3)
+#define INTERLO(a, b) __builtin_shufflevector(a, b, 0, 4, 1, 5)
+#define INTERHI(a, b) __builtin_shufflevector(a, b, 2, 6, 3, 7)
 #define EVEN(v) __builtin_shufflevector(v, v, 0, 2)
 #define ODD(v) __builtin_shufflevector(v, v, 1, 3)
 #define JOIN(a, b) __builtin_shufflevector(a, b, 0, 1, 2, 3)
@@ -818,6 +880,8 @@ static av_always_inline void put4_neon(uint8_t *dst, vi4 v)
 #undef VHALF
 #undef DUPLO
 #undef DUPHI
+#undef INTERLO
+#undef INTERHI
 #undef EVEN
 #undef ODD
 #undef JOIN
@@ -963,9 +1027,8 @@ static int filter_frame(AVFilterLink *link, AVFrame *in)
     const AVFrameSideData *dv = av_frame_get_side_data(in, AV_FRAME_DATA_DOVI_METADATA);
     double dovi_peak = 0;
     s->is_hlg = s->trc == TRC_HLG || (s->trc == TRC_AUTO && in->color_trc == AVCOL_TRC_ARIB_STD_B67);
-    /* Profile 5 says it is IPT, or nothing; profile 8's BT.2020 base is HDR10. */
-    s->is_dovi = !s->is_hlg && dv && (s->trc == TRC_DOVI || (s->trc == TRC_AUTO &&
-                 (in->colorspace == AVCOL_SPC_IPT_C2 || in->colorspace == AVCOL_SPC_UNSPECIFIED)));
+    /* Profile 5 only (tonemap_protoflix_is_dovi5); profile 8's BT.2020 base is HDR10. */
+    s->is_dovi = !s->is_hlg && dv && (s->trc == TRC_DOVI || (s->trc == TRC_AUTO && tonemap_protoflix_is_dovi5(in)));
     if (s->trc == TRC_DOVI && !dv) {
         av_log(ctx, AV_LOG_ERROR, "trc=dovi on a frame without Dolby Vision metadata\n");
         av_frame_free(&in);
@@ -1029,6 +1092,11 @@ static int filter_frame(AVFilterLink *link, AVFrame *in)
             s->built_for = peak;
             s->built_unit = unit;
         }
+        /* The EETF's table, again when the peak has moved by 0.2 % or more:
+         * 8193 entries of a few powers each, cheap against a frame. */
+        if (s->curve && !s->is_hlg && !s->is_dovi &&
+            (!s->gain_for || fabs(peak - s->gain_for) > 0.002 * s->gain_for))
+            build_bt2390(s, peak);
     }
 
     out = ff_get_video_buffer(outlink, outlink->w, outlink->h);
@@ -1074,6 +1142,11 @@ static const AVOption tonemap_protoflix_options[] = {
     { "avx512", "use AVX-512 where the processor has it (0: AVX2 at most, for comparisons)", OFFSET(use_avx512), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, FLAGS },
     { "gather", "table lookups by hardware gathers (x86; -1: auto)", OFFSET(gather), AV_OPT_TYPE_INT, {.i64 = -1}, -1, 1, FLAGS },
     { "dynamic", "white at each scene's measured peak, not the film's (PQ)", OFFSET(dynamic), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+    { "dither", "blue noise instead of rounding to 8 bits, against banding", OFFSET(dither), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+    { "curve", "the tone curve (PQ): hable, or ITU-R BT.2390's EETF", OFFSET(curve), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 1, FLAGS, .unit = "curve" },
+        { "hable",  "Hable's filmic curve", 0, AV_OPT_TYPE_CONST, {.i64 = 0}, 0, 0, FLAGS, .unit = "curve" },
+        { "bt2390", "ITU-R BT.2390's EETF, in PQ", 0, AV_OPT_TYPE_CONST, {.i64 = 1}, 0, 0, FLAGS, .unit = "curve" },
+    { "chroma", "chroma interpolated at the input and sited left at the output (0: repeated and boxed, as before)", OFFSET(chroma), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, FLAGS },
     { "min_peak", "the lowest scene peak, in nits", OFFSET(min_peak), AV_OPT_TYPE_DOUBLE, {.dbl = 225}, 100, 10000, FLAGS },
     { "trc", "the input's transfer (auto: each frame's)", OFFSET(trc), AV_OPT_TYPE_INT, {.i64 = TRC_AUTO}, TRC_AUTO, TRC_DOVI, FLAGS, .unit = "trc" },
         { "auto", "each frame's: HLG when it says so, else PQ", 0, AV_OPT_TYPE_CONST, {.i64 = TRC_AUTO}, 0, 0, FLAGS, .unit = "trc" },

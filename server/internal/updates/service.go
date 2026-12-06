@@ -308,6 +308,11 @@ func (s *Service) check(ctx context.Context) error {
 		}
 		return nil
 	}
+	if err := m.Fresh(s.o.Now()); err != nil {
+		s.lastErr = err.Error()
+		s.o.Log.WarnContext(ctx, "updates: newer version refused", slog.String("version", m.Version), slog.Any("error", err))
+		return ErrSourceFailed
+	}
 	if err := s.missing(&m); err != nil {
 		s.lastErr = err.Msg
 		return err

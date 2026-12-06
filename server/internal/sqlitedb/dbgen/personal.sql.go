@@ -139,6 +139,35 @@ func (q *Queries) ClearEndedSessionsOfItemIfUnwatched(ctx context.Context, db DB
 	return err
 }
 
+const clearProgressOfItem = `-- name: ClearProgressOfItem :exec
+DELETE FROM playback_progress WHERE account_id = ? AND item_id = ?
+`
+
+type ClearProgressOfItemParams struct {
+	AccountID []byte
+	ItemID    []byte
+}
+
+// A work taken out of the history leaves the resume row too.
+func (q *Queries) ClearProgressOfItem(ctx context.Context, db DBTX, arg ClearProgressOfItemParams) error {
+	_, err := db.ExecContext(ctx, clearProgressOfItem, arg.AccountID, arg.ItemID)
+	return err
+}
+
+const clearProgressOfWatched = `-- name: ClearProgressOfWatched :exec
+DELETE FROM playback_progress
+WHERE playback_progress.account_id = ?1
+  AND item_id IN (SELECT h.item_id FROM watch_history h WHERE h.account_id = ?1)
+`
+
+// Before the history goes: the works it held leave the resume row with it (the
+// owner decision, 2026-12-01). Works started and not finished are not in it
+// and keep where they stand.
+func (q *Queries) ClearProgressOfWatched(ctx context.Context, db DBTX, accountID []byte) error {
+	_, err := db.ExecContext(ctx, clearProgressOfWatched, accountID)
+	return err
+}
+
 const clearWatchHistory = `-- name: ClearWatchHistory :exec
 DELETE FROM watch_history WHERE account_id = ?
 `

@@ -12,6 +12,7 @@ import (
 	"protoflix/server/internal/platform/apierror"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/playback"
+	"protoflix/server/internal/transcoding"
 )
 
 // maxTimelineOffsetMs: 100 hours, far past any file.
@@ -42,6 +43,8 @@ func (a *playbackAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/admin/sessions/history", a.authed(a.handleEmptyHistory))
 	mux.HandleFunc("GET /api/v1/admin/sessions/history/settings", a.authed(a.handleHistorySettings))
 	mux.HandleFunc("PUT /api/v1/admin/sessions/history/settings", a.authed(a.handleSetHistorySettings))
+	mux.HandleFunc("GET /api/v1/admin/transcoding/placement", a.authed(a.handlePlacement))
+	mux.HandleFunc("PUT /api/v1/admin/transcoding/placement", a.authed(a.handleSetPlacement))
 	mux.HandleFunc("GET /api/v1/admin/server/transcoding", a.authed(a.handleTranscodeSettings))
 	mux.HandleFunc("PUT /api/v1/admin/server/transcoding", a.authed(a.handleSetTranscodeSettings))
 	mux.HandleFunc("GET /api/v1/admin/sessions/{sessionId}/events", a.authed(a.handleSessionEvents))
@@ -426,6 +429,29 @@ func (a *playbackAPI) handleSetTranscodeSettings(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, set)
+}
+
+// handlePlacement: the choices for several chains, and the chains (ADR 0061).
+func (a *playbackAPI) handlePlacement(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	v, err := a.svc.PlacementSettings(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (a *playbackAPI) handleSetPlacement(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var body transcoding.Placement
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	v, err := a.svc.SetPlacementSettings(r.Context(), p, body)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (a *playbackAPI) handleSessionEvents(w http.ResponseWriter, r *http.Request, p identity.Principal) {

@@ -17,11 +17,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -107,6 +109,7 @@ func Args(spec transcoding.Spec) []string {
 				rate = transcoding.AACBitrate(ch)
 			}
 			a = append(a, "-c:a", "aac", "-ac", strconv.Itoa(ch), "-b:a", strconv.FormatInt(rate, 10))
+			a = append(a, transcoding.AACRateArgs(spec.AudioSampleRate)...)
 			// One thread for the sound when the picture is converted too: the
 			// picture sets the pace, and the AAC encoder's threads (patches 0028
 			// to 0030) only took the processor from it. On an Intel N100, 30 s of
@@ -121,6 +124,7 @@ func Args(spec transcoding.Spec) []string {
 	}
 	a = append(a, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	a = append(a, partArgs(spec.Part)...)
+	a = append(a, resizeArgs(spec)...)
 	n := 0
 	if spec.Part != nil {
 		n = spec.Part.N
@@ -133,7 +137,7 @@ func Args(spec transcoding.Spec) []string {
 		// Chrome's MSE ignores edit lists: any shift between the tracks must be
 		// in the segments' own times. After a seek both start at the keyframe
 		// (-noaccurate_seek, in prefix), so there is none left to carry.
-		"-hls_segment_options", segmentOptions(spec.Part),
+		"-hls_segment_options", segmentOptions(spec.Part, resizesInRun(spec)),
 		transcoding.PlaylistPart(n))
 }
 
@@ -153,12 +157,82 @@ func partArgs(p *transcoding.Part) []string {
 }
 
 // segmentOptions: the fMP4 muxer's options, those of a part continuing a
-// playlist keeping its times (partArgs).
-func segmentOptions(p *transcoding.Part) string {
-	if p == nil || p.N <= 0 {
+// playlist keeping its times (partArgs), or of a run whose size may be
+// lowered while it goes on: from its start, so that the times after the
+// change follow those before it, as across parts.
+func segmentOptions(p *transcoding.Part, inRun bool) string {
+	if (p == nil || p.N <= 0) && !inRun {
 		return "use_editlist=0"
 	}
 	return "use_editlist=0:movflags=+frag_discont+negative_cts_offsets"
+}
+
+// reinitFile: in the run's folder, the lines that lower its size while it
+// runs (engine/ffmpeg patch 0090). Written by the server, read by FFmpeg at
+// most every 100 ms; absent until the first change, which is no error.
+const reinitFile = "reinit.txt"
+
+// resizeMargin: how far past what the run has written (-progress's out_time)
+// its size may change. FFmpeg's filters work ahead of that by the encoder's
+// delay (x264's lookahead of 20 pictures, its frame threads, B-frames) and
+// the progress comes once a second. A change asked for a time the filters
+// have passed applies at the next picture, cutting a shorter segment: still
+// correct, off the grid. Every frame until the change is made at the size
+// that does not keep up: on the laptop (Parfaits 1080p, 2 threads shared),
+// 1.5 s put both changes on the grid and the player waited 7.8 s in 2 min,
+// against 10.2 s with 3 s and 11.3 s with the restart (engine/ffmpeg/README.md).
+// A variable for the trial (keepup_trial_test.go).
+var resizeMargin = 1500 * time.Millisecond
+
+// Segment lengths as durations: firstSegmentSeconds, then segmentSeconds.
+const (
+	firstSegment  = 1 * time.Second
+	segmentLength = 2 * time.Second
+)
+
+// resizesInRun: the run is started so that its size can be lowered while it
+// goes on (transcoding.KeepUp.InRun): an encode on the processor, whose
+// output FFmpeg can scale again. A card's frames cannot be; burnt subtitles
+// (a complex graph) are not tried; tones keep the restart, as they would
+// stay at the planned size (transcoding's Manager.inRun).
+func resizesInRun(spec transcoding.Spec) bool {
+	e := spec.Encode
+	return spec.KeepUp != nil && spec.KeepUp.InRun && (spec.Part == nil || spec.Part.N <= 0) && spec.VideoIndex >= 0 &&
+		e != nil && e.Hardware == "" && !e.Hybrid && !e.HWDecode && e.BurnSubtitle == nil && !e.ToneMap && !e.SoftToneMap
+}
+
+// resizeArgs: the file FFmpeg reads the changes from, and Lanczos for the
+// scaling it then adds after our filters. With its default (bicubic), the
+// picture reduced twice lost 3 dB of luma against one reduction; with
+// Lanczos it gains 2.3 dB (Forrest 4K to 960×400, engine/ffmpeg/README.md,
+// P-2). Our own filters name their scaler: only that one is affected.
+func resizeArgs(spec transcoding.Spec) []string {
+	if !resizesInRun(spec) {
+		return nil
+	}
+	return []string{"-protoflix_reinit_file", reinitFile, "-sws_flags", "lanczos"}
+}
+
+// segmentBoundary is the first segment boundary at or after t, in the run's
+// own time: 0, firstSegment, then every segmentLength (2, 4, 6...), where
+// keyFrames puts the keyframes and the segments begin.
+func segmentBoundary(t time.Duration) time.Duration {
+	switch {
+	case t <= 0:
+		return 0
+	case t <= firstSegment:
+		return firstSegment
+	}
+	return (t + segmentLength - 1) / segmentLength * segmentLength
+}
+
+// reinitLine asks FFmpeg (-protoflix_reinit_file) for a smaller picture from
+// the run's own time at: the size, and the bitrate cap as codecArgs gives it
+// (maxrate, bufsize twice that; b along, which x264's CRF overrides). The
+// encoder is restarted on the frames from there, its other options kept.
+func reinitLine(at time.Duration, width, height int, bitrate int64) string {
+	return fmt.Sprintf("pts=%d|video_size=%dx%d:b=%d:maxrate=%d:bufsize=%d:force_reinit=1\n",
+		at.Microseconds(), width, height, bitrate, bitrate, bitrate*2)
 }
 
 // encodeArgs: H.264 High, 8 bits. A keyframe at each segment boundary
@@ -442,7 +516,7 @@ func prefix(spec transcoding.Spec) []string {
 		dec = append(dec, vaapiDecoderArgs(*e)...)
 	}
 	if e := spec.Encode; e != nil && e.FrameQueue1 && (e.HWDecode || e.Hybrid) {
-		if _, ok := vaapiDevice(e.Hardware); ok {
+		if _, ok := vaapiDevice(e.Hardware); ok || e.Hardware == hardwareNVIDIA {
 			a = append(a, "-frame_queue_size", "1") // Hardware.FrameQueue1
 		}
 	}
@@ -464,6 +538,15 @@ func prefix(spec transcoding.Spec) []string {
 		// 2026-11-29).
 		dec = append(dec, "-threads", strconv.Itoa(decodeThreads()), "-filter_threads", "2")
 		dec = append(dec, decoderThreadType(spec.Encode)...)
+	}
+	if spec.Encode != nil && spec.VideoCodec == "hevc" && !slices.Contains(dec, "-hwaccel") && !slices.Contains(dec, "-c:v") {
+		// HEVC decoded on the processor: no deblocking or SAO on the pictures
+		// nothing refers to, so the difference never spreads. Samsung 300E,
+		// 4K, decode alone: 6.5 % less processor; the whole chain on a 10-bit
+		// SDR film, 5 % less processor and 8 % less time. After x264 at the
+		// server's settings, VMAF moves by -0.11 to +0.07 and CAMBI is equal or
+		// better (engine/ffmpeg/README.md, DEC-1, 2026-12-05).
+		dec = append(dec, "-skip_loop_filter", "noref")
 	}
 	a = append(a, dec...)
 	if spec.Seek > 0 && spec.Follow == nil {
@@ -607,6 +690,9 @@ func (e Engine) Start(ctx context.Context, spec transcoding.Spec, dir string) (t
 		return nil, err
 	}
 	r := &run{cancel: cancel, done: make(chan struct{}), start: start}
+	if resizesInRun(spec) {
+		r.reinit = filepath.Join(dir, reinitFile)
+	}
 	graceful := cmd.Cancel
 	cmd.Cancel = func() error {
 		if r.replaced.Load() {
@@ -648,6 +734,50 @@ type run struct {
 	err      error
 	// release: this run no longer counts as under way (claimCPUs).
 	release func()
+	// reinit: the file its size changes go to; "" when it was not started
+	// for them (resizesInRun). resized: the run's own time of the last one.
+	reinit   string
+	resizeMu sync.Mutex
+	resized  time.Duration
+}
+
+var _ transcoding.Resizer = (*run)(nil)
+
+// Resize lowers the run's picture from the first segment boundary past what
+// it has written plus resizeMargin, and past any change already asked
+// (transcoding.Resizer). It returns that boundary's media time.
+func (r *run) Resize(width, height int, bitrate int64) (time.Duration, error) {
+	if r.reinit == "" {
+		return 0, errors.New("ffmpeg: this run was not started to be resized")
+	}
+	if width <= 0 || height <= 0 || bitrate <= 0 {
+		return 0, fmt.Errorf("ffmpeg: invalid size %dx%d at %d b/s", width, height, bitrate)
+	}
+	r.resizeMu.Lock()
+	defer r.resizeMu.Unlock()
+	at := segmentBoundary(r.Position() + resizeMargin)
+	if r.resized > 0 {
+		at = max(at, segmentBoundary(r.resized+segmentLength))
+	}
+	if err := appendLine(r.reinit, reinitLine(at, width, height, bitrate)); err != nil {
+		return 0, err
+	}
+	r.resized = at
+	return r.start + at, nil
+}
+
+// appendLine adds one whole line in one write: FFmpeg leaves a line without
+// its end for its next look. Readable by the engine, as the tone table.
+func appendLine(path, line string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(line)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func (r *run) Done() <-chan struct{} { return r.done }

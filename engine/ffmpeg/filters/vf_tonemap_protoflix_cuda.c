@@ -25,7 +25,9 @@
  * this and NVENC keep the picture in the card's memory. The same curve from
  * the same tables, and the same scene peak: each frame's sample is counted
  * on the card, its 1024-bin histogram read back, and the peak smoothed here
- * as the processor's filter does it. PQ, HLG, and Dolby Vision profile 5,
+ * as the processor's filter does it, one frame late (as the Vulkan filter):
+ * each frame takes the previous frame's count, already done, so that the
+ * card never waits for the processor. PQ, HLG, and Dolby Vision profile 5,
  * reshaped by each frame's RPU as the processor's filter does it, its
  * coefficients copied with the frame (vf_tonemap_protoflix_dovi.h), its peak
  * the RPU's.
@@ -78,14 +80,28 @@ typedef struct TonemapProtoFlixCUDAContext {
     int dynamic;
     double min_peak;
     double built_unit;
+    int chroma;            /* as the processor's filter: interpolated, sited left */
+    int p010;              /* 10-bit SDR out (P010), for HEVC Main 10: no 8-bit rounding (PLAN-V2.md, Q-10) */
 
     AVCUDADeviceContext *hwctx;
     AVBufferRef *frames_ctx;
     CUmodule cu_module;
     CUfunction cu_map, cu_measure;
-    /* The tables, then the histogram and its sum, in one allocation. */
-    CUdeviceptr d_mem, d_pq, d_hlg, d_ootf, d_oetf, d_hist, d_sum, d_dovi;
+    /* The tables, then two histograms, in one allocation. Each histogram
+     * follows an 8-byte slot (d_sum) that held the sum of the codes before
+     * the processor read it from the bins: kept, the offsets stay as they were. */
+    CUdeviceptr d_mem, d_pq, d_hlg, d_ootf, d_oetf, d_hist[2], d_sum[2], d_dovi;
     DoviMap dovi;          /* this frame's, profile 5: copied to d_dovi */
+    /* The measure still running on the card, read with the next frame
+     * (PLAN-V2.md, D3: it waited for the card at every frame, 2026-12-01).
+     * Its bins come back into page-locked memory, so that the copy
+     * is truly asynchronous, and an event says when they are there. The
+     * event blocks rather than spins: spinning, the wait took 4 s of
+     * processor for 60 s of 4K on the RTX 3050, against 0.6 s before. */
+    void *h_meas[2];
+    CUevent ev[2];
+    int pending, pending_idx, next_idx;
+    unsigned pending_n;
 
     float white;
     double built_for;
@@ -131,6 +147,17 @@ static av_cold void uninit(AVFilterContext *ctx)
         CudaFunctions *cu = s->hwctx->internal->cuda_dl;
         CUcontext dummy;
         CHECK_CU(cu->cuCtxPushCurrent(s->hwctx->cuda_ctx));
+        if (s->pending)
+            CHECK_CU(cu->cuEventSynchronize(s->ev[s->pending_idx]));
+        for (int i = 0; i < 2; i++) {
+            if (s->ev[i])
+                CHECK_CU(cu->cuEventDestroy(s->ev[i]));
+            if (s->h_meas[i])
+                CHECK_CU(cu->cuMemFreeHost(s->h_meas[i]));
+            s->ev[i] = NULL;
+            s->h_meas[i] = NULL;
+        }
+        s->pending = 0;
         if (s->d_mem)
             CHECK_CU(cu->cuMemFree(s->d_mem));
         if (s->cu_module)
@@ -149,7 +176,8 @@ static int upload_tables(AVFilterContext *ctx)
     CudaFunctions *cu = s->hwctx->internal->cuda_dl;
     const size_t npq = PQ_STEPS + 1, nootf = OOTF_STEPS + 1, noetf = OETF_STEPS + 1;
     const size_t tables = (2 * npq + nootf + noetf) * sizeof(float);
-    const size_t total = tables + 1024 * sizeof(unsigned) + sizeof(unsigned long long) + sizeof(DoviMap);
+    const size_t meas = sizeof(unsigned long long) + 1024 * sizeof(unsigned); /* 4104: keeps 8-byte alignment */
+    const size_t total = tables + 2 * meas + sizeof(DoviMap);
     float *h = av_malloc(tables);
     int ret;
     if (!h)
@@ -172,9 +200,14 @@ static int upload_tables(AVFilterContext *ctx)
     s->d_hlg = s->d_pq + npq * sizeof(float);
     s->d_ootf = s->d_hlg + npq * sizeof(float);
     s->d_oetf = s->d_ootf + nootf * sizeof(float);
-    s->d_sum = s->d_mem + tables;    /* 8-byte aligned: the tables take 393232 bytes */
-    s->d_hist = s->d_sum + sizeof(unsigned long long);
-    s->d_dovi = s->d_hist + 1024 * sizeof(unsigned);
+    for (int i = 0; i < 2; i++) {
+        s->d_sum[i] = s->d_mem + tables + i * meas; /* 8-byte aligned: the tables take 393232 bytes */
+        s->d_hist[i] = s->d_sum[i] + sizeof(unsigned long long);
+        if ((ret = CHECK_CU(cu->cuMemHostAlloc(&s->h_meas[i], meas, 0))) < 0 ||
+            (ret = CHECK_CU(cu->cuEventCreate(&s->ev[i], CU_EVENT_DISABLE_TIMING | CU_EVENT_BLOCKING_SYNC))) < 0)
+            return ret;
+    }
+    s->d_dovi = s->d_mem + tables + 2 * meas;
     return 0;
 }
 
@@ -208,7 +241,7 @@ static int config_props(AVFilterLink *outlink)
         return AVERROR(ENOMEM);
     out_frames = (AVHWFramesContext *)s->frames_ctx->data;
     out_frames->format = AV_PIX_FMT_CUDA;
-    out_frames->sw_format = AV_PIX_FMT_NV12;
+    out_frames->sw_format = s->p010 ? AV_PIX_FMT_P010 : AV_PIX_FMT_NV12;
     out_frames->width = inlink->w;
     out_frames->height = inlink->h;
     if ((ret = av_hwframe_ctx_init(s->frames_ctx)) < 0)
@@ -234,27 +267,49 @@ static int config_props(AVFilterLink *outlink)
     return ret;
 }
 
-/* This frame's peak and average, as PQ codes: the 99.9th percentile of the
- * strongest channel over the sample, and its mean code. */
-static int measure(AVFilterContext *ctx, const AVFrame *in, double *peak_code, double *avg_code)
+/* The measure of this frame's sample, into histogram idx: started on the
+ * card, its result copied back after it, not waited for (measure_read). */
+static int measure_start(AVFilterContext *ctx, AVFrame *in, int idx)
 {
     TonemapProtoFlixCUDAContext *s = ctx->priv;
     CudaFunctions *cu = s->hwctx->internal->cuda_dl;
-    unsigned hist[1024];
-    unsigned long long sum = 0;
+    const size_t meas = sizeof(unsigned long long) + 1024 * sizeof(unsigned);
     const int sx = (in->width + 3) / 4, sy = (in->height + 3) / 4;
-    const unsigned n = sx * sy;
     int ly = in->linesize[0] / 2, luv = in->linesize[1] / 2, w = in->width, h = in->height;
-    void *args[] = { &in->data[0], &in->data[1], &ly, &luv, &w, &h, &s->d_hist, &s->d_sum };
+    void *args[] = { &in->data[0], &in->data[1], &ly, &luv, &w, &h, &s->d_hist[idx] };
     int ret;
 
-    if ((ret = CHECK_CU(cu->cuMemsetD8Async(s->d_sum, 0, sizeof(sum) + sizeof(hist), s->hwctx->stream))) < 0 ||
+    if ((ret = CHECK_CU(cu->cuMemsetD8Async(s->d_sum[idx], 0, meas, s->hwctx->stream))) < 0 ||
         (ret = CHECK_CU(cu->cuLaunchKernel(s->cu_measure, DIV_UP(sx, BLOCKX), DIV_UP(sy, BLOCKY), 1, BLOCKX, BLOCKY, 1,
                                            0, s->hwctx->stream, args, NULL))) < 0 ||
-        (ret = CHECK_CU(cu->cuMemcpyDtoHAsync(hist, s->d_hist, sizeof(hist), s->hwctx->stream))) < 0 ||
-        (ret = CHECK_CU(cu->cuMemcpyDtoHAsync(&sum, s->d_sum, sizeof(sum), s->hwctx->stream))) < 0 ||
-        (ret = CHECK_CU(cu->cuStreamSynchronize(s->hwctx->stream))) < 0)
+        (ret = CHECK_CU(cu->cuMemcpyDtoHAsync(s->h_meas[idx], s->d_sum[idx], meas, s->hwctx->stream))) < 0 ||
+        (ret = CHECK_CU(cu->cuEventRecord(s->ev[idx], s->hwctx->stream))) < 0)
         return ret;
+    s->pending = 1;
+    s->pending_idx = idx;
+    s->pending_n = sx * sy;
+    return 0;
+}
+
+/* The pending measure's peak and average, as PQ codes: the 99.9th
+ * percentile of the strongest channel over the sample, and its mean code.
+ * By the next frame the card has long finished: the wait costs nothing. */
+static int measure_read(AVFilterContext *ctx, double *peak_code, double *avg_code)
+{
+    TonemapProtoFlixCUDAContext *s = ctx->priv;
+    CudaFunctions *cu = s->hwctx->internal->cuda_dl;
+    const unsigned *hist = (const unsigned *)((const unsigned long long *)s->h_meas[s->pending_idx] + 1);
+    unsigned long long sum = 0;
+    const unsigned n = s->pending_n;
+    int ret;
+
+    s->pending = 0;
+    if ((ret = CHECK_CU(cu->cuEventSynchronize(s->ev[s->pending_idx]))) < 0)
+        return ret;
+    /* The sum of the sample's codes, from its bins: the kernel no longer
+     * adds them up (the .cu says why). The same integer, so the same mean. */
+    for (unsigned i = 1; i < 1024; i++)
+        sum += (unsigned long long)i * hist[i];
     *avg_code = n ? sum / (1023.0 * n) : 0;
     *peak_code = 0;
     for (unsigned i = 1023, above = 0; n && i > 0; i--) {
@@ -331,7 +386,14 @@ static int filter_frame(AVFilterLink *link, AVFrame *in)
     } else if (s->dynamic && !is_hlg) {
         const double top = s->peak ? s->peak : stated_peak(in) ? stated_peak(in) : 10000;
         double code, avg;
-        if ((ret = measure(ctx, in, &code, &avg)) < 0)
+        const int had = s->pending;
+        /* The previous frame's count; the first frame waits for its own. */
+        if (had && (ret = measure_read(ctx, &code, &avg)) < 0)
+            goto fail;
+        if ((ret = measure_start(ctx, in, s->next_idx)) < 0)
+            goto fail;
+        s->next_idx ^= 1;
+        if (!had && (ret = measure_read(ctx, &code, &avg)) < 0)
             goto fail;
         const double lp = log2(FFMAX(pq_to_linear(code) * 100, 1));
         if (!s->dyn_started || fabs(avg - s->dyn_avg) > DYN_CUT) {
@@ -366,7 +428,7 @@ static int filter_frame(AVFilterLink *link, AVFrame *in)
         int ly = in->linesize[0] / 2, luv = in->linesize[1] / 2, oy = out->linesize[0], ouv = out->linesize[1];
         int w = in->width, h = in->height;
         void *args[] = { &in->data[0], &in->data[1], &ly, &luv, &out->data[0], &out->data[1], &oy, &ouv, &w, &h,
-                         &s->d_pq, &s->d_hlg, &s->d_ootf, &s->d_oetf, &s->d_dovi, &s->white, &mode };
+                         &s->d_pq, &s->d_hlg, &s->d_ootf, &s->d_oetf, &s->d_dovi, &s->white, &mode, &s->chroma, &s->p010 };
         if ((ret = CHECK_CU(cu->cuLaunchKernel(s->cu_map, DIV_UP((w + 1) / 2, BLOCKX), DIV_UP((h + 1) / 2, BLOCKY), 1,
                                                BLOCKX, BLOCKY, 1, 0, s->hwctx->stream, args, NULL))) < 0)
             goto fail;
@@ -415,6 +477,8 @@ static const AVOption tonemap_protoflix_cuda_options[] = {
         { "dovi", "Dolby Vision profile 5, reshaped by its RPU", 0, AV_OPT_TYPE_CONST, {.i64 = TRC_DOVI}, 0, 0, FLAGS, .unit = "trc" },
     { "dynamic", "white at each scene's measured peak, not the film's (PQ)", OFFSET(dynamic), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
     { "min_peak", "the lowest scene peak, in nits", OFFSET(min_peak), AV_OPT_TYPE_DOUBLE, {.dbl = 225}, 100, 10000, FLAGS },
+    { "chroma", "chroma interpolated at the input and sited left at the output (0: repeated and boxed, as before)", OFFSET(chroma), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, FLAGS },
+    { "p010", "10-bit SDR out (P010, for HEVC Main 10) instead of NV12", OFFSET(p010), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
     { NULL }
 };
 

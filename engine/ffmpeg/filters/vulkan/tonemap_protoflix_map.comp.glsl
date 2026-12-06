@@ -73,6 +73,8 @@ layout (push_constant, scalar) uniform pushConstants {
     int width;
     int height;
     float lin;
+    int chroma;
+    int p010;
 };
 
 int index_of(float v, float steps)
@@ -179,17 +181,47 @@ void main()
     const ivec2 p1 = min(p + 1, ivec2(width - 1, height - 1));
     const vec2 uv = imageLoad(in_img[1], blk).rg;
     const float cb = (code10(uv.r) - 512.0) / 896.0, cr = (code10(uv.g) - 512.0) / 896.0;
+    float pcb[4] = float[4](cb, cb, cb, cb), pcr[4] = float[4](cr, cr, cr, cr);
+    if (chroma != 0) {
+        /* As the processor's filter (PLAN-V2.md, Q-2): 4:2:0 sited left,
+         * each row 3/4 of its chroma row and 1/4 of the one on its side, odd
+         * pixels half way to the next sample, in integer codes first. */
+        const ivec2 cmax = ivec2((width + 1) / 2 - 1, (height + 1) / 2 - 1);
+        const int bx1 = min(blk.x + 1, cmax.x);
+        for (int r = 0; r < 2; r++) {
+            const int oy = r == 0 ? max(blk.y - 1, 0) : min(blk.y + 1, cmax.y);
+            const vec2 m0 = imageLoad(in_img[1], blk).rg, m1 = imageLoad(in_img[1], ivec2(bx1, blk.y)).rg;
+            const vec2 o0 = imageLoad(in_img[1], ivec2(blk.x, oy)).rg, o1 = imageLoad(in_img[1], ivec2(bx1, oy)).rg;
+            const float su = 3.0 * code10(m0.r) + code10(o0.r), sv = 3.0 * code10(m0.g) + code10(o0.g);
+            const float sun = 3.0 * code10(m1.r) + code10(o1.r), svn = 3.0 * code10(m1.g) + code10(o1.g);
+            pcb[2 * r]     = (su - 2048.0) * (0.25 / 896.0);
+            pcr[2 * r]     = (sv - 2048.0) * (0.25 / 896.0);
+            pcb[2 * r + 1] = (su + sun - 4096.0) * (0.125 / 896.0);
+            pcr[2 * r + 1] = (sv + svn - 4096.0) * (0.125 / 896.0);
+        }
+    }
     vec3 sum = vec3(0.0);
     for (int i = 0; i < 4; i++) {
         const ivec2 q = ivec2((i & 1) != 0 ? p1.x : p.x, (i & 2) != 0 ? p1.y : p.y);
         const float l = (code10(imageLoad(in_img[0], q).r) - 64.0) / 876.0;
-        const vec3 c = oetf(map(l, cb, cr));
-        imageStore(out_img[0], q, vec4(floor(16.5 + 219.0 * dot(c, vec3(0.2126, 0.7152, 0.0722))) / 255.0));
-        sum += c;
+        const vec3 c = oetf(map(l, pcb[i], pcr[i]));
+        const float yv = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        if (p010 != 0) /* 10 bits in the high bits of 16 */
+            imageStore(out_img[0], q, vec4(floor(64.5 + 876.0 * yv) * 64.0 / 65535.0));
+        else
+            imageStore(out_img[0], q, vec4(floor(16.5 + 219.0 * yv) / 255.0));
+        if (chroma == 0 || (i & 1) == 0)
+            sum += c;
     }
-    const vec3 m = 0.25 * sum;
+    const vec3 m = (chroma != 0 ? 0.5 : 0.25) * sum;
     const float yl = dot(m, vec3(0.2126, 0.7152, 0.0722));
-    const float ocb = floor(clamp(128.5 + (224.0 / 1.8556) * (m.b - yl), 16.0, 240.99));
-    const float ocr = floor(clamp(128.5 + (224.0 / 1.5748) * (m.r - yl), 16.0, 240.99));
-    imageStore(out_img[1], blk, vec4(ocb / 255.0, ocr / 255.0, 0.0, 0.0));
+    if (p010 != 0) {
+        const float ocb = floor(clamp(512.5 + (896.0 / 1.8556) * (m.b - yl), 64.0, 960.99));
+        const float ocr = floor(clamp(512.5 + (896.0 / 1.5748) * (m.r - yl), 64.0, 960.99));
+        imageStore(out_img[1], blk, vec4(ocb * 64.0 / 65535.0, ocr * 64.0 / 65535.0, 0.0, 0.0));
+    } else {
+        const float ocb = floor(clamp(128.5 + (224.0 / 1.8556) * (m.b - yl), 16.0, 240.99));
+        const float ocr = floor(clamp(128.5 + (224.0 / 1.5748) * (m.r - yl), 16.0, 240.99));
+        imageStore(out_img[1], blk, vec4(ocb / 255.0, ocr / 255.0, 0.0, 0.0));
+    }
 }

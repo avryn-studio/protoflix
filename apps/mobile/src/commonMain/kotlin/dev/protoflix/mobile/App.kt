@@ -162,7 +162,7 @@ import dev.protoflix.mobile.ui.Avatar
 fun App(platform: Platform, session: Session) {
     CompositionLocalProvider(LocalPlatform provides platform, LocalSession provides session, LocalFont provides geist()) {
         Box(Modifier.fillMaxSize().background(Tok.Bg)) {
-            if (session.server == null || session.token == null) SignInScreen() else Main()
+            if (session.server == null || session.token == null || session.changed) SignInScreen() else Main()
         }
     }
 }

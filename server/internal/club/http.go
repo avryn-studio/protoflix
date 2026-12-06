@@ -109,6 +109,8 @@ func (h *Handler) Routes() http.Handler {
 	m.HandleFunc("POST /api/error-reports", h.receiveErrorReport)
 	m.HandleFunc("GET /api/admin/error-reports", h.Staff(PermErrorReports, h.staffErrorReports))
 	m.HandleFunc("POST /api/admin/error-reports/{fingerprint}/{version}", h.Staff(PermErrorReports, h.setErrorReportState))
+	// Anonymous download and install counters (counts.go).
+	m.HandleFunc("GET /api/admin/stats/downloads", h.Staff(PermStats, h.downloadStats))
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { h.Fail(w, errNotFound) })
 	return h
 }

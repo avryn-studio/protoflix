@@ -100,6 +100,16 @@ const shell = {
     text: 'ProtoFlix n’arrive pas à joindre son serveur. Vérifiez qu’il est démarré et que cet appareil est sur le même réseau.',
     auto: 'Cette page réessaie toute seule toutes les 5 secondes : un serveur qui démarre ou redémarre revient tout seul ici.',
   },
+  /** The public demo of protoflix.club/essayer/ (VITE_DEMO=open): its bar, on every page. */
+  openDemo: {
+    label: 'Démonstration',
+    what: 'La vraie interface, sans serveur : les titres sont des films libres, les comptes et les chiffres sont inventés.',
+    credit: 'Films : Blender Foundation, sous licence Creative Commons Attribution.',
+    install: 'Installer ProtoFlix',
+    site: 'Retour au site',
+    hide: 'Masquer',
+    show: 'Démonstration',
+  },
 }
 
 export default shell

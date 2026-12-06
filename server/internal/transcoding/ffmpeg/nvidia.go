@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -34,11 +35,28 @@ const (
 // server's own: on its 4 GB, five, where a sixth ran out of memory in the
 // server (engine/ffmpeg/README.md, 2026-11-29). Six at most: the GTX 1080 held
 // six 4K at 1.1× only. Two at least.
-func nvidiaEncodesFor(memMiB int) int {
+//
+// lean (Hardware.LeanCard): 424 to 448 MB, counted 460; on the 4 GB, eight
+// (engine/ffmpeg/README.md, 2026-12-05). Eight at most from Turing on (turing:
+// compute capability 7.5 or more), where the RTX 3050 held eight at 1.9×
+// real time; six before, as the GTX 1080.
+func nvidiaEncodesFor(memMiB int, lean, turing bool) int {
 	if memMiB <= 0 {
 		return nvidiaMaxEncodes
 	}
-	return min(max((memMiB-400)/650, 2), 6)
+	per, most := nvidiaEncodeMiB(lean), 6
+	if lean && turing {
+		most = 8
+	}
+	return min(max((memMiB-400)/per, 2), most)
+}
+
+// nvidiaEncodeMiB: what one conversion counts of a card, in MiB.
+func nvidiaEncodeMiB(lean bool) int {
+	if lean {
+		return 460
+	}
+	return 650
 }
 
 // A hybrid conversion (decoded on the processor, encoded by the card) holds
@@ -57,11 +75,11 @@ const (
 // beside its encodes (Hardware.HybridMax). One when its memory is not known,
 // or leaves less: the free memory, asked before each (nvidiaHybridRoom), then
 // sends it to the processor.
-func nvidiaHybridFor(memMiB, encodes int) int {
+func nvidiaHybridFor(memMiB, encodes int, lean bool) int {
 	if memMiB <= 0 {
 		return 1
 	}
-	return max((memMiB-400-encodes*650)/nvidiaHybridMiB, 1)
+	return max((memMiB-400-encodes*nvidiaEncodeMiB(lean))/nvidiaHybridMiB, 1)
 }
 
 // nvidiaHybridRoom: the card reports room for one more hybrid conversion
@@ -75,6 +93,20 @@ func nvidiaHybridRoom(ctx context.Context) bool {
 // hybrid conversion.
 func nvidiaHasRoom(freeMiB int) bool {
 	return freeMiB <= 0 || freeMiB >= nvidiaHybridFree
+}
+
+// nvidiaTuring: the first card is Turing or later (compute capability 7.5 and
+// up), from nvidia-smi; false if unknown (older drivers do not say).
+func nvidiaTuring(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader").Output()
+	if err != nil {
+		return false
+	}
+	first, _, _ := strings.Cut(string(out), "\n")
+	cc, err := strconv.ParseFloat(strings.TrimSpace(first), 64)
+	return err == nil && cc >= 7.5
 }
 
 // nvidiaMemory: the first card's memory, in MiB, from nvidia-smi (with the
@@ -110,9 +142,15 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 		return transcoding.Hardware{}
 	}
 	mem := nvidiaMemory(ctx)
-	encodes := nvidiaEncodesFor(mem)
-	hw := transcoding.Hardware{Name: hardwareNVIDIA, Encoder: encoderNVIDIA, DecodesBeforeSoftToneMap: true, MaxEncodes: encodes,
-		HybridDecode: true, HybridMax: nvidiaHybridFor(mem, encodes), HybridRoom: nvidiaHybridRoom}
+	// 0097's option says the whole series is there (Hardware.LeanCard).
+	lean := e.selfTestRun(ctx, []string{"-init_hw_device", "cuda=cu", "-filter_hw_device", "cu", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=24", "-frames:v", "1",
+		"-vf", "format=nv12,hwupload,scale_cuda=64:36:interp_algo=lanczos:fused=1"}, "-f", "null", "-") == nil
+	encodes := nvidiaEncodesFor(mem, lean, nvidiaTuring(ctx))
+	hw := transcoding.Hardware{Name: hardwareNVIDIA, Encoder: encoderNVIDIA, DecodesBeforeSoftToneMap: true, MaxEncodes: encodes, LeanCard: lean,
+		HybridDecode: true, HybridMax: nvidiaHybridFor(mem, encodes, lean), HybridRoom: nvidiaHybridRoom}
+	// One picture queued between the threads (Hardware.FrameQueue1), where
+	// this FFmpeg has the option: one 4K copy less from NVDEC, 24 MB.
+	hw.FrameQueue1 = e.selfTestRun(ctx, []string{"-frame_queue_size", "1", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=24", "-frames:v", "1"}, "-f", "null", "-") == nil
 	dir, err := os.MkdirTemp("", "protoflix-hw")
 	if err != nil {
 		return hw
@@ -130,6 +168,20 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 	h264 := works("h264", "-pix_fmt", "yuv420p", "-c:v", encoderNVIDIA)
 	hevc := works("hevc", "-pix_fmt", "yuv420p", "-c:v", "hevc_nvenc")
 	hevc10 := hevc && works("hevc10", "-pix_fmt", "p010le", "-c:v", "hevc_nvenc", "-profile:v", "main10")
+	// AV1 (Ampere and after), VP9 (Pascal and after) and MPEG-2, which NVDEC
+	// decodes but NVENC seldom encodes: the samples VA-API's test reads,
+	// made elsewhere. Asked for the card, FFmpeg takes its own decoder over
+	// libdav1d. RTX 3050, 2026-12-05: all four through scale_cuda.
+	sample := func(name string, b []byte) bool {
+		return os.WriteFile(filepath.Join(dir, name), b, 0o600) == nil &&
+			encodeIn(dir, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", name, "-frames:v", "5", "-vf", "scale_cuda=320:240:format=nv12") == nil
+	}
+	var av1, mpeg2, vp9, vp9p2 bool
+	together( // each FFmpeg opens the driver: side by side, as VA-API's
+		func() { av1 = sample("av1.mkv", av1Sample) },
+		func() { mpeg2 = sample("mpeg2.mkv", mpeg2Sample) },
+		func() { vp9 = sample("vp9.mkv", vp9Sample); vp9p2 = vp9 && sample("vp9p2.mkv", vp9p2Sample) },
+	)
 	// HEVC out: the card made it and read it back just above (step C).
 	hw.EncodesHEVC = hevc
 	if hevc {
@@ -156,7 +208,7 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 			"-vf", strings.Join(nvidiaFilters(keep), ",")), nvidiaCodec(keep)...), "-y", "kept.mp4") == nil &&
 			e.selfTestShows(ctx, dir, "kept.mp4", hdr10Signs...)
 	}
-	if h264 || hevc {
+	if h264 || hevc || av1 || mpeg2 || vp9 {
 		// The card decodes: playback scales on it, with scale_cuda (cudacache.go).
 		cudaWarmed.Do(func() { go e.warmCUDACache() })
 		hw.Decodes = func(s transcoding.Source) bool {
@@ -170,6 +222,13 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 			case "hevc":
 				return (hevc && profile == "main" && (s.PixFmt == "" || s.PixFmt == "yuv420p")) ||
 					(hevc10 && profile == "main 10" && (s.PixFmt == "" || s.PixFmt == "yuv420p10le"))
+			case "av1":
+				return av1 && profile == "main" && (s.PixFmt == "" || s.PixFmt == "yuv420p" || s.PixFmt == "yuv420p10le")
+			case "mpeg2video":
+				return mpeg2 && (profile == "main" || profile == "simple") && (s.PixFmt == "" || s.PixFmt == "yuv420p")
+			case "vp9":
+				return (vp9 && profile == "profile 0" && (s.PixFmt == "" || s.PixFmt == "yuv420p")) ||
+					(vp9p2 && profile == "profile 2" && (s.PixFmt == "" || s.PixFmt == "yuv420p10le"))
 			}
 			return false
 		}
@@ -276,7 +335,11 @@ func nvidiaCodec(e transcoding.VideoEncode) []string {
 	if !e.HEVC && !e.KeepHDR && e.Bitrate >= 12_000_000 {
 		preset = "p3"
 	}
+	// -delay 0: NVENC holds no frames ahead of its output. By default it
+	// keeps as many as its surfaces less one, 36 MB of the card's memory per
+	// conversion on the RTX 3050; the same stream to the bit, the same speed
+	// alone and seven at once (engine/ffmpeg/README.md, 2026-12-05).
 	return append(codec, "-forced-idr", "1", "-preset", preset, "-tune", "hq", "-rc", "vbr",
 		"-b:v", rate, "-maxrate", rate, "-bufsize", strconv.FormatInt(e.Bitrate*2, 10),
-		"-force_key_frames", keyFrames)
+		"-delay", "0", "-force_key_frames", keyFrames)
 }

@@ -15,6 +15,7 @@ import (
 	"protoflix/server/internal/mediaanalysis"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/scanner"
+	"protoflix/server/internal/sqlitedb"
 	"protoflix/server/internal/storage"
 )
 
@@ -37,7 +38,7 @@ const (
 )
 
 // maintenanceHandlers are local-only: they need the coordinator's database.
-func maintenanceHandlers(q *jobs.Queue) []jobs.HandlerSpec {
+func maintenanceHandlers(q *jobs.Queue, db *sqlitedb.DB) []jobs.HandlerSpec {
 	return []jobs.HandlerSpec{{
 		Type:      jobPurgeJobs,
 		LocalOnly: true,
@@ -48,7 +49,16 @@ func maintenanceHandlers(q *jobs.Queue) []jobs.HandlerSpec {
 			if err != nil {
 				return nil, err
 			}
-			return json.Marshal(map[string]int{"purged": n})
+			out := map[string]int64{"purged": int64(n)}
+			// The rest of the history, the same day (retention.go).
+			gone, err := purgeHistory(ctx, db, now)
+			for k, v := range gone {
+				out[k] = v
+			}
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(out)
 		},
 	}}
 }
@@ -406,7 +416,7 @@ func catalogHandlers(libs *library.Service, ident *catalog.Identifier, pending i
 			if err != nil {
 				return nil, err
 			}
-			if c.Linked > 0 {
+			if c.Linked > 0 || c.Artwork > 0 {
 				libs.CatalogChanged(lib.ID)
 			}
 			if after != nil && c.Linked > 0 {

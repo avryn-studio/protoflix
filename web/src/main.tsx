@@ -1,3 +1,5 @@
+// First: the public demo answers /api/ in the page, before anything asks (lib/openDemo.ts).
+import './lib/openDemo'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'

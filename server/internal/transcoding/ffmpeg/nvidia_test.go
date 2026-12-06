@@ -20,7 +20,8 @@ func TestNvidiaArgsKeepThePictureOnTheCardWhenTheyCan(t *testing.T) {
 	// All on the card.
 	p, a := args(transcoding.VideoEncode{HWDecode: true})
 	if !strings.Contains(p, "-hwaccel cuda -hwaccel_output_format cuda") || !strings.Contains(a, "scale_cuda=1920:1080:format=nv12:interp_algo=lanczos") ||
-		!strings.Contains(a, "-c:v h264_nvenc") || strings.Contains(a, "format=nv12,") || strings.Contains(a, ",format=") {
+		!strings.Contains(a, "-c:v h264_nvenc") || strings.Contains(a, "format=nv12,") || strings.Contains(a, ",format=") ||
+		!strings.Contains(a, " -delay 0 ") {
 		t.Errorf("on the card:\n%s\n%s", p, a)
 	}
 	// HEVC out, and HDR10 kept: scaled in 10 bits, nothing mapped.
@@ -168,8 +169,21 @@ func TestNvidiaPresetByBitrate(t *testing.T) {
 // The encodes a card holds, from its memory (README, 2026-11-29).
 func TestNvidiaEncodesFor(t *testing.T) {
 	for mem, want := range map[int]int{0: nvidiaMaxEncodes, 2048: 2, 4096: 5, 6144: 6, 24576: 6, 1024: 2} {
-		if got := nvidiaEncodesFor(mem); got != want {
-			t.Errorf("%d MiB: %d, want %d", mem, got, want)
+		for _, turing := range []bool{false, true} {
+			if got := nvidiaEncodesFor(mem, false, turing); got != want {
+				t.Errorf("%d MiB: %d, want %d", mem, got, want)
+			}
+		}
+	}
+	// With 0093 to 0097 (README, 2026-12-05): eight on the 4 GB RTX 3050;
+	// before Turing, six at most still.
+	for _, c := range []struct {
+		mem    int
+		turing bool
+		want   int
+	}{{0, true, nvidiaMaxEncodes}, {4096, true, 8}, {4096, false, 6}, {3072, true, 5}, {8192, true, 8}, {8192, false, 6}, {2048, true, 3}} {
+		if got := nvidiaEncodesFor(c.mem, true, c.turing); got != c.want {
+			t.Errorf("lean, %d MiB, turing %v: %d, want %d", c.mem, c.turing, got, c.want)
 		}
 	}
 }

@@ -2,53 +2,21 @@ package ffprobe
 
 import (
 	"bytes"
-	"context"
 	"encoding/hex"
 	"encoding/json"
-	"strconv"
 	"strings"
-	"time"
-
-	ma "protoflix/server/internal/mediaanalysis"
-	"protoflix/server/internal/storage"
 )
 
-// readWPP marks the HEVC video streams whose rows can be decoded in parallel
+// WPP marks the HEVC video streams whose rows can be decoded in parallel
 // (WPP): every picture parameter set of the stream's codec data says
 // entropy_coding_sync. The processor then decodes such a stream by rows of
 // one picture rather than by whole pictures: 10 to 16 % faster with as much
 // processor or less (engine/ffmpeg/README.md, "Les fils du décodeur").
 //
-// One small ffprobe per HEVC stream, its codec data only (an hvcC record or
-// Annex B units, a few hundred bytes). A bonus like readFirstFrame: a failure,
-// or codec data without picture parameters (MPEG-TS), leaves WPP false, and the
-// stream is decoded by whole pictures as before.
-func (p *Prober) readWPP(ctx context.Context, root *storage.Root, rel string, a *ma.Analysis) {
-	for i := range a.Streams {
-		st := &a.Streams[i]
-		if st.Kind != ma.Video || st.Codec != "hevc" {
-			continue
-		}
-		c, cancel := context.WithTimeout(ctx, 30*time.Second)
-		args := []string{"-hide_banner", "-v", "error", "-print_format", "json", "-select_streams", strconv.Itoa(st.Index),
-			"-show_entries", "stream=extradata", "-show_data"}
-		cmd, closeInput, err := p.command(c, root, rel, args)
-		if err != nil {
-			cancel()
-			return
-		}
-		var stdout limitedBuffer
-		stdout.max = 1 << 20
-		cmd.Stdout = &stdout
-		cmd.WaitDelay = 2 * time.Second
-		err = cmd.Run()
-		closeInput()
-		cancel()
-		if err == nil && !stdout.truncated {
-			st.WPP = wppOfProbe(stdout.Bytes())
-		}
-	}
-}
+// The codec data (an hvcC record or Annex B units, a few hundred bytes) is
+// read by readDetails (firstframe.go). A failure, or codec data without
+// picture parameters (MPEG-TS), leaves WPP false, and the stream is decoded
+// by whole pictures as before.
 
 // wppOfProbe reads ffprobe's answer: the codec data as a hex dump.
 func wppOfProbe(raw []byte) bool {

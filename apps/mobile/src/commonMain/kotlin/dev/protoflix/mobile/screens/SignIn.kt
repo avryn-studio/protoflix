@@ -1,5 +1,10 @@
 package dev.protoflix.mobile.screens
 
+import dev.protoflix.mobile.res.server_changed_trust
+import dev.protoflix.mobile.res.server_changed_title
+import dev.protoflix.mobile.res.server_changed_retry
+import dev.protoflix.mobile.res.server_changed_other
+import dev.protoflix.mobile.res.server_changed_lead
 import dev.protoflix.mobile.res.second_factor_expired
 import dev.protoflix.mobile.res.back
 import dev.protoflix.mobile.res.sign_in_wrong_code
@@ -159,6 +164,7 @@ fun SignInScreen() {
                 when {
                     inviting -> InviteStep(onBack = { inviting = false })
                     server == null -> ServerStep()
+                    session.changed -> ServerChangedStep(server)
                     else -> AccountStep(server)
                 }
             }
@@ -268,6 +274,25 @@ private fun ServerStep() {
     )
     ScanSignIn()
     InviteEntry()
+}
+
+/**
+ * The server at the saved address did not prove it is the one this phone first signed in to (audit V1, 6.6): nothing
+ * was sent to it, neither the session nor a password. Try again (a passing device on the network), accept the server
+ * now there (reinstalled: sign in again), or choose another.
+ */
+@Composable
+private fun ServerChangedStep(server: String) {
+    val session = LocalSession.current
+    T(stringResource(Res.string.server_changed_title), Type.Hero)
+    Spacer(Modifier.height(Tok.Sp2))
+    T(stringResource(Res.string.server_changed_lead, server.substringAfter("://")), Type.Body, Tok.TextSecondary)
+    Spacer(Modifier.height(Tok.Sp6))
+    Button(stringResource(Res.string.server_changed_retry), { session.recheck() }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast)
+    Spacer(Modifier.height(Tok.Sp2))
+    Button(stringResource(Res.string.server_changed_trust), { session.trustAnew() }, Modifier.fillMaxWidth())
+    Spacer(Modifier.height(Tok.Sp2))
+    Button(stringResource(Res.string.server_changed_other), { session.forgetServer() }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost)
 }
 
 @Composable

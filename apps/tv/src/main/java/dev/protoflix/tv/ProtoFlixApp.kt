@@ -19,6 +19,7 @@ import coil3.network.NetworkResponse
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.Options
 import coil3.request.CachePolicy
+import dev.protoflix.tv.data.ServerGuard
 import dev.protoflix.tv.data.Session
 import dev.protoflix.tv.data.SharedHttp
 import dev.protoflix.tv.data.Store
@@ -30,10 +31,20 @@ class ProtoFlixApp : Application(), SingletonImageLoader.Factory {
     val session by lazy { Session(store).also { it.onSignedOut = { background.launch { WatchNext.clear(this@ProtoFlixApp) } } } }
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** The remembered server's key, checked before anything is sent to it (audit V1, 6.6). */
+    val guard by lazy {
+        ServerGuard(this, session, store, background).also { g ->
+            session.onServerChosen = { g.recheck() }
+            session.onSignedIn = { g.signedIn() }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // A crash is kept on the TV and handed to the server at the next start (ADR 0053).
         dev.protoflix.core.api.CrashNote.install(this, "tv", BuildConfig.VERSION_NAME)
+        guard.watchNetwork()
+        guard.recheck()
     }
 
     /** Brings the home screen's row up to date, once the server has had time to save what just happened. */
@@ -50,13 +61,14 @@ class ProtoFlixApp : Application(), SingletonImageLoader.Factory {
         // Images need the session's token; the media URLs carry their own and never come through here.
         val http = SharedHttp.newBuilder()
             .addInterceptor { chain ->
-                val token = session.token
                 val request = chain.request()
                 // Only to the server: YouTube Music's covers come straight from Google (ADR 0051), and must not carry it.
                 // Its whole origin, scheme included: an http:// address on the server's host must not get the token in clear.
                 val ours = session.server?.toHttpUrlOrNull()?.let {
                     it.scheme == request.url.scheme && it.host == request.url.host && it.port == request.url.port
                 } == true
+                // Not before the server proved its key (audit V1, 6.6): the request waits for it, or fails.
+                val token = if (ours) session.server?.let { session.bearer(it) } else null
                 chain.proceed(if (token != null && ours) request.newBuilder().header("Authorization", "Bearer $token").build() else request)
             }
             .build()

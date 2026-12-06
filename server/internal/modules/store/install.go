@@ -328,17 +328,34 @@ func (s *Store) enforceRevocations(ctx context.Context, source string) {
 // seqFloor is the lowest version still acceptable. s.mu is held.
 func (s *Store) seqFloor(source, id string) uint64 {
 	k := source + "/" + id
-	if slices.Contains(s.st.Revoked[source], s.st.SeqKey[k]) {
-		return 0 // set by a key now known as stolen
+	if !slices.Contains(s.st.Revoked[source], s.st.SeqKey[k]) {
+		return s.st.Seqs[k]
 	}
-	return s.st.Seqs[k]
+	// Set by a key now known as stolen: the floor is what the other keys signed (audit V1,
+	// 5.4). Before, it fell to zero, and any old version signed by a trusted key came back.
+	var floor uint64
+	for key, seq := range s.st.SeqsByKey[k] {
+		if seq > floor && !slices.Contains(s.st.Revoked[source], key) {
+			floor = seq
+		}
+	}
+	return floor
 }
 
 // raiseSeq remembers a version seen. s.mu is held.
 func (s *Store) raiseSeq(source, id string, seq uint64, releaseDoc []byte) {
 	k := source + "/" + id
+	signer := repo.SignerOf(releaseDoc)
+	if signer != "" {
+		if s.st.SeqsByKey[k] == nil {
+			s.st.SeqsByKey[k] = map[string]uint64{}
+		}
+		if seq > s.st.SeqsByKey[k][signer] {
+			s.st.SeqsByKey[k][signer] = seq
+		}
+	}
 	if seq > s.seqFloor(source, id) || s.st.SeqKey[k] == "" {
-		s.st.Seqs[k], s.st.SeqKey[k] = seq, repo.SignerOf(releaseDoc)
+		s.st.Seqs[k], s.st.SeqKey[k] = seq, signer
 	}
 }
 

@@ -25,6 +25,11 @@ ExecStart=/usr/local/bin/protoflix media-service --socket /run/protoflix-media/s
 RuntimeDirectory=protoflix-media
 RuntimeDirectoryMode=0755
 Restart=on-failure
+# A conversion the kernel kills for want of memory is that conversion only:
+# each engine asks to go first (oom_score_adj 1000), and the server and the
+# other playbacks stay. systemd's default would stop the whole unit
+# (several cards at once on a laptop booted from a live key, 2026-11-29).
+OOMPolicy=continue
 
 # Nothing of the server's, no network: what a hostile file could reach.
 InaccessiblePaths=/var/lib/protoflix /etc/protoflix

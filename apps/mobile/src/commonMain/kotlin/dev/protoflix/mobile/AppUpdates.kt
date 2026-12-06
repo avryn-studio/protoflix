@@ -54,6 +54,14 @@ class AppUpdates(private val installer: AppInstaller?) {
         available = build.takeIf { it.version_code > mine }
     }
 
+    /**
+     * What Android answered once the file was handed over: [reason] null when the person declined (the offer comes
+     * back as it was), else the install failed, and the panel says so rather than waiting on a window that never came.
+     */
+    fun answered(reason: String?) {
+        step = if (reason == null) Step.Idle else Step.Failed(reason)
+    }
+
     /** Starts the download and the install, in a scope of its own. */
     fun install(api: Api) {
         val build = available ?: return

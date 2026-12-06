@@ -4,7 +4,7 @@ set -e
 # The database holds accounts and watch history: it only goes when asked for,
 # with "apt purge". Media files are never touched.
 if [ "$1" = purge ]; then
-	rm -rf /var/lib/protoflix /var/lib/private/protoflix /etc/protoflix /var/cache/protoflix-update
+	rm -rf /var/lib/protoflix /var/lib/private/protoflix /etc/protoflix /var/cache/protoflix-update /var/lib/protoflix-update
 	getent passwd protoflix >/dev/null && deluser --system --quiet protoflix >/dev/null 2>&1 || true
 	getent group protoflix >/dev/null && delgroup --system --quiet protoflix >/dev/null 2>&1 || true
 fi

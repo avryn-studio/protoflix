@@ -102,20 +102,47 @@ class AndroidInstaller(private val context: Context) : AppInstaller {
     }
 }
 
-/** What Android says of the install: the confirmation to show; a refusal is only logged, the panel offers it again. */
+/**
+ * What Android says of the install. The confirmation is opened from the app's own screen: started from this receiver
+ * it counts as a start from the background, which some phones (Xiaomi's, 2026-12-01: « Mettre à jour » showed « Confirmez
+ * l'installation » and no window ever came) refuse without a word. A refusal or a failure is said in the panel.
+ */
 class InstallResult : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        val app = context.applicationContext as MobileApp
+        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 } else {
                     @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                }
-                confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { runCatching { context.startActivity(it) } }
+                } ?: return app.session.updates.answered("confirm")
+                waiting = confirm
+                // On screen, opened now; else when the app comes back (MainActivity.onResume).
+                if (app.session.foreground) app.activity.get()?.let { showWaiting(it) }
             }
             PackageInstaller.STATUS_SUCCESS -> Unit // the app restarts as the new version
-            else -> Log.w("ProtoFlix", "update refused: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+            PackageInstaller.STATUS_FAILURE_ABORTED -> app.session.updates.answered(null)
+            else -> {
+                Log.w("ProtoFlix", "update refused ($status): " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+                app.session.updates.answered("status_$status")
+            }
+        }
+    }
+
+    companion object {
+        /** Android's confirmation, until the app's screen opens it. */
+        @Volatile private var waiting: Intent? = null
+
+        /** Opens the confirmation from [activity], on screen: now, or when the app comes back to the front. */
+        fun showWaiting(activity: android.app.Activity) {
+            val confirm = waiting ?: return
+            if (activity.isFinishing || activity.isDestroyed) return
+            waiting = null
+            runCatching { activity.startActivity(confirm) }.onFailure {
+                Log.w("ProtoFlix", "update confirmation not shown", it)
+                (activity.application as MobileApp).session.updates.answered("confirm")
+            }
         }
     }
 }

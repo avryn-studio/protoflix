@@ -32,7 +32,7 @@ for S in 1x1 2x2 3x1 1x3 5x7 15x9 17x17 31x2 33x5 63x63 64x1 127x3 130x66 641x35
 		ones) head -c $bytes /dev/zero | tr '\000' '\377' >in.raw ;;
 		esac
 		for F in yuv420p10le p010le; do
-			for O in trc=pq trc=hlg dynamic=1 dynamic=1:min_peak=100 simd=0 avx512=0 gather=1 avx512=0:gather=1 gather=0 peak=10000 peak=1; do
+			for O in trc=pq trc=hlg dynamic=1 dynamic=1:min_peak=100 simd=0 avx512=0 gather=1 avx512=0:gather=1 gather=0 peak=10000 peak=1 chroma=0 curve=bt2390 dynamic=1:curve=bt2390:dither=1; do
 				for T in 1 4; do
 					n=$((n + 1))
 					out=$("$X" -nostdin -v error -f rawvideo -pix_fmt $F -s $S -i in.raw -filter_threads $T \

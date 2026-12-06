@@ -54,8 +54,8 @@ func (s *Service) ProgrammeImage(ctx context.Context, p identity.Principal, prog
 	if !ok {
 		return nil, "", ErrNotFound
 	}
-	src, ok, err := s.cfg.Store.Source(ctx, ch.SourceID)
-	if err != nil || !ok || !s.sourceOn(src) {
+	src, ok, err := s.listed(ctx, ch)
+	if err != nil || !ok {
 		return nil, "", ErrNotFound
 	}
 

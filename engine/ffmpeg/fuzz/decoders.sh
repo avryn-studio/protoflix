@@ -81,7 +81,7 @@ configure_tree() { # <ffmpeg.tar.xz> <configure options...>
 	cp "$HERE"/../filters/*.c "$HERE"/../filters/*.h "$HERE"/../filters/*.cu libavfilter/
 	cp "$HERE"/../filters/vulkan/*.glsl libavfilter/vulkan/
 	cp "$HERE"/../codecs/*.c libavcodec/
-	for p in "$HERE"/../patches/*.patch; do patch -p1 --no-backup-if-mismatch -s <"$p"; done
+	for p in "$HERE"/../patches/*.patch; do patch -p1 --fuzz=0 --no-backup-if-mismatch -s <"$p"; done
 	# shellcheck disable=SC2086
 	./configure "$@" --extra-ldflags=-fuse-ld=lld \
 		--disable-doc --disable-ffplay --disable-ffprobe --disable-everything \

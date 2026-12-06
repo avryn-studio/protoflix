@@ -126,7 +126,7 @@ func TestAlderLakeN(t *testing.T) {
 // 4 GB RTX 3050, where a second failed; and the free memory it reports.
 func TestNvidiaHybridFor(t *testing.T) {
 	for _, c := range []struct{ mem, want int }{{0, 1}, {4096, 1}, {3072, 1}, {2048, 1}, {6144, 6}, {8192, 12}} {
-		if got := nvidiaHybridFor(c.mem, nvidiaEncodesFor(c.mem)); got != c.want {
+		if got := nvidiaHybridFor(c.mem, nvidiaEncodesFor(c.mem, false, false), false); got != c.want {
 			t.Errorf("%d MiB: %d, want %d", c.mem, got, c.want)
 		}
 	}

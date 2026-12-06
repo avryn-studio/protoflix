@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -40,75 +41,193 @@ const (
 
 // Hardware finds what this machine really runs: listing an encoder proves
 // nothing (drivers, permissions), so each part is used on a few frames. A part
-// that fails leaves the software chain in place.
+// that fails leaves the software chain in place. It is the first of Chains.
 func (e Engine) Hardware(ctx context.Context) transcoding.Hardware {
-	if e.Path == "" {
+	chains := e.Chains(ctx)
+	if len(chains) == 0 {
 		return transcoding.Hardware{}
+	}
+	return chains[0].Hardware
+}
+
+// Chains finds every chain that works here (ADR 0061), the one a server with
+// a single chain uses first: gs101 alone, else Nvidia, then every VA-API
+// render node. Without any, the processor alone, timed.
+func (e Engine) Chains(ctx context.Context) []transcoding.Chain {
+	if e.Path == "" {
+		return nil
 	}
 	// The processor's filters are tried while the hardware is: they do not
 	// depend on it, and the hardware's tries can take most of the budget.
-	var soft, table, filter, filterHLG, filterDynamic, filterDoVi bool
+	var chains []transcoding.Chain
+	var f softFlags
+	together(
+		func() { chains = e.hardwareChains(ctx) },
+		func() { f = e.softFlags(ctx) },
+	)
+	for i := range chains {
+		f.apply(&chains[i].Hardware)
+	}
+	if len(chains) == 0 {
+		var hw transcoding.Hardware
+		f.apply(&hw)
+		e.timeProcessor(ctx, &hw, f.filterDynamic)
+		chains = append(chains, transcoding.Chain{Hardware: hw, Kind: transcoding.ChainProcessor, Label: transcoding.ChainProcessor})
+	}
+	return chains
+}
+
+// Processor times the processor as a chain of its own, beside the cards
+// (transcoding.ProcessorTimer): what a machine without a card would use.
+func (e Engine) Processor(ctx context.Context) transcoding.Hardware {
+	if e.Path == "" {
+		return transcoding.Hardware{}
+	}
+	f := e.softFlags(ctx)
 	var hw transcoding.Hardware
+	f.apply(&hw)
+	e.timeProcessor(ctx, &hw, f.filterDynamic)
+	return hw
+}
+
+var _ transcoding.ChainDetector = Engine{}
+var _ transcoding.ProcessorTimer = Engine{}
+
+// hardwareChains tries the cards: the Pixel's chip is the whole machine;
+// elsewhere Nvidia and the VA-API nodes are tried together, each on its own
+// device.
+func (e Engine) hardwareChains(ctx context.Context) []transcoding.Chain {
+	if hw := e.gs101Hardware(ctx); hw.Name != "" {
+		return []transcoding.Chain{{Hardware: hw, Kind: hardwareGS101, Label: "Google Tensor (gs101)", Integrated: true, SystemMemory: true}}
+	}
+	var nv transcoding.Chain
+	var va []transcoding.Chain
 	together(
 		func() {
-			hw = e.gs101Hardware(ctx)
-			if hw.Name == "" {
-				hw = e.nvidiaHardware(ctx)
-			}
-			if hw.Name == "" {
-				// Our VA drivers first (ADR 0054); where they find no card
-				// (a kernel too old for them), the system's alone.
-				bundled := bundledDrivers(e.Path)
-				useDrivers(bundled)
-				hw = e.vaapiHardware(ctx)
-				if hw.Name == "" && bundled != "" {
-					useDrivers("")
-					hw = e.vaapiHardware(ctx)
-				}
-				if hw.Name != "" {
-					hw.VADrivers = "system"
-					if driversEnv() != nil {
-						hw.VADrivers = "protoflix"
-					}
-				}
+			if hw := e.nvidiaHardware(ctx); hw.Name != "" {
+				nv = e.nvidiaChain(ctx, hw)
 			}
 		},
 		func() {
+			// Our VA drivers first (ADR 0054); where they find no card
+			// (a kernel too old for them), the system's alone.
+			bundled := bundledDrivers(e.Path)
+			useDrivers(bundled)
+			va = e.vaapiChains(ctx)
+			if len(va) == 0 && bundled != "" {
+				useDrivers("")
+				va = e.vaapiChains(ctx)
+			}
+			for i := range va {
+				va[i].Hardware.VADrivers = "system"
+				if driversEnv() != nil {
+					va[i].Hardware.VADrivers = "protoflix"
+				}
+			}
+		},
+	)
+	var out []transcoding.Chain
+	if nv.Hardware.Name != "" {
+		out = append(out, nv)
+	}
+	return append(out, va...)
+}
+
+// softFlags: the processor's filters, as tried at startup.
+type softFlags struct {
+	soft, table, filter, filterHLG, filterDynamic, filterDoVi bool
+	resize                                                    bool
+}
+
+func (f softFlags) apply(hw *transcoding.Hardware) {
+	hw.SoftToneMap, hw.ToneTable, hw.ToneFilter, hw.ToneFilterHLG, hw.ToneFilterDynamic, hw.ToneFilterDoVi = f.soft, f.table, f.filter, f.filterHLG, f.filterDynamic, f.filterDoVi
+	hw.ResizeInRun = f.resize
+}
+
+func (e Engine) softFlags(ctx context.Context) softFlags {
+	var f softFlags
+	together(
+		func() { f.resize = e.resizeWorks(ctx) },
+		func() {
 			// The filters used for playback, on a picture marked HDR10: the
 			// chain stays for HLG even beside ProtoFlix's tone filter.
-			soft = e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
+			f.soft = e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
 				"-vf", "format=yuv420p10le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc," + toneMapChain}, "-f", "null", "-") == nil
 		},
 		func() {
 			// ProtoFlix's own FFmpeg (engine/ffmpeg): its tone filter, tried as
 			// used. The table it replaces is only tried without it: loading the
 			// table took FFmpeg 8.1 over 20 s at a server's startup.
-			filter = e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
+			f.filter = e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
 				"-vf", "format=yuv420p10le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc," + toneFilter(transcoding.VideoEncode{TonePeakNits: 1000})}, "-f", "null", "-") == nil
-			table = !filter && e.toneTableWorks(ctx)
-			filterDynamic = filter && e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
+			f.table = !f.filter && e.toneTableWorks(ctx)
+			f.filterDynamic = f.filter && e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
 				"-vf", "format=yuv420p10le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc," + toneFilter(transcoding.VideoEncode{TonePeakNits: 1000, ToneDynamic: true})}, "-f", "null", "-") == nil
 			// No test picture carries an RPU: the filter says it reshapes one.
-			filterDoVi = filter && e.filterSays(ctx, "tonemap_protoflix", "Dolby Vision profile 5")
-			filterHLG = filter && e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
+			f.filterDoVi = f.filter && e.filterSays(ctx, "tonemap_protoflix", "Dolby Vision profile 5")
+			f.filterHLG = f.filter && e.selfTestRun(ctx, []string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-frames:v", "3",
 				"-vf", "format=yuv420p10le,setparams=color_trc=arib-std-b67:color_primaries=bt2020:colorspace=bt2020nc," + toneFilter(transcoding.VideoEncode{ToneHLG: true})}, "-f", "null", "-") == nil
 		},
 	)
-	table = table && soft
-	hw.SoftToneMap, hw.ToneTable, hw.ToneFilter, hw.ToneFilterHLG, hw.ToneFilterDynamic, hw.ToneFilterDoVi = soft, table, filter, filterHLG, filterDynamic, filterDoVi
-	if hw.Name == "" {
-		var fps1080 float64
-		hw.MaxHeight, fps1080 = e.softwareMaxHeight(ctx)
-		hw.SoftwareEncode = fps1080 * 1920 * 1080 * encodeFilmFactor
-		if fps1080 > 0 {
-			for i := range hw.SoftwareEncodeFaster {
-				hw.SoftwareEncodeFaster[i] = e.encodeRate(ctx, i+1) * 1920 * 1080 * encodeFilmFactor
-			}
-		}
-		hw.SoftwareDecode = e.softwareDecode(ctx)
-		hw.SoftwareScale, hw.SoftwareTone = e.softwareFilters(ctx, filterDynamic)
+	f.table = f.table && f.soft
+	return f
+}
+
+// resizeWorks tries a size change within a run, as "never pause" asks it
+// (transcoding.Hardware.ResizeInRun): 2 s of a test picture, x264, HLS fMP4,
+// the change asked at 1 s before the start. Both halves must be there:
+// FFmpeg takes the option (patch 0090) and its playlist names a second init
+// segment (0091). An FFmpeg without them, ProtoFlix 1.0.0's included, keeps
+// the server's restart.
+func (e Engine) resizeWorks(ctx context.Context) bool {
+	dir, err := os.MkdirTemp("", "protoflix-resize")
+	if err != nil {
+		return false
 	}
-	return hw
+	defer os.RemoveAll(dir)
+	if appendLine(filepath.Join(dir, reinitFile), reinitLine(time.Second, 32, 32, 2e5)) != nil {
+		return false
+	}
+	// Relative names (selfTestIn); a keyframe each half second.
+	if e.selfTestIn(ctx, dir, []string{"-f", "lavfi", "-i", "testsrc2=size=64x64:rate=24", "-frames:v", "48",
+		"-protoflix_reinit_file", reinitFile, "-sws_flags", "lanczos",
+		"-vf", "format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-g", "12", "-x264-params", "log-level=error",
+		"-f", "hls", "-hls_time", "1", "-hls_playlist_type", "event", "-hls_list_size", "0",
+		"-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", transcoding.InitName, "-hls_segment_filename", "seg%05d.m4s",
+		"-hls_segment_options", segmentOptions(nil, true)}, transcoding.PlaylistName) != nil {
+		return false
+	}
+	return resizedPlaylist(dir)
+}
+
+// resizedPlaylist: the playlist in dir names the second init segment, after
+// a discontinuity, and that segment is there.
+func resizedPlaylist(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, transcoding.PlaylistName))
+	if err != nil {
+		return false
+	}
+	s := string(b)
+	i := strings.Index(s, `#EXT-X-MAP:URI="`+transcoding.InitPart(1)+`"`)
+	if i < 0 || !strings.Contains(s[:i], "#EXT-X-DISCONTINUITY") {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(dir, transcoding.InitPart(1)))
+	return err == nil
+}
+
+// timeProcessor times x264, the decoders and the filters on this machine.
+func (e Engine) timeProcessor(ctx context.Context, hw *transcoding.Hardware, filterDynamic bool) {
+	var fps1080 float64
+	hw.MaxHeight, fps1080 = e.softwareMaxHeight(ctx)
+	hw.SoftwareEncode = fps1080 * 1920 * 1080 * encodeFilmFactor
+	if fps1080 > 0 {
+		for i := range hw.SoftwareEncodeFaster {
+			hw.SoftwareEncodeFaster[i] = e.encodeRate(ctx, i+1) * 1920 * 1080 * encodeFilmFactor
+		}
+	}
+	hw.SoftwareDecode = e.softwareDecode(ctx)
+	hw.SoftwareScale, hw.SoftwareTone = e.softwareFilters(ctx, filterDynamic)
 }
 
 // softwareMaxHeight times the software encoder on this machine, so that a

@@ -84,6 +84,17 @@ type entry struct {
 	encode      bool
 	soft        bool // its video is encoded on the processor
 	hybrid      bool // decoded on the processor, encoded by the card (Options.Hybrid)
+	// chain: the chain it was placed on (ADR 0061), "" with one chain; load
+	// and mem: what it takes there (Spec.Load, Spec.Memory).
+	chain string
+	load  float64
+	mem   int64
+	// started: when it was placed; what a new process will take does not
+	// show yet in the system's available memory.
+	started time.Time
+	sys     int64 // of the system's memory, as estimated (systemCost)
+	// shown: it made its first segment, so its memory shows in the system's.
+	shown bool
 	// cpu: all on the processor because the card was full and its memory had
 	// no room for one more hybrid (Hardware.HybridMax, Hardware.HybridRoom).
 	cpu bool
@@ -107,7 +118,13 @@ type entry struct {
 	plSize  int64
 	plTime  time.Time
 	plPart  int
-	closed  bool // stopped or replaced: no part may start
+	// resizeAt: a lower size was asked of the run itself (Resizer), from this
+	// media time; 0: none waiting. Nothing is measured until it is reached.
+	resizeAt time.Duration
+	// resizedInRun: the run's own playlist has changed size at least once;
+	// resizeStuck: a later change could not be asked, the size stays.
+	resizedInRun, resizeStuck bool
+	closed                    bool // stopped or replaced: no part may start
 	// switching: between two parts; the session's output is not over.
 	switching bool
 	// noGain: behind, but no smaller size would keep up (said once).
@@ -132,6 +149,15 @@ type Manager struct {
 	// MaxEncodes, not the administrator's).
 	costed bool
 	woken  atomic.Int64 // last Wake, in Unix nanoseconds
+	// chains: every hardware chain found (ADR 0061), the first being
+	// hardware's; set before ready, never changed after.
+	chains []*chainRun
+	// proc: the processor as timed for the several-chains mode, once asked.
+	proc       atomic.Pointer[Hardware]
+	procTiming atomic.Bool
+	// place: the administrator's choices, under mu.
+	place    Placement
+	autoRuns bool
 
 	mu       sync.Mutex
 	sessions map[id.ID]*entry
@@ -194,7 +220,7 @@ func NewManager(engine Engine, o Options) (*Manager, error) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{engine: engine, o: o, ctx: ctx, cancel: cancel, sessions: map[id.ID]*entry{}, ready: make(chan struct{})}
+	m := &Manager{engine: engine, o: o, ctx: ctx, cancel: cancel, sessions: map[id.ID]*entry{}, ready: make(chan struct{}), place: DefaultPlacement(), autoRuns: autoRuns}
 	m.hybrid.Store(o.Hybrid)
 	// In the background: timing the encoder takes up to 30 s, and the server
 	// should answer meanwhile (a first install opens its page at once). What
@@ -218,7 +244,27 @@ func (m *Manager) detect(autoEncodes, autoRuns bool) {
 	} else {
 		m.canEncode.Store(true)
 	}
-	m.hardware = engine.Hardware(test)
+	if d, ok := engine.(ChainDetector); ok {
+		// Every chain is tried, each on its own device: more than the one a
+		// single chain needed, hence a budget of its own.
+		all, cancel := context.WithTimeout(m.ctx, 45*time.Second)
+		chains := d.Chains(all)
+		cancel()
+		if len(chains) > 0 {
+			m.hardware = chains[0].Hardware
+		}
+		for _, c := range chains {
+			if c.Kind != ChainProcessor && c.Hardware.Name != "" {
+				m.chains = append(m.chains, &chainRun{Chain: c})
+			}
+		}
+		m.logChains()
+	} else {
+		m.hardware = engine.Hardware(test)
+		if m.hardware.Name != "" {
+			m.chains = []*chainRun{{Chain: Chain{Hardware: m.hardware, Kind: m.hardware.Name, Label: m.hardware.Name}}}
+		}
+	}
 	if m.hardware.Name == "" && m.hardware.MaxHeight > 0 {
 		o.Logger.Info("transcoding: software encoder timed", slog.Int("max_height", m.hardware.MaxHeight),
 			slog.Float64("encode_mpx_s", math.Round(m.hardware.SoftwareEncode/1e5)/10),
@@ -260,45 +306,57 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	hw := m.hardware
+	var placed *chainRun
+	if spec.Chain != "" {
+		// Placed (ADR 0061): this chain or nothing.
+		c, chw, ok := m.chainNamed(spec.Chain)
+		if !ok {
+			return ErrChainFull
+		}
+		placed, hw = c, chw
+	}
 	if spec.Encode != nil {
 		enc := *spec.Encode
-		enc.Hardware = m.hardware.Name
-		enc.ZScale = m.hardware.SoftToneMap // the filters it tried are zscale's
-		enc.CardTones = m.hardware.ToneFilterCUDA || m.hardware.ToneFilterVulkan || m.hardware.ToneFilterVulkanVAAPI
-		enc.CardTonesVAAPI = m.hardware.ToneFilterVulkanVAAPI && !m.hardware.ToneFilterVulkan
-		enc.CardTonesVAAPIDirect = enc.CardTonesVAAPI && m.hardware.ToneFilterVulkanVAAPIDirect
-		enc.LowPower, enc.LowPowerHEVC = m.hardware.LowPower, m.hardware.LowPowerHEVC
-		enc.CardDeinterlace = m.hardware.DeinterlaceCard
-		enc.QSV = m.hardware.EncoderQSV
-		enc.CardTonesDoVi = m.hardware.CardToneDoVi
-		enc.FrameQueue1 = m.hardware.FrameQueue1
-		if m.hardware.HEVCHeight16 && (enc.HEVC || enc.KeepHDR) {
-			enc.Height -= enc.Height % 16 // Hardware.HEVCHeight16
-		}
+		applyHardware(&enc, hw)
 		spec.Encode = &enc
 	}
 	m.mu.Lock()
 	prev := m.sessions[sessionID]
-	if prev == nil && len(m.sessions) >= m.o.MaxRuns {
+	if maxRuns := m.maxRuns(); prev == nil && len(m.sessions) >= maxRuns {
 		m.mu.Unlock()
+		if spec.Chain != "" {
+			m.o.Logger.InfoContext(ctx, "transcoding: chain refused", slog.String("chain", spec.Chain), slog.String("why", "runs"), slog.Int("max_runs", maxRuns))
+			return ErrChainFull
+		}
 		return ErrBusy
 	}
-	hybridStart, cpuStart := false, false
-	if spec.Encode != nil && prev != nil && prev.hybrid {
+	hybridStart, cpuStart := spec.Hybrid, false
+	if spec.Chain != "" {
+		if ok, why := m.roomFor(spec, sessionID, prev); !ok {
+			m.mu.Unlock()
+			m.o.Logger.InfoContext(ctx, "transcoding: chain refused", slog.String("chain", spec.Chain), slog.String("why", why),
+				slog.Bool("hybrid", spec.Hybrid), slog.Float64("load", spec.Load), slog.Int64("memory_mb", spec.Memory>>20))
+			return ErrChainFull
+		}
+	} else if spec.Encode != nil && prev != nil && prev.hybrid {
 		// A seek in a hybrid run stays one: the card is still full.
 		enc := *spec.Encode
 		enc.HWDecode, enc.Hybrid = false, true
 		spec.Encode = &enc
 		hybridStart = true
 	}
-	if spec.Encode != nil && prev != nil && prev.cpu {
+	if spec.Chain == "" && spec.Encode != nil && prev != nil && prev.cpu {
 		// And one all on the processor stays there.
 		if s, ok := m.cpuSpec(spec); ok {
 			spec, cpuStart = s, true
 		}
 	}
-	cost := m.encodeCost(spec)
-	if spec.Encode != nil && (prev == nil || !prev.encode) {
+	cost := 0.0
+	if spec.Chain == "" {
+		cost = m.encodeCost(spec)
+	}
+	if spec.Chain == "" && spec.Encode != nil && (prev == nil || !prev.encode) {
 		card, hybrid, proc, load := 0, 0, 0, 0.0
 		for _, e := range m.sessions {
 			switch {
@@ -364,11 +422,18 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 		spec = withRung(spec, rung)
 	}
 	e := &entry{encode: spec.Encode != nil, soft: soft, hybrid: hybridStart, cpu: cpuStart, cost: cost, softwareFallback: cpuStart,
-		gen: gen, dir: filepath.Join(m.o.Dir, sessionID.String(), strconv.Itoa(gen)), rung: rung}
+		gen: gen, dir: filepath.Join(m.o.Dir, sessionID.String(), strconv.Itoa(gen)), rung: rung,
+		chain: spec.Chain, load: spec.Load, mem: spec.Memory, started: time.Now()}
+	if spec.Chain != "" {
+		e.sys = m.systemCost(spec)
+	}
+	if placed != nil {
+		placed.used()
+	}
 	m.sessions[sessionID] = e
 	m.mu.Unlock()
 
-	if hybridStart && prev == nil && m.hardware.HybridRoom != nil {
+	if spec.Chain == "" && hybridStart && prev == nil && m.hardware.HybridRoom != nil {
 		// Asked outside the lock (nvidia-smi takes tens of milliseconds); the
 		// place is already held, as a hybrid or, without room, on the processor.
 		room, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -429,6 +494,11 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 		return fail(fmt.Errorf("transcoding: %w", err))
 	}
 	err := m.launch(ctx, e, spec)
+	defer func() {
+		m.mu.Lock()
+		e.shown = true
+		m.mu.Unlock()
+	}()
 	if err != nil && spec.Encode != nil && spec.Encode.QSV && ctx.Err() == nil && !errors.Is(err, ErrUnreadable) && !errors.Is(err, ErrStopped) {
 		// QSV first gives way to VAAPI's encoder on the same card, the chain
 		// otherwise unchanged: the processor is the last resort.
@@ -445,6 +515,10 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 		if err = m.relaunch(ctx, sessionID, e, soft); err == nil {
 			m.mu.Lock()
 			e.softwareFallback = true
+			if e.chain != "" {
+				// Off its card now: what it held there is free (ADR 0061).
+				e.chain, e.mem = ChainProcessor, 0
+			}
 			m.mu.Unlock()
 		}
 	}
@@ -494,6 +568,7 @@ func (m *Manager) softwareSpec(spec Spec) (Spec, bool) {
 
 // launch starts a run and waits for its first segment.
 func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
+	spec = m.inRun(spec)
 	run, err := m.engine.Start(m.ctx, spec, e.dir)
 	if err != nil {
 		return err
@@ -688,6 +763,9 @@ func (m *Manager) finishThen(e *entry, behind bool) {
 	if run != nil {
 		run.Stop()
 	}
+	if c := m.chainRunNamed(e.chain); c != nil {
+		c.used() // a card stays awake a few seconds after its last use
+	}
 	if !behind {
 		end()
 		remove()
@@ -727,6 +805,10 @@ type Info struct {
 	Produced time.Duration
 	// SoftwareFallback: the hardware chain failed, the processor took over.
 	SoftwareFallback bool
+	// Chain: the chain it was placed on (ADR 0061); "" with one chain.
+	// Hybrid: decoded on the processor, encoded by the card.
+	Chain  string
+	Hybrid bool
 	// LoweredWidth, LoweredHeight: the picture's size since "never pause"
 	// lowered it (keepup.go); 0 while it is the planned one.
 	LoweredWidth, LoweredHeight int
@@ -740,7 +822,8 @@ func (m *Manager) Info(sessionID id.ID) (Info, bool) {
 	if e == nil || e.run == nil {
 		return Info{}, false
 	}
-	in := Info{Offset: e.base, Capped: e.capped, Speed: e.run.Speed(), Produced: e.run.Offset() + e.run.Position(), SoftwareFallback: e.softwareFallback}
+	in := Info{Offset: e.base, Capped: e.capped, Speed: e.run.Speed(), Produced: e.run.Offset() + e.run.Position(), SoftwareFallback: e.softwareFallback,
+		Chain: e.chain, Hybrid: e.hybrid}
 	if e.rung > 0 && e.spec.Encode != nil {
 		in.LoweredWidth, in.LoweredHeight = e.spec.Encode.Width, e.spec.Encode.Height
 	}
@@ -865,6 +948,12 @@ func (m *Manager) hybridCap() int {
 // running go on; a seek in one keeps it decoded on the processor.
 func (m *Manager) SetHybrid(on bool) {
 	m.hybrid.Store(on)
+	m.mu.Lock()
+	all := m.place.AllCards
+	m.mu.Unlock()
+	if on && all {
+		m.timeProcessor() // the hybrid ones ask it (ADR 0061)
+	}
 }
 
 // HybridState: whether hybrid conversions are on, and whether this machine's

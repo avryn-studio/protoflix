@@ -266,13 +266,21 @@ func (r *Root) Open(rel string) (*os.File, error) {
 	if !fs.ValidPath(rel) || rel == "." {
 		return nil, ErrBadRelPath
 	}
-	// Opening anything but a file could block for ever (a pipe under a link).
-	st, err := r.r.Stat(filepath.FromSlash(rel))
+	// Opening anything but a file could block for ever (a pipe under a link). The check is made
+	// on what was opened, without waiting: checked first then opened by name, the file could be
+	// replaced by a pipe in between (audit V1, 3.2). On a regular file the flag changes nothing.
+	f, err := r.r.OpenFile(filepath.FromSlash(rel), os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return nil, err
 	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
 	if !st.Mode().IsRegular() {
+		f.Close()
 		return nil, ErrNotRegular
 	}
-	return r.r.OpenFile(filepath.FromSlash(rel), os.O_RDONLY, 0)
+	return f, nil
 }

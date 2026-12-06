@@ -48,6 +48,9 @@ type Track struct {
 	// 8-bit H.264 within its limits.
 	OutCodec    string `json:"out_codec,omitempty"`
 	OutChannels int    `json:"out_channels,omitempty"`
+	// InSampleRate: the source's samples a second, for a transcoded audio
+	// track (0: unknown); above 48 kHz the AAC is made at 48 kHz.
+	InSampleRate int `json:"in_sample_rate,omitempty"`
 	// Downmix: the source has more channels than the output (5.1 to stereo).
 	Downmix bool `json:"downmix,omitempty"`
 	// VoiceBoost: in that fold to stereo, dialogue lifted by 3 dB (account
@@ -131,6 +134,9 @@ type Plan struct {
 	Blocked string `json:"blocked,omitempty"`
 	// Output: what the client receives (the API's PlanOutput).
 	Output *Output `json:"output,omitempty"`
+	// Placement: the chain it was made for, when every chain is used (ADR
+	// 0061); nil with one chain.
+	Placement *Placed `json:"placement,omitempty"`
 }
 
 // Output is what goes out to the client, picture and sound; BitrateBps is
@@ -646,6 +652,7 @@ func Decide(in Input) Plan {
 			}
 		}
 		audioTrack.Downmix = audioStream.Channels > audioTrack.OutChannels
+		audioTrack.InSampleRate = audioStream.SampleRate
 		// The sound's rate follows the link (AACBitrateFor): it is taken from
 		// the video's share below.
 		audioTrack.OutBitrate = transcoding.AACBitrateFor(audioTrack.OutChannels, maxBitrate)

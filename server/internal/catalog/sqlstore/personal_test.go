@@ -462,10 +462,23 @@ func TestHistory(t *testing.T) {
 	if p, err := e.svc.History(e.ctx, limited, "", 0); err != nil || len(p.Items) != 0 {
 		t.Fatalf("unrated under a limit: %+v %v", p, err)
 	}
-	e.progress(alice, items["Dune"], 5000, false, 100)
+	e.progress(alice, items["Dune"], 5000, false, 100) // started, never finished: not in the history
+	e.progress(alice, items["Heat"], 100000, true, 300)
+	e.progress(alice, eps[1], 100000, true, 200)
+	e.progress(bob, items["Heat"], 100000, true, 300)
+	hasProgress := func(p identity.Principal, item id.ID) bool {
+		t.Helper()
+		var n int
+		if err := e.db.Reader().QueryRowContext(e.ctx, `SELECT count(*) FROM playback_progress WHERE account_id = ? AND item_id = ?`,
+			p.AccountID.Bytes(), item.Bytes()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
 
-	// One viewing goes, by its own ID: the other one of the same work stays,
-	// and so does where alice stands in it.
+	// One viewing goes, by its own ID: the other one of the same work stays in
+	// the history, but the work leaves « Reprendre » (the owner's decision,
+	// 2026-12-01): where alice stood in it goes, nobody else's.
 	all, _ := e.svc.History(e.ctx, alice, "", 0)
 	if len(all.Items) != 3 || all.Items[0].ID == all.Items[2].ID || !strings.HasPrefix(all.Items[0].ID, "hst_") {
 		t.Fatalf("entry ids: %+v", all.Items)
@@ -484,8 +497,8 @@ func TestHistory(t *testing.T) {
 	if len(left.Items) != 2 || left.Items[0].ID != all.Items[1].ID || left.Items[1].ID != all.Items[2].ID {
 		t.Fatalf("after removing one: %+v", left.Items)
 	}
-	if c, _ := e.svc.Continue(e.ctx, alice, 0); len(c) != 1 {
-		t.Fatalf("resume points went with an entry: %+v", c)
+	if hasProgress(alice, items["Heat"]) || !hasProgress(bob, items["Heat"]) || !hasProgress(alice, eps[1]) || !hasProgress(alice, items["Dune"]) {
+		t.Fatal("removing an entry: only that work's resume point of that account goes")
 	}
 	if err := e.svc.RemoveFromHistory(e.ctx, alice, heat); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("removed twice: %v", err)
@@ -500,8 +513,13 @@ func TestHistory(t *testing.T) {
 	if p, _ := e.svc.History(e.ctx, bob, "", 0); len(p.Items) != 1 {
 		t.Fatalf("bob's history: %+v", p)
 	}
-	if c, _ := e.svc.Continue(e.ctx, alice, 0); len(c) != 1 {
-		t.Fatalf("resume points went with the history: %+v", c)
+	// The works of the history leave « Reprendre » with it; one started and
+	// never finished was not in it and keeps its place.
+	if hasProgress(alice, eps[1]) || !hasProgress(alice, items["Dune"]) || !hasProgress(bob, items["Heat"]) {
+		t.Fatal("clearing: the history's works must lose their resume point, and only those")
+	}
+	if c, _ := e.svc.Continue(e.ctx, alice, 0); len(c) != 1 || c[0].Item.Title != "Dune" {
+		t.Fatalf("« Reprendre » after clearing: %+v", c)
 	}
 }
 

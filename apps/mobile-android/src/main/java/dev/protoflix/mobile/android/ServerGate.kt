@@ -1,0 +1,164 @@
+package dev.protoflix.mobile.android
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import dev.protoflix.core.api.Api
+import dev.protoflix.core.api.OkHttpTransport
+import dev.protoflix.core.api.originOf
+import dev.protoflix.core.discovery.ServerIdentity
+import dev.protoflix.core.discovery.ServerIdentity.Check
+import dev.protoflix.core.discovery.ServerSearch
+import dev.protoflix.mobile.ServerPin
+import dev.protoflix.mobile.Session
+import dev.protoflix.mobile.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import java.io.IOException
+
+/**
+ * Nothing leaves for the saved server before it proves who it is (audit V1, 6.6). Whoever holds its address (a new
+ * lease of the router, a device put on the Wi-Fi) would otherwise receive the session's token, the device's secret or
+ * a typed password: every request of the app goes through this one OkHttp client, and this interceptor holds any
+ * request for the saved server's origin until the server signed a fresh nonce with the key pinned at the first contact.
+ *
+ * Checked once per network: at the app's start, and again each time the phone's network changes. A server that has
+ * no key yet (older than it) is let through and pinned once it has one. Another key, a bad proof, or no key where one
+ * was pinned: the request fails without being sent, [Session.changed] says it on screen, and the phone looks for its
+ * server on the local network by the fingerprint it announces, in case it only changed address.
+ *
+ * What it does not stop: a man in the middle relaying to the real server over plain HTTP. HTTPS remains the fix.
+ */
+class ServerGate(
+    private val context: Context,
+    private val settings: () -> Settings,
+    private val session: () -> Session,
+    private val bare: OkHttpClient,
+) : Interceptor {
+    private val lock = Any()
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The origin proven, with the network it was proven on, or null. The network is read at each request, not learnt
+     * from a callback: a request leaving on a new network before the system says so is held too.
+     */
+    @Volatile private var proven: String? = null
+    private val networks by lazy { context.getSystemService(ConnectivityManager::class.java) }
+
+    /** [origin] on the phone's network of the moment. */
+    private fun here(origin: String?) = origin?.let { "$it|${runCatching { networks?.activeNetwork }.getOrNull()}" }
+    @Volatile private var failedAt = 0L
+    @Volatile private var lookingSince = 0L
+
+    /** Another network: the address may now lead somewhere else (also caught at the next request, see [here]). */
+    fun watch() {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { proven = null }
+                override fun onLost(network: Network) { proven = null }
+            })
+        }.onFailure { Log.w("ProtoFlix", "network changes not watched", it) }
+    }
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val server = settings()["server"] ?: return chain.proceed(request)
+        val origin = originOf(server)
+        if (origin == null || originOf(request.url.toString()) != origin || request.url.encodedPath == INFO) {
+            // A credential for an address that is no longer the saved server's (an Api kept from before the server
+            // moved, a background check started then): never sent where nothing was proven.
+            if (origin != null && (request.header("Authorization") != null || request.header("X-Device-Secret") != null)) {
+                throw NotTheSameServer()
+            }
+            return chain.proceed(request)
+        }
+        if (proven != here(origin)) synchronized(lock) { if (proven != here(origin)) prove(server, origin) }
+        return chain.proceed(request)
+    }
+
+    /** Proves the server at [server], or throws: the request is then never sent. */
+    private fun prove(server: String, origin: String) {
+        if (session().changed) throw NotTheSameServer()
+        // Refused or unreachable a moment ago: the requests waiting behind fail at once rather than each asking again.
+        if (System.currentTimeMillis() - failedAt < RETRY_AFTER_MS) throw ServerNotProven()
+        val pinned = ServerPin.read(settings(), server)
+        when (val check = runBlocking { ServerIdentity.check(probe(server), pinned) }) {
+            is Check.Same -> proven = here(origin)
+            is Check.NotPinned -> {
+                // The first contact, or a server that just gained its key: pinned now, before anything is sent.
+                check.key?.let { ServerPin.write(settings(), server, it) }
+                proven = here(origin)
+            }
+            is Check.Changed, Check.BadProof -> {
+                Log.w("ProtoFlix", "server at the saved address is not the pinned one: $check")
+                failedAt = System.currentTimeMillis()
+                main.post { session().changed = true }
+                pinned?.let { look(server, it) }
+                throw NotTheSameServer()
+            }
+            is Check.Unreachable -> {
+                failedAt = System.currentTimeMillis()
+                pinned?.let { look(server, it) }
+                throw ServerNotProven(check.cause)
+            }
+        }
+    }
+
+    /**
+     * The server may only have changed address (a new lease): looked for on the local network by the fingerprint it
+     * announces, proven again there, and followed. Once a minute at most, for 15 seconds.
+     */
+    private fun look(server: String, pinned: String) {
+        val fp = ServerIdentity.fingerprint(pinned) ?: return
+        val now = System.currentTimeMillis()
+        if (now - lookingSince < LOOK_EVERY_MS) return
+        lookingSince = now
+        main.post {
+            lateinit var search: ServerSearch
+            search = ServerSearch(context) { found ->
+                if (found.fp != fp || originOf(found.url) == originOf(server)) return@ServerSearch
+                scope.launch {
+                    if (ServerIdentity.check(probe(found.url), pinned) !is Check.Same) return@launch
+                    main.post {
+                        search.stop()
+                        if (settings()["server"] != server) return@post
+                        Log.i("ProtoFlix", "pinned server followed to its new address")
+                        session().moved(found.url)
+                        failedAt = 0
+                        proven = here(originOf(found.url))
+                        session().changed = false
+                    }
+                }
+            }
+            search.start()
+            main.postDelayed({ search.stop() }, LOOK_FOR_MS)
+        }
+    }
+
+    /** The public route, through the client without this gate, and never with a token. */
+    private fun probe(url: String) = Api(url, { null }, { null }, OkHttpTransport(bare), "android-mobile")
+
+    /** Another server than the pinned one answers at the address. */
+    class NotTheSameServer : IOException("not the pinned server")
+
+    /** The server could not prove who it is (unreachable): nothing sent, try again later. */
+    class ServerNotProven(cause: Throwable? = null) : IOException("server not proven", cause)
+
+    private companion object {
+        const val INFO = "/api/v1/server/info"
+        const val RETRY_AFTER_MS = 3_000L
+        const val LOOK_EVERY_MS = 60_000L
+        const val LOOK_FOR_MS = 15_000L
+    }
+}

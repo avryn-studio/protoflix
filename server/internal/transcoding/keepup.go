@@ -23,6 +23,15 @@ import (
 // discontinuity: the player goes on without a new session, a seek or a word
 // from the client. Only down, at most once per rung, never back up: a
 // session that fell behind once would fall behind again.
+//
+// With ProtoFlix's FFmpeg (patches 0090 and 0091, Hardware.ResizeInRun), a
+// run on the processor is not stopped: the Manager asks the run itself for
+// the lower size from its next segment boundary (Resizer), and FFmpeg's own
+// playlist marks the discontinuity and names the new init segment. Nothing is
+// decoded again: 4.65-4.71 s from the decision until 6 s more of film were
+// ready, against 8.43-8.58 s with the restart (Forrest 4K HDR10 on an old i5,
+// engine/ffmpeg/README.md, P-2). Cards, HDR mapped to SDR (inRun), and
+// FFmpegs without the patches keep the restart.
 
 // Variables, so that tests can shrink the times.
 var (
@@ -304,6 +313,23 @@ func (m *Manager) keepUpCheck(e *entry, run Run, now time.Time, paused bool) boo
 		return false
 	}
 	pos := run.Position()
+	m.mu.Lock()
+	if e.resizeStuck {
+		m.mu.Unlock()
+		return false
+	}
+	if e.resizeAt > 0 {
+		// The run's own change is not made yet: what it writes until then is
+		// still at the size before. Once there, its first seconds settle.
+		if run.Offset()+pos >= e.resizeAt {
+			e.resizeAt = 0
+			e.settled = now.Add(keepUpSettle)
+		}
+		e.meter.reset()
+		m.mu.Unlock()
+		return false
+	}
+	m.mu.Unlock()
 	if paused || pos <= 0 || now.Before(settled) {
 		e.meter.reset()
 		return false
@@ -329,7 +355,81 @@ func (m *Manager) keepUpCheck(e *entry, run Run, now time.Time, paused bool) boo
 		}
 		return false
 	}
+	if m.resizeInRun(e, run, to, speed) {
+		return false // the same run goes on, smaller
+	}
 	return m.stepDown(e, run, to, speed)
+}
+
+// inRun marks a "never pause" spec whose size the engine can lower without
+// stopping the run (Hardware.ResizeInRun): an encode on the processor, not a
+// part continuing another. Burnt subtitles keep the restart: not tried.
+//
+// HDR mapped to SDR keeps it too. Within the run, FFmpeg only scales the
+// output of our filters: zscale and the tones stay at the planned size, and
+// the tones cost by the pixel. On the laptop (2 threads shared with another
+// conversion), Forrest 4K HDR10 went on at 0.81-1.00× after the change
+// within the run, against 1.01-1.32× after a restart, and its player waited
+// twice as long (12 s against 4-6 s in 2 min); the change itself came no
+// sooner there (7.0-7.4 s against 6.3-7.4 s). Without tones, both went on
+// at the same speed (engine/ffmpeg/README.md, « Jamais de pause » dans la
+// conversion).
+func (m *Manager) inRun(spec Spec) Spec {
+	if spec.KeepUp == nil {
+		return spec
+	}
+	e := spec.Encode
+	in := m.hardware.ResizeInRun && spec.Part == nil && spec.Follow == nil && !spec.Hybrid &&
+		e != nil && e.Hardware == "" && !e.Hybrid && !e.HWDecode && e.BurnSubtitle == nil && !e.ToneMap && !e.SoftToneMap
+	if spec.KeepUp.InRun == in {
+		return spec
+	}
+	ku := *spec.KeepUp // shared with the plan and the parts: a copy
+	ku.InRun = in
+	spec.KeepUp = &ku
+	return spec
+}
+
+// resizeInRun asks the run itself for rung to's size, from its next segment
+// boundary (engine/ffmpeg patches 0090 and 0091): nothing stops, nothing is
+// decoded again, and its own playlist joins the sizes. false: not such a run,
+// or the change could not be asked; the run is then replaced (stepDown).
+func (m *Manager) resizeInRun(e *entry, run Run, to int, speed float64) bool {
+	m.mu.Lock()
+	spec, from := e.spec, e.rung
+	m.mu.Unlock()
+	rz, ok := run.(Resizer)
+	if !ok || spec.KeepUp == nil || !spec.KeepUp.InRun {
+		return false
+	}
+	rungs := spec.KeepUp.Rungs
+	next := withRung(spec, to)
+	at, err := rz.Resize(next.Encode.Width, next.Encode.Height, next.Encode.Bitrate)
+	if err != nil {
+		m.mu.Lock()
+		changed := e.resizedInRun
+		e.resizeStuck = changed
+		m.mu.Unlock()
+		if changed {
+			// Its playlist already holds init1.mp4, which a part would
+			// write again: the size is kept rather than the stream broken.
+			m.o.Logger.Warn("transcoding: never pause: the size could not be lowered again in the run, kept", slog.Any("error", err))
+			return true
+		}
+		m.o.Logger.Warn("transcoding: never pause: the size could not be lowered in the run, restarting it", slog.Any("error", err))
+		return false
+	}
+	m.o.Logger.Info("transcoding: never pause: the conversion does not keep up, lower size in the run",
+		slog.Float64("speed", math.Round(speed*100)/100),
+		slog.String("from", fmt.Sprintf("%dx%d", rungs[from].Width, rungs[from].Height)),
+		slog.String("to", fmt.Sprintf("%dx%d", rungs[to].Width, rungs[to].Height)),
+		slog.Float64("forecast", math.Round(forecast(rungs, from, to, speed)*100)/100),
+		slog.Duration("at", at))
+	m.mu.Lock()
+	e.spec, e.rung, e.resizeAt, e.resizedInRun = next, to, max(at, time.Nanosecond), true
+	e.meter.reset()
+	m.mu.Unlock()
+	return true
 }
 
 // stepDown ends the run after its last whole segment and continues the
@@ -430,6 +530,7 @@ func (m *Manager) stepDown(e *entry, run Run, to int, speed float64) bool {
 
 // launchPart starts a part and waits for its first segment.
 func (m *Manager) launchPart(e *entry, spec Spec) (Run, error) {
+	spec = m.inRun(spec) // a part is never resized in its run
 	nr, err := m.engine.Start(m.ctx, spec, e.dir)
 	if err != nil {
 		return nil, err

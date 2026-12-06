@@ -90,6 +90,7 @@ func convertArgs(s transcoding.ConvertSpec, name string) []string {
 			ch = 2
 		}
 		a = append(a, "-c:a", "aac", "-ac", strconv.Itoa(ch), "-b:a", strconv.Itoa(64_000*min(ch, 6)))
+		a = append(a, transcoding.AACRateArgs(s.AudioSampleRate)...)
 	}
 	// No subtitles in the file: text ones travel beside it.
 	return append(a, "-sn", "-dn", "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4", name)

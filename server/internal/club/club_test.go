@@ -603,7 +603,7 @@ func TestStaffNeedsTOTPAndConfirmation(t *testing.T) {
 	w.grant(a.ID, "admin")
 	var acc AccountView
 	c.okay("GET", "/api/account", nil, &acc)
-	if !acc.Staff || len(acc.Permissions) != 9 { // with error_reports.read (ADR 0053)
+	if !acc.Staff || len(acc.Permissions) != 10 { // with error_reports.read (ADR 0053) and stats.view
 		t.Fatalf("%+v", acc)
 	}
 	c.fail("GET", "/api/admin/accounts", nil, 403, "totp_required")
@@ -647,7 +647,7 @@ func TestStaffNeedsTOTPAndConfirmation(t *testing.T) {
 	}
 	var perms []Permission
 	c.okay("GET", "/api/admin/permissions", nil, &perms)
-	if len(perms) != 10 || perms[0].Label == "" {
+	if len(perms) != 11 || perms[0].Label == "" {
 		t.Error(perms)
 	}
 }

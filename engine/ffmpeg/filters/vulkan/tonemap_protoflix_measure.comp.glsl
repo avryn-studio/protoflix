@@ -45,6 +45,8 @@ layout (push_constant, scalar) uniform pushConstants {
     int width;
     int height;
     float lin;
+    int chroma;
+    int p010;
 };
 
 shared uint lhist[1024];

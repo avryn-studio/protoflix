@@ -4,7 +4,8 @@ import { AppShell } from './components/layout/AppShell'
 import { HomePage } from './features/home/HomePage'
 import { ErrorPage } from './features/misc/ErrorPage'
 import { Unreachable } from './features/misc/Unreachable'
-import { DEMO } from './lib/demo'
+import { DEMO, OPEN } from './lib/demo'
+import { OpenDemoBar } from './components/layout/OpenDemoBar'
 import { setRoutePattern } from './lib/clientErrors'
 import { sessionEndedAt, useServerSession } from './lib/serverSession'
 import { loadConsoleText, t } from './i18n'
@@ -18,7 +19,12 @@ function Root() {
   if (!DEMO && session.state === 'absent') return <Unreachable />
   // The session ended during use, on a page outside the shell (the player): to the sign-in screen too.
   if (session.state === 'signed_out' && sessionEndedAt() && !/^\/(connexion|invitation)/.test(pathname)) return <Navigate to="/connexion" replace />
-  return <Outlet />
+  return (
+    <>
+      <Outlet />
+      {OPEN && <OpenDemoBar />}
+    </>
+  )
 }
 
 /*
@@ -99,7 +105,8 @@ const router = createBrowserRouter([
       },
     ],
   },
-])
+  // The public demo lives under /essayer/ (VITE_DEMO=open): every route under that base.
+], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' })
 
 // An error's screen, for the server's log: the route as declared here (titre/:id), never the address's values.
 setRoutePattern(() => router.state.matches.map((m) => m.route.path ?? '').filter(Boolean).join('/'))

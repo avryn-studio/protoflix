@@ -70,6 +70,7 @@ type IdentifyCounters struct {
 	Linked       int `json:"linked"`
 	Extras       int `json:"extras"`
 	Unrecognized int `json:"unrecognized"`
+	Artwork      int `json:"artwork"` // images of the library's own added, changed or gone
 }
 
 const identifyBatch = 200
@@ -91,6 +92,9 @@ func (d *Identifier) IdentifySource(ctx context.Context, src SourceInfo, progres
 		if len(files) == 0 {
 			if src.LibraryKind == "movies" || src.LibraryKind == "series" {
 				err = d.linkTrailers(ctx, src.LibraryID)
+				if err == nil {
+					c.Artwork, err = d.linkLocalArtwork(ctx, src.LibraryID)
+				}
 			}
 			return c, err
 		}

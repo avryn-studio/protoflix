@@ -99,6 +99,10 @@
     <string name="login_busy">Connexion…</string>
     <string name="login_other">Autre compte</string>
     <string name="login_change_server">Changer de serveur</string>
+    <string name="server_changed_title">Ce n\'est plus le même serveur</string>
+    <string name="server_changed_detail">Un autre appareil répond à l\'adresse %1$s. Rien ne lui a été envoyé : ni votre session, ni un mot de passe. Si votre serveur a été réinstallé, reconnectez-vous.</string>
+    <string name="server_changed_retry">Réessayer</string>
+    <string name="server_changed_sign_in">Me reconnecter</string>
     <string name="floor_featured">À la une</string>
     <string name="floor_resume">Reprendre</string>
     <string name="floor_recent_movies">Films récents</string>

@@ -76,6 +76,18 @@ LIMIT sqlc.arg(lim);
 -- name: ClearWatchHistory :exec
 DELETE FROM watch_history WHERE account_id = ?;
 
+-- name: ClearProgressOfWatched :exec
+-- Before the history goes: the works it held leave the resume row with it (the
+-- owner decision, 2026-12-01). Works started and not finished are not in it
+-- and keep where they stand.
+DELETE FROM playback_progress
+WHERE playback_progress.account_id = sqlc.arg(account_id)
+  AND item_id IN (SELECT h.item_id FROM watch_history h WHERE h.account_id = sqlc.arg(account_id));
+
+-- name: ClearProgressOfItem :exec
+-- A work taken out of the history leaves the resume row too.
+DELETE FROM playback_progress WHERE account_id = ? AND item_id = ?;
+
 -- name: DeleteWatchHistoryEntry :one
 -- One entry, the account's own: another's is not found. Returns its work.
 DELETE FROM watch_history WHERE id = sqlc.arg(id) AND account_id = sqlc.arg(account_id) RETURNING item_id;

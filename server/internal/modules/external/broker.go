@@ -28,9 +28,13 @@ const (
 	maxFetches = 4
 )
 
-// refusedHeaders are the server's to set.
+// refusedHeaders are the server's to set. Those naming a client address go too (audit V1,
+// 4.6): behind a proxy that trusts them, a module would pass for a device of the home, or for
+// anyone. Cookie stays allowed: a module signs in to its own service with one (qBittorrent).
 var refusedHeaders = []string{"Host", "Connection", "Content-Length", "Transfer-Encoding", "Upgrade", "Te", "Trailer",
-	"Proxy-Authorization", "Proxy-Connection"}
+	"Proxy-Authorization", "Proxy-Connection",
+	"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Real-Ip",
+	"X-Client-Ip", "True-Client-Ip", "Cf-Connecting-Ip", "X-Original-Forwarded-For"}
 
 var fetchMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 

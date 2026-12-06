@@ -12,6 +12,10 @@ data class ServerInfo(
     val version: String? = null,
     val setup_required: Boolean = false,
     val default_locale: String? = null,
+    /** The installation's key, `ed25519:` and base64, its short form as mDNS announces it, and the proof of a nonce (audit V1, 6.6). */
+    val key: String? = null,
+    val fingerprint: String? = null,
+    val proof: String? = null,
 )
 
 @Serializable

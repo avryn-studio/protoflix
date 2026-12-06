@@ -31,6 +31,9 @@ type Spec struct {
 	AudioIndex    int          // stream index; -1: none
 	AudioCopy     bool
 	AudioChannels int // AAC channels when not copied
+	// AudioSampleRate: the source's samples a second (0: unknown). Above
+	// 48 kHz the AAC is made at 48 kHz (AACRateArgs).
+	AudioSampleRate int
 	// AudioBitrate: the AAC's bits/s, chosen by the playback decision
 	// (AACBitrateFor); 0: AACBitrate for its channels.
 	AudioBitrate int64
@@ -42,6 +45,14 @@ type Spec struct {
 	// Follow: the file is still downloading (ADR 0048); read as it grows,
 	// from its start. Nil: whole.
 	Follow *Follow
+	// Chain: the chain this conversion was planned for, when every chain is
+	// used (ADR 0061); "": the one chain, as before. It runs there or not at
+	// all. Hybrid: decoded on the processor, encoded by that card. Load and
+	// Memory: what it takes there (Load, CardMemory).
+	Chain  string
+	Hybrid bool
+	Load   float64
+	Memory int64
 	// KeepUp: the Manager may lower the picture's size during the run when
 	// the conversion is measured slower than real time (the "never pause"
 	// setting, keepup.go). Nil: never; the size stays as asked.
@@ -54,6 +65,11 @@ type Spec struct {
 // KeepUp lists the sizes a run may step down to, the planned one first.
 type KeepUp struct {
 	Rungs []Rung
+	// InRun: set by the Manager when the engine can lower the size without
+	// stopping the run (Hardware.ResizeInRun, a run on the processor): the run
+	// is then a Resizer, and its own playlist joins the sizes. False: the
+	// Manager stops the run and starts a Part.
+	InRun bool
 }
 
 // Rung is one size of the picture, with its cost relative to the others
@@ -307,12 +323,19 @@ type Hardware struct {
 	// block as VAAPI's low-power encoder, driven 5 to 7 % faster (Intel
 	// N100, 2026-11-28). Needs this FFmpeg's libvpl and Intel's runtime.
 	EncoderQSV bool
+	// ResizeInRun: this FFmpeg lowers a conversion's size while it runs,
+	// with a new init segment in its playlist (engine/ffmpeg patches 0090 and
+	// 0091), tried at startup. On the processor only: its automatic scaling
+	// takes no hardware frames. Without it, "never pause" stops the run and
+	// starts another (keepup.go).
+	ResizeInRun bool
 	// FrameQueue1: this FFmpeg takes -frame_queue_size (engine/ffmpeg patch
 	// 0080). On a VAAPI card, a 4K picture queued on its way from the decoder
 	// holds a 19 to 25 MB surface: one instead of two, 17 to 26 MB less of the
 	// card's memory per conversion on an Intel N100, the same stream to the
 	// bit and the same speed, alone or seven at once (2026-11-30,
-	// engine/ffmpeg/README.md).
+	// engine/ffmpeg/README.md). On Nvidia, one 4K copy less out of NVDEC:
+	// 24 MB, the same stream and speed (2026-12-05).
 	FrameQueue1 bool
 	// DeinterlaceCard: VAAPI deinterlaces on the card (deinterlace_vaapi), so
 	// an interlaced film (TV in 1080i, DVD, Blu-ray in 1080i) is decoded,
@@ -321,6 +344,12 @@ type Hardware struct {
 	DeinterlaceCard bool
 	// MaxEncodes: how many it holds together (0: the Manager's default).
 	MaxEncodes int
+	// LeanCard: this FFmpeg keeps a conversion's card memory low (engine/ffmpeg
+	// patches 0093 to 0097, the series applied whole: tried by 0097's option,
+	// scale_cuda's fused). Nvidia: 4K HDR10 to 1080p takes 424 to 448 MiB of an
+	// RTX 3050, not 539 to 630 (CardMemory), and eight hold on its 4 GB, each
+	// stream the same to the bit as alone (engine/ffmpeg/README.md, 2026-12-05).
+	LeanCard bool
 	// HybridDecode: beyond MaxEncodes, the card can still encode conversions
 	// decoded on the processor (Options.Hybrid). Nvidia: scaled and
 	// tone-mapped there too, the card then holding 157 MB for one instead of
@@ -349,6 +378,16 @@ type Hardware struct {
 	MaxReduction int
 	// Decodes says what the hardware decodes (nil: nothing).
 	Decodes func(Source) bool `json:"-"`
+}
+
+// Resizer is a run whose picture can be made smaller while it goes on
+// (KeepUp.InRun): nothing is decoded again, where a new run had to decode
+// from the keyframe before its start. Resize asks for that size and bitrate
+// from the first segment boundary the run has surely not reached yet, and
+// returns that boundary's media time. The run's playlist then marks a
+// discontinuity and names a new init segment (InitPart(1), then 2...).
+type Resizer interface {
+	Resize(width, height int, bitrate int64) (time.Duration, error)
 }
 
 // Abandoner is a run that can stop without tidying its output, when another
@@ -419,8 +458,23 @@ type ConvertSpec struct {
 	AudioIndex    int  // stream index; -1: none
 	CopyAudio     bool
 	AudioChannels int // AAC channels, when encoded
+	// AudioSampleRate: the source's samples a second (0: unknown).
+	AudioSampleRate int
 	// Duration of the source: the fraction done is measured against it.
 	Duration time.Duration
+}
+
+// AACRateArgs: the AAC's sample rate. A source above 48 kHz (88.2, 96 or
+// 192 kHz music, hi-res film tracks) is made at 48 kHz: FFmpeg's AAC is
+// tuned for 48 kHz and nothing above it is heard, while at 96 kHz the same
+// bitrate is spread over twice the frames and a band no one hears
+// (PLAN-V2.md, D4). 44.1 and 48 kHz, and lower rates, stay as they are: no
+// resampling where none is needed.
+func AACRateArgs(sourceRate int) []string {
+	if sourceRate > 48000 {
+		return []string{"-ar", "48000"}
+	}
+	return nil
 }
 
 // AACBitrate is the bitrate of the AAC a conversion makes for this many

@@ -55,6 +55,13 @@ apps/
 2. `POST /auth/login` avec `session_mode: "token"`, ou `POST /devices/current/accounts/{id}/unlock`.
 3. Le jeton et le secret d'appareil vont dans `Store`. Le secret est renvoyé à chaque connexion : sans lui, le serveur crée un nouvel appareil.
 
+**Identité du serveur** (audit V1, 6.6) : la TV épingle la clé Ed25519 de l'installation (`key` de `/server/info`) à la première connexion réussie, par code ou par mot de passe. Ensuite, elle demande une preuve neuve avant d'envoyer à cette adresse son jeton, son secret d'appareil ou un mot de passe : au démarrage, à chaque retour au premier plan et à chaque changement de réseau. Cette preuve est la signature de `protoflix-server-proof-v1\n` suivie d'un nonce de 32 octets tiré par la TV.
+- **Pendant la vérification** : les requêtes qui portent un secret attendent la preuve, 15 s au plus (le `ready` de `Api`, et `Session.bearer` pour les images et la musique).
+- **Autre clé à l'adresse** : l'app n'envoie rien. Elle cherche d'abord en mDNS l'annonce dont `fp=` est l'empreinte épinglée et suit le serveur à sa nouvelle adresse, après une preuve. Si elle ne le trouve pas, l'écran « Ce n'est plus le même serveur » propose Réessayer, Me reconnecter (la clé du serveur réinstallé sera épinglée) ou Changer de serveur.
+- **Serveur antérieur à la clé** : il n'est pas épinglé, et le sera dès qu'une clé apparaît.
+- **Vérification de la signature** : celle d'Android depuis l'API 33, sinon un vérificateur RFC 8032 en Kotlin pur (`ServerIdentity`, dans `apps/core`, partagé avec le téléphone).
+- **Limite** : un appareil qui a pris l'adresse est arrêté. Un intermédiaire actif qui relaie vers le vrai serveur en HTTP simple ne l'est pas : seul HTTPS l'arrête.
+
 **Contrôle d'origine** : sans jeton, le serveur exige `Origin`. Le client l'envoie, égal à l'adresse du serveur. Une exemption côté serveur pour `session_mode: "token"` serait plus propre (voir « Demandes au serveur »).
 
 ## Lecture

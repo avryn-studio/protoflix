@@ -92,6 +92,10 @@ type Applier struct {
 	// Run runs a command; Healthy waits for the server to answer in a version.
 	Run     func(ctx context.Context, name string, args ...string) error
 	Healthy func(ctx context.Context, version string) error
+	// Installed reports the version of the server binary now in place, nil
+	// to skip the check: a replace that left the old binary fails at once
+	// instead of after the whole health wait, server down.
+	Installed func(ctx context.Context) (string, error)
 	// Owner gives the server's account, nil to leave files as they are.
 	Owner func() (uid, gid int, err error)
 	Now   func() time.Time
@@ -125,6 +129,9 @@ func NewApplier(dataDir, version string, keys []ed25519.PublicKey, exe, addr str
 		},
 		Healthy: func(ctx context.Context, want string) error { return waitHealthy(ctx, addr, want) },
 		Owner:   serverAccount,
+	}
+	if layout != LayoutDocker {
+		a.Installed = func(ctx context.Context) (string, error) { return binaryVersion(ctx, a.Binary) }
 	}
 	return a
 }
@@ -295,6 +302,10 @@ func (a *Applier) Main(ctx context.Context) error {
 	if err == nil && !Newer(m.Version, a.Version) {
 		err = fmt.Errorf("updates: version %s is not newer than %s", m.Version, a.Version)
 	}
+	if err == nil {
+		// Checked again here: the server's account could hand over a manifest kept from before.
+		err = m.Fresh(a.Now())
+	}
 	if err != nil {
 		r.Error = err.Error()
 		return err
@@ -412,6 +423,13 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 		return fmt.Errorf("updates: nothing changed, the copy of the current state failed: %w", err)
 	}
 	err := a.replace(ctx, file)
+	if err == nil && a.Installed != nil && a.Layout != LayoutDocker {
+		if v, verr := a.Installed(ctx); verr != nil {
+			err = fmt.Errorf("updates: the new server does not run: %w", verr)
+		} else if v != m.Version {
+			err = fmt.Errorf("updates: %s still in place after installing %s", v, m.Version)
+		}
+	}
 	if err == nil {
 		err = a.Healthy(ctx, m.Version)
 	}
@@ -427,7 +445,11 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 
 func (a *Applier) replace(ctx context.Context, file string) error {
 	if a.Layout == LayoutDeb {
-		return a.Run(ctx, "apt-get", "install", "-y", "-o", "Dpkg::Options::=--force-confold", file)
+		// --reinstall: after a rollback, dpkg still records the version that
+		// failed (the old files were copied back by hand), and without it apt
+		// would see that version as installed and do nothing (laptop,
+		// 2026-12-01).
+		return a.Run(ctx, "apt-get", "install", "-y", "--reinstall", "-o", "Dpkg::Options::=--force-confold", file)
 	}
 	dir := filepath.Join(a.Work, "release")
 	if err := extractTar(file, dir); err != nil {
@@ -773,4 +795,21 @@ func extractTar(file, dst string) error {
 			return fmt.Errorf("updates: archive holds %q, neither a file nor a folder", h.Name)
 		}
 	}
+}
+
+// binaryVersion runs "<binary> version" and returns the version it reports.
+func binaryVersion(ctx context.Context, binary string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, binary, "version").Output()
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return "", fmt.Errorf("%s version: %w", binary, err)
+	}
+	return v.Version, nil
 }

@@ -707,6 +707,10 @@ class PlaybackController(
                     TOKEN_PATH.find(renewed.delivery.url)?.groupValues?.get(1)?.let(token::set)
                     scheduleRenewal(renewed)
                 }
+            }.onFailure { e ->
+                // Ended by the server at renewal, as for a session opened at home and renewed from outside above the
+                // account's remote cap (audit V1, 11.1): a new one at the same place, which gets the cap.
+                if (e is ApiError && e.code == "session_ended" && session?.id == s.id) switchSession(filmPosition())
             }
         }
     }

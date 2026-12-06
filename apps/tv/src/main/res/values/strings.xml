@@ -100,6 +100,10 @@
     <string name="login_busy">Signing in…</string>
     <string name="login_other">Another account</string>
     <string name="login_change_server">Change server</string>
+    <string name="server_changed_title">This is no longer the same server</string>
+    <string name="server_changed_detail">Another device answers at %1$s. Nothing was sent to it: neither your session nor a password. If your server was reinstalled, sign in again.</string>
+    <string name="server_changed_retry">Try again</string>
+    <string name="server_changed_sign_in">Sign in again</string>
     <string name="floor_featured">Featured</string>
     <string name="floor_resume">Continue</string>
     <string name="floor_recent_movies">New movies</string>

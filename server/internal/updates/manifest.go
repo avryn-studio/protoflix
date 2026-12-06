@@ -34,6 +34,31 @@ type Manifest struct {
 	// Images are the container images, by architecture ("amd64"), for an
 	// updater given the Docker socket (image.go).
 	Images map[string]Image `json:"images,omitempty"`
+	// Expires is when this signed manifest stops being believed (audit V1, 8.1): the
+	// publisher signs it again before then, new version or not (protoflix-release renew).
+	// Without it, whoever holds the update site could keep serving an old manifest, hiding
+	// a security fix, or an older release that is still newer than an installed one.
+	Expires time.Time `json:"expires,omitempty"`
+}
+
+// ManifestLife is how long a manifest is signed for. The release key stays on the
+// publisher's own computer: it is renewed by hand, at least once in this time.
+const ManifestLife = 30 * 24 * time.Hour
+
+// ErrStale is a manifest past its date, or one carrying none.
+var ErrStale = errors.New("updates: the update manifest is out of date")
+
+// Fresh says whether a manifest is still to be believed at now. Only a manifest that offers
+// a newer version is held to it: those published before this check carry no date, and only
+// name versions older than any server that checks.
+func (m Manifest) Fresh(now time.Time) error {
+	if m.Expires.IsZero() {
+		return fmt.Errorf("%w: it carries no expiry date", ErrStale)
+	}
+	if !now.Before(m.Expires) {
+		return fmt.Errorf("%w: it expired on %s, and the publisher has not signed it again", ErrStale, m.Expires.UTC().Format(time.DateOnly))
+	}
+	return nil
 }
 
 // signedPrefix keeps a signature from meaning anything anywhere else.

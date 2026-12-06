@@ -19,7 +19,7 @@ if [ "${1:-}" = --remove ]; then
 	systemctl disable --now protoflix-update.path 2>/dev/null || true
 	systemctl disable --now protoflix.service 2>/dev/null || true
 	rm -f "$BIN" "$BIN-engine" "$UNIT" "$UPDATER.service" "$UPDATER.path"
-	rm -rf "$SHARE" "$FFMPEG" /var/cache/protoflix-update
+	rm -rf "$SHARE" "$FFMPEG" /var/cache/protoflix-update /var/lib/protoflix-update
 	systemctl daemon-reload
 	echo "ProtoFlix est retiré. Restent /var/lib/protoflix (base, réglages) et $ENVFILE, à effacer à la main si vous le voulez."
 	exit 0

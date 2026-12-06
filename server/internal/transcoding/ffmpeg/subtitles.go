@@ -16,7 +16,10 @@ import (
 // file must not fill the cache. Past it, the end of the track is lost.
 const maxSubtitleBytes = "33554432"
 
-var _ transcoding.SubtitleExtractor = Engine{}
+var (
+	_ transcoding.SubtitleExtractor      = Engine{}
+	_ transcoding.SubtitleGroupExtractor = Engine{}
+)
 
 // subtitleArgs: one text track, as WebVTT, flushed cue by cue so that a
 // growing file can be served while the whole file is being read.
@@ -31,10 +34,27 @@ func (e Engine) ExtractSubtitle(ctx context.Context, src transcoding.SubtitleSou
 	if e.Path == "" {
 		return transcoding.ErrStart
 	}
+	return e.extract(ctx, src, dir, subtitleArgs(src.Stream, name))
+}
+
+// ExtractSubtitles writes several text tracks of one file in one read of it,
+// each as its own WebVTT output (PLAN-V2.md, A-2).
+func (e Engine) ExtractSubtitles(ctx context.Context, src transcoding.SubtitleSource, streams []int, dir string, names []string) error {
+	if e.Path == "" || len(streams) == 0 || len(streams) != len(names) {
+		return transcoding.ErrStart
+	}
+	var after []string
+	for i, st := range streams {
+		after = append(after, subtitleArgs(st, names[i])...)
+	}
+	return e.extract(ctx, src, dir, after)
+}
+
+func (e Engine) extract(ctx context.Context, src transcoding.SubtitleSource, dir string, after []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	before := []string{"-nostdin", "-hide_banner", "-loglevel", "error"}
-	cmd, closeInput, err := command(ctx, e.Path, transcoding.Spec{Root: src.Root, RelPath: src.RelPath}, before, subtitleArgs(src.Stream, name))
+	cmd, closeInput, err := command(ctx, e.Path, transcoding.Spec{Root: src.Root, RelPath: src.RelPath}, before, after)
 	if err != nil {
 		return fmt.Errorf("%w: %v", transcoding.ErrUnreadable, err)
 	}

@@ -955,6 +955,18 @@ func (s *Service) activeSources(ctx context.Context) (map[id.ID]Source, error) {
 	return out, nil
 }
 
+// listed gives the source of a channel that Channels would list: same checks as Watch, for
+// its logo and its programmes' images too (audit V1, 4.3). A disabled playlist, or a Freebox
+// channel outside the TNT set, gives nothing, even to whoever knows the identifier.
+func (s *Service) listed(ctx context.Context, ch Channel) (Source, bool, error) {
+	srcs, err := s.activeSources(ctx)
+	if err != nil {
+		return Source{}, false, err
+	}
+	src, ok := shown(srcs, ch)
+	return src, ok, nil
+}
+
 // shown reports whether a channel of an active source is listed.
 func shown(srcs map[id.ID]Source, c Channel) (Source, bool) {
 	src, ok := srcs[c.SourceID]
@@ -1307,8 +1319,8 @@ func (s *Service) ChannelLogo(ctx context.Context, p identity.Principal, channel
 	if !ok {
 		return nil, "", ErrNotFound
 	}
-	src, ok, err := s.cfg.Store.Source(ctx, ch.SourceID)
-	if err != nil || !ok || !s.sourceOn(src) {
+	src, ok, err := s.listed(ctx, ch)
+	if err != nil || !ok {
 		return nil, "", ErrNotFound
 	}
 	if ch.Logo != "" {

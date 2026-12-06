@@ -40,7 +40,7 @@ func TestHybridVAAPI(t *testing.T) {
 	}
 }
 
-// One picture queued (Hardware.FrameQueue1): on a VAAPI card's chain only.
+// One picture queued (Hardware.FrameQueue1): on a VAAPI or Nvidia card's chain.
 func TestFrameQueue1(t *testing.T) {
 	for _, c := range []struct {
 		e    transcoding.VideoEncode
@@ -48,7 +48,9 @@ func TestFrameQueue1(t *testing.T) {
 	}{
 		{transcoding.VideoEncode{Hardware: vaapiName("/dev/dri/renderD128"), HWDecode: true, FrameQueue1: true}, true},
 		{transcoding.VideoEncode{Hardware: vaapiName("/dev/dri/renderD128"), HWDecode: true}, false},
-		{transcoding.VideoEncode{Hardware: hardwareNVIDIA, HWDecode: true, FrameQueue1: true}, false},
+		{transcoding.VideoEncode{Hardware: hardwareNVIDIA, HWDecode: true, FrameQueue1: true}, true},
+		{transcoding.VideoEncode{Hardware: hardwareNVIDIA, Hybrid: true, FrameQueue1: true}, true},
+		{transcoding.VideoEncode{Hardware: hardwareNVIDIA, HWDecode: true}, false},
 		{transcoding.VideoEncode{FrameQueue1: true}, false},
 	} {
 		c.e.Width, c.e.Height, c.e.Bitrate = 1920, 800, 4e6

@@ -146,11 +146,16 @@ __device__ static inline void map(float y, float cb, float cr, const float *pq, 
  * One 2x2 block: four luma samples and their chroma pair in (P010: the value
  * in the high ten bits), mapped, written as luma; the chroma of the block from
  * the average of its four colours, in gamma.
+ * chroma (as the processor's filter, PLAN-V2.md Q-2): 4:2:0 sited left, each
+ * row's chroma is 3/4 of its own sample row and 1/4 of the one on its side,
+ * each odd pixel half way to the next sample, in integers first as the
+ * processor computes it; the block's chroma is the even pixels' colour,
+ * averaged over the two rows.
  */
 __global__ void tonemap_protoflix_map(const unsigned short *ly, const unsigned short *luv, int ly_pitch, int luv_pitch,
                                       unsigned char *oy, unsigned char *ouv, int oy_pitch, int ouv_pitch,
                                       int width, int height, const float *pq, const float *hlg, const float *ootf,
-                                      const float *oetf, const DoviMap *dv, float white, int mode)
+                                      const float *oetf, const DoviMap *dv, float white, int mode, int chroma, int p010)
 {
     const int bx = blockIdx.x * blockDim.x + threadIdx.x, by = blockIdx.y * blockDim.y + threadIdx.y;
     const int x = 2 * bx, y = 2 * by;
@@ -164,33 +169,65 @@ __global__ void tonemap_protoflix_map(const unsigned short *ly, const unsigned s
         ((float)(ly[y * ly_pitch + x] >> 6) - 64) * ys,  ((float)(ly[y * ly_pitch + x1] >> 6) - 64) * ys,
         ((float)(ly[y1 * ly_pitch + x] >> 6) - 64) * ys, ((float)(ly[y1 * ly_pitch + x1] >> 6) - 64) * ys,
     };
+    float pcb[4] = { cb, cb, cb, cb }, pcr[4] = { cr, cr, cr, cr };
+    if (chroma) {
+        const int cw = (width + 1) >> 1, ch = (height + 1) >> 1;
+        const int bx1 = min(bx + 1, cw - 1), byp = max(by - 1, 0), byn = min(by + 1, ch - 1);
+        const unsigned short *rows[3] = { luv + byp * luv_pitch, luv + by * luv_pitch, luv + byn * luv_pitch };
+        for (int r = 0; r < 2; r++) {
+            const unsigned short *o = rows[r ? 2 : 0], *m = rows[1];
+            const int su  = 3 * (m[2 * bx] >> 6) + (o[2 * bx] >> 6),         sv  = 3 * (m[2 * bx + 1] >> 6) + (o[2 * bx + 1] >> 6);
+            const int sun = 3 * (m[2 * bx1] >> 6) + (o[2 * bx1] >> 6),       svn = 3 * (m[2 * bx1 + 1] >> 6) + (o[2 * bx1 + 1] >> 6);
+            pcb[2 * r]     = ((float)su - 2048) * (0.25f * cs);
+            pcr[2 * r]     = ((float)sv - 2048) * (0.25f * cs);
+            pcb[2 * r + 1] = ((float)(su + sun) - 4096) * (0.125f * cs);
+            pcr[2 * r + 1] = ((float)(sv + svn) - 4096) * (0.125f * cs);
+        }
+    }
     float sr = 0, sg = 0, sb = 0;
     for (int i = 0; i < 4; i++) {
         float r, g, b;
-        map(l[i], cb, cr, pq, hlg, ootf, dv, white, mode, &r, &g, &b);
+        map(l[i], pcb[i], pcr[i], pq, hlg, ootf, dv, white, mode, &r, &g, &b);
         r = oetf[index_of(r, OETF_STEPS)];
         g = oetf[index_of(g, OETF_STEPS)];
         b = oetf[index_of(b, OETF_STEPS)];
         const int px = i & 1 ? x1 : x, py = i & 2 ? y1 : y;
-        oy[py * oy_pitch + px] = (unsigned char)(int)(16.5f + 219 * (0.2126f * r + 0.7152f * g + 0.0722f * b));
-        sr += r;
-        sg += g;
-        sb += b;
+        const float yv = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+        if (p010) /* 10 bits in the high bits: no rounding to 8 bits, so no banding from it */
+            ((unsigned short *)(oy + py * oy_pitch))[px] = (unsigned short)((int)(64.5f + 876 * yv) << 6);
+        else
+            oy[py * oy_pitch + px] = (unsigned char)(int)(16.5f + 219 * yv);
+        if (!chroma || !(i & 1)) {
+            sr += r;
+            sg += g;
+            sb += b;
+        }
     }
-    const float mr = 0.25f * sr, mg = 0.25f * sg, mb = 0.25f * sb;
+    const float w = chroma ? 0.5f : 0.25f;
+    const float mr = w * sr, mg = w * sg, mb = w * sb;
     const float yl = 0.2126f * mr + 0.7152f * mg + 0.0722f * mb;
-    unsigned char *o = ouv + by * ouv_pitch + 2 * bx;
-    o[0] = (unsigned char)(int)clampf(128.5f + (224 / 1.8556f) * (mb - yl), 16, 240.99f);
-    o[1] = (unsigned char)(int)clampf(128.5f + (224 / 1.5748f) * (mr - yl), 16, 240.99f);
+    if (p010) {
+        unsigned short *o = (unsigned short *)(ouv + by * ouv_pitch) + 2 * bx;
+        o[0] = (unsigned short)((int)clampf(512.5f + (896 / 1.8556f) * (mb - yl), 64, 960.99f) << 6);
+        o[1] = (unsigned short)((int)clampf(512.5f + (896 / 1.5748f) * (mr - yl), 64, 960.99f) << 6);
+    } else {
+        unsigned char *o = ouv + by * ouv_pitch + 2 * bx;
+        o[0] = (unsigned char)(int)clampf(128.5f + (224 / 1.8556f) * (mb - yl), 16, 240.99f);
+        o[1] = (unsigned char)(int)clampf(128.5f + (224 / 1.5748f) * (mr - yl), 16, 240.99f);
+    }
 }
 
 /*
  * The scene peak's sample, as the processor's measure_slice: every fourth
  * pixel of every fourth row, the strongest R'G'B' channel's PQ code in 1024
- * bins, and the sum of the codes.
+ * bins. The sum of the codes, for the mean, is read from the bins on the
+ * processor (the same integer): a 64-bit atomic add on one address became a
+ * compare-and-swap loop every thread fought for with clang 17 and after on
+ * sm_30 (RTX 3050, clang 21: 76 s for 48 4K frames instead of 0.34 s,
+ * 2026-12-01).
  */
 __global__ void tonemap_protoflix_measure(const unsigned short *ly, const unsigned short *luv, int ly_pitch, int luv_pitch,
-                                          int width, int height, unsigned int *hist, unsigned long long *sum)
+                                          int width, int height, unsigned int *hist)
 {
     const int x = 4 * (blockIdx.x * blockDim.x + threadIdx.x), y = 4 * (blockIdx.y * blockDim.y + threadIdx.y);
     if (x >= width || y >= height)
@@ -203,7 +240,6 @@ __global__ void tonemap_protoflix_measure(const unsigned short *ly, const unsign
     const float r = Y + 1.4746f * cr, g = Y - 0.164553f * cb - 0.571353f * cr, b = Y + 1.8814f * cb;
     const int m = max(0, min(1023, (int)(__builtin_fmaxf(__builtin_fmaxf(r, g), b) * 1023 + 0.5f)));
     atomicAdd(&hist[m], 1u);
-    atomicAdd(sum, (unsigned long long)m);
 }
 
 }

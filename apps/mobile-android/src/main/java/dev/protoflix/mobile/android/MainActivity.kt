@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val app = application as MobileApp
+        // An update handed to Android while the app was not in front: its confirmation opens now.
+        InstallResult.showWaiting(this)
         if (app.session.token == null) return
         // After the first picture and off the main thread (security audit V1, zone 13): the crash the last run left,
         // if any, for the admin (ADR 0053); the periodic check; the push's registration (Firebase starts there).

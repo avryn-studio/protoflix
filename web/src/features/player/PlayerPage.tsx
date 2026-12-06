@@ -12,6 +12,8 @@ import { useServerPlayback } from './serverPlayback'
 import { usePlaybackPreferences } from '../../lib/playbackPrefs'
 import type { PlaybackPreferences } from '../../lib/playbackPrefs'
 import styles from './Player.module.css'
+import { OPEN } from '../../lib/demo'
+import { CLIPS, openVersion } from '../../lib/openDemo'
 import { PageLoading } from '../../design/primitives/PageLoading'
 import { NotFoundPage } from '../misc/NotFoundPage'
 import { t as dict } from '../../i18n'
@@ -62,6 +64,8 @@ function DemoPlayerPage({ id, params }: { id: string; params: URLSearchParams })
   // ?dispo= : still downloading, only this share of the file is on the server (read in order).
   const dispo = Number(params.get('dispo'))
   const available = dispo > 0 && dispo < 1 ? dispo : undefined
+  // The public demo: a real excerpt, through the real engine (lib/openDemo.ts answers for the server).
+  if (OPEN && CLIPS[id]) return <OpenDemoPlayer key={`${id}-${s}-${e}`} t={t} now={{ ...now, start: at > 0 ? at : 0 }} id={id} />
   return (
     <Player
       key={`${id}-${s}-${e}`}
@@ -70,6 +74,19 @@ function DemoPlayerPage({ id, params }: { id: string; params: URLSearchParams })
       now={at > 0 ? { ...now, start: Math.min(at, now.duration - 1) } : available ? { ...now, start: 0 } : now}
     />
   )
+}
+
+/* ---------- The public demo's excerpts ---------- */
+
+/** The account's languages are the browser's in the demo: French first, as the demo speaks. */
+const demoPrefs: PlaybackPreferences = { audio_languages: [], subtitle_languages: ['fr'], subtitle_mode: 'always' }
+
+function OpenDemoPlayer({ t, now, id }: { t: ReturnType<typeof getTitle> & object; now: Playing; id: string }) {
+  const version = openVersion(id)
+  const [open] = useState(() => opening(version, demoPrefs))
+  const engine = useServerPlayback({ itemId: id, versionId: version?.id, start: now.start, audio: open.audio, quality: open.quality, subtitle: open.text, burn: open.burn })
+  const duration = engine.session?.duration_ms ? engine.session.duration_ms / 1000 : CLIPS[id].ms / 1000
+  return <Player t={t} now={{ ...now, duration, start: Math.min(now.start, duration - 1) }} engine={{ ...engine, version, start: open.first, offerSub: open.offer, itemId: id }} />
 }
 
 /* ---------- A real file, through a server session ---------- */

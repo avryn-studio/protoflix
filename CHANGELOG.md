@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+### Ajouté — 2026-12-03
+
+- **Images posées à côté des fichiers** : affiches, fonds, logos, affiches de saison et vignettes d'épisode sont repris des dossiers, aux noms de Kodi, Jellyfin et Plex (`poster.jpg`, `fanart.jpg`, `<film>-poster.jpg`, `season01-poster.jpg`, `<épisode>-thumb.jpg`…), sans TMDB. Ils passent avant les images du fournisseur, sauf choix d'un administrateur, et suivent les fichiers à chaque scan. Détail dans `docs/media/naming.md` §5 bis.
+
+## [1.0.0] — 2026-11-30
+
+La première version distribuée : paquets `.deb` et `.tar.gz` (amd64, arm64) et image Docker sur `updates.protoflix.club`, signés, avec les applications Android TV 0.2.15 et téléphone 0.3.10. Elle reprend tout ce qui suit.
+
 ### Amélioré — 2026-11-30 (transcodeur : vitesse, processeur, mémoire, formats lus)
 
 Tous les chiffres et leurs conditions sont dans `engine/ffmpeg/README.md`. L'image et le son ne changent pas, sauf mention : sorties identiques au bit près.

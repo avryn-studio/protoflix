@@ -14,6 +14,7 @@ import styles from './LiveServerPage.module.css'
 import { KeepUpSetting } from './KeepUpSetting'
 import { ServerLanguage } from './ServerLanguage'
 import { ServerName } from './ServerName'
+import { TranscodeChains } from './TranscodeChains'
 import { UpdateBadge, UpdatePanel } from './UpdatePanel'
 import { PageHeader } from './ui'
 
@@ -178,6 +179,7 @@ export function LiveServerPage() {
 
       <KeepUpSetting />
 
+      <TranscodeChains />
       <ServerLanguage />
     </>
   )

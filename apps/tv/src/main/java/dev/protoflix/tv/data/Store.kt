@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import dev.protoflix.core.api.Account
 import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.LoginResponse
+import dev.protoflix.core.api.Unreachable
+import kotlinx.coroutines.flow.first
 import dev.protoflix.core.api.originOf
 import dev.protoflix.core.secure.KeystoreSeal
 import dev.protoflix.tv.ui.design.Effects
@@ -69,6 +71,28 @@ class Store(context: Context) {
 
     private fun deviceKey(): String? = server?.let { originOf(it) }?.let { "device_secret@$it" }
 
+    /** The key [server] proved at sign-in (audit V1, 6.6), per address; public, so kept in clear. */
+    fun pinnedKey(server: String): String? = originOf(server)?.let { prefs.getString("server_key@$it", null) }
+
+    fun pin(server: String, key: String?) {
+        val origin = originOf(server) ?: return
+        prefs.edit().apply { if (key == null) remove("server_key@$origin") else putString("server_key@$origin", key) }.apply()
+    }
+
+    /** The server proved its pinned key at [to]: it is remembered there, with its pin and this TV's secret for it. */
+    fun moveServer(to: String) {
+        val from = server ?: return
+        val key = pinnedKey(from)
+        val secret = deviceSecret
+        server = to
+        pin(to, key)
+        if (secret != null) deviceSecret = secret
+        if (originOf(from) != originOf(to)) {
+            pin(from, null)
+            originOf(from)?.let { putSecret("device_secret@$it", null) }
+        }
+    }
+
     var skipIntro: Boolean
         get() = prefs.getBoolean("skip_intro", false)
         set(v) = prefs.edit().putBoolean("skip_intro", v).apply()
@@ -129,14 +153,85 @@ class Session(private val store: Store) {
         private set
     var account by mutableStateOf<Account?>(null)
 
-    val api: Api? get() = server?.let { tvApi(it, { token }, { store.deviceSecret }) }
+    /**
+     * The server whose pinned key proved itself in this run (ServerGuard, audit V1, 6.6). Until it is the current one,
+     * neither the token nor the device secret leaves the TV: an API call fails as if the server could not be reached.
+     */
+    private val verifiedAt = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    var verified: String?
+        get() = verifiedAt.value
+        set(v) { verifiedAt.value = v }
+
+    /** The network the TV is on now (ServerGuard sets it), and the one the proof was made on. */
+    var network: () -> Any? = { null }
+    @Volatile var verifiedOn: Any? = null
+
+    /** The proof was made on another network than this one: dropped, and asked again (ServerGuard). */
+    var onNetworkMoved: (() -> Unit)? = null
+
+    /**
+     * Whether [base] proved its key, on the network the TV is on now. Read at each request, not only from Android's
+     * network callback, which can come after the first requests on the new network.
+     */
+    private fun stillValid(base: String): Boolean {
+        if (verified != base || server != base) return false
+        if (network() != verifiedOn) {
+            verified = null
+            onNetworkMoved?.invoke()
+            return false
+        }
+        return true
+    }
+
+    /** Waits, 15 s at most, for [base] to prove its key: what a request carrying a secret does before it leaves. */
+    suspend fun awaitSendable(base: String): Boolean =
+        stillValid(base) || kotlinx.coroutines.withTimeoutOrNull(15_000) { verifiedAt.first { it == base } } != null
+
+    fun sendable(): Boolean = server?.let { stillValid(it) } ?: false
+
+    val api: Api? get() = server?.let { base ->
+        tvApi(
+            base,
+            { token?.also { notVerifiedYet(base) } },
+            { store.deviceSecret?.also { notVerifiedYet(base) } },
+            ready = { if (!awaitSendable(base)) throw Unreachable(IllegalStateException("server identity not verified")) },
+        )
+    }
+
+    /** Checked against the address the Api was made for: one kept from before a move sends nothing. */
+    private fun notVerifiedYet(base: String) {
+        if (!stillValid(base)) throw Unreachable(IllegalStateException("server identity not verified"))
+    }
+
+    /**
+     * The token for a request of the player or the images to [base], null without one. Blocks its OkHttp thread until
+     * the server proved its key, and fails as a network error without the proof.
+     */
+    fun bearer(base: String): String? {
+        val t = token ?: return null
+        val ok = stillValid(base) || kotlinx.coroutines.runBlocking { awaitSendable(base) }
+        if (!ok || server != base) throw java.io.IOException("server identity not verified")
+        return t
+    }
+
+    /** Called when another server is chosen, to check it before anything is sent. */
+    var onServerChosen: (() -> Unit)? = null
 
     fun connect(url: String) {
         store.server = url
         server = url
+        onServerChosen?.invoke()
+    }
+
+    /** The server proved its pinned key at a new address (ServerGuard): it is followed there. */
+    fun moveTo(url: String) {
+        store.moveServer(url)
+        server = url
     }
 
     fun forgetServer() {
+        verified = null
+        server?.let { store.pin(it, null) }
         onSignedOut?.invoke()
         store.server = null
         store.clearSession()
@@ -150,7 +245,11 @@ class Session(private val store: Store) {
         store.token = r.token
         token = r.token
         account = r.account
+        onSignedIn?.invoke()
     }
+
+    /** After a sign-in: the key the server just proved is pinned (ServerGuard). */
+    var onSignedIn: (() -> Unit)? = null
 
     var onSignedOut: (() -> Unit)? = null
 

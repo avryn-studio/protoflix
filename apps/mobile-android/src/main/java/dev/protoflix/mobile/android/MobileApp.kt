@@ -68,16 +68,24 @@ class MobileApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // A crash is kept on the phone and handed to the server at the next start (ADR 0053).
         dev.protoflix.core.api.CrashNote.install(this, "mobile", BuildConfig.VERSION_NAME)
+        // A new network may put another device at the saved address: the server proves itself again there.
+        gate.watch()
     }
 
-    /** One client for the app: API, images and media share its connections. */
-    val http: OkHttpClient by lazy {
+    /** The client without the gate: what asks a server to prove who it is. */
+    private val bare: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }
+
+    /** Holds what goes to the saved server until it proved it holds its pinned key (audit V1, 6.6). */
+    private val gate: ServerGate by lazy { ServerGate(this, { platform.settings }, { session }, bare) }
+
+    /** One client for the app: API, images and media share its connections, behind the gate. */
+    val http: OkHttpClient by lazy { bare.newBuilder().addInterceptor(gate).build() }
     val platform: Platform by lazy { AndroidPlatform(this, http, authed) }
 
     /**

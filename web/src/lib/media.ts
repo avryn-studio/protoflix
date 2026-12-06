@@ -16,6 +16,18 @@ const widths = {
 
 export type MediaKind = keyof typeof widths
 
+/*
+ * The public demo (VITE_DEMO=open) draws its pictures from frames of 1080p
+ * films (public/open, scripts/open-demo-media.mjs): no wider than the source.
+ */
+const OPEN = import.meta.env.VITE_DEMO_OPEN === 'true'
+const openWidths: Record<MediaKind, readonly [number, number]> = {
+  backdrop: [960, 1920],
+  still: [800, 1600],
+  logo: [760, 1520],
+  poster: [400, 720],
+}
+
 /** The widths the server makes of its artwork; any other is refused (400). */
 const serverWidths = [360, 720, 1440, 2880] as const
 /** Without sizes, a sensible width per kind. */
@@ -33,9 +45,10 @@ export function mediaSrc(name: string, kind: MediaKind) {
   }
   // Any other address (an image already sized elsewhere): as is.
   if (name.startsWith('/') || name.startsWith('http')) return { src: name, srcSet: undefined }
-  const [w1x, w2x] = widths[kind]
+  const [w1x, w2x] = OPEN ? openWidths[kind] : widths[kind]
+  const dir = `${import.meta.env.BASE_URL}${OPEN ? 'open' : 'media'}`
   return {
-    src: `/media/${name}-${w1x}.webp`,
-    srcSet: `/media/${name}-${w1x}.webp ${w1x}w, /media/${name}-${w2x}.webp ${w2x}w`,
+    src: `${dir}/${name}-${w1x}.webp`,
+    srcSet: `${dir}/${name}-${w1x}.webp ${w1x}w, ${dir}/${name}-${w2x}.webp ${w2x}w`,
   }
 }

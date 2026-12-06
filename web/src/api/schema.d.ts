@@ -85,10 +85,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Version et rôles actifs, sans information sensible (implémenté) */
+        /**
+         * Version et rôles actifs, sans information sensible (implémenté)
+         * @description Donne aussi la clé d'installation du serveur (`key`, `fingerprint`). Avec `nonce`, la réponse
+         *     porte `proof` : la signature Ed25519 de `protoflix-server-proof-v1` et d'un saut de ligne, suivis du nonce. Une
+         *     application épingle `key` à la première connexion. Avant de renvoyer un mot de passe ou un
+         *     jeton à la même adresse, elle vérifie `proof` sur un nonce neuf (audit V1, 6.6).
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 16 à 64 octets aléatoires, en base64url sans remplissage */
+                    nonce?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -104,6 +113,7 @@ export interface paths {
                         "application/json": components["schemas"]["ServerInfo"];
                     };
                 };
+                400: components["responses"]["Problem"];
             };
         };
         put?: never;
@@ -3979,7 +3989,7 @@ export interface paths {
         post?: never;
         /**
          * Efface mon historique — implémenté
-         * @description Efface l'historique seulement : la position dans chaque œuvre et la marque « vu » restent, c'est ce qui permet de reprendre.
+         * @description Efface l'historique, et avec lui la position et la marque « vu » des œuvres qu'il contenait : elles quittent « Reprendre ». Une œuvre commencée et jamais finie n'est pas dans l'historique et garde sa place.
          */
         delete: {
             parameters: {
@@ -4019,8 +4029,8 @@ export interface paths {
         post?: never;
         /**
          * Retire une entrée de mon historique — implémenté
-         * @description Retire ce visionnage seulement : une œuvre revue garde ses autres entrées. Comme pour l'historique entier,
-         *     la position dans l'œuvre et la marque « vu » restent (« Reprendre » et l'épisode suivant ne changent pas).
+         * @description Retire ce visionnage : une œuvre revue garde ses autres entrées dans l'historique. La position dans l'œuvre
+         *     et sa marque « vu » partent : l'œuvre quitte « Reprendre », et un épisode ne mène plus au suivant.
          *     Avec la dernière entrée d'une œuvre, les séances terminées de ce compte sur cette œuvre quittent aussi
          *     l'historique de l'administrateur. L'entrée d'un autre compte, ou déjà retirée, reçoit `404`.
          */
@@ -6449,12 +6459,14 @@ export interface paths {
                                 /** @description Size of the source picture */
                                 in_width?: number;
                                 in_height?: number;
-                                /** @description Pictures a second of the source, for a transcoded track. */
+                                /** @description Pictures a second of the source */
                                 in_frame_rate?: number;
-                                /** @description Bits per sample of the source, for a transcoded track. */
+                                /** @description Bits per sample of the source */
                                 in_bit_depth?: number;
                                 out_bitrate?: number;
                                 out_channels?: number;
+                                /** @description Samples a second of the source */
+                                in_sample_rate?: number;
                                 deinterlace?: boolean;
                             }[];
                         };
@@ -10425,6 +10437,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/transcoding/placement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plusieurs cartes à la fois, les choix et les chaînes (admin, ADR 0061) — implémenté
+         * @description Les choix de placement des conversions et chaque chaîne trouvée au démarrage, avec ce qu'elle fait, ce qu'elle seule
+         *     fait parmi celles permises, sa charge, sa mémoire et si elle est éveillée. Le processeur y figure, en dernier, une fois
+         *     timé (il l'est quand toutes les cartes et le processeur sont permis). `saved` faux : les choix par défaut.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Choix et chaînes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranscodePlacementView"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        /**
+         * Change les choix de placement (admin, ADR 0061) — implémenté
+         * @description Gardés dans la base, appliqués dès la conversion suivante, sans redémarrer ; ce qui tourne finit sur sa chaîne, et ses
+         *     sauts y restent. Les noms sont ceux de `chains[].name` ; un nom inconnu est gardé (une carte absente ce jour-là).
+         *     Refus 400 : plus de 16 noms par liste, un nom vide ou de plus de 128 caractères, un nombre hors de 1 à 64.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TranscodePlacement"];
+                };
+            };
+            responses: {
+                /** @description Enregistrés */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranscodePlacementView"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/server/transcoding": {
         parameters: {
             query?: never;
@@ -14073,6 +14158,12 @@ export interface components {
             setup_required?: boolean;
             /** @description Langue par défaut du serveur (`fr` si personne n'en a choisi), lisible avant la connexion */
             default_locale?: string;
+            /** @description Clé publique d'installation, `ed25519:` puis base64 (audit V1, 6.6) */
+            key?: string;
+            /** @description 16 premiers octets du SHA-256 de la clé, en hexadécimal ; aussi annoncés en mDNS (`fp=`) */
+            fingerprint?: string;
+            /** @description Signature du nonce demandé, en base64url ; absente sans nonce */
+            proof?: string;
         };
         /** @enum {unknown} */
         Role: "admin" | "adult" | "child";
@@ -14636,6 +14727,80 @@ export interface components {
             /** @description Où se rassemblent les contrastes, pour cadrer sur écran étroit : une estimation. Absent comme dominant_color */
             focus_x?: number;
         };
+        /** @description Les choix de l'administrateur pour plusieurs cartes (ADR 0061 § 6). */
+        TranscodePlacement: {
+            /** @description Toutes les cartes à la fois ; faux : la première trouvée seule, comme avant. */
+            all_cards: boolean;
+            /** @description Chaînes laissées de côté. */
+            disabled?: string[];
+            /** @description Préférence à image égale ; les chaînes absentes suivent dans l'ordre par défaut. Vide : l'ordre par défaut. */
+            order?: string[];
+            /** @description Conversions au plus par chaîne, à la place de sa capacité mesurée. */
+            max_encodes?: {
+                [key: string]: number;
+            };
+            /** @description Une chaîne qui seule fait quelque chose garde de la place pour cela. */
+            reserve: boolean;
+            /** @description Les cartes pleines, tout sur le processeur, s'il suit. */
+            processor: boolean;
+        };
+        TranscodePlacementView: {
+            saved: boolean;
+            settings: components["schemas"]["TranscodePlacement"];
+            /** @description D'abord ce qui partage la mémoire du système et ne dort pas, puis ce qui fait le moins seul. */
+            default_order: string[];
+            chains: {
+                /**
+                 * @example nvidia
+                 * @example vaapi:/dev/dri/renderD129
+                 * @example processor
+                 */
+                name: string;
+                /**
+                 * @example NVIDIA GeForce RTX 3050 Laptop GPU
+                 * @example AMD · renderD129
+                 */
+                label: string;
+                /** @enum {unknown} */
+                kind: "nvidia" | "vaapi" | "gs101" | "processor";
+                /**
+                 * @example nvidia
+                 * @example amdgpu
+                 * @example i915
+                 */
+                driver?: string;
+                /** @description Partage la mémoire du système et ne dort pas. */
+                integrated: boolean;
+                enabled: boolean;
+                /**
+                 * @example [
+                 *       "decode_hevc10",
+                 *       "card_tones",
+                 *       "keep_hdr10",
+                 *       "encode_hevc_any_rate"
+                 *     ]
+                 */
+                abilities: string[];
+                /** @description Ce qu'elle seule fait parmi les chaînes permises. */
+                exclusives: string[];
+                /** @description En charges (un film 4K à 24 images/s vaut 1) ; null : un nombre de conversions choisi à la place. */
+                capacity: number | null;
+                max_runs: number;
+                measured_max_encodes: number;
+                load: number;
+                runs: number;
+                /** @description Dont décodées par le processeur. */
+                hybrid: number;
+                /** @description Ce que ses conversions retiennent, de la carte ou du système. */
+                memory_used_bytes: number;
+                /** @description Ce que les conversions peuvent prendre de la carte ; absent : non compté. */
+                memory_budget_bytes?: number;
+                system_memory: boolean;
+                free_system_bytes?: number;
+                awake: boolean;
+                hybrid_decode: boolean;
+            }[];
+        };
         TranscodeSettings: {
             /**
              * @description « Jamais de pause » : ce que fait une conversion mesurée plus lente que le temps réel. `best_quality`
@@ -15161,14 +15326,16 @@ export interface components {
                 codec?: string;
                 out_codec?: string;
                 out_channels?: number;
+                /** @description Samples a second of the source */
+                in_sample_rate?: number;
                 out_width?: number;
                 out_height?: number;
                 /** @description Size of the source picture */
                 in_width?: number;
                 in_height?: number;
-                /** @description Pictures a second of the source, for a transcoded track. */
+                /** @description Pictures a second of the source */
                 in_frame_rate?: number;
-                /** @description Bits per sample of the source, for a transcoded track. */
+                /** @description Bits per sample of the source */
                 in_bit_depth?: number;
                 out_bitrate?: number;
                 deinterlace?: boolean;
@@ -15186,6 +15353,24 @@ export interface components {
             encoder?: string | null;
             /** @description Vitesse de production en multiple du temps réel ; null si inconnue ou sans conversion */
             transcode_speed?: number | null;
+            /** @description Plusieurs cartes à la fois (ADR 0061) : la chaîne qui fait cette conversion, et pourquoi elle. Absent avec une seule chaîne. */
+            chain?: {
+                /**
+                 * @example nvidia
+                 * @example vaapi:/dev/dri/renderD129
+                 * @example processor
+                 */
+                chain: string;
+                label?: string;
+                /** @description Décodée par le processeur */
+                hybrid?: boolean;
+                /** @description Sa charge (un film 4K à 24 images/s vaut 1). */
+                load: number;
+                /** @description Mémoire retenue */
+                memory?: number;
+                /** @enum {unknown} */
+                reason: "only_chain" | "best_picture" | "preferred" | "awake" | "least_loaded" | "best_chain_full" | "cards_full_hybrid" | "cards_full_processor";
+            };
             /** Format: date-time */
             started_at?: string;
             /** Format: date-time */
@@ -15552,7 +15737,7 @@ export interface components {
             display_name?: string;
         };
         PlaybackFinding: {
-            /** @description `network_too_slow`, `server_too_slow`, `device_struggles`, `hardware_gave_way`, `client_error` (ce que le lecteur a dit avoir raté : `params.error`, son code, et `params.detail`, ses mots), ou `plan.<raison>` pour une raison du plan de lecture. */
+            /** @description `network_too_slow`, `server_too_slow`, `device_struggles`, `hardware_gave_way`, `chain_busy` (plusieurs cartes, ADR 0061 : sa meilleure chaîne était pleine ; `params.chain`, `params.reason`), `client_error` (ce que le lecteur a dit avoir raté : `params.error`, son code, et `params.detail`, ses mots), ou `plan.<raison>` pour une raison du plan de lecture. */
             code: string;
             /** @enum {unknown} */
             cause: "network" | "server" | "client" | "file" | "settings";

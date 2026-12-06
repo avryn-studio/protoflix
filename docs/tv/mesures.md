@@ -261,6 +261,45 @@ Essayé sur la TV avec Interstellar (DTS 5.1, Matroska), son coupé, environ 40 
 - les autres formats : TrueHD, FLAC, ALAC ;
 - la synchro du son, qui n'a pas été mesurée avec le flash et le bip.
 
+## Clé du serveur épinglée (2026-12-01)
+
+Audit V1, point 6.6, commit 932208d2. Version signée 0.2.15 (versionCode 17), non publiée, installée sur la TV de référence, son coupé. Le serveur d'essai du Pixel est en 1.0.0 (4a15ece3), dont `/server/info` ne donne pas encore de clé : seul le cas d'un serveur antérieur à la clé est essayé ici.
+
+| Essai | Résultat | Source |
+| --- | --- | --- |
+| Démarrage après installation | accueil complet, images comprises, aucun écran d'erreur ; 1 527 ms | `am start -W`, capture |
+| Retour au premier plan | accueil intact ; 97 ms | `am start -W` (HOT), capture |
+| Preuve demandée | 3 `GET /api/v1/server/info` de la TV : au démarrage du processus, à l'ouverture, au retour ; de 1,5 à 86 ms côté serveur | journal du serveur |
+| Vérification Ed25519 | 6 tests sur 6 sur la JVM : vecteurs faits par `crypto/ed25519` de Go avec le préfixe du serveur, vecteur 1 de la RFC 8032, preuve altérée ou autre nonce refusés | `ServerIdentityTest` |
+
+### Face au serveur avec sa clé (2026-12-01, 04 h 07 à 04 h 18)
+
+**Montage.**
+- **Serveur :** le Pixel en 9aecece2, avec la clé K (empreinte `bbb9a4f0…`) annoncée en mDNS.
+- **App :** une copie d'essai (`dev.protoflix.tv.debug`) sur la TV, son coupé, l'app principale intacte.
+- **Relais :** un relais jetable sur le Pixel, au port 18097, qui suivait trois modes :
+  - `proxyF` : tout passe au vrai serveur, mais le relais se présente avec la clé F ;
+  - `proxy` : tout passe, avec la vraie clé K ;
+  - `fake` : un faux serveur qui tient la clé F.
+- **Journal du relais :** pour chaque requête, s'il est venu un jeton ou un secret d'appareil, jamais leur valeur.
+- **Connexions :** le propriétaire a validé les deux codes.
+
+| Essai | Résultat | Source |
+| --- | --- | --- |
+| Connexion par code à travers le relais (`proxyF`) | accueil chargé ; la clé F est épinglée | journal du relais |
+| Le relais passe en `proxy` (vraie clé K, différente de l'épinglée), retour à l'app | écran « Ce n'est plus le même serveur ». La recherche mDNS de l'empreinte de F ne trouve rien | arbre d'accessibilité, journal de la TV |
+| Même retour, première version | **fuite** : `GET /me/continue` avec le jeton, 2 s **avant** la preuve. La vérification partait d'un `LaunchedEffect`, après les écrans. Corrigé : elle repart dans `MainActivity.onStart`, avant `super.onStart()` | journal du relais |
+| Même retour, version corrigée | une seule requête, `GET /server/info` sans jeton ; aucune autre en 15 s | journal du relais |
+| Réessayer, relais revenu en `proxyF` | preuve acceptée, accueil rechargé | journal du relais |
+| Me reconnecter (relais en `proxy`) | épingle oubliée, nouveau code, aucun secret d'appareil envoyé ; connexion validée, clé K épinglée | journal du relais |
+| Le relais devient un faux serveur (clé F), retour à l'app | le faux serveur ne reçoit que `GET /server/info`, ni jeton ni secret. La TV trouve « ProtoFlix (pixel6) » en mDNS avec `fp=bbb9a4f0…`, refait la preuve à `192.168.1.134:8097` et s'y installe : accueil complet 3 s après | journal du relais, du serveur et de la TV, capture |
+
+Le relais a ensuite été arrêté et supprimé, et la copie d'essai désinstallée. Les deux appareils qu'elle a connectés restent dans la liste des appareils du compte, à retirer sur le web.
+
+**Pas essayé** :
+- **Le vérificateur en Kotlin pur sur la TV** : elle est en Android 14 (API 34) et vérifie avec celui d'Android. Le nôtre, pour les versions antérieures à l'API 33, n'est essayé que sur la JVM.
+- **Le changement de réseau** : depuis 3bbd7913, la preuve vaut pour le réseau où elle a été faite, relu à chaque requête. Pas essayé : pas de câble Ethernet pour la TV (2026-12-01). La version 3bbd7913 démarre normalement sur la TV.
+
 ## Refaire les mesures
 
 ```bash

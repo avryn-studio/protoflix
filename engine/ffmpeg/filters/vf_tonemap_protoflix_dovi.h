@@ -112,11 +112,19 @@ static inline int tonemap_protoflix_dovi_map(DoviMap *d, const AVDOVIMetadata *m
 }
 
 /* Profile 5 says its picture is IPT, or nothing; profile 8's BT.2020 base is
- * HDR10, and is mapped as such. */
+ * HDR10, and is mapped as such. A picture that says nothing (a remux without
+ * VUI) is profile 5 only if its RPU says so too: vdr_rpu_profile 0, as
+ * FFmpeg's ff_dovi_guess_profile_hevc reads it; profiles 4, 7 and 8 (and
+ * AV1's 10.1 and 10.4) have 1. */
 static inline int tonemap_protoflix_is_dovi5(const AVFrame *in)
 {
-    return av_frame_get_side_data(in, AV_FRAME_DATA_DOVI_METADATA) &&
-           (in->colorspace == AVCOL_SPC_IPT_C2 || in->colorspace == AVCOL_SPC_UNSPECIFIED);
+    const AVFrameSideData *sd = av_frame_get_side_data(in, AV_FRAME_DATA_DOVI_METADATA);
+    if (!sd)
+        return 0;
+    if (in->colorspace == AVCOL_SPC_IPT_C2)
+        return 1;
+    return in->colorspace == AVCOL_SPC_UNSPECIFIED &&
+           av_dovi_get_header((const AVDOVIMetadata *)sd->data)->vdr_rpu_profile == 0;
 }
 
 #endif /* AVFILTER_TONEMAP_PROTOFLIX_DOVI_H */

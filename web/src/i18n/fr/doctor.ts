@@ -36,6 +36,12 @@ const doctor = {
     server_too_slow: 'Le serveur ne convertissait pas assez vite : le lecteur a attendu des images pas encore prêtes.',
     device_struggles: 'Le réseau et le serveur suivaient : c’est l’appareil qui a peiné à lire.',
     hardware_gave_way: 'L’accélération matérielle a lâché pendant la lecture : le processeur a pris le relais, plus lentement.',
+    chain_busy: (chain: string, reason: string) =>
+      reason === 'cards_full_hybrid'
+        ? `Les cartes étaient pleines : la lecture a été décodée par le processeur, puis encodée par ${chain}.`
+        : reason === 'cards_full_processor'
+          ? 'Les cartes étaient pleines : la lecture a été convertie par le processeur seul.'
+          : `La carte la mieux placée pour cette lecture était pleine : elle est passée par ${chain}.`,
     /** What the player said failed (client_error): its code, then its own words. */
     client_error: (error: string, detail: string) => {
       const what =

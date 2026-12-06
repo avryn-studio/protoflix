@@ -90,11 +90,9 @@ Il existe pour offrir un niveau de qualité de lecture, de compatibilité, de fi
 
 - **Nom** : ProtoFlix, en un seul mot, « Proto » en blanc et « Flix » en rouge.
 - **Logo** : un triangle « lecture » rouge, accompagné du mot ProtoFlix.
-- **Maquette de référence** : `maquette.png` est le point de départ validé de l'accueil spectateur. On y trouve un rail d'icônes à gauche, un bandeau « À la une », une rangée « Reprendre la lecture » et des tuiles Films, Séries, TV et Musique.
 
 ## Evidence on Hand
 
-- **Maquette de référence** : `maquette.png`.
 - **Brief d'architecture** : `PROMPT_ARCHITECTURE_BACKEND_MEDIA_PLATFORM.md`.
 - **Visuels de démonstration** : fonds, logos-titres et affiches issus de TMDB, dans `web/public/media/` et générés par `web/scripts/fetch-demo-media.mjs`. Ils servent **uniquement au développement local**, appartiennent à leurs ayants droit et ne doivent ni être livrés avec le produit ni figurer dans des supports publics.
 - **Pas encore disponible** : aucun utilisateur réel, témoignage, client, benchmark, résultat de matrice de compatibilité ou chiffre de performance. Les travaux futurs ne doivent rien inventer de tout cela.

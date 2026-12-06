@@ -23,8 +23,11 @@ LIST=${PROTOFLIX_KEYS_LIST:-$KEYS/../updates/keys.json}
 SITE_URL=https://updates.protoflix.club
 CHANNEL=stable
 IMAGE_REF=updates.protoflix.club/protoflix
-HOST=${PUBLISH_HOST:-debian@57.128.95.107}
-SSH_KEY=${PUBLISH_SSH_KEY:-$HOME/.ssh/klarvi_ovh}
+# Where to send, outside the repository (audit V1, 10.5): $PUBLISH_HOST and $PUBLISH_SSH_KEY,
+# or ~/.protoflix/publish.env setting them.
+[ -f "$HOME/.protoflix/publish.env" ] && . "$HOME/.protoflix/publish.env"
+HOST=${PUBLISH_HOST:?set PUBLISH_HOST (user@host), or write it in ~/.protoflix/publish.env}
+SSH_KEY=${PUBLISH_SSH_KEY:?set PUBLISH_SSH_KEY (the ssh key file), or write it in ~/.protoflix/publish.env}
 REMOTE=/srv/protoflix-updates
 
 host() { if pwd -W >/dev/null 2>&1; then (cd "$1" && pwd -W); else (cd "$1" && pwd); fi; }

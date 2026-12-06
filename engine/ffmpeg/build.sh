@@ -283,8 +283,11 @@ cd "ffmpeg-$VERSION"
 cp "$HERE"/filters/*.c "$HERE"/filters/*.h "$HERE"/filters/*.cu libavfilter/
 cp "$HERE"/filters/vulkan/*.glsl libavfilter/vulkan/
 cp "$HERE"/codecs/*.c libavcodec/
+# No fuzz: a hunk whose context has moved fails here rather than landing
+# elsewhere in silence (PLAN-V2.md, D2: 0010 had been applied with fuzz since
+# FFmpeg 9.1, luckily in the right place).
 for p in "$HERE"/patches/*.patch; do
-	patch -p1 --no-backup-if-mismatch -s < "$p"
+	patch -p1 --fuzz=0 --no-backup-if-mismatch -s < "$p"
 done
 # Chromaprint from $DEPS, static: C++ inside, hence libstdc++. Only the
 # components of components.sh.

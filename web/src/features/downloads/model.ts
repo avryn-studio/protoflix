@@ -115,15 +115,18 @@ export const seedHistory = (base: number) => Array.from({ length: 24 }, (_, i) =
 /** The demo's queue; none in a build without the demo (vite.config.ts). */
 export const seed = (): Item[] => !(import.meta.env.VITE_DEMO === 'true') ? [] : [
   { id: 'd1', name: 'Big.Buck.Bunny.2008.2160p.60fps.WEB-DL.x265-BLENDER', kind: 'magnet', source: t.downloads.source.oneFileMagnet, via: 'debrid', cached: 1, destination: 'lib_films', owner: 'p1', sizeMb: 10240, progress: 0.34, rateMbps: 46, history: seedHistory(46), state: 'downloading' },
+  // Not in the public demo (protoflix.club/essayer/): works nobody may show there.
+  ...(import.meta.env.VITE_DEMO_OPEN === 'true' ? [] : [
   { id: 'd10', name: 'Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.DV.HDR.TrueHD.Atmos-FRAMESTOR', kind: 'magnet', source: t.downloads.source.oneFileMagnet, via: 'debrid', cached: 1, destination: 'lib_films', owner: 'p1', sizeMb: 78000, progress: 0.18, rateMbps: 52, history: seedHistory(52), state: 'downloading' },
   // i18n-ignore: host or file names (demo data)
   { id: 'd11', name: 'Severance.S02E01.2160p.ATVP.WEB-DL.DV.H265-FLUX.mkv', kind: 'url', source: '1fichier.com', via: 'debrid', cached: 1, destination: 'lib_series', owner: 'p1', sizeMb: 6800, progress: 0.71, rateMbps: 38, history: seedHistory(38), state: 'downloading' },
   // i18n-ignore: host or file names (demo data)
   { id: 'd12', name: 'Daft.Punk-Random.Access.Memories-24BIT-WEB-FLAC-2013-MOD.zip', kind: 'url', source: '1fichier.com', via: 'debrid', cached: 1, destination: 'private', owner: 'p1', sizeMb: 1240, progress: 0.46, rateMbps: 31, history: seedHistory(31), state: 'downloading' },
+  ] satisfies Item[]),
   // i18n-ignore: host or file names (demo data)
   { id: 'd8', name: 'Elephants.Dream.2006.1080p.BluRay.x264-ORANGE.torrent', kind: 'torrent_file', source: 'elephants-dream.torrent', via: 'debrid', cached: 0.42, destination: 'lib_films', owner: 'p1', sizeMb: 2700, progress: 0, rateMbps: 0, history: [], state: 'caching' },
   // i18n-ignore: host or file names (demo data)
-  { id: 'd9', name: 'Conference.Exoplanetes.2023.1080p.WEB-DL.mkv', kind: 'url', source: 'uptobox.com', via: 'debrid', cached: 0.12, rejectAt: 0.3, destination: 'private', owner: 'p1', sizeMb: 1900, progress: 0, rateMbps: 0, history: [], state: 'caching' },
+  { id: 'd9', name: 'Conference.Exoplanetes.2023.1080p.WEB-DL.mkv', kind: 'url', source: import.meta.env.VITE_DEMO_OPEN === 'true' ? 'fichiers.example.org' : 'uptobox.com', via: 'debrid', cached: 0.12, rejectAt: 0.3, destination: 'private', owner: 'p1', sizeMb: 1900, progress: 0, rateMbps: 0, history: [], state: 'caching' },
   // i18n-ignore: host or file names (demo data)
   { id: 'd2', name: 'Conference.Le.Ciel.Nocturne.2022.1080p.mkv', kind: 'url', source: 'archive.example.org', destination: 'private', owner: 'p1', sizeMb: 2380, progress: 0.62, rateMbps: 18.4, history: seedHistory(18), state: 'downloading' },
   // i18n-ignore: host or file names (demo data)

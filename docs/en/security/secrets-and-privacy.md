@@ -1,4 +1,4 @@
-<!-- translated from docs/security/secrets-and-privacy.md sha256:dff5583b0f002bf29757013845b6dd8620245f6f51be4612426bfe3e9f4b65ba -->
+<!-- translated from docs/security/secrets-and-privacy.md sha256:091642a67761d5ebb0c6714bc3fcd9c7f191398558a6bdff503b9eb3cf7e3165 -->
 
 # Secrets and privacy
 
@@ -76,7 +76,7 @@ Principle: minimal collection. No geolocation, no device fingerprinting, no beha
 - By default, the server sends **no** data to its authors or to any third party: no usage statistics, no crash reports, no silent update check.
 - The only outgoing connections by default: the metadata providers configured by the admin (ADR 0016). The Downloads module (turned off by default), once turned on, adds connections to the requested sources and, for BitTorrent, to peers, who then see the host's public IP address.
 - External modules (ADR 0024): no repository is contacted until the administrator starts a search or an installation. The request carries no identifier and no statistics, and the repository sees the server's IP address. Once turned on, a module contacts the hosts it has declared.
-- Updates (ADR 0027) are **turned off by default**. When turned on, they check for a version once a day: the source sees the installed version and the machine's IP address.
+- Updates (ADR 0027) are **turned off by default**. When turned on, they check for a version once a day: the source sees the installed version and the machine's IP address. The official source (`updates.protoflix.club`) does not write the address down. It keeps only, per day, the number of checks from each version (`docs/operations/club.md`, « Compteurs de téléchargements »).
 - The notification relay (ADR 0034) is **turned off by default** (`PROTOFLIX_PUSH_RELAY` empty). When turned on, it only receives end-to-end encrypted messages: it only sees a handle, a public key, a size and a time.
 - Error reports (ADR 0053) **never leave without the administrator**.
   - Sending is a switch in the server's settings, **turned off by default**. While it is off, reports can only be copied, and the server contacts nothing.

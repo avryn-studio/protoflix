@@ -327,6 +327,7 @@ func ConvertSpec(media catalog.Playable, q Quality) transcoding.ConvertSpec {
 	if audio != nil {
 		spec.AudioIndex = audio.Index
 		spec.CopyAudio = audio.Codec == "aac" && audio.Channels > 0 && audio.Channels <= 2
+		spec.AudioSampleRate = audio.SampleRate
 	}
 	return spec
 }

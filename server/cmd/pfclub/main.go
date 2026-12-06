@@ -33,6 +33,8 @@
 //	                           with « pfclub account »); open by default
 //	PFCLUB_WATCH_RELAY         the push relay, checked for the status page
 //	PFCLUB_WATCH_FFMPEG        the FFmpeg watch's state file, shown on the status page
+//	PFCLUB_COUNTS_LOG          Caddy's logs without addresses, comma-separated, that the
+//	                           anonymous download and install counters read; empty for none
 //	PFCLUB_DEV                 "true" for the dev mode, as -dev
 //
 // The dev mode (-dev) needs none of these: its data go to ./pfclub-dev, its key
@@ -100,6 +102,7 @@ type config struct {
 	releaseKeys  []ed25519.PublicKey
 	resolveHosts bool
 	signupClosed bool
+	countsLogs   []string
 }
 
 func env(name, def string) string {
@@ -119,6 +122,14 @@ func secret(name string) (string, error) {
 
 func load(dev bool, stderr io.Writer) (*config, error) {
 	c := &config{dev: dev, addr: env("PFCLUB_ADDR", "127.0.0.1:8130"), behindProxy: os.Getenv("PFCLUB_BEHIND_PROXY") == "true"}
+	for _, p := range strings.Split(os.Getenv("PFCLUB_COUNTS_LOG"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			if !filepath.IsAbs(p) {
+				return nil, fmt.Errorf("PFCLUB_COUNTS_LOG: %q is not an absolute path", p)
+			}
+			c.countsLogs = append(c.countsLogs, p)
+		}
+	}
 	switch v := os.Getenv("PFCLUB_SIGNUP"); v {
 	case "", "open":
 	case "closed":
@@ -251,7 +262,8 @@ func run(args []string, stderr io.Writer, log *slog.Logger) error {
 }
 
 func open(ctx context.Context, c *config, log *slog.Logger) (*club.Service, error) {
-	return club.New(ctx, club.Options{Dir: c.data, SiteURL: c.site, Mailer: c.mailer, Log: log, Key: c.key, SignupClosed: c.signupClosed})
+	return club.New(ctx, club.Options{Dir: c.data, SiteURL: c.site, Mailer: c.mailer, Log: log, Key: c.key, SignupClosed: c.signupClosed,
+		CountsLogs: c.countsLogs})
 }
 
 func owner(ctx context.Context, c *config, args []string, stderr io.Writer, log *slog.Logger) error {
@@ -343,6 +355,7 @@ func serve(ctx context.Context, c *config, seedIt bool, stderr io.Writer, log *s
 	handler := h.Routes()
 	subs.Routes(h)
 	go s.Run(ctx)
+	go s.RunCounts(ctx)
 	if c.indexURL != "" || c.releaseURL != "" {
 		p := &club.Poller{S: s, IndexURL: c.indexURL, Key: c.indexKey, ReleaseURL: c.releaseURL, ReleaseKeys: c.releaseKeys}
 		go p.Run(ctx)

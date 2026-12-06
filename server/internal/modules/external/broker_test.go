@@ -166,6 +166,10 @@ func TestFetchThroughTheBroker(t *testing.T) {
 		{Method: "GET\r\nX: y", URL: srv.URL},
 		{Method: "GET", URL: srv.URL, Headers: map[string][]string{"Host": {"evil.org"}}},
 		{Method: "GET", URL: srv.URL, Headers: map[string][]string{"proxy-authorization": {"x"}}},
+		// A client address chosen by the module (audit V1, 4.6).
+		{Method: "GET", URL: srv.URL, Headers: map[string][]string{"x-forwarded-for": {"192.168.1.10"}}},
+		{Method: "GET", URL: srv.URL, Headers: map[string][]string{"Forwarded": {"for=192.168.1.10"}}},
+		{Method: "GET", URL: srv.URL, Headers: map[string][]string{"X-Real-IP": {"192.168.1.10"}}},
 		{Method: "POST", URL: srv.URL, Body: make([]byte, protocol.MaxFetchRequest+1)},
 	} {
 		if _, err := fetch(s, bad); err == nil {

@@ -611,7 +611,10 @@ func (f *fakeRunner) Info(sid id.ID) (transcoding.Info, bool) {
 	return transcoding.Info{Offset: sp.Seek, LoweredWidth: f.lowered[0], LoweredHeight: f.lowered[1]}, ok
 }
 func (f *fakeRunner) File(sid id.ID, name string) (string, bool) {
-	if _, ok := f.live[sid]; !ok || name != "index.m3u8" {
+	if _, ok := f.live[sid]; !ok || (name != "index.m3u8" && name != "init1.mp4") {
+		return "", false
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, name)); err != nil {
 		return "", false
 	}
 	return filepath.Join(f.dir, name), true
@@ -648,6 +651,11 @@ func TestConversionSessions(t *testing.T) {
 	tok := strings.TrimSuffix(strings.TrimPrefix(v.Delivery.URL, "/api/v1/media/s/"), "/hls/index.m3u8")
 	if out, err := e.svc.OpenHLS(e.ctx, tok, "index.m3u8"); err != nil || out.ContentType != "application/vnd.apple.mpegurl" {
 		t.Fatalf("playlist: %+v, %v", out, err)
+	}
+	// The init segment of a size lowered in the run ("never pause").
+	_ = os.WriteFile(filepath.Join(e.runner.dir, "init1.mp4"), []byte("moov"), 0o644)
+	if out, err := e.svc.OpenHLS(e.ctx, tok, "init1.mp4"); err != nil || out.ContentType != "video/mp4" || filepath.Base(out.Path) != "init1.mp4" {
+		t.Fatalf("init1.mp4: %+v, %v", out, err)
 	}
 	if _, err := e.svc.OpenHLS(e.ctx, tok, "../secret"); err == nil {
 		t.Fatal("name outside the outputs served")

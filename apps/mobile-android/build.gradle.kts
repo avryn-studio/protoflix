@@ -14,8 +14,8 @@ android {
         applicationId = "dev.protoflix.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.3.10"
+        versionCode = 16
+        versionName = "0.3.13"
     }
 
     // The release key lives outside the repository, like the TV's (~/.protoflix/mobile by default).

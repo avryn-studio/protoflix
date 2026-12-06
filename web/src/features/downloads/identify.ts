@@ -149,7 +149,7 @@ const fold = (s: string) =>
 type Entry = Omit<Match, 'score' | 'key'> & { aliases: string[] }
 
 /** Original titles of the library's content (the providers know them all). */
-const originals: Record<string, string[]> = !(import.meta.env.VITE_DEMO === 'true') ? {} : {
+const originals: Record<string, string[]> = !(import.meta.env.VITE_DEMO === 'true') || import.meta.env.VITE_DEMO_OPEN === 'true' ? {} : {
   // i18n-ignore: release tag or title known to the demo providers (data)
   'Dune : Deuxième partie': ['Dune Part Two', 'Dune 2'],
   // i18n-ignore: release tag or title known to the demo providers (data)
@@ -181,16 +181,19 @@ const tmdb: Entry[] = !(import.meta.env.VITE_DEMO === 'true') ? [] : [
   { title: 'Elephants Dream', aliases: [], year: 2006, kind: 'movie', inLibrary: false, source: 'TMDB' },
   // i18n-ignore: release tag or title known to the demo providers (data)
   { title: 'Cosmos Laundromat', aliases: [], year: 2015, kind: 'movie', inLibrary: false, source: 'TMDB' },
+  // Not in the public demo: works nobody may show there.
+  ...(import.meta.env.VITE_DEMO_OPEN === 'true' ? [] : [
   // i18n-ignore: release tag or title known to the demo providers (data)
   { title: 'Dune', aliases: [], year: 2021, kind: 'movie', inLibrary: false, source: 'TMDB' },
   // i18n-ignore: release tag or title known to the demo providers (data)
   { title: 'Dune', aliases: [], year: 1984, kind: 'movie', inLibrary: false, source: 'TMDB' },
   // i18n-ignore: release tag or title known to the demo providers (data)
   { title: 'Interstellar : Behind the Scenes', aliases: [], year: 2015, kind: 'movie', inLibrary: false, source: 'TMDB' },
+  ] satisfies Entry[]),
 ]
 
 /* The demo's MusicBrainz: well-known albums not in the library. */
-const musicbrainz: Entry[] = !(import.meta.env.VITE_DEMO === 'true') ? [] : [
+const musicbrainz: Entry[] = !(import.meta.env.VITE_DEMO === 'true') || import.meta.env.VITE_DEMO_OPEN === 'true' ? [] : [
   // i18n-ignore: release tag or title known to the demo providers (data)
   { title: 'Random Access Memories', by: 'Daft Punk', aliases: [], year: 2013, kind: 'music', inLibrary: false, source: 'MusicBrainz' },
   // i18n-ignore: release tag or title known to the demo providers (data)

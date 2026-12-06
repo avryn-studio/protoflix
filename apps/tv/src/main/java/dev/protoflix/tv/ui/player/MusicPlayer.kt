@@ -53,7 +53,8 @@ private fun passingHttp(context: Context): okhttp3.OkHttpClient {
         val r = chain.request()
         val base = session.server?.toHttpUrlOrNull()
         val ours = base != null && base.host == r.url.host && base.port == r.url.port && r.url.encodedPath.startsWith("/api/v1/music/youtube/passing/")
-        val token = session.token
+        // Not before the server proved its key (audit V1, 6.6).
+        val token = if (ours) session.server?.let { session.bearer(it) } else null
         chain.proceed(if (ours && token != null) r.newBuilder().header("Authorization", "Bearer $token").build() else r)
     }.build()
 }

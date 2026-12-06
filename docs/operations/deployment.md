@@ -12,13 +12,16 @@ Avec un FFmpeg du système antérieur à la 6.1, deux différences :
 - **Le fichier est rouvert.** Avant FFmpeg 6.0, le moteur ne sait pas lire le fichier que le serveur lui a ouvert : il le rouvre par `/dev/fd/3`, et seuls les formats de fichiers multimédias lui sont permis. Sous le compte séparé du service média (ADR 0028), ce compte doit pouvoir lire la bibliothèque.
 - **Le démarrage est un peu plus lent.** La conversion ne prend pas d'avance au démarrage : elle travaille aussi vite qu'elle peut, mise en pause quand elle a trop d'avance sur le lecteur.
 
-Les tests du moteur passent sous FFmpeg 5.1, Debian 12, VAAPI compris. Le paquet lui-même n'a pas encore été installé sur un Debian 12 vierge.
+Les tests du moteur passent sous FFmpeg 5.1, Debian 12, VAAPI compris. Le paquet 1.0.0 publié s'installe sur un Debian 13 vierge (`apt install ./protoflix_1.0.0_amd64.deb`, 2026-11-30) ; il n'a pas encore été installé sur un Debian 12 vierge.
 
 ### Debian, Ubuntu
 
 ```bash
-sudo apt install ./protoflix_<version>_amd64.deb
+wget https://updates.protoflix.club/stable/1.0.0/protoflix_1.0.0_amd64.deb
+sudo apt install ./protoflix_1.0.0_amd64.deb
 ```
+
+Sur une carte ARM (Raspberry Pi 4 et 5, téléphone sous Linux…), `arm64` au lieu d'`amd64`. Les fichiers de chaque version sont dans `https://updates.protoflix.club/stable/<version>/`, avec les sources du FFmpeg livré.
 
 Le paquet apporte son FFmpeg, crée l'utilisateur `protoflix` (dans les groupes `video` et `render`), démarre le service et donne l'adresse à ouvrir pour créer le compte administrateur.
 
@@ -56,8 +59,8 @@ L'image vient de `updates.protoflix.club/protoflix` (amd64 et arm64). Pour la co
 
 Le serveur essaie au démarrage ce que la machine sait faire, et n'utilise que ce qui a fonctionné. Si ça échoue en cours de route, le processeur prend le relais.
 
-- **Nvidia** : installez le pilote de la carte, avec la bibliothèque `libnvidia-encode`. En Docker, décommentez `gpus` dans `compose.yaml`. Mesuré sur une GTX 1080 par le pilote Windows dans Docker ; **pas encore essayé sur un vrai Linux**, le service systemd avec ses protections compris. Voir `docs/testing/benchmarks/nvidia-gtx1080.md`.
-- **Intel et AMD (VAAPI)** : la partie graphique intégrée décode le H.264 et le HEVC (10 bits compris), réduit l'image et l'encode en H.264. Il faut le pilote VAAPI de la carte : `intel-media-va-driver-non-free` pour Intel, `mesa-va-drivers` pour AMD ; le paquet met déjà l'utilisateur du service dans le groupe `render`. Mesuré sur un Intel UHD 750 : six conversions 4K vers 1080p tiennent ensemble le temps réel, la limite est fixée à quatre (`docs/testing/benchmarks/vaapi-intel-uhd750.md`), et les tons HDR se calculent sur la carte. Les Radeon n'ont **pas encore été essayées** sur du vrai matériel.
+- **Nvidia** : installez le pilote de la carte, avec la bibliothèque `libnvidia-encode`. En Docker, décommentez `gpus` dans `compose.yaml`. Mesuré sur une GTX 1080 par le pilote Windows dans Docker, et sur une RTX 3050 sous Ubuntu 26.04 (`engine/ffmpeg/README.md`, « Le portable »). Sur une carte de 4 Go, le décodage hybride (option de la gestion) se limite à une conversion, la mémoire de la carte étant le plafond.
+- **Intel et AMD (VAAPI)** : la partie graphique intégrée décode le H.264 et le HEVC (10 bits compris), réduit l'image et l'encode en H.264. Il faut le pilote VAAPI de la carte : `intel-media-va-driver-non-free` pour Intel, `mesa-va-drivers` pour AMD ; le paquet met déjà l'utilisateur du service dans le groupe `render`. Mesuré sur un Intel UHD 750 : six conversions 4K vers 1080p tiennent ensemble le temps réel (`docs/testing/benchmarks/vaapi-intel-uhd750.md`), et les tons HDR se calculent sur la carte. Sur un Intel N100, la limite suit le film : de 5 à 8 conversions 4K selon son coût pour le moteur vidéo, jamais plus que ce qui a été mesuré (`engine/ffmpeg/README.md`). Une Radeon Vega (Ryzen 5 5600H) convertit les films 4K HDR10 et Dolby Vision, tons compris, sous Ubuntu 26.04.
 
 ### Port
 
@@ -76,8 +79,8 @@ Ils sortent dans `dist/`, depuis le dernier commit. Il faut seulement git et Doc
 
 | Plateforme | Statut |
 |---|---|
-| Linux x86_64 | Cible prioritaire. Installation essayée sur Debian 13 et Ubuntu 24.04 |
-| Linux ARM64 | Paquet construit, pas essayé tel quel. Le serveur tourne sur un Pixel 6, installé à la main, avec sa chaîne matérielle |
+| Linux x86_64 | Cible prioritaire. Installation essayée sur Debian 13 et Ubuntu 24.04 ; le paquet 1.0.0 publié s'installe sur un Debian 13 vierge |
+| Linux ARM64 | Le serveur, le lanceur et le FFmpeg du paquet 1.0.0 tournent sur un Pixel 6 (Debian), avec sa chaîne matérielle, sous une unité systemd faite à la main ; le paquet lui-même n'a pas encore été installé par `apt` sur une machine ARM vierge |
 | Windows, macOS | Non supportés comme serveur en V1 (le développement local fonctionne) |
 
 Dépendances d'exécution :

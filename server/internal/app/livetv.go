@@ -49,8 +49,15 @@ func newLiveTV(cfg config.Config, log *slog.Logger, cdb *coordinatorDB, bus *eve
 	}
 
 	name := serverName(context.Background(), cdb)
+	store := tvsqlstore.New(cdb.db).Sealed(box)
+	// IPTV addresses saved in clear before 00061 are sealed now (audit V1, 7.1).
+	if n, c, err := store.SealExisting(context.Background()); err != nil {
+		log.Warn("live tv: sealing addresses", slog.Any("error", err))
+	} else if n+c > 0 {
+		log.Info("live tv: addresses sealed", slog.Int("sources", n), slog.Int("channels", c))
+	}
 	tv.svc = livetv.New(livetv.Config{
-		Store:      tvsqlstore.New(cdb.db),
+		Store:      store,
 		Box:        box,
 		Hub:        tv.hub,
 		Events:     bus,

@@ -179,3 +179,21 @@ func TestSeekOffsetIsTheRealStartOfACopiedVideo(t *testing.T) {
 		t.Fatalf("encode: offset %v", in.Offset)
 	}
 }
+
+// Both text tracks of a file come out of one read: the second is cached by
+// the time it is asked for (PLAN-V2.md, A-2).
+func TestExtractSubtitlesOfAFileTogether(t *testing.T) {
+	ff, _ := tools(t)
+	dir := subtitleFile(t)
+	work := t.TempDir()
+	if err := (Engine{Path: ff}).ExtractSubtitles(context.Background(), transcoding.SubtitleSource{Root: dir, RelPath: "film.mkv"},
+		[]int{1, 2}, work, []string{"a.part", "b.part"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a.part": "Déjà vu à Noël", "b.part": "Stylé"} {
+		b, err := os.ReadFile(filepath.Join(work, name))
+		if err != nil || !strings.HasPrefix(string(b), "WEBVTT") || !strings.Contains(string(b), want) {
+			t.Errorf("%s: %v %q", name, err, b)
+		}
+	}
+}

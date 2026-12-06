@@ -85,6 +85,13 @@ func (s *Service) ArtworkAt(ctx context.Context, p identity.Principal, cache *Ar
 	if cache == nil {
 		return Image{}, ErrNotFound
 	}
+	if strings.HasPrefix(a.Source, LocalArtworkSource) {
+		img, err := s.localArtwork(ctx, cache, a)
+		if err == nil {
+			s.noteTone(ctx, a, img.Path)
+		}
+		return img, err
+	}
 	base := filepath.Join(cache.Dir, hex.EncodeToString(artID.Bytes()))
 	size := artworkSize[a.Kind]
 	if width > 0 {
@@ -157,6 +164,11 @@ func (cache *ArtworkCache) fetch(ctx context.Context, prov metadata.Provider, pa
 	if err != nil {
 		return Image{}, err
 	}
+	return cache.put(data, ct, base)
+}
+
+// put writes an image into the cache.
+func (cache *ArtworkCache) put(data []byte, ct, base string) (Image, error) {
 	ext, ok := artworkExt[strings.ToLower(ct)]
 	if !ok {
 		return Image{}, ErrNotFound

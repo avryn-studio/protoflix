@@ -134,6 +134,10 @@ type Store interface {
 	// HistoryRetention returns the days finished sessions are kept; nil: for good.
 	HistoryRetention(ctx context.Context) (*int, error)
 	SetHistoryRetention(ctx context.Context, days *int, by id.ID, at time.Time) error
+	// TranscodePlacement returns the administrator's choices for several
+	// chains (ADR 0061); nil: none saved, the defaults.
+	TranscodePlacement(ctx context.Context) (*transcoding.Placement, error)
+	SetTranscodePlacement(ctx context.Context, p transcoding.Placement, by id.ID, at time.Time) error
 	// TranscodeHybrid returns the administrator's choice of hybrid
 	// conversions; nil: never set (off).
 	TranscodeHybrid(ctx context.Context) (*bool, error)
@@ -296,9 +300,24 @@ var qualityHeight = map[string]int{"2160p": 2160, "1080p": 1080, "720p": 720, "4
 
 // plan resolves the media and decides.
 func (s *Service) plan(ctx context.Context, p identity.Principal, r Request) (catalog.Playable, Plan, error) {
+	m, plan, _, err := s.planAll(ctx, p, r)
+	return m, plan, err
+}
+
+// planAll resolves the media and decides; with every chain in use, the
+// plans of each chain, best first (ADR 0061), the plan being the first.
+func (s *Service) planAll(ctx context.Context, p identity.Principal, r Request) (catalog.Playable, Plan, []candidate, error) {
+	m, plan, cands, err := s.decideAll(ctx, p, r)
+	if len(cands) > 0 {
+		plan = cands[0].plan
+	}
+	return m, plan, cands, err
+}
+
+func (s *Service) decideAll(ctx context.Context, p identity.Principal, r Request) (catalog.Playable, Plan, []candidate, error) {
 	m, err := s.media(ctx, p, r.ItemID, r.VersionID)
 	if err != nil {
-		return m, Plan{}, err
+		return m, Plan{}, nil, err
 	}
 	streams := m.Streams
 	var external map[int]string
@@ -324,14 +343,14 @@ func (s *Service) plan(ctx context.Context, p identity.Principal, r Request) (ca
 	if r.AudioTrackID != "" {
 		idx, ok := catalog.ParseTrackID(m.Streams, ma.Audio, r.AudioTrackID)
 		if !ok {
-			return m, Plan{}, ErrBadTrack
+			return m, Plan{}, nil, ErrBadTrack
 		}
 		in.Audio = &idx
 	}
 	if r.SubtitleTrackID != nil && *r.SubtitleTrackID != "" {
 		idx, ok := catalog.ParseTrackID(streams, ma.Subtitle, *r.SubtitleTrackID)
 		if !ok {
-			return m, Plan{}, ErrBadTrack
+			return m, Plan{}, nil, ErrBadTrack
 		}
 		in.Subtitle = &idx
 	}
@@ -343,7 +362,76 @@ func (s *Service) plan(ctx context.Context, p identity.Principal, r Request) (ca
 			in.MaxHeight, in.MaxHeightSource = h, "policy"
 		}
 	}
-	return m, Decide(in), nil
+	plan := Decide(in)
+	return m, plan, s.placeAll(in, plan), nil
+}
+
+// placeAll: the plans of each chain, best first, when every chain is used and
+// the picture is encoded; nil otherwise.
+func (s *Service) placeAll(in Input, plan Plan) []candidate {
+	pl, ok := s.runner.(Placer)
+	if !ok || videoTranscode(plan) == nil || !pl.Placement().AllCards {
+		return nil
+	}
+	return place(in, pl.Chains(), pl.Placement())
+}
+
+// startPlaced starts a placed conversion on the first chain with room, then
+// keeps the session with that chain's plan. A refusal is kept as failed, as
+// for one chain.
+func (s *Service) startPlaced(ctx context.Context, rec *Record, m catalog.Playable, cands []candidate) error {
+	specs := make([]transcoding.Spec, len(cands))
+	for i, c := range cands {
+		specs[i] = specOf(c.plan, m.SourceRoot, m.RelPath, time.Duration(rec.PositionMs)*time.Millisecond)
+		if m.Arrival != nil {
+			specs[i].Follow = s.follow(*m.Arrival)
+		}
+	}
+	i, err := s.runner.(Placer).StartFirst(ctx, rec.ID, specs)
+	if err != nil {
+		rec.PositionMs = 0 // nothing was watched
+		if cerr := s.store.Create(ctx, *rec); cerr == nil {
+			_ = s.store.End(context.WithoutCancel(ctx), *rec, "failed", "conversion_failed", rec.StartedAt)
+		}
+		s.log.Info("transcoding: no chain had room", slog.String("session", rec.ID.String()), slog.Int("candidates", len(cands)), slog.Any("error", err))
+		return s.runError(err)
+	}
+	c := cands[i]
+	rec.Plan, rec.Mode = c.plan, c.plan.Mode
+	if c.plan.Placement.Reason == "only_chain" || c.plan.Placement.Reason == "best_picture" || c.plan.Placement.Reason == "preferred" ||
+		c.plan.Placement.Reason == "awake" || c.plan.Placement.Reason == "least_loaded" {
+		if i > 0 {
+			// The first choice filled up meanwhile.
+			c.plan.Placement.Reason = "best_chain_full"
+		}
+	}
+	s.log.Info("transcoding: placed", slog.String("session", rec.ID.String()), slog.String("chain", c.plan.Placement.Chain),
+		slog.String("label", c.plan.Placement.Label), slog.Bool("hybrid", c.plan.Placement.Hybrid), slog.String("reason", c.plan.Placement.Reason),
+		slog.Int("tried", i+1), slog.Float64("load", c.plan.Placement.Load), slog.Int64("memory_mb", c.plan.Placement.Memory>>20),
+		slog.String("chains", chainsLine(cands[0].state, cands)))
+	if err := s.store.Create(ctx, *rec); err != nil {
+		s.runner.Stop(rec.ID)
+		return err
+	}
+	return nil
+}
+
+// chainsLine: each candidate chain's load as it stood, for the journal.
+func chainsLine(_ transcoding.ChainState, cands []candidate) string {
+	var b strings.Builder
+	seen := map[string]bool{}
+	for _, c := range cands {
+		n := c.plan.Placement.Chain
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		if b.Len() > 0 {
+			b.WriteString(" ")
+		}
+		fmt.Fprintf(&b, "%s=%.2f/%.2f,%d/%d,%dMB", n, c.state.Load, c.state.Room, c.state.Runs, c.state.MaxRuns, c.state.Memory>>20)
+	}
+	return b.String()
 }
 
 // canConvert: this server runs conversions itself. A runner that also carries
@@ -359,7 +447,9 @@ func (s *Service) canConvert() bool {
 // wakes it meanwhile: a title's page asks for this before its Play button.
 func (s *Service) Preview(ctx context.Context, p identity.Principal, r Request) (Plan, error) {
 	_, plan, err := s.plan(ctx, p, r)
-	if w, ok := s.runner.(interface{ Wake() }); ok && err == nil && plan.onHardware() {
+	if pl, ok := s.runner.(Placer); ok && err == nil && plan.Placement != nil {
+		pl.WakeChain(plan.Placement.Chain) // the chain it chose, and it alone
+	} else if w, ok := s.runner.(interface{ Wake() }); ok && err == nil && plan.onHardware() {
 		w.Wake()
 	}
 	return plan, err
@@ -387,7 +477,7 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (V
 			return s.startRemote(ctx, p, r, m)
 		}
 	}
-	m, plan, err := s.plan(ctx, p, r)
+	m, plan, cands, err := s.planAll(ctx, p, r)
 	if err != nil {
 		return View{}, err
 	}
@@ -424,10 +514,16 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (V
 		rec.DeviceID = &d
 	}
 	s.EndListening(p.AccountID, p.DeviceID)
-	if err := s.store.Create(ctx, rec); err != nil {
+	if len(cands) > 0 && plan.Mode != DirectPlay {
+		// Placed (ADR 0061): the first chain that has room takes it, before
+		// the session is kept, so that it keeps the plan of that chain.
+		if err := s.startPlaced(ctx, &rec, m, cands); err != nil {
+			return View{}, err
+		}
+	} else if err := s.store.Create(ctx, rec); err != nil {
 		return View{}, err
 	}
-	if plan.Mode != DirectPlay {
+	if plan.Mode != DirectPlay && len(cands) == 0 {
 		spec := specOf(plan, m.SourceRoot, m.RelPath, time.Duration(rec.PositionMs)*time.Millisecond)
 		spec.KeepUp = s.keepUp(ctx, plan)
 		if m.Arrival != nil {
@@ -572,6 +668,7 @@ func specOf(p Plan, root, rel string, seek time.Duration) transcoding.Spec {
 		case "audio":
 			spec.AudioIndex, spec.AudioCopy, spec.AudioChannels, spec.AudioDownmix = t.Stream, t.Action == "copy", t.OutChannels, t.Downmix
 			spec.AudioBitrate = t.OutBitrate
+			spec.AudioSampleRate = t.InSampleRate
 			spec.AudioVoiceBoost = t.VoiceBoost
 		case "subtitle":
 			if t.Action == "burn_in" {
@@ -581,6 +678,10 @@ func specOf(p Plan, root, rel string, seek time.Duration) transcoding.Spec {
 	}
 	if spec.Encode != nil {
 		spec.Encode.BurnSubtitle = burn
+		if pl := p.Placement; pl != nil {
+			// Placed (ADR 0061): on its chain, or not at all.
+			spec.Chain, spec.Hybrid, spec.Load, spec.Memory = pl.Chain, pl.Hybrid, pl.Load, pl.Memory
+		}
 	}
 	return spec
 }
@@ -701,7 +802,46 @@ func (s *Service) Get(ctx context.Context, p identity.Principal, sessionID id.ID
 	if err := s.checkRights(ctx, p, r); err != nil {
 		return View{}, err
 	}
+	if err := s.checkRemoteCap(ctx, p, r); err != nil {
+		return View{}, err
+	}
 	return s.view(r), nil
+}
+
+// checkRemoteCap ends a session opened at home and renewed from outside above the account's
+// quality away from home (audit V1, 11.1). The player starts again where it was, and the new
+// session gets the cap.
+func (s *Service) checkRemoteCap(ctx context.Context, p identity.Principal, r Record) error {
+	if p.Network != identity.NetworkRemote || r.EndedAt != nil {
+		return nil
+	}
+	limit := qualityHeight[string(p.Policy.RemoteMaxQuality)]
+	if limit == 0 || outHeight(r.Plan) <= limit {
+		return nil
+	}
+	if s.runner != nil && r.Mode != DirectPlay {
+		s.runner.Stop(r.ID)
+	}
+	if err := s.store.End(ctx, r, "stopped", "remote_quality_cap", s.now().UTC()); err != nil {
+		return err
+	}
+	s.note(ctx, r.ID, EventEnded, r.PositionMs, "remote_quality_cap")
+	s.publishEnded(r.ID, "stopped")
+	return ErrEnded
+}
+
+// outHeight is the height of the picture a plan sends (its Output), or, without one, of an
+// encoded video track.
+func outHeight(p Plan) int {
+	if p.Output != nil && p.Output.Height > 0 {
+		return p.Output.Height
+	}
+	for _, t := range p.Tracks {
+		if t.Kind == "video" {
+			return max(t.OutHeight, t.InHeight)
+		}
+	}
+	return 0
 }
 
 // Stop ends a session; the position is kept.
@@ -982,9 +1122,16 @@ func (s *Service) OpenFile(ctx context.Context, token string) (MediaFile, error)
 	if ct == "" {
 		ct = "application/octet-stream"
 	}
+	// Size and date of the file opened, not of the row (audit V1, 11.2): a file replaced since
+	// the last scan must not be served as the old one, nor resumed into its bytes by a player
+	// that kept the old ETag.
+	size, mtime := f.Size, f.MTime
+	if st, err := file.Stat(); err == nil {
+		size, mtime = st.Size(), st.ModTime().UnixMilli()
+	}
 	body := s.readAhead.Track(sid.String(), f.Root, file)
-	return MediaFile{File: file, Body: body, ContentType: ct, ModTime: time.UnixMilli(f.MTime).UTC(),
-		ETag: fmt.Sprintf(`"%x-%x-%x"`, r.FileID.Bytes()[10:], f.Size, f.MTime)}, nil
+	return MediaFile{File: file, Body: body, ContentType: ct, ModTime: time.UnixMilli(mtime).UTC(),
+		ETag: fmt.Sprintf(`"%x-%x-%x"`, r.FileID.Bytes()[10:], size, mtime)}, nil
 }
 
 // HLSOutput is an output of a conversion, ready to serve: a file here, or a
@@ -1101,8 +1248,16 @@ func (s *Service) OpenSubtitle(ctx context.Context, token, name string, offsetMs
 		_ = s.store.Touch(ctx, sid, now)
 		return SubtitleOutput{Body: shiftCues(convertSubtitle(track.Codec, b), shift), Complete: true}, nil
 	}
+	// The file's other text tracks come out of the same read (A-2 of
+	// engine/ffmpeg/PLAN-V2.md): switching costs no second read of the film.
+	var others []int
+	for _, t := range r.Plan.TextSubtitles {
+		if t.External == "" && t.Stream != stream {
+			others = append(others, t.Stream)
+		}
+	}
 	d, err := s.subtitles.Read(ctx, transcoding.SubtitleSource{FileID: r.FileID, Size: f.Size, MTime: f.MTime,
-		Root: f.Root, RelPath: f.RelPath, Stream: stream})
+		Root: f.Root, RelPath: f.RelPath, Stream: stream, Others: others})
 	if err != nil {
 		return SubtitleOutput{}, s.runError(err)
 	}

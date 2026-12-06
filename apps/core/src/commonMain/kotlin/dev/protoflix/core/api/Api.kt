@@ -55,6 +55,11 @@ class Api(
     private val deviceSecret: () -> String?,
     private val http: Http,
     private val client: String,
+    /**
+     * Awaited before a request that may carry the token, the device secret or a password goes to this server: an app
+     * that pinned the server's key waits there for its proof (audit V1, 6.6), and throws [Unreachable] without it.
+     */
+    private val ready: (suspend () -> Unit)? = null,
 ) {
 
     /** Every album the account may hear, newest first; 404 on a server without music. */
@@ -166,6 +171,7 @@ class Api(
         // The token and the device's secret go to this server alone: an absolute address it hands over (an update, an
         // image) that points elsewhere is asked for without them.
         val own = originOf(url) != null && originOf(url) == originOf(baseUrl)
+        if (own && (auth || device)) ready?.invoke()
         val bearer = if (auth && own) token() else null
         val headers = buildMap {
             bearer?.let { put("Authorization", "Bearer $it") }
@@ -218,7 +224,9 @@ class Api(
 
     /* Server and account */
 
-    suspend fun serverInfo() = get("/api/v1/server/info", ServerInfo.serializer())
+    /** Public. With a [nonce] (base64url), the server signs it with its key: ServerIdentity.check (audit V1, 6.6). */
+    suspend fun serverInfo(nonce: String? = null) =
+        get("/api/v1/server/info" + (nonce?.let { "?nonce=${esc(it)}" } ?: ""), ServerInfo.serializer())
     suspend fun me() = get("/api/v1/me", Account.serializer())
 
     suspend fun login(email: String, password: String, device: DeviceInfo): LoginResponse =

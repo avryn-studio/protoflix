@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"protoflix/server/internal/platform/buildinfo"
@@ -112,6 +114,9 @@ func openCoordinatorDB(ctx context.Context, cfg config.Config, log *slog.Logger)
 	if err != nil {
 		return nil, err
 	}
+	if err := checkSecretsKey(ctx, cfg.DataDir, db); err != nil {
+		return nil, err
+	}
 	sqliteVersion, _ := db.SQLiteVersion(ctx)
 	log.InfoContext(ctx, "database ready",
 		slog.String("path", cfg.DatabasePath()),
@@ -187,7 +192,52 @@ func migrateLocked(ctx context.Context, cfg config.Config, log *slog.Logger) (Mi
 	}
 	rep.To, _, _ = m.Versions(ctx)
 	log.InfoContext(ctx, "migrations applied", slog.Int64("from", rep.From), slog.Int64("to", rep.To))
+	if rep.Backup != "" {
+		for _, old := range pruneMigrationBackups(cfg.BackupDir(), keptMigrationBackups) {
+			log.InfoContext(ctx, "old pre-migration backup removed", slog.String("backup", old))
+		}
+	}
 	return rep, nil
+}
+
+// keptMigrationBackups: the copies taken before a migration are whole databases. Kept
+// forever, each migration added one, and a deleted account's data lived on in all of them
+// (audit V1, 7.1). The newest few are enough to go back; the server owner's own backups
+// (protoflix backup create) are never touched.
+const keptMigrationBackups = 3
+
+// pruneMigrationBackups removes all but the newest keep pre-migrate-v*.db files of dir
+// and returns what it removed. Their names carry the UTC time, so they sort by age.
+func pruneMigrationBackups(dir string, keep int) []string {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	type backup struct {
+		name  string
+		stamp string
+	}
+	var all []backup
+	for _, e := range ents {
+		n := e.Name()
+		if !e.Type().IsRegular() || !strings.HasPrefix(n, "pre-migrate-v") || !strings.HasSuffix(n, ".db") {
+			continue
+		}
+		i := strings.LastIndexByte(n, '-')
+		all = append(all, backup{n, n[i+1:]})
+	}
+	if len(all) <= keep {
+		return nil
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].stamp > all[j].stamp })
+	var gone []string
+	for _, b := range all[keep:] {
+		p := filepath.Join(dir, b.name)
+		if os.Remove(p) == nil {
+			gone = append(gone, p)
+		}
+	}
+	return gone
 }
 
 // MigrationStatus lists migrations without taking the lock (read only).

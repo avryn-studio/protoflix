@@ -170,7 +170,7 @@ func Serve(ctx context.Context, l *net.UnixListener, o ServiceOptions) error {
 		cred, err := peer(c)
 		if err != nil || !o.allowed(int(cred.Uid)) {
 			if err == nil {
-				o.Log.Warn("media service: refused a caller", slog.Int("uid", int(cred.Uid)))
+				o.Log.WarnContext(ctx, "media service: refused a caller", slog.Int("uid", int(cred.Uid)))
 			}
 			_ = c.SetWriteDeadline(time.Now().Add(time.Second))
 			_ = writeMessage(c, outcome{Exit: 1, Error: "not allowed"}, nil)

@@ -355,6 +355,11 @@ func Diagnose(in DiagInput) Diagnosis {
 	if d.Fallback {
 		add(Finding{Code: "hardware_gave_way", Cause: "server", Severity: "warning", Fix: "check_hardware_acceleration"})
 	}
+	// Several chains (ADR 0061): its best chain was full, it went elsewhere.
+	if pl := in.Plan.Placement; pl != nil && (pl.Reason == "best_chain_full" || pl.Reason == "cards_full_hybrid" || pl.Reason == "cards_full_processor") {
+		add(Finding{Code: "chain_busy", Cause: "server", Severity: "info", Fix: "server_busy",
+			Params: map[string]string{"chain": cmpOr(pl.Label, pl.Chain), "reason": pl.Reason}})
+	}
 	// What the player said failed, each once: its code, and its own words.
 	seen := map[string]bool{}
 	for _, e := range clientErrors {

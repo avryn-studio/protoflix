@@ -13,6 +13,7 @@ import (
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/playback"
 	"protoflix/server/internal/sqlitedb/dbgen"
+	"protoflix/server/internal/transcoding"
 )
 
 // Live returns the sessions still running, the latest first, with the
@@ -236,4 +237,35 @@ func (s *Store) DeleteEnded(ctx context.Context, before *time.Time) (int64, erro
 		return err
 	})
 	return n, err
+}
+
+const settingTranscodePlacement = "transcoding.placement"
+
+// TranscodePlacement returns the administrator's choices for several chains
+// (ADR 0061); nil: none saved.
+func (s *Store) TranscodePlacement(ctx context.Context) (*transcoding.Placement, error) {
+	row, err := s.q.GetSetting(ctx, s.db.Reader(), settingTranscodePlacement)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var p transcoding.Placement
+	if err := json.Unmarshal([]byte(row.Value), &p); err != nil {
+		return nil, fmt.Errorf("%s: %w", settingTranscodePlacement, err)
+	}
+	return &p, nil
+}
+
+
+// SetTranscodePlacement keeps them.
+func (s *Store) SetTranscodePlacement(ctx context.Context, p transcoding.Placement, by id.ID, at time.Time) error {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		return s.q.UpsertSetting(ctx, tx, dbgen.UpsertSettingParams{Key: settingTranscodePlacement, Value: string(b), UpdatedAt: at.UnixMilli(), UpdatedBy: by.Bytes()})
+	})
 }

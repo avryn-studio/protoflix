@@ -92,6 +92,15 @@ const shell: typeof fr = {
     text: 'ProtoFlix can’t reach its server. Check that it is running and that this device is on the same network.',
     auto: 'This page tries again by itself every 5 seconds: a server that is starting or restarting comes back here by itself.',
   },
+  openDemo: {
+    label: 'Demo',
+    what: 'The real interface, with no server: the titles are open movies, the accounts and figures are made up.',
+    credit: 'Movies: Blender Foundation, under Creative Commons Attribution.',
+    install: 'Install ProtoFlix',
+    site: 'Back to the site',
+    hide: 'Hide',
+    show: 'Demo',
+  },
 }
 
 export default shell

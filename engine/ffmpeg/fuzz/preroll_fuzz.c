@@ -89,8 +89,37 @@ static size_t make(uint8_t *b, size_t cap)
     return n;
 }
 
+/* Known answers: a non-reference slice is left out, unless the same packet
+ * carries parameter sets (D1 of PLAN-V2.md). Annex B, no extradata for H.264;
+ * hvcC with one temporal layer and 4-byte lengths for HEVC. */
+static int known(void)
+{
+    static const uint8_t h264_slice[] = { 0, 0, 0, 1, 0x01, 0x88, 0x84 };
+    static const uint8_t h264_sps_slice[] = { 0, 0, 0, 1, 0x67, 0x64, 0x00, 0, 0, 0, 1, 0x01, 0x88, 0x84 };
+    static const uint8_t h264_pps_slice[] = { 0, 0, 0, 1, 0x68, 0xee, 0x3c, 0, 0, 0, 1, 0x01, 0x88, 0x84 };
+    uint8_t hvcc[23] = { 1 };
+    hvcc[21] = (1 << 3) | 3;
+    static const uint8_t hevc_slice[] = { 0, 0, 0, 3, 0x00, 0x01, 0xaf };           /* TRAIL_N */
+    static const uint8_t hevc_pps_slice[] = { 0, 0, 0, 3, 0x44, 0x01, 0xc1,         /* PPS */
+                                              0, 0, 0, 3, 0x00, 0x01, 0xaf };
+    static const uint8_t hevc_sps_slice[] = { 0, 0, 0, 3, 0x42, 0x01, 0x01,
+                                              0, 0, 0, 3, 0x00, 0x01, 0xaf };
+    int bad = 0;
+#define EXPECT(r, want) do { if ((r) != (want)) { fprintf(stderr, "known answer failed: %s\n", #r); bad = 1; } } while (0)
+    EXPECT(protoflix_preroll_nonref(1, NULL, 0, h264_slice, sizeof(h264_slice)), 1);
+    EXPECT(protoflix_preroll_nonref(1, NULL, 0, h264_sps_slice, sizeof(h264_sps_slice)), 0);
+    EXPECT(protoflix_preroll_nonref(1, NULL, 0, h264_pps_slice, sizeof(h264_pps_slice)), 0);
+    EXPECT(protoflix_preroll_nonref(0, hvcc, sizeof(hvcc), hevc_slice, sizeof(hevc_slice)), 1);
+    EXPECT(protoflix_preroll_nonref(0, hvcc, sizeof(hvcc), hevc_pps_slice, sizeof(hevc_pps_slice)), 0);
+    EXPECT(protoflix_preroll_nonref(0, hvcc, sizeof(hvcc), hevc_sps_slice, sizeof(hevc_sps_slice)), 0);
+#undef EXPECT
+    return bad;
+}
+
 int main(int argc, char **argv)
 {
+    if (known())
+        return 1;
     const long iters = argc > 1 ? atol(argv[1]) : 10000000;
     state = argc > 2 ? strtoull(argv[2], NULL, 10) : 1;
     static uint8_t buf[1024];

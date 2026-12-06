@@ -79,6 +79,8 @@ typedef struct PushConst {
     int32_t width;
     int32_t height;
     float lin;             /* pq_lin's value at 10000 nits: 100, or 100 * 100 / DYN_UNIT */
+    int32_t chroma;        /* as the processor's filter: interpolated, sited left */
+    int32_t p010;          /* 10-bit SDR out (PLAN-V2.md, Q-10) */
 } PushConst;
 
 typedef struct TonemapProtoFlixVulkanContext {
@@ -90,6 +92,8 @@ typedef struct TonemapProtoFlixVulkanContext {
     double min_peak;
     double built_unit;     /* unit the white was computed for */
     int vaapi_out;
+    int chroma;
+    int p010;
 
     int initialized;
     FFVkExecPool e;
@@ -472,6 +476,8 @@ static int filter_frame(AVFilterLink *link, AVFrame *in)
         RET(init_filter(ctx));
     s->pc.mode = is_dovi ? MODE_DOVI : is_hlg ? MODE_HLG : MODE_PQ;
     s->pc.lin = 100 * 100 / (s->dynamic ? DYN_UNIT : 100);
+    s->pc.chroma = s->chroma;
+    s->pc.p010 = s->p010;
     s->pc.width = in->width;
     s->pc.height = in->height;
 
@@ -602,7 +608,7 @@ static int config_vaapi_out(AVFilterLink *outlink)
         return AVERROR(ENOMEM);
     f = (AVHWFramesContext *)va_frames->data;
     f->format = AV_PIX_FMT_VAAPI;
-    f->sw_format = AV_PIX_FMT_NV12;
+    f->sw_format = s->p010 ? AV_PIX_FMT_P010 : AV_PIX_FMT_NV12;
     f->width = outlink->w;
     f->height = outlink->h;
     if ((err = av_hwframe_ctx_init(va_frames)) < 0)
@@ -644,7 +650,7 @@ static int config_output(AVFilterLink *outlink)
         av_log(ctx, AV_LOG_ERROR, "P010 expected, got %s\n", av_get_pix_fmt_name(s->vkctx.input_format));
         return AVERROR(EINVAL);
     }
-    s->vkctx.output_format = AV_PIX_FMT_NV12;
+    s->vkctx.output_format = s->p010 ? AV_PIX_FMT_P010 : AV_PIX_FMT_NV12;
     av_buffer_unref(&s->in_frames);
     s->in_frames = av_buffer_ref(s->vkctx.input_frames_ref);
     if (!s->in_frames)
@@ -709,8 +715,10 @@ static const AVOption tonemap_protoflix_vulkan_options[] = {
         { "hlg",  "HLG",             0, AV_OPT_TYPE_CONST, {.i64 = TRC_HLG},  0, 0, FLAGS, .unit = "trc" },
         { "dovi", "Dolby Vision profile 5, reshaped by its RPU", 0, AV_OPT_TYPE_CONST, {.i64 = TRC_DOVI}, 0, 0, FLAGS, .unit = "trc" },
     { "dynamic", "white at each scene's measured peak, not the film's (PQ)", OFFSET(dynamic), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+    { "chroma", "chroma interpolated at the input and sited left at the output (0: repeated and boxed, as before)", OFFSET(chroma), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, FLAGS },
     { "min_peak", "the lowest scene peak, in nits", OFFSET(min_peak), AV_OPT_TYPE_DOUBLE, {.dbl = 225}, 100, 10000, FLAGS },
     { "vaapi_out", "write into VAAPI surfaces, for hwmap to VAAPI's encoder without a copy", OFFSET(vaapi_out), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+    { "p010", "10-bit SDR out (P010, for HEVC Main 10) instead of NV12", OFFSET(p010), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
     { NULL }
 };
 

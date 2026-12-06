@@ -19,7 +19,7 @@ func TestTheRootServiceLearnsARevocationWithoutAnUpdate(t *testing.T) {
 	stolen, stolenPriv := keys(t)
 	fresh, _ := keys(t)
 	body := []byte("un paquet")
-	raw, _ := json.Marshal(Manifest{Version: "9.0.0", Artifacts: map[string]Artifact{}})
+	raw, _ := json.Marshal(Manifest{Version: "9.0.0", Expires: testExpiry, Artifacts: map[string]Artifact{}})
 	f := newFixture(t, LayoutDeb, raw, Sign(raw, stolenPriv), body)
 	f.a.Root = rootPub
 	f.a.State = filepath.Join(t.TempDir(), "keys-version")

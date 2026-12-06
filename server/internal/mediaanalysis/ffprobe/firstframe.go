@@ -21,33 +21,66 @@ func needsFirstFrame(st ma.Stream) bool {
 	return st.Kind == ma.Video && st.BitDepth > 8 && (st.ColorTransfer == "" || st.ColorTransfer == "smpte2084")
 }
 
-// readFirstFrame completes such a stream from its first frame. It is a
-// bonus: a failure leaves the stream as it was.
-func (p *Prober) readFirstFrame(ctx context.Context, root *storage.Root, rel string, a *ma.Analysis) {
+// readDetails completes the video streams the main probe leaves short, one
+// small ffprobe per stream that needs it: the first frame of a picture that
+// may be HDR (needsFirstFrame), and the codec data of HEVC (WPP, wpp.go).
+// When a stream needs both, both come from the same run: an HDR HEVC film
+// took three ffprobes, it takes two (PLAN-V2.md, A-1). The read interval
+// counts packets over all selected streams, so each stream has its own run.
+// A bonus: a failure leaves the stream as it was.
+func (p *Prober) readDetails(ctx context.Context, root *storage.Root, rel string, a *ma.Analysis) {
 	for i := range a.Streams {
-		if !needsFirstFrame(a.Streams[i]) {
+		st := &a.Streams[i]
+		frame, wpp := needsFirstFrame(*st), st.Kind == ma.Video && st.Codec == "hevc"
+		if !frame && !wpp {
 			continue
 		}
-		c, cancel := context.WithTimeout(ctx, 30*time.Second)
-		args := []string{"-hide_banner", "-v", "error", "-print_format", "json", "-read_intervals", "%+#1",
-			"-select_streams", strconv.Itoa(a.Streams[i].Index), "-show_entries",
-			"frame=color_primaries,color_transfer,color_space:frame_side_data=side_data_type,max_content,max_luminance"}
-		cmd, closeInput, err := p.command(c, root, rel, args)
-		if err != nil {
-			cancel()
+		raw, ok := p.probeStream(ctx, root, rel, st.Index, frame, wpp)
+		if !ok {
 			return
 		}
-		var stdout limitedBuffer
-		stdout.max = 1 << 20
-		cmd.Stdout = &stdout
-		cmd.WaitDelay = 2 * time.Second
-		err = cmd.Run()
-		closeInput()
-		cancel()
-		if err == nil && !stdout.truncated {
-			applyFirstFrame(&a.Streams[i], stdout.Bytes())
+		if frame {
+			applyFirstFrame(st, raw)
+		}
+		if wpp {
+			st.WPP = wppOfProbe(raw)
 		}
 	}
+}
+
+// probeStream runs ffprobe on one stream: its first frame's colours and
+// light levels, and/or its codec data as a hex dump. Without frame, no
+// picture is decoded: -show_entries frame=... with no read interval would
+// read the whole file.
+func (p *Prober) probeStream(ctx context.Context, root *storage.Root, rel string, index int, frame, extradata bool) ([]byte, bool) {
+	c, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	args := []string{"-hide_banner", "-v", "error", "-print_format", "json", "-select_streams", strconv.Itoa(index)}
+	var entries []string
+	if extradata {
+		entries = append(entries, "stream=extradata")
+	}
+	if frame {
+		args = append(args, "-read_intervals", "%+#1")
+		entries = append(entries, "frame=color_primaries,color_transfer,color_space:frame_side_data=side_data_type,max_content,max_luminance")
+	}
+	args = append(args, "-show_entries", strings.Join(entries, ":"))
+	if extradata {
+		args = append(args, "-show_data")
+	}
+	cmd, closeInput, err := p.command(c, root, rel, args)
+	if err != nil {
+		return nil, false
+	}
+	defer closeInput()
+	var stdout limitedBuffer
+	stdout.max = 1 << 20
+	cmd.Stdout = &stdout
+	cmd.WaitDelay = 2 * time.Second
+	if cmd.Run() != nil || stdout.truncated {
+		return nil, true // this stream only: the next may still be read
+	}
+	return stdout.Bytes(), true
 }
 
 // applyFirstFrame reads ffprobe's answer about one frame. A stream already

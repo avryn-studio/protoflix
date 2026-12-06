@@ -29,3 +29,6 @@ e2e/.media/
 e2e/.music/
 test-results/
 playwright-report/
+
+# The public demo's excerpts, for local tests only: served by Caddy on the site (docs/operations/site.md, Essayer)
+public/medias/

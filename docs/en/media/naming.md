@@ -80,6 +80,24 @@ An NFO that contains only an IMDb or TMDB link gives the identifier.
 - Its size is limited to 1 MiB, and external XML entities are not resolved.
 - Values are cleaned (control characters, invalid UTF-8) and truncated.
 
+## 5 bis. Images beside the files
+
+Posters, backgrounds, logos and thumbnails stored beside the videos are used, under the Kodi, Jellyfin and Plex names (`.jpg`, `.jpeg`, `.png` or `.webp`, case ignored).
+
+| For | Names read, in order |
+|---|---|
+| Film poster | `<file name>-poster`, `<file name>`, then `poster`, `folder`, `cover`, `movie` |
+| Film background | `<file name>-fanart`, `-backdrop`, `-background`, then `fanart`, `backdrop`, `background`, `art` |
+| Film logo | `<file name>-clearlogo`, `-logo`, then `clearlogo`, `logo` |
+| Series (in its folder) | `poster`, `folder`, `cover`, `show`; `fanart`, `backdrop`, `background`, `art`; `clearlogo`, `logo` |
+| Season | `season01-poster` (or `season-specials-poster`) in the series folder, else `poster`, `folder`, `cover` in the season folder |
+| Episode | `<file name>-thumb`, then `<file name>` |
+
+- A folder name (`poster.jpg`) counts only in a folder that holds a single work; a name tied to the file always counts.
+- The library's image comes before the provider's, unless an administrator chose the provider's.
+- Images are read again after every scan: a replaced image gets a new address, a removed one disappears.
+- It is read through the source's confined root, limited to 16 MiB, and its type comes from its bytes. It is copied once into the image cache, then served as it is, whatever width is asked for.
+
 ## 6. Metadata and arbitration
 
 Each field is stored with its source (`metadata_values`). For each field, the value displayed is:

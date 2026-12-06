@@ -57,7 +57,7 @@ func newCorpus(t *testing.T) corpus {
 	gen(t, ffmpeg, dir, "h264_aac.mp4", append(src, "-f", "lavfi", "-t", "1", "-i", "sine=frequency=440:sample_rate=48000",
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")...)
 	gen(t, ffmpeg, dir, "hevc10_hdr10.mkv", append(src, "-c:v", "libx265", "-pix_fmt", "yuv420p10le",
-		"-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-x265-params", "log-level=error:colorprim=bt2020:colormatrix=bt2020nc:transfer=smpte2084")...)
+		"-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-x265-params", "log-level=error:colorprim=bt2020:colormatrix=bt2020nc:transfer=smpte2084:hdr10=1:max-cll=1200,400")...)
 	gen(t, ffmpeg, dir, "hevc_hlg.mkv", append(src, "-c:v", "libx265", "-pix_fmt", "yuv420p10le",
 		"-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", "-x265-params", "log-level=error:colorprim=bt2020:colormatrix=bt2020nc:transfer=arib-std-b67")...)
 
@@ -125,6 +125,11 @@ func TestProbeCorpus(t *testing.T) {
 	if a.Container != "matroska" || v[0].Codec != "hevc" || v[0].Profile != "Main 10" || v[0].BitDepth != 10 ||
 		v[0].HDR != ma.HDR10 || v[0].ColorPrimaries != "bt2020" {
 		t.Fatalf("hevc10_hdr10.mkv: %+v", v)
+	}
+	// Its first frame and its codec data come from one run (readDetails):
+	// the frame's light level, and x265's rows in parallel (WPP, its default).
+	if v[0].HDRPeakNits != 1200 || !v[0].WPP {
+		t.Fatalf("hevc10_hdr10.mkv peak %v, WPP %v", v[0].HDRPeakNits, v[0].WPP)
 	}
 	a, _ = c.prober.Probe(ctx, c.root, "hevc_hlg.mkv")
 	if v = streams(a, ma.Video); v[0].HDR != ma.HLG {

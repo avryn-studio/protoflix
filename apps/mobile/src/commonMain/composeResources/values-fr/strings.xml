@@ -15,6 +15,11 @@
     <string name="server_continue">Continuer</string>
 
     <string name="sign_in_title">Connexion</string>
+    <string name="server_changed_title">Ce n’est plus le même serveur</string>
+    <string name="server_changed_lead">À l’adresse %1$s répond un autre serveur que celui de votre première connexion. Rien ne lui a été envoyé, ni votre session ni votre mot de passe. S’il a été réinstallé, reconnectez-vous. Sinon, vérifiez le réseau.</string>
+    <string name="server_changed_retry">Réessayer</string>
+    <string name="server_changed_trust">Me reconnecter à ce serveur</string>
+    <string name="server_changed_other">Choisir un autre serveur</string>
     <string name="second_factor_title">Double authentification</string>
     <string name="second_factor_lead">Ouvrez votre application d’authentification et saisissez le code à 6 chiffres de ProtoFlix.</string>
     <string name="second_factor_lead_recovery">Saisissez l’un de vos codes de secours. Chacun ne sert qu’une fois.</string>

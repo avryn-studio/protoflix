@@ -107,8 +107,48 @@ class Session(private val platform: Platform) {
     val device get() = DeviceInfo(name = platform.deviceName, client = platform.client, client_version = platform.clientVersion)
 
     fun connect(url: String) {
+        // Another server: the key pinned for the one before means nothing for it (audit V1, 6.6).
+        if (originOf(url) != server?.let { originOf(it) }) platform.settings[ServerPin.KEY] = null
         platform.settings[SERVER] = url
         server = url
+    }
+
+    /**
+     * The server at the saved address did not prove it holds the key pinned at the first connection (audit V1, 6.6):
+     * nothing more is sent to it, and the app says so until the person chooses (try again, sign in anew, another server).
+     */
+    var changed by mutableStateOf(false)
+
+    /** Tries the saved address again: the next request checks the server anew. */
+    fun recheck() {
+        changed = false
+    }
+
+    /**
+     * The person accepts the server now at this address (reinstalled, its key renewed): signed out, the old key
+     * forgotten; the next contact pins the new one, and the password is typed again.
+     */
+    fun trustAnew() {
+        signOut() // the server at the address is not told: [changed] still holds
+        platform.settings[ServerPin.KEY] = null
+        changed = false
+    }
+
+    /**
+     * The pinned server answered, proof checked, at a new address on the local network (its announcement carries its
+     * fingerprint): the session, the device's secret and the pin follow it there.
+     */
+    fun moved(to: String) {
+        val from = server ?: return
+        val was = secretKey(from)
+        val now = secretKey(to)
+        if (was != null && now != null && was != now) {
+            platform.settings[was]?.let { platform.settings[now] = it }
+            platform.settings[was] = null
+        }
+        ServerPin.read(platform.settings, from)?.let { ServerPin.write(platform.settings, to, it) }
+        platform.settings[SERVER] = to
+        server = to
     }
 
     fun signedIn(r: LoginResponse) {
@@ -136,7 +176,8 @@ class Session(private val platform: Platform) {
     fun signOut() {
         val s = server
         val t = token
-        if (s != null && t != null) {
+        // Never to a server that is not the pinned one (audit V1, 6.6): it would receive the token being given up.
+        if (s != null && t != null && !changed) {
             val api = Api(s, { t }, { deviceSecret(s) }, platform.http, SURFACES_CLIENT)
             background.launch {
                 runCatching { api.unregisterPush() }
@@ -157,7 +198,9 @@ class Session(private val platform: Platform) {
         signOut()
         if (dropCopies && s != null) background.launch { runCatching { shelf.drop(s) } }
         platform.settings[SERVER] = null
+        platform.settings[ServerPin.KEY] = null
         server = null
+        changed = false
     }
 
     private companion object {
@@ -169,5 +212,23 @@ class Session(private val platform: Platform) {
 
         /** The name modules know this app by, for their screens; the device keeps its own (platform.client). */
         const val SURFACES_CLIENT = "mobile"
+    }
+}
+
+/**
+ * The key a server proved it holds at the first contact (audit V1, 6.6), kept with the address it was pinned for: a
+ * key pinned for another address is no pin for this one. Public, so kept in clear like the address itself.
+ */
+object ServerPin {
+    const val KEY = "server_key"
+
+    fun read(settings: Settings, server: String): String? {
+        val stored = settings[KEY] ?: return null
+        val origin = originOf(server) ?: return null
+        return stored.substringAfter(' ').takeIf { stored.substringBefore(' ') == origin && ' ' in stored }
+    }
+
+    fun write(settings: Settings, server: String, key: String) {
+        settings[KEY] = originOf(server)?.let { "$it $key" }
     }
 }

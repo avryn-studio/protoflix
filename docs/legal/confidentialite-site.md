@@ -4,10 +4,23 @@ Cette page dit ce que le site de ProtoFlix (ses pages, sa documentation, son jou
 
 ## Ce que le site ne fait pas
 
-- Il ne dépose **aucun cookie** et ne garde rien dans votre navigateur, sauf si vous vous connectez à Mon compte (voir plus bas).
-- Il ne mesure pas l'audience et n'embarque **aucun outil de statistiques ni de publicité**.
-- Il ne charge **rien chez un tiers** : polices, images et scripts viennent du site lui-même. Votre navigateur ne contacte donc aucun autre service en le lisant.
-- Les démonstrations (le plan de lecture, la bibliothèque, le guide des programmes) tournent **dans votre navigateur**, sur des données inventées. Rien n'est envoyé.
+- Il ne dépose **aucun cookie**, sauf si vous vous connectez à Mon compte (voir plus bas).
+- Il n'embarque **aucun outil de publicité**. Ce qu'il mesure (voir ci-dessous) n'est ni vendu, ni transmis, ni croisé avec autre chose.
+- Les démonstrations (le plan de lecture, la bibliothèque, le guide des programmes, Essayer) tournent **dans votre navigateur**, sur des données inventées : ce que vous y saisissez n'est pas envoyé.
+
+## La mesure d'audience
+
+Le site mesure sa fréquentation avec **Puppis** ([puppis.app](https://puppis.app)), un outil de mesure d'audience fait par le développeur de ProtoFlix et hébergé en France, sur le même serveur OVH que le site. Elle sert à savoir quelles pages sont lues, comment on y arrive (un moteur de recherche, un lien sur un autre site) et ce qui ne marche pas, pour améliorer le site. À rien d'autre.
+
+- **Un script**, chargé depuis puppis.app sur toutes les pages, sauf Mon compte et l'espace de gestion. C'est la seule chose que le site charge depuis un autre domaine.
+- **Ce qu'il mesure** : les pages vues et leur provenance, le temps de lecture et le défilement, les clics sur les liens et les boutons, la vitesse de chargement et les erreurs de la page, le type d'appareil, le système, le navigateur, la taille de l'écran et la langue.
+- **Ce qu'il ne mesure pas** : le contenu de ce que vous tapez, les mouvements de la souris, ni aucune empreinte de votre appareil.
+- **Un identifiant anonyme**, gardé dans le stockage local de votre navigateur (`localStorage`) avec sa date de création et le nombre de vos visites, pour compter une seule fois le visiteur qui revient, et un second pour la visite en cours (`sessionStorage`). Ce ne sont pas des cookies : ils ne partent avec aucune requête et ne valent que pour ce site. Le premier expire au bout de 13 mois, sans jamais être prolongé.
+- **Votre adresse IP** n'est jamais enregistrée par Puppis.
+- **Si votre navigateur envoie « Do Not Track » ou « Global Privacy Control »**, rien n'est mesuré. Un bloqueur qui bloque puppis.app empêche aussi toute mesure, et le site marche pareil.
+- **Durée de conservation** : 13 mois, puis effacement.
+
+Cette mesure s'en tient à ce que la CNIL dispense de consentement : elle ne sert qu'aux statistiques de ce site, ses résultats restent agrégés et son identifiant ne dure pas plus de 13 mois. C'est pourquoi le site n'affiche pas de bandeau.
 
 ## Ce que voit l'hébergement
 
@@ -16,7 +29,17 @@ Comme pour tout site, le serveur qui vous répond reçoit l'adresse IP de votre 
 | | |
 |---|---|
 | Hébergeur du site | OVH SAS, 2 rue Kellermann, 59100 Roubaix, France |
-| Journal des requêtes | aucun : le serveur web du site ne garde pas de journal des requêtes |
+| Journal des requêtes | gardé 7 jours sur le serveur, puis effacé : la page demandée, sa provenance, le navigateur, la réponse et l'adresse IP. Mon compte, l'espace de gestion et le service des comptes (`/api/`) n'y figurent pas. |
+| Ce qu'en reçoit Puppis | chaque ligne de ce journal, pour voir ce que le script ne voit pas : les robots des moteurs de recherche et des IA (qui n'exécutent pas de script) et les pages introuvables. Puppis n'en garde pas l'adresse IP. |
+
+## Les téléchargements et les vérifications de mise à jour
+
+L'équipe compte combien de fois ProtoFlix est téléchargé, et combien de serveurs cherchent une mise à jour. Ce compte porte sur les paquets `.deb`, les archives et l'image Docker, servis par `updates.protoflix.club`, et sur les applications Android de la page Télécharger.
+
+- **Ce qui est gardé** : un compte par jour, par fichier et par version ; aucune adresse IP ni identifiant n'est conservé. Pour un serveur ProtoFlix qui cherche une mise à jour (une fois par jour, si son administrateur les a activées), seule sa version est comptée.
+- **Comment** : le serveur web retire l'adresse IP, le port et les en-têtes de chaque demande avant de l'écrire dans un journal à part. Ce journal tient en deux petits fichiers qui se remplacent en quelques jours. Le service du site le lit chaque minute, ajoute un au compte du jour et ne garde rien d'autre de la demande.
+- **Ce qu'on ne peut pas en tirer** : qui a téléchargé, d'où, à quelle heure, ni combien de fois une même personne ou un même serveur. Les comptes ne sont reliés à personne : il n'y a rien à exporter ni à effacer pour une personne en particulier.
+- **Qui les voit** : les membres de l'équipe de ProtoFlix qui en ont la permission. Les comptes ne sont ni vendus ni transmis.
 
 ## Mon compte et l'espace de gestion
 
@@ -43,4 +66,4 @@ Un serveur ProtoFlix peut envoyer à l'équipe un rapport sur une erreur qu'il a
 
 ## Vos questions
 
-Pour toute question sur vos données : contact@protoflix.club.
+Pour toute question sur vos données : hello@avryn.studio.

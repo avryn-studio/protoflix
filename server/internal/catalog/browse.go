@@ -535,7 +535,7 @@ func (s *Service) summaries(ctx context.Context, p identity.Principal, items []I
 		if o, ok := origins[it.LibraryID]; ok {
 			sm.Origin = &o
 		}
-		for _, a := range art[it.ID] {
+		for _, a := range shownArtwork(art[it.ID]) {
 			view := ArtworkView{Kind: a.Kind, URL: "/api/v1/artwork/" + id.Encode(id.Artwork, a.ID), Width: a.Width, Height: a.Height,
 				DominantColor: a.DominantColor, FocusX: a.FocusX}
 			if a.Language != "" {

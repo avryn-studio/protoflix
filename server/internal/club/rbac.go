@@ -46,6 +46,7 @@ var Permissions = []Permission{
 	{PermRolesManage, "Gérer les rôles", "Créer, modifier et supprimer les rôles."},
 	{PermAudit, "Lire le journal", "Le journal des actions de l'équipe."},
 	{PermErrorReports, "Lire les rapports d'erreur", "Les rapports d'erreur envoyés par les serveurs ProtoFlix, et leur état (ADR 0053)."},
+	{PermStats, "Voir les téléchargements", "Les compteurs anonymes : téléchargements par jour, et serveurs qui cherchent une mise à jour, par version."},
 }
 
 func knownPermission(p string) bool {

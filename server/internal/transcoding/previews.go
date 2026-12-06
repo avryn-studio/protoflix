@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -163,7 +162,8 @@ func (s *PreviewStore) Generate(ctx context.Context, src PreviewSource) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	if s.used() >= s.o.MaxTotal {
+	used := s.used()
+	if used >= s.o.MaxTotal {
 		return ErrPreviewsFull
 	}
 	key := PreviewKey(src.FileID, src.Size, src.MTime)
@@ -175,8 +175,16 @@ func (s *PreviewStore) Generate(ctx context.Context, src PreviewSource) error {
 	defer os.RemoveAll(part)
 	ctx, cancel := context.WithTimeout(ctx, previewTimeout)
 	defer cancel()
+	// The room is checked while FFmpeg writes too, not only before (audit V1, 3.6): a hostile
+	// file could make sheets far past it in one go.
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	go watchRoom(ctx, part, min(s.o.MaxTotal-used, maxPreviewsPerFile), stop)
 	l := layoutOf(src)
 	if err := s.gen.GeneratePreviews(ctx, src, l, part); err != nil {
+		if errors.Is(context.Cause(ctx), ErrPreviewsFull) {
+			return ErrPreviewsFull
+		}
 		if errors.Is(err, ErrUnreadable) && ctx.Err() == nil {
 			// The same file would fail the same way: not asked again until it changes.
 			_ = os.WriteFile(filepath.Join(s.o.Dir, key+previewFailed), nil, 0o600)
@@ -208,18 +216,31 @@ func (s *PreviewStore) Generate(ctx context.Context, src PreviewSource) error {
 	return nil
 }
 
-func (s *PreviewStore) used() int64 {
-	var total int64
-	_ = filepath.WalkDir(s.o.Dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			if info, err := d.Info(); err == nil {
-				total += info.Size()
+// maxPreviewsPerFile bounds one file's previews, whatever room is left: a film's sheets take a
+// few tens of MB.
+const maxPreviewsPerFile = 512 << 20
+
+// roomCheck is how often the work folder is measured while previews are made.
+var roomCheck = 2 * time.Second
+
+// watchRoom stops the work when dir grows past room.
+func watchRoom(ctx context.Context, dir string, room int64, stop context.CancelCauseFunc) {
+	t := time.NewTicker(roomCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if dirSize(dir) > room {
+				stop(ErrPreviewsFull)
+				return
 			}
 		}
-		return nil
-	})
-	return total
+	}
 }
+
+func (s *PreviewStore) used() int64 { return dirSize(s.o.Dir) }
 
 // Purge forgets what belongs to no key given: files removed or replaced.
 func (s *PreviewStore) Purge(keep map[string]bool) error {

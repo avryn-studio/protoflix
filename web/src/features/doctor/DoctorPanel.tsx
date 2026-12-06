@@ -37,6 +37,8 @@ function findingText(f: Finding, who: 'self' | 'device'): string {
     }
     case 'client_error':
       return d.finding.client_error(f.params?.error ?? '', f.params?.detail ?? '')
+    case 'chain_busy':
+      return d.finding.chain_busy(f.params?.chain ?? '', f.params?.reason ?? '')
     case 'server_too_slow':
     case 'device_struggles':
     case 'hardware_gave_way':
