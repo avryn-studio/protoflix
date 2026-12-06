@@ -70,8 +70,9 @@ func (s *Service) newRangedBody(ctx context.Context, url string, from, total int
 	b := &rangedBody{s: s, url: url, from: from, total: total, ctx: ctx, cancel: cancel,
 		blocks: int((total - from + parallelBlock - 1) / parallelBlock), got: map[int][]byte{}, failed: map[int]error{}, workers: conns}
 	b.cond = sync.NewCond(&b.mu)
+	// Counted before any starts: a running worker reads it under the lock.
+	b.running = conns
 	for i := 0; i < conns; i++ {
-		b.running++
 		go b.work()
 	}
 	go func() { // a stop wakes whoever waits
