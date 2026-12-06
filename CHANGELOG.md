@@ -4,6 +4,40 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.1.0] — 2026-12-06
+
+La deuxième version distribuée : paquets `.deb` et `.tar.gz` (amd64, arm64) et image Docker sur `updates.protoflix.club`, signés, construits depuis le commit 5ecbd73d avec Go 1.27.4, avec les applications Android TV 0.2.16 et téléphone 0.3.14. Elle reprend tout ce qui suit, jusqu'à la 1.0.0.
+
+### Sécurité — 2026-12-06 (dépendances, connexions et comptes)
+
+- **Go 1.27.4 et gorilla/websocket corrigé** : plus aucune faille connue dans les dépendances (govulncheck).
+- **Connexions plafonnées**, file de vérification des mots de passe bornée, manifeste des mises à jour signé avec une date d'expiration.
+- **Clé des secrets perdue refusée**, en-têtes d'adresse refusés aux modules, logos des chaînes TV filtrés, historique purgé chaque jour.
+- **Identité du serveur à épingler par les applications** ; la preuve de la TV vaut pour le réseau où elle a été faite.
+- **Mots de passe de huit caractères au moins** ; double authentification dans la gestion des comptes.
+
+### Amélioré — 2026-12-06 (conversions : places de la carte, plusieurs cartes, modes d'énergie)
+
+Les chiffres et leurs conditions sont dans `engine/ffmpeg/README.md`.
+
+- **Une conversion faite par la carte rend sa place quand elle a de l'avance**, et la plus légère la prête à qui attend : 12 spectateurs sur les 8 places d'une RTX 3050 de 4 Go, sans attente (portable sous Ubuntu, films 4K de 36 à 39 min, 20 min de lecture chacun). **Pas sur les puces Intel dont la place est un temps du moteur vidéo, comme le N100** : une conversion y garde sa place jusqu'au bout, comme avec la 1.0.0. Sur un N100, prêter la place faisait attendre les spectateurs (670 à 1 150 s en tout pour 12 arrivées) ; sans prêt, 6 sont servis sur 12, sans aucune attente, les suivants refusés à l'arrivée, comme avec la 1.0.0.
+- **Plusieurs cartes à la fois** (une carte dédiée et la carte intégrée), chacune selon sa vitesse ; une conversion en avance peut reprendre sur l'autre carte si elle y donne la même image.
+- **Décodage sur le processeur pour une partie des films quand la carte est pleine** (hybride), en option.
+- **Modes d'énergie dans l'administration** : économie, modéré (les réglages d'avant, par défaut), maximal, ou personnalisé.
+- **Raccords entre les parties d'une conversion sans saut d'image ni de son** ; une partie qui ne démarre pas est réessayée au lieu d'arrêter la lecture.
+- **Cartes Nvidia** : décodage AV1, VP9 et MPEG-2 ; moins de mémoire de carte par conversion 4K, un spectateur de plus sur une carte de 4 Go.
+
+### Amélioré — 2026-12-06 (notre FFmpeg)
+
+- **Filtre de tons plus rapide sur les processeurs sans AVX2 et sur ARM**, même image au bit près. Sur Zetta (Samsung 300E, i5-2450M), la commande entière du serveur fait 30 s d'Interstellar 4K HDR10 en 32,61 s au lieu de 34,84 s (−6,4 %). Sur un Pixel 6, le filtre seul va 13 % plus vite, et la réduction 4K vers 1080p 23 %.
+- **Sortie SDR 10 bits pour le HEVC Main 10**, courbe BT.2390 en option.
+- **Les tons sur les cartes placent bien la chrominance** (`chroma=1`) : un changement d'image voulu. Sur un N100, les 30 premières secondes de deux films 4K HDR10 arrivent 4 à 5 % plus tard : 4,16 à 4,18 s au lieu de 3,99 à 4,01 s, et 5,35 à 5,40 s au lieu de 5,08 à 5,12 s. Le Dolby Vision et le SDR ne bougent pas, ni le nombre de spectateurs.
+
+### Amélioré — 2026-12-06 (applications TV 0.2.16 et téléphone 0.3.14)
+
+- **TV 0.2.16** : son DTS-HD lu par FFmpeg, reprise immédiate après un renouvellement refusé.
+- **Téléphone 0.3.14** : confirmation de mise à jour depuis l'écran de l'application, reprise au même endroit.
+
 ### Corrigé — 2026-12-06
 
 - **Noms de remplacement dans la langue de chacun** : une saison ou un épisode que ni le fichier ni le fournisseur ne nomment, un contenu de la bibliothèque à soi d'un compte dans les vues d'administration et l'artiste des compilations ne s'affichent plus en français dans une application réglée en anglais. Le serveur garde ses noms (« Saison 2 », « Épisode 3 », « Contenu privé », « Artistes variés ») et dit ce qu'ils sont (`untitled`, `private`, `various`) ; le web, la TV et le téléphone les disent dans leur langue. Les anciennes applications affichent ce qu'elles affichaient.
