@@ -51,13 +51,19 @@ type addrBucket struct {
 // a request comes from (the client's, behind a trusted proxy). Requests that
 // come through a connection a linked server opened (key "") are not counted.
 func PerAddressLimit(h http.Handler, key func(*http.Request) string) http.Handler {
+	return perAddressLimit(h, key, time.Now)
+}
+
+// perAddressLimit is PerAddressLimit on a given clock (tests: a stopped one,
+// so that a slow run, under the race detector, does not refill the buckets).
+func perAddressLimit(h http.Handler, key func(*http.Request) string, clock func() time.Time) http.Handler {
 	var mu sync.Mutex
 	buckets := map[string]*addrBucket{}
 	var swept time.Time
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		k := key(r)
 		if k != "" {
-			now := time.Now()
+			now := clock()
 			mu.Lock()
 			k = limitKey(k)
 			b := buckets[k]

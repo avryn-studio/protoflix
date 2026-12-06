@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"protoflix/server/internal/catalog/naming"
 	"protoflix/server/internal/identity"
 	ma "protoflix/server/internal/mediaanalysis"
 	"protoflix/server/internal/metadata"
@@ -248,11 +249,14 @@ const (
 
 // Summary is the list view of an item (ItemSummary in the contract).
 type Summary struct {
-	ID           string        `json:"id"`
-	Kind         Kind          `json:"kind"`
-	Title        string        `json:"title"`
-	Year         *int          `json:"year,omitempty"`
-	IndexNumber  *int          `json:"index_number,omitempty"`
+	ID          string `json:"id"`
+	Kind        Kind   `json:"kind"`
+	Title       string `json:"title"`
+	Year        *int   `json:"year,omitempty"`
+	IndexNumber *int   `json:"index_number,omitempty"`
+	// Untitled: a season or an episode nothing named; Title is the server's
+	// stand-in ("Saison 2", "Épisode 3"), clients say it in their language.
+	Untitled     bool          `json:"untitled,omitempty"`
 	Genres       []string      `json:"genres"`
 	DurationMs   *int64        `json:"duration_ms,omitempty"`
 	ChildCount   *int          `json:"child_count,omitempty"`
@@ -532,6 +536,7 @@ func (s *Service) summaries(ctx context.Context, p identity.Principal, items []I
 		fs := under[it.ID]
 		sm := Summary{ID: id.Encode(id.Item, it.ID), Kind: it.Kind, Title: it.Title, Year: it.Year, IndexNumber: it.Index,
 			Genres: nonNil(it.Genres), Badges: []string{}, Artwork: []ArtworkView{}, Availability: availability(fs)}
+		sm.Untitled = (it.Kind == Season || it.Kind == Episode) && naming.IsDefaultTitle(it.Title)
 		if o, ok := origins[it.LibraryID]; ok {
 			sm.Origin = &o
 		}

@@ -1,5 +1,6 @@
 package dev.protoflix.mobile.screens
 
+import dev.protoflix.mobile.ui.shownTitle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -205,7 +206,7 @@ private class Card(val item: Item, val title: String, val line: String?, val pro
 
 @Composable
 private fun Room(resume: List<ResumeEntry>, featured: Item?) {
-    val episode = @Composable { e: ResumeEntry -> stringResource(Res.string.episode_line, e.season_number ?: 0, e.item.index_number ?: 0, e.item.title) }
+    val episode = @Composable { e: ResumeEntry -> stringResource(Res.string.episode_line, e.season_number ?: 0, e.item.index_number ?: 0, e.item.shownTitle()) }
     val cards = resume.map { e ->
         val left = (e.duration_ms - e.position_ms).takeIf { e.duration_ms > 0 && it > 0 }
         Card(

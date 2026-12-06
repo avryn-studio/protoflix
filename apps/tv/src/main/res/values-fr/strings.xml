@@ -130,6 +130,7 @@
     <string name="list_empty_text">Ajoutez un titre depuis sa page : il vous attendra ici, sur tous vos appareils.</string>
     <string name="title_with">Avec %1$s</string>
     <string name="title_season">Saison %1$d</string>
+    <string name="title_specials">Épisodes spéciaux</string>
     <string name="title_audio">Audio : %1$s</string>
     <string name="title_subtitles">Sous-titres : %1$s</string>
     <string name="search_hint">Titre, série…</string>

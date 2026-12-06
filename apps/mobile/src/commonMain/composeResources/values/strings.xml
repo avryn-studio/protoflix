@@ -91,6 +91,7 @@
     <string name="title_resume">Resume</string>
     <string name="title_unavailable">The file cannot be reached right now.</string>
     <string name="title_episode">%1$d. %2$s</string>
+    <string name="episode_name">Episode %1$d</string>
     <string name="title_cast">Cast</string>
     <string name="account_title">My account</string>
     <string name="account_name">Display name</string>

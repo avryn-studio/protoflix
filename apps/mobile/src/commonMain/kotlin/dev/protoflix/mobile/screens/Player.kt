@@ -1,5 +1,6 @@
 package dev.protoflix.mobile.screens
 
+import dev.protoflix.mobile.ui.shownTitle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.drawBehind
@@ -348,7 +349,7 @@ private fun Controls(playback: Playback, buffering: Boolean, onSheet: (Sheet) ->
                 val s = series
                 if (d != null && s != null && d.kind == "episode") {
                     T(s.title, Type.Label, maxLines = 1)
-                    T(stringResource(Res.string.title_episode, d.index_number ?: 0, d.title), Type.Small, Tok.TextSecondary, maxLines = 1)
+                    T(stringResource(Res.string.title_episode, d.index_number ?: 0, d.shownTitle()), Type.Small, Tok.TextSecondary, maxLines = 1)
                 } else {
                     T(d?.title.orEmpty(), Type.Label, maxLines = 1)
                 }
@@ -517,7 +518,7 @@ private fun NextUpCard(next: Item, leftMs: Long, onPlay: () -> Unit, onStay: () 
         Spacer(Modifier.width(Tok.Sp3))
         Column(Modifier.weight(1f)) {
             T(stringResource(Res.string.player_next), Type.Caption, Tok.TextSecondary, maxLines = 1)
-            T(next.index_number?.let { stringResource(Res.string.title_episode, it, next.title) } ?: next.title, Type.Label.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
+            T(next.index_number?.let { stringResource(Res.string.title_episode, it, next.shownTitle()) } ?: next.shownTitle(), Type.Label.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
             Spacer(Modifier.height(Tok.Sp2))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // White, darkened over what is left of the countdown: it fills towards the start.

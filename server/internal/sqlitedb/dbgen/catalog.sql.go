@@ -927,6 +927,9 @@ type ListItemsByAddedParams struct {
 // that is not deleted. age_limit 99 means no limit; under a limit, items of
 // unknown age are hidden. libs is a JSON array of hex ids: sqlc.slice
 // cannot be mixed with numbered parameters on SQLite (it shifts them).
+// The libraries are filtered without their index (the unary +): through it, SQLite took every
+// top item of the libraries, then sorted them, for each page; by the order's index it stops at the
+// page (audit V1, 13.1: 25 ms against 0.8 ms per page on 3,000 films).
 func (q *Queries) ListItemsByAdded(ctx context.Context, db DBTX, arg ListItemsByAddedParams) ([]MediaItem, error) {
 	rows, err := db.QueryContext(ctx, listItemsByAdded,
 		arg.Libs,

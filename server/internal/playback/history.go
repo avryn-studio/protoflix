@@ -15,7 +15,8 @@ import (
 // Event kinds of a session's timeline.
 const (
 	// PrivateContentTitle replaces a title of someone's own library in what
-	// administrators see (authn-authz.md §7).
+	// administrators see (authn-authz.md §7). The views also say "private":
+	// clients put it in their language.
 	PrivateContentTitle = "Contenu privé"
 
 	EventStarted  = "started"
@@ -49,15 +50,17 @@ type EndedRecord struct {
 // HistoryEntry is a finished session as an administrator reads it. Like the live
 // listing, it tells what the server did, with no way to watch.
 type HistoryEntry struct {
-	ID       string       `json:"id"`
-	Account  AdminAccount `json:"account"`
-	Device   string       `json:"device"`
-	Client   string       `json:"client"`
-	ItemID   string       `json:"item_id"`
-	Title    string       `json:"title"`
-	ParentID string       `json:"parent_id,omitempty"`
-	Episode  *EpisodeRef  `json:"episode"`
-	Mode     Mode         `json:"mode"`
+	ID      string       `json:"id"`
+	Account AdminAccount `json:"account"`
+	Device  string       `json:"device"`
+	Client  string       `json:"client"`
+	ItemID  string       `json:"item_id"`
+	Title   string       `json:"title"`
+	// Private: a work of someone's own library (Title "Contenu privé").
+	Private  bool        `json:"private,omitempty"`
+	ParentID string      `json:"parent_id,omitempty"`
+	Episode  *EpisodeRef `json:"episode"`
+	Mode     Mode        `json:"mode"`
 	// VideoKept: the picture went out as the file holds it, the sound alone
 	// converted when Mode is transcode (V1 review, 5.1). Nil: no picture.
 	VideoKept  *bool     `json:"video_kept"`
@@ -126,7 +129,7 @@ func (s *Service) SessionHistory(ctx context.Context, p identity.Principal, curs
 	}
 	for _, r := range recs {
 		e := HistoryEntry{ID: id.Encode(id.Session, r.ID), Account: AdminAccount{ID: id.Encode(id.Account, r.AccountID), DisplayName: r.AccountName},
-			Device: r.Device, Client: r.Client, ItemID: id.Encode(id.Item, r.ItemID), Title: r.Title, Episode: r.Episode, Mode: r.Mode, State: r.State,
+			Device: r.Device, Client: r.Client, ItemID: id.Encode(id.Item, r.ItemID), Title: r.Title, Private: r.Private, Episode: r.Episode, Mode: r.Mode, State: r.State,
 			EndReason: r.EndReason, Reasons: r.Plan.Reasons, Network: r.Network, PositionMs: r.PositionMs, DurationMs: r.DurationMs, StartedAt: r.StartedAt,
 			VideoKept: videoKept(r.Plan)}
 		if e.Reasons == nil {

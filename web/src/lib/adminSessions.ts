@@ -57,7 +57,9 @@ export type ApiAdminSession = {
   /** A YouTube song played in passing (no item, no session): its artist and picture. */
   artist?: string
   image?: string
-  episode?: { season: number; number: number; title?: string } | null
+  episode?: { season: number; number: number; title?: string; untitled?: boolean } | null
+  /** A work of someone's own library: `title` is the server's « Contenu privé ». */
+  private?: boolean
   network?: 'local' | 'remote'
   source?: { video?: SourceTrack; audio?: SourceTrack }
   tracks?: PlanTrack[]
@@ -148,8 +150,8 @@ export function toSessionView(s: ApiAdminSession): AdminSessionView {
     user: s.account?.display_name || ts.account,
     device: s.device || ts.unknownDevice,
     client: s.client || '',
-    title: s.title || ts.unknownTitle,
-    subtitle: ep ? `${ts.episode(ep.season, ep.number)}${ep.title ? ` · ${ep.title}` : ''}` : s.artist || undefined,
+    title: s.private ? ts.privateContent : s.title || ts.unknownTitle,
+    subtitle: ep ? `${ts.episode(ep.season, ep.number)}${ep.title && !ep.untitled ? ` · ${ep.title}` : ''}` : s.artist || undefined,
     state,
     stateLabel: ts.states[s.state] ?? s.state,
     mode: s.mode,

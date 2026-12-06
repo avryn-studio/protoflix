@@ -16,9 +16,7 @@ const kindIcon: Record<NotificationKind, LucideIcon> = {
   storage: HardDrive,
 }
 
-/** "Il y a…" means today; anything else is earlier. */
-// i18n-ignore: the demo's notification times, in French
-const isToday = (n: Notification) => n.time.startsWith('Il y a')
+const isToday = (n: Notification) => n.today
 
 type Props = {
   items: Notification[]

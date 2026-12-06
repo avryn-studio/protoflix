@@ -4318,8 +4318,15 @@ paths:
                         client: { type: string }
                         item_id: { $ref: '#/components/schemas/Id' }
                         title: { type: string, description: 'Le film, ou la série pour un épisode' }
+                        private: { type: boolean, description: "Œuvre de la bibliothèque à soi d'un compte : `title` vaut « Contenu privé », que le client dit dans sa langue." }
                         parent_id: { $ref: '#/components/schemas/Id' }
-                        episode: { type: [object, 'null'] }
+                        episode:
+                          type: [object, 'null']
+                          properties:
+                            season: { type: integer }
+                            number: { type: integer }
+                            title: { type: string }
+                            untitled: { type: boolean, description: 'Épisode sans nom : `title` est « Épisode N », que le client dit dans sa langue.' }
                         mode: { enum: [direct_play, remux, transcode] }
                         video_kept:
                           type: [boolean, 'null']
@@ -6464,6 +6471,7 @@ components:
           properties:
             id: { $ref: '#/components/schemas/Id' }
             name: { type: string }
+            various: { type: boolean, description: "L'artiste des compilations : `name` vaut « Artistes variés », que le client dit dans sa langue." }
           required: [id, name]
         year: { type: integer }
         genres: { type: array, items: { type: string } }
@@ -6554,6 +6562,7 @@ components:
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
+        various: { type: boolean, description: "L'artiste des compilations : `name` vaut « Artistes variés », que le client dit dans sa langue." }
         album_count: { type: integer }
         cover_url: { type: string }
       required: [id, name, album_count]
@@ -6869,6 +6878,7 @@ components:
         title: { type: string }
         year: { type: integer }
         index_number: { type: integer, description: Numéro de saison ou d'épisode }
+        untitled: { type: boolean, description: "Saison ou épisode sans nom (ni fichier ni fournisseur) : `title` est le nom de remplacement du serveur (« Saison 2 », « Épisode 3 »), que le client remplace par le sien, dans sa langue, d'après `index_number`." }
         genres: { type: array, items: { type: string } }
         duration_ms: { type: integer }
         child_count: { type: integer, description: Saisons ou épisodes }
@@ -7283,6 +7293,7 @@ components:
             client: { type: string }
             item_id: { type: string, description: "L'œuvre lue. Vide pour un titre YouTube de passage (ADR 0051) : il n'est dans aucune bibliothèque, n'a pas de session et ne dit pas sa position ; elle est estimée depuis son début, et il disparaît à sa fin, au titre suivant ou à la session suivante de l'appareil." }
             title: { type: string, description: 'Titre de l''œuvre : la série pour un épisode' }
+            private: { type: boolean, description: "Œuvre de la bibliothèque à soi d'un compte : `title` vaut « Contenu privé », que le client dit dans sa langue." }
             artist: { type: string, description: "Titre de passage : son artiste" }
             image: { type: string, description: "Titre de passage : l'adresse de son image (YouTube)" }
             parent_id: { $ref: '#/components/schemas/Id', description: 'Épisode : la série (pas la saison). Absent pour un film' }
@@ -7292,6 +7303,7 @@ components:
                 season: { type: integer }
                 number: { type: integer }
                 title: { type: string }
+                untitled: { type: boolean, description: 'Épisode sans nom : `title` est « Épisode N », que le client dit dans sa langue.' }
             network: { enum: [local, remote] }
             source:
               type: object

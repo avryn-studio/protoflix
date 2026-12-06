@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // Where a linked server never is: this machine (unless allowed), link-local
@@ -58,7 +59,9 @@ func TestAddressGuards(t *testing.T) {
 // are not.
 func TestPerAddressLimit(t *testing.T) {
 	served := 0
-	h := PerAddressLimit(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { served++ }), func(r *http.Request) string { return r.Header.Get("X-Test") })
+	stopped := time.Now()
+	h := perAddressLimit(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { served++ }), func(r *http.Request) string { return r.Header.Get("X-Test") },
+		func() time.Time { return stopped })
 	refused := 0
 	for range perAddressBurst + 50 {
 		r := httptest.NewRequest("GET", "/api/v1/federation/peer/catalog", nil)

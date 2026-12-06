@@ -12,7 +12,7 @@ import type { Album } from '../../data/music'
 import { useResource, useResourceIf } from '../../api/store'
 import { downloadsResource } from '../../api/resources/downloads'
 import { useOnServer } from '../../lib/library'
-import { musicAlbumResource, musicAlbumsResource, musicArtistsResource, musicRecentResource, toAlbum } from '../../lib/music'
+import { musicAlbumResource, musicAlbumsResource, musicArtistsResource, musicRecentResource, artistName, toAlbum } from '../../lib/music'
 import { albumLength, trackCount } from '../../lib/musicFormat'
 import { useAmbient } from '../../lib/ambient'
 import { usePlayer } from '../../lib/player'
@@ -182,7 +182,7 @@ function ServerMusicPage() {
   const covers = new Map(list.map((a) => [a.artistId, a]))
   const shelf: ArtistItem[] = (artists?.items ?? [])
     .filter((ar) => covers.has(ar.id))
-    .map((ar) => ({ key: ar.id, name: ar.name, detail: t.catalog.music.albums(ar.album_count), cover: covers.get(ar.id)! }))
+    .map((ar) => ({ key: ar.id, name: artistName(ar), detail: t.catalog.music.albums(ar.album_count), cover: covers.get(ar.id)! }))
   const tracks = list.reduce((n, a) => n + trackCount(a), 0)
   return (
     <Library

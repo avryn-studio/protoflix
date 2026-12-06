@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/sqlitedb"
 	"protoflix/server/internal/transcoding"
 
 	_ "modernc.org/sqlite"
@@ -74,7 +75,7 @@ func TestReverseConnection(t *testing.T) {
 	}
 	blink := blinks[0].ID
 	// What Alice's server gave as its address leads nowhere from Bruno's.
-	db, err := sql.Open("sqlite", filepath.Join(b.dir, "protoflix.db"))
+	db, err := sql.Open(sqlitedb.DriverName, sqlitedb.DSN(filepath.Join(b.dir, "protoflix.db"), false, 5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,11 +85,16 @@ func TestReverseConnection(t *testing.T) {
 	}
 
 	// Alice's film has a chapter and an opening to skip: they come along.
-	adb, err := sql.Open("sqlite", filepath.Join(a.dir, "protoflix.db"))
+	adb, err := sql.Open(sqlitedb.DriverName, sqlitedb.DSN(filepath.Join(a.dir, "protoflix.db"), false, 5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer adb.Close()
+	// Once its analysis is written: it replaces the file's chapters (none in the clip).
+	waitFor(t, "the film of A analysed", 60*time.Second, func() bool {
+		var n int
+		return adb.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM media_analyses`).Scan(&n) == nil && n == 1
+	})
 	for _, q := range []string{
 		`DELETE FROM media_chapters`,
 		`INSERT INTO media_chapters (file_id, position, start_ms, end_ms, title) SELECT id, 0, 0, 3000, 'Début' FROM media_files`,

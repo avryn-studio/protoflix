@@ -1,5 +1,6 @@
 package dev.protoflix.mobile.screens
 
+import dev.protoflix.mobile.ui.shownTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -297,7 +298,7 @@ private fun Entry(h: HistoryEntry, day: Day, modifier: Modifier) {
             T(name, Type.Label, maxLines = 2)
             val s = h.season_number
             val e = it.index_number
-            if (episode && s != null && e != null) T(stringResource(Res.string.history_episode, s, e, it.title), Type.Small, Tok.TextSecondary, maxLines = 1)
+            if (episode && s != null && e != null) T(stringResource(Res.string.history_episode, s, e, it.shownTitle()), Type.Small, Tok.TextSecondary, maxLines = 1)
             Spacer(Modifier.height(Tok.Sp1))
             FlowRow(verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

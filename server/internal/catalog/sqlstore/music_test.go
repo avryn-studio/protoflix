@@ -125,13 +125,13 @@ func TestMusicFromTagsAndPaths(t *testing.T) {
 		t.Fatalf("albums: %+v", page.Items)
 	}
 	mez := byTitle["Mezzanine"]
-	if mez.Artist.Name != "Massive Attack" || mez.TrackCount != 2 || mez.Year == nil || *mez.Year != 1998 {
+	if mez.Artist.Name != "Massive Attack" || mez.Artist.Various || mez.TrackCount != 2 || mez.Year == nil || *mez.Year != 1998 {
 		t.Fatalf("tags over folders: %+v", mez)
 	}
 	if strings.Join(mez.Genres, ",") != "Trip-hop,Electronic" {
 		t.Fatalf("genres: %v", mez.Genres)
 	}
-	if byTitle["Été 2000"].Artist.Name != catalog.VariousArtists || byTitle["Été 2000"].TrackCount != 2 || !byTitle["Été 2000"].Compilation {
+	if byTitle["Été 2000"].Artist.Name != catalog.VariousArtists || !byTitle["Été 2000"].Artist.Various || byTitle["Été 2000"].TrackCount != 2 || !byTitle["Été 2000"].Compilation {
 		t.Fatalf("compilation: %+v", byTitle["Été 2000"])
 	}
 	if byTitle["Faux"].TrackCount != 2 {

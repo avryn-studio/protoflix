@@ -821,6 +821,9 @@ func (c *demuxConn) ReadFrom(b []byte) (int, net.Addr, error) {
 // the stream's contexts; a read woken because its deadline changed is read
 // again, or ends as a timeout when the new deadline has passed (net/http
 // aborts a pending read so, and takes any other error for a closed client).
+// The stream's read context may not change during a read (net/http sets the
+// deadline from another goroutine): a new one waits in rnext, and the read
+// takes it before reading again.
 type streamConn struct {
 	st *quic.Stream
 	qc *quic.Conn
@@ -829,7 +832,9 @@ type streamConn struct {
 	rcancel  context.CancelFunc
 	wcancel  context.CancelFunc
 	rdl, wdl time.Time
-	rgen     int // read deadlines set so far
+	rgen     int             // read deadlines set so far
+	reading  bool            // a Read is in the stream's Read
+	rnext    context.Context // the read context to set before the next one
 }
 
 func newStreamConn(st *quic.Stream, qc *quic.Conn) *streamConn {
@@ -840,14 +845,20 @@ func (c *streamConn) Read(b []byte) (int, error) {
 	for {
 		c.mu.Lock()
 		gen := c.rgen
+		if c.rnext != nil {
+			c.st.SetReadContext(c.rnext)
+			c.rnext = nil
+		}
+		c.reading = true
 		c.mu.Unlock()
 		n, err := c.st.Read(b)
+		c.mu.Lock()
+		c.reading = false
+		changed, dl := c.rgen != gen, c.rdl
+		c.mu.Unlock()
 		if err == nil || n > 0 {
 			return n, err
 		}
-		c.mu.Lock()
-		changed, dl := c.rgen != gen, c.rdl
-		c.mu.Unlock()
 		past := !dl.IsZero() && !time.Now().Before(dl)
 		if errors.Is(err, context.DeadlineExceeded) || (changed && past) {
 			return 0, os.ErrDeadlineExceeded
@@ -904,8 +915,13 @@ func deadlineCtx(t time.Time) (context.Context, context.CancelFunc) {
 
 func (c *streamConn) SetReadDeadline(t time.Time) error {
 	ctx, cancel := deadlineCtx(t)
-	c.st.SetReadContext(ctx)
 	c.mu.Lock()
+	if c.reading {
+		c.rnext = ctx
+	} else {
+		c.st.SetReadContext(ctx)
+		c.rnext = nil
+	}
 	old := c.rcancel
 	c.rcancel, c.rdl = cancel, t
 	c.rgen++

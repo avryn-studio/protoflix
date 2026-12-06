@@ -8,52 +8,70 @@ import type * as Demo from '../titles'
 import type { Season, TitleDetail, Trailer } from '../titles'
 import { browseItems, featured } from './mock'
 import type { MediaSummary } from '../types'
+import { compareText, formatBytes, formatRuntime, languageName, t } from '../../i18n'
+import { perLocale, say } from '../localized'
 
 const base = import.meta.env.BASE_URL
 
-const licence = (v: string) => ({ role: 'Licence', names: [`Creative Commons Attribution ${v}`, '© Blender Foundation'] })
+const licence = (v: string) => ({ role: say('Licence', 'License'), names: [`Creative Commons Attribution ${v}`, '© Blender Foundation'] })
 
-const credits: Record<string, TitleDetail['credits']> = {
-  m_sintel: [
-    { role: 'Réalisation', names: ['Colin Levy'] },
-    { role: 'Voix', names: ['Halina Reijn', 'Thom Hoffman'] },
-    { role: 'Musique', names: ['Jan Morgenstern'] },
-    licence('3.0'),
-  ],
-  m_tos: [
-    { role: 'Réalisation', names: ['Ian Hubert'] },
-    { role: 'Avec', names: ['Derek de Lint', 'Sergio Hasselbaink', 'Vanja Rukavina', 'Denise Rebergen'] },
-    licence('3.0'),
-  ],
-  m_bbb: [
-    { role: 'Réalisation', names: ['Sacha Goedegebure'] },
-    { role: 'Musique', names: ['Jan Morgenstern'] },
-    licence('3.0'),
-  ],
-  m_ed: [
-    { role: 'Réalisation', names: ['Bassam Kurdali'] },
-    { role: 'Voix', names: ['Tygo Gernandt', 'Cas Jansen'] },
-    { role: 'Musique', names: ['Jan Morgenstern'] },
-    licence('2.5'),
-  ],
-  m_caminandes: [{ role: 'Création', names: ['Pablo Vazquez'] }, licence('3.0')],
-}
+/* The roles as the films' credits give them; directing and creating as a server's credits say them. */
+const credits = perLocale((): Record<string, TitleDetail['credits']> => {
+  const roles = t.title.person.roles
+  const voices = say('Voix', 'Voices')
+  const music = say('Musique', 'Music')
+  return {
+    m_sintel: [
+      { role: roles.director, names: ['Colin Levy'] },
+      { role: voices, names: ['Halina Reijn', 'Thom Hoffman'] },
+      { role: music, names: ['Jan Morgenstern'] },
+      licence('3.0'),
+    ],
+    m_tos: [
+      { role: roles.director, names: ['Ian Hubert'] },
+      { role: say('Avec', 'Starring'), names: ['Derek de Lint', 'Sergio Hasselbaink', 'Vanja Rukavina', 'Denise Rebergen'] },
+      licence('3.0'),
+    ],
+    m_bbb: [
+      { role: roles.director, names: ['Sacha Goedegebure'] },
+      { role: music, names: ['Jan Morgenstern'] },
+      licence('3.0'),
+    ],
+    m_ed: [
+      { role: roles.director, names: ['Bassam Kurdali'] },
+      { role: voices, names: ['Tygo Gernandt', 'Cas Jansen'] },
+      { role: music, names: ['Jan Morgenstern'] },
+      licence('2.5'),
+    ],
+    m_caminandes: [{ role: roles.creator, names: ['Pablo Vazquez'] }, licence('3.0')],
+  }
+})
 
-/* What ffprobe read from each published file. */
-const files: Record<string, TitleDetail['file']> = {
-  m_sintel: {
-    container: 'Matroska (MKV)',
-    size: '1,18 Go',
-    video: '1080p · H.264',
-    dimensions: '1920 × 818',
-    audio: ['Anglais · AC-3 5.1'],
-    subtitles: ['Allemand', 'Anglais', 'Espagnol', 'Français', 'Italien', 'Néerlandais', 'Polonais', 'Portugais', 'Russe', 'Vietnamien'],
-  },
-  m_tos: { container: 'QuickTime (MOV)', size: '584 Mo', video: '1080p · H.264', dimensions: '1920 × 800', audio: ['Anglais · MP3 stéréo'], subtitles: [] },
-  m_bbb: { container: 'QuickTime (MOV)', size: '725 Mo', video: '1080p · H.264', dimensions: '1920 × 1080', audio: ['Sans dialogue · AAC 5.1'], subtitles: [] },
-  m_ed: { container: 'QuickTime (MOV)', size: '327 Mo', video: '576p · H.264', dimensions: '1024 × 576', audio: ['Anglais · AAC stéréo'], subtitles: [] },
-  m_caminandes: { container: 'MP4', size: '126 Mo', video: '1080p · H.264', dimensions: '1920 × 1080', audio: ['Sans dialogue · AAC stéréo'], subtitles: [] },
-}
+/*
+ * What ffprobe read from each published file, labelled as a server's files
+ * are (lib/library.ts): the language in words, the channels as 2.0 or 5.1,
+ * the size in the interface's units. The films without speech have an
+ * untagged track: their label says why there is no language.
+ */
+const files = perLocale((): Record<string, TitleDetail['file']> => {
+  const english = languageName('eng')
+  const noDialogue = say('Sans dialogue', 'No dialogue')
+  const sintelSubs = ['ger', 'eng', 'spa', 'fre', 'ita', 'dut', 'pol', 'por', 'rus', 'vie'].map((l) => languageName(l)).sort(compareText)
+  return {
+    m_sintel: {
+      container: 'Matroska (MKV)',
+      size: formatBytes(1.18e9),
+      video: '1080p · H.264',
+      dimensions: '1920 × 818',
+      audio: [`${english} · AC-3 5.1`],
+      subtitles: sintelSubs,
+    },
+    m_tos: { container: 'QuickTime (MOV)', size: formatBytes(584e6), video: '1080p · H.264', dimensions: '1920 × 800', audio: [`${english} · MP3 2.0`], subtitles: [] },
+    m_bbb: { container: 'QuickTime (MOV)', size: formatBytes(725e6), video: '1080p · H.264', dimensions: '1920 × 1080', audio: [`${noDialogue} · AAC 5.1`], subtitles: [] },
+    m_ed: { container: 'QuickTime (MOV)', size: formatBytes(327e6), video: '576p · H.264', dimensions: '1024 × 576', audio: [`${english} · AAC 2.0`], subtitles: [] },
+    m_caminandes: { container: 'MP4', size: formatBytes(126e6), video: '1080p · H.264', dimensions: '1920 × 1080', audio: [`${noDialogue} · AAC 2.0`], subtitles: [] },
+  }
+})
 
 /* The teasers the Blender Foundation published next to two films: local trailers, played by ProtoFlix itself. */
 const teaser = (id: string, title: string): Trailer => ({
@@ -71,9 +89,9 @@ const trailers: Record<string, Trailer[]> = {
 }
 
 /* Caminandes: the library holds its second episode only, and says so. */
-const seasons: Record<string, Season[]> = {
-  m_caminandes: [{ n: 1, episodes: [{ n: 2, title: 'Gran Dillama', runtime: '2 min', progress: 0.3, focusX: 0.5, still: `${base}open/caminandes-still-800.webp` }] }],
-}
+const seasons = perLocale((): Record<string, Season[]> => ({
+  m_caminandes: [{ n: 1, episodes: [{ n: 2, title: 'Gran Dillama', runtime: formatRuntime(2 * 60_000), progress: 0.3, focusX: 0.5, still: `${base}open/caminandes-still-800.webp` }] }],
+}))
 
 const detail = (f: MediaSummary): TitleDetail => ({
   id: f.id,

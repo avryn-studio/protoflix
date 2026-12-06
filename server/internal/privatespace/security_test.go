@@ -426,7 +426,7 @@ func TestNobodyElseReadsASpace(t *testing.T) {
 	if err != nil || len(live) != 1 {
 		t.Fatalf("live: %+v, %v", live, err)
 	}
-	if live[0].Title != playback.PrivateContentTitle || live[0].Episode != nil {
+	if live[0].Title != playback.PrivateContentTitle || !live[0].Private || live[0].Episode != nil {
 		t.Fatalf("title shown: %+v", live[0].Title)
 	}
 }

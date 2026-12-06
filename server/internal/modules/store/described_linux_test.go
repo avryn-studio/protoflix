@@ -38,7 +38,9 @@ func TestDescribedModuleFromTheRepositoryRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	settings := map[string]json.RawMessage{"feed_url": json.RawMessage(`"` + feed.URL + `"`), "count": json.RawMessage(`5`)}
+	// The test feed is on this machine: on the administrator's word only.
+	settings := map[string]json.RawMessage{"feed_url": json.RawMessage(`"` + feed.URL + `"`), "count": json.RawMessage(`5`),
+		external.LocalNetworkKey: json.RawMessage(`true`)}
 	on := true
 	if _, err := w.cat.Update(ctx, d.ID, &on, settings, nil); err != nil {
 		t.Fatal(err)

@@ -88,7 +88,8 @@ func TestDescribedModuleRunsConfined(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	rss.Configure(ctx, true, map[string]any{"feed_url": srv.URL + "/feed", "count": 10.0})
+	// The test feed is on this machine: on the administrator's word only (LocalNetworkKey).
+	rss.Configure(ctx, true, map[string]any{"feed_url": srv.URL + "/feed", "count": 10.0, LocalNetworkKey: true})
 	waitUntil(t, "the module is ready", func() bool { return rss.Check(ctx) == nil })
 	raw, err := rss.Render(ctx, surfaces.Request{Surface: "row", Subject: "Zm9vYmFyYmF6cXV4", Locale: "fr"})
 	if err != nil {
@@ -98,7 +99,7 @@ func TestDescribedModuleRunsConfined(t *testing.T) {
 		t.Errorf("row %s", raw)
 	}
 	// Another address than the one set is refused by the broker: the row says so.
-	rss.Configure(ctx, true, map[string]any{"feed_url": "http://127.0.0.1:1/feed", "count": 10.0})
+	rss.Configure(ctx, true, map[string]any{"feed_url": "http://127.0.0.1:1/feed", "count": 10.0, LocalNetworkKey: true})
 	waitUntil(t, "the new address is taken", func() bool {
 		raw, err = rss.Render(ctx, surfaces.Request{Surface: "row", Subject: "Zm9vYmFyYmF6cXV4", Locale: "en"})
 		return err == nil && strings.Contains(string(raw), "The feed does not answer")

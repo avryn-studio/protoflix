@@ -292,6 +292,9 @@ type AudioFormat struct {
 type ArtistRef struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Various: the artist of compilations, Name VariousArtists; clients
+	// say it in their language.
+	Various bool `json:"various,omitempty"`
 }
 
 // AlbumSummary is an album in a list.
@@ -330,8 +333,10 @@ type AlbumDetail struct {
 
 // ArtistView is an artist in a list.
 type ArtistView struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Various: the artist of compilations (see ArtistRef).
+	Various    bool   `json:"various,omitempty"`
 	AlbumCount int    `json:"album_count"`
 	CoverURL   string `json:"cover_url,omitempty"`
 }
@@ -476,7 +481,7 @@ func (s *Service) albumSummaries(ctx context.Context, rows []AlbumRow) ([]AlbumS
 
 func albumSummary(r AlbumRow, tracks []TrackRow) AlbumSummary {
 	enc := id.Encode(id.Item, r.ID)
-	a := AlbumSummary{ID: enc, Title: r.Title, Artist: ArtistRef{ID: id.Encode(id.Artist, r.ArtistID), Name: r.ArtistName},
+	a := AlbumSummary{ID: enc, Title: r.Title, Artist: ArtistRef{ID: id.Encode(id.Artist, r.ArtistID), Name: r.ArtistName, Various: r.ArtistName == VariousArtists},
 		Year: r.Year, Genres: r.Genres, Compilation: r.Compilation, TrackCount: len(tracks),
 		CoverURL: "/api/v1/music/albums/" + enc + "/cover", AddedAt: r.AddedAt}
 	if a.Genres == nil {
@@ -555,7 +560,7 @@ func (s *Service) AlbumOf(ctx context.Context, p identity.Principal, albumID id.
 }
 
 func artistView(a ArtistRow) ArtistView {
-	v := ArtistView{ID: id.Encode(id.Artist, a.ID), Name: a.Name, AlbumCount: a.Albums}
+	v := ArtistView{ID: id.Encode(id.Artist, a.ID), Name: a.Name, Various: a.Name == VariousArtists, AlbumCount: a.Albums}
 	if a.Cover != nil {
 		v.CoverURL = "/api/v1/music/albums/" + id.Encode(id.Item, *a.Cover) + "/cover"
 	}

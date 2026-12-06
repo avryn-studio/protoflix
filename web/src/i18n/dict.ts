@@ -58,5 +58,8 @@ export const t: Dict = new Proxy({} as Dict, {
   },
 })
 
+/** The language `t` reads now: the one shown, or French while its dictionary is still on its way. */
+export const textLocale = (): Locale => (dictionaries[getLocale()] ? getLocale() : 'fr')
+
 /** One language's text, whatever is shown, once loaded (French until then). */
 export const dictionary = (l: Locale): Dict => dictionaries[l] ?? (fr as Dict)

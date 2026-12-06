@@ -104,6 +104,7 @@ const catalog: typeof fr = {
     series: (n: number) => count('en', n, 'series', 'series'),
     end: 'In your libraries',
     liveChannels: 'Live channels',
+    channels: (n: number) => count('en', n, 'live channel', 'live channels'),
     hero: {
       carousel: 'carousel',
       featured: 'Featured',
@@ -133,6 +134,7 @@ const catalog: typeof fr = {
   },
   music: {
     title: 'Music',
+    variousArtists: 'Various artists',
     notYet: 'Music is coming later to ProtoFlix: this server can’t play albums yet. Films and series are available now.',
     albumNotFound: 'Album not found',
     backToMusic: 'Back to music',
@@ -370,6 +372,9 @@ const catalog: typeof fr = {
     seasons: (n: number) => count('en', n, 'season', 'seasons'),
     resume: 'Resume',
     episode: (season: number, episode: number, title: string) => `S${season} · E${episode} · ${title}`,
+    episodeOnly: (season: number, episode: number) => `S${season} · E${episode}`,
+    episodeName: (n: number) => `Episode ${n}`,
+    seasonName: (n: number) => (n === 0 ? 'Specials' : `Season ${n}`),
     channels: (n: number) => `${n} channels`,
     mp4Text: 'MP4 text',
     forced: 'forced',

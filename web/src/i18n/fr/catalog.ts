@@ -113,6 +113,8 @@ const catalog = {
     films: (n: number) => count('fr', n, 'film', 'films'),
     series: (n: number) => count('fr', n, 'série', 'séries'),
     liveChannels: 'Chaînes en direct',
+    /** « 8 chaînes en direct » (the demo's TV tile). */
+    channels: (n: number) => count('fr', n, 'chaîne en direct', 'chaînes en direct'),
     /** The home's last line: what the libraries hold. */
     end: 'Dans vos bibliothèques',
     hero: {
@@ -145,6 +147,8 @@ const catalog = {
   /** Music (MusicPage, AlbumPage). */
   music: {
     title: 'Musique',
+    /** The artist of compilations. */
+    variousArtists: 'Artistes variés',
     notYet: 'La musique arrive plus tard sur ProtoFlix : ce serveur ne lit pas encore d’albums. Films et séries sont disponibles dès maintenant.',
     albumNotFound: 'Album introuvable',
     backToMusic: 'Retour à la musique',
@@ -386,6 +390,11 @@ const catalog = {
     resume: 'Reprendre',
     /** « S2 · Ép. 4 · Le Retour ». */
     episode: (season: number, episode: number, title: string) => `S${season} · Ép. ${episode} · ${title}`,
+    /** « S2 · Ép. 4 », for an episode nothing named. */
+    episodeOnly: (season: number, episode: number) => `S${season} · Ép. ${episode}`,
+    /** An episode nothing named, in a list of its season. */
+    episodeName: (n: number) => `Épisode ${n}`,
+    seasonName: (n: number) => (n === 0 ? 'Épisodes spéciaux' : `Saison ${n}`),
     channels: (n: number) => `${n} canaux`,
     mp4Text: 'MP4 texte',
     forced: 'forcés',

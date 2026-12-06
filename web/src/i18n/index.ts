@@ -5,7 +5,7 @@
  * formatters below, in the same language.
  */
 
-export { t, dictionary, loadLocale, loadConsoleText, setLocale, type Dict } from './dict'
+export { t, dictionary, textLocale, loadLocale, loadConsoleText, setLocale, type Dict } from './dict'
 export { getLocale, useLocale, resolveLocale, supported, onLocale, LOCALES, localeNames, type Locale } from './locale'
 export * from './format'
 export { languageName, normLanguage, sameLanguage, commonLanguages } from './languages'

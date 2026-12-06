@@ -41,7 +41,7 @@ func (q *Queries) DeleteTVSource(ctx context.Context, db DBTX, id []byte) error 
 
 const getFreeboxSource = `-- name: GetFreeboxSource :one
 
-SELECT id, kind, name, url, allow_local, host, model, box_uid, state, scope, epg, pvr, xmltv_url, max_streams, app_token_sealed, last_sync_at, last_guide_at, last_error, created_at, updated_at FROM tv_sources WHERE kind = 'freebox'
+SELECT id, kind, name, url, allow_local, host, model, box_uid, state, scope, epg, pvr, xmltv_url, max_streams, app_token_sealed, last_sync_at, last_guide_at, last_error, created_at, updated_at, url_sealed, xmltv_url_sealed FROM tv_sources WHERE kind = 'freebox'
 `
 
 // ---------- sources ----------
@@ -69,6 +69,8 @@ func (q *Queries) GetFreeboxSource(ctx context.Context, db DBTX) (TvSource, erro
 		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UrlSealed,
+		&i.XmltvUrlSealed,
 	)
 	return i, err
 }
@@ -117,7 +119,7 @@ func (q *Queries) GetTVProgramme(ctx context.Context, db DBTX, id []byte) (TvPro
 }
 
 const getTVSource = `-- name: GetTVSource :one
-SELECT id, kind, name, url, allow_local, host, model, box_uid, state, scope, epg, pvr, xmltv_url, max_streams, app_token_sealed, last_sync_at, last_guide_at, last_error, created_at, updated_at FROM tv_sources WHERE id = ?
+SELECT id, kind, name, url, allow_local, host, model, box_uid, state, scope, epg, pvr, xmltv_url, max_streams, app_token_sealed, last_sync_at, last_guide_at, last_error, created_at, updated_at, url_sealed, xmltv_url_sealed FROM tv_sources WHERE id = ?
 `
 
 func (q *Queries) GetTVSource(ctx context.Context, db DBTX, id []byte) (TvSource, error) {
@@ -144,6 +146,8 @@ func (q *Queries) GetTVSource(ctx context.Context, db DBTX, id []byte) (TvSource
 		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UrlSealed,
+		&i.XmltvUrlSealed,
 	)
 	return i, err
 }
@@ -293,7 +297,7 @@ func (q *Queries) ListTVProgrammes(ctx context.Context, db DBTX, arg ListTVProgr
 }
 
 const listTVSources = `-- name: ListTVSources :many
-SELECT id, kind, name, url, allow_local, host, model, box_uid, state, scope, epg, pvr, xmltv_url, max_streams, app_token_sealed, last_sync_at, last_guide_at, last_error, created_at, updated_at FROM tv_sources ORDER BY created_at, id
+SELECT id, kind, name, url, allow_local, host, model, box_uid, state, scope, epg, pvr, xmltv_url, max_streams, app_token_sealed, last_sync_at, last_guide_at, last_error, created_at, updated_at, url_sealed, xmltv_url_sealed FROM tv_sources ORDER BY created_at, id
 `
 
 func (q *Queries) ListTVSources(ctx context.Context, db DBTX) ([]TvSource, error) {
@@ -326,6 +330,8 @@ func (q *Queries) ListTVSources(ctx context.Context, db DBTX) ([]TvSource, error
 			&i.LastError,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.UrlSealed,
+			&i.XmltvUrlSealed,
 		); err != nil {
 			return nil, err
 		}

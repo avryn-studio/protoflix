@@ -25,6 +25,7 @@ type LiveRecord struct {
 	AccountName    string
 	Device, Client string
 	Title          string // of the work: the series for an episode
+	Private        bool   // of someone's own library: Title is PrivateContentTitle
 	ParentID       *id.ID // the series, for an episode
 	Episode        *EpisodeRef
 	Streams        map[int]SourceTrack // of the file, by stream number
@@ -35,6 +36,9 @@ type EpisodeRef struct {
 	Season int    `json:"season,omitempty"`
 	Number int    `json:"number"`
 	Title  string `json:"title"`
+	// Untitled: Title is the server's stand-in ("Épisode 3"); clients name
+	// it in their language.
+	Untitled bool `json:"untitled,omitempty"`
 }
 
 // SourceTrack describes a track of the file being read.
@@ -72,6 +76,9 @@ type AdminSession struct {
 	Client  string       `json:"client"`
 	ItemID  string       `json:"item_id"`
 	Title   string       `json:"title"`
+	// Private: a work of someone's own library; Title is "Contenu privé",
+	// which clients say in their language.
+	Private bool `json:"private,omitempty"`
 	// Artist and Image: a song played outside any session (Listen), which
 	// has no item; empty otherwise.
 	Artist         string      `json:"artist,omitempty"`
@@ -228,7 +235,7 @@ func (s *Service) liveSessions(ctx context.Context) ([]AdminSession, error) {
 	out := make([]AdminSession, 0, len(recs))
 	for _, r := range recs {
 		a := AdminSession{View: s.buildView(r.Record, false), Account: AdminAccount{ID: id.Encode(id.Account, r.AccountID), DisplayName: r.AccountName},
-			Device: r.Device, Client: r.Client, ItemID: id.Encode(id.Item, r.ItemID), Title: r.Title, Episode: r.Episode, Network: r.Network,
+			Device: r.Device, Client: r.Client, ItemID: id.Encode(id.Item, r.ItemID), Title: r.Title, Private: r.Private, Episode: r.Episode, Network: r.Network,
 			Tracks: r.Plan.Tracks, StartedAt: r.StartedAt, LastActivityAt: r.LastActivity}
 		if r.ParentID != nil {
 			a.ParentID = id.Encode(id.Item, *r.ParentID)

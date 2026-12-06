@@ -27,7 +27,9 @@ func TestLimitKey(t *testing.T) {
 // senders at once share one bucket rather than make the others start again
 // (security review, R4).
 func TestPerAddressLimitIPv6AndOverflow(t *testing.T) {
-	h := PerAddressLimit(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), func(r *http.Request) string { return r.Header.Get("X-Test") })
+	stopped := time.Now()
+	h := perAddressLimit(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), func(r *http.Request) string { return r.Header.Get("X-Test") },
+		func() time.Time { return stopped })
 	send := func(addr string) int {
 		r := httptest.NewRequest("GET", "/api/v1/federation/peer/catalog", nil)
 		r.Header.Set("X-Test", addr)

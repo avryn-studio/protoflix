@@ -96,6 +96,16 @@ type Collection struct {
 	Name         string
 	PosterPath   string
 	BackdropPath string
+	PartsAt      sql.NullInt64
+}
+
+type CollectionPart struct {
+	CollectionID []byte
+	ExternalID   string
+	Title        string
+	Year         sql.NullInt64
+	PosterPath   string
+	Position     int64
 }
 
 type DebridAccount struct {
@@ -205,6 +215,7 @@ type FederationID struct {
 	RemoteID []byte
 	LocalID  []byte
 	Level    string
+	Digest   []byte
 }
 
 type FederationInvite struct {
@@ -581,6 +592,40 @@ type MusicEnrichment struct {
 	CheckedAt int64
 }
 
+type MusicFeedback struct {
+	AccountID []byte
+	Song      string
+	Kind      string
+	Meta      string
+	CreatedAt int64
+}
+
+type MusicPlay struct {
+	ID        int64
+	AccountID []byte
+	Song      string
+	Artist    string
+	PlayedMs  int64
+	Skipped   int64
+	At        int64
+}
+
+type MusicQueue struct {
+	AccountID    []byte
+	DeviceID     []byte
+	Version      int64
+	State        string
+	PositionItem string
+	PositionMs   int64
+	UpdatedAt    int64
+}
+
+type MusicSetting struct {
+	AccountID []byte
+	Settings  string
+	UpdatedAt int64
+}
+
 type MusicTrack struct {
 	ItemID        []byte
 	Disc          int64
@@ -614,12 +659,28 @@ type OfflineCopy struct {
 	ReadyAt   sql.NullInt64
 }
 
+type PasswordProof struct {
+	AccountID []byte
+	DeviceID  []byte
+	At        int64
+}
+
+type PeopleWord struct {
+	PersonID string
+	Name     string
+}
+
 type Person struct {
 	ID         []byte
 	Source     string
 	ExternalID string
 	Name       string
 	PhotoPath  string
+	Biography  string
+	Birthday   string
+	Deathday   string
+	Birthplace string
+	DetailsAt  sql.NullInt64
 }
 
 type PlaybackHealth struct {
@@ -762,6 +823,11 @@ type ScanRun struct {
 	FinishedAt    sql.NullInt64
 }
 
+type SearchKey struct {
+	Rid    int64
+	ItemID []byte
+}
+
 type SearchTrigram struct {
 	ItemID string
 	Titles string
@@ -773,6 +839,15 @@ type SearchWord struct {
 	OriginalTitle string
 	Genres        string
 	Credits       string
+}
+
+type SecondFactor struct {
+	AccountID      []byte
+	SecretSealed   []byte
+	RecoverySealed []byte
+	LastStep       int64
+	EnabledAt      sql.NullInt64
+	CreatedAt      int64
 }
 
 type ServerInstance struct {
@@ -836,6 +911,8 @@ type TvSource struct {
 	LastError      string
 	CreatedAt      int64
 	UpdatedAt      int64
+	UrlSealed      []byte
+	XmltvUrlSealed []byte
 }
 
 type WatchHistory struct {

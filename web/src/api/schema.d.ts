@@ -10307,8 +10307,16 @@ export interface paths {
                                 item_id: components["schemas"]["Id"];
                                 /** @description Le film, ou la série pour un épisode */
                                 title: string;
+                                /** @description Œuvre de la bibliothèque à soi d'un compte : `title` vaut « Contenu privé », que le client dit dans sa langue. */
+                                private?: boolean;
                                 parent_id?: components["schemas"]["Id"];
-                                episode?: Record<string, never> | null;
+                                episode?: {
+                                    season?: number;
+                                    number?: number;
+                                    title?: string;
+                                    /** @description Épisode sans nom : `title` est « Épisode N », que le client dit dans sa langue. */
+                                    untitled?: boolean;
+                                } | null;
                                 /** @enum {unknown} */
                                 mode: "direct_play" | "remux" | "transcode";
                                 /** @description L'image est partie telle que le fichier la tient : avec `mode: transcode`, seul le son a été converti (« Son converti »). Null : pas d'image (musique). Lu dans le plan de la séance, fixe pour elle : vaut aussi pour les lectures déjà terminées. */
@@ -14382,6 +14390,8 @@ export interface components {
             artist: {
                 id: components["schemas"]["Id"];
                 name: string;
+                /** @description L'artiste des compilations : `name` vaut « Artistes variés », que le client dit dans sa langue. */
+                various?: boolean;
             };
             year?: number;
             genres: string[];
@@ -14458,6 +14468,8 @@ export interface components {
         MusicArtist: {
             id: components["schemas"]["Id"];
             name: string;
+            /** @description L'artiste des compilations : `name` vaut « Artistes variés », que le client dit dans sa langue. */
+            various?: boolean;
             album_count: number;
             cover_url?: string;
         };
@@ -14849,6 +14861,8 @@ export interface components {
             year?: number;
             /** @description Numéro de saison ou d'épisode */
             index_number?: number;
+            /** @description Saison ou épisode sans nom (ni fichier ni fournisseur) : `title` est le nom de remplacement du serveur (« Saison 2 », « Épisode 3 »), que le client remplace par le sien, dans sa langue, d'après `index_number`. */
+            untitled?: boolean;
             genres?: string[];
             duration_ms?: number;
             /** @description Saisons ou épisodes */
@@ -15307,6 +15321,8 @@ export interface components {
             item_id?: string;
             /** @description Titre de l'œuvre : la série pour un épisode */
             title?: string;
+            /** @description Œuvre de la bibliothèque à soi d'un compte : `title` vaut « Contenu privé », que le client dit dans sa langue. */
+            private?: boolean;
             /** @description Titre de passage : son artiste */
             artist?: string;
             /** @description Titre de passage : l'adresse de son image (YouTube) */
@@ -15317,6 +15333,8 @@ export interface components {
                 season?: number;
                 number?: number;
                 title?: string;
+                /** @description Épisode sans nom : `title` est « Épisode N », que le client dit dans sa langue. */
+                untitled?: boolean;
             } | null;
             /** @enum {unknown} */
             network?: "local" | "remote";

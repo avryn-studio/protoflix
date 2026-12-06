@@ -8,39 +8,68 @@ import type {
   ResumeEntry,
   ServerHealth,
 } from './types'
+import { formatRelative, formatRuntime, formatUptime, t } from '../i18n'
+import { perLocale, say } from './localized'
 
 export { art } from '../design/scenes'
 import { art } from '../design/scenes'
 
+/*
+ * The development demo's data (synthetic), said in the interface's language
+ * (data/localized.ts): labels a server's data would get from the
+ * dictionaries are built from them here too; the prose is written twice.
+ */
+
+const MIN = 60_000
+/** A moment so many minutes ago, as a server would date it. */
+const ago = (minutes: number) => new Date(Date.now() - minutes * MIN).toISOString()
+const genre = {
+  scifi: () => say('Science-fiction', 'Science fiction'),
+  western: () => 'Western',
+  adventure: () => say('Aventure', 'Adventure'),
+  thriller: () => 'Thriller',
+  drama: () => say('Drame', 'Drama'),
+  animation: () => 'Animation',
+  action: () => 'Action',
+}
+const episode = (season: number, n: number, title: string) => t.catalog.library.episode(season, n, title)
+const ep = (season: number, n: number) => t.player.overlays.episodeShort(season, n)
+/** The French release titles, as a French metadata provider gives them. */
+const dune2 = () => say('Dune : Deuxième partie', 'Dune: Part Two')
+
 /* ---------------- Catalogue ---------------- */
 
-export const featured: MediaSummary[] = [
+export const featured: MediaSummary[] = perLocale(() => [
   {
     id: 'm_mandalorian',
     kind: 'series',
     title: 'The Mandalorian',
     year: 2019,
-    genres: ['Science-fiction', 'Western'],
-    extent: '3 saisons',
-    synopsis:
+    genres: [genre.scifi(), genre.western()],
+    extent: t.catalog.library.seasons(3),
+    synopsis: say(
       "Après la chute de l'Empire, un chasseur de primes solitaire accepte un contrat qui va le lier à un mystérieux enfant que toute la galaxie convoite.",
+      'After the fall of the Empire, a lone bounty hunter takes a contract that binds him to a mysterious child the whole galaxy covets.',
+    ),
     badges: ['4K UHD', 'HDR10', 'Dolby Vision', 'Dolby Atmos'],
     artwork: art.frontier,
     backdrop: 'mandalorian-backdrop',
     logo: 'mandalorian-logo',
     tint: '#56817a',
-    resume: { label: 'S2 Ép. 3', remainingMin: 24, progress: 0.38 },
+    resume: { label: ep(2, 3), remainingMin: 24, progress: 0.38 },
     focusX: 0.6,
   },
   {
     id: 'm_dune2',
     kind: 'movie',
-    title: 'Dune : Deuxième partie',
+    title: dune2(),
     year: 2024,
-    genres: ['Science-fiction', 'Aventure'],
-    extent: '2 h 46 min',
-    synopsis:
+    genres: [genre.scifi(), genre.adventure()],
+    extent: formatRuntime(166 * MIN),
+    synopsis: say(
       'Paul Atréides rejoint les Fremen du désert d’Arrakis et doit choisir entre l’amour et le destin d’un univers qu’il pressent au bord de la guerre sainte.',
+      'Paul Atreides joins the Fremen of Arrakis’ desert and must choose between love and the fate of a universe he senses is on the brink of holy war.',
+    ),
     badges: ['4K UHD', 'Dolby Vision', 'Dolby Atmos'],
     artwork: art.frontierDune,
     backdrop: 'dune2-backdrop',
@@ -53,10 +82,12 @@ export const featured: MediaSummary[] = [
     kind: 'movie',
     title: 'Blade Runner 2049',
     year: 2017,
-    genres: ['Science-fiction', 'Thriller'],
-    extent: '2 h 44 min',
-    synopsis:
+    genres: [genre.scifi(), genre.thriller()],
+    extent: formatRuntime(164 * MIN),
+    synopsis: say(
       'Trente ans après les événements du premier film, un blade runner exhume un secret enfoui capable de faire basculer ce qui reste de la société.',
+      'Thirty years after the events of the first film, a blade runner unearths a buried secret that could topple what is left of society.',
+    ),
     badges: ['4K UHD', 'HDR10', 'Dolby Atmos'],
     artwork: art.nexus,
     backdrop: 'br2049-backdrop',
@@ -69,16 +100,18 @@ export const featured: MediaSummary[] = [
     kind: 'movie',
     title: 'Interstellar',
     year: 2014,
-    genres: ['Science-fiction', 'Drame'],
-    extent: '2 h 49 min',
-    synopsis:
+    genres: [genre.scifi(), genre.drama()],
+    extent: formatRuntime(169 * MIN),
+    synopsis: say(
       'Alors que la Terre se meurt, un ancien pilote franchit un trou de ver avec une poignée d’explorateurs pour trouver un nouveau foyer à l’humanité.',
+      'As Earth is dying, a former pilot crosses a wormhole with a handful of explorers to find humanity a new home.',
+    ),
     badges: ['4K UHD', 'HDR10', '5.1'],
     artwork: art.abysses,
     backdrop: 'interstellar-backdrop',
     logo: 'interstellar-logo',
     tint: '#c27a8c',
-    resume: { label: 'Film', remainingMin: 72, progress: 0.57 },
+    resume: { label: t.catalog.kinds.movie, remainingMin: 72, progress: 0.57 },
     focusX: 0.7,
   },
   {
@@ -86,10 +119,12 @@ export const featured: MediaSummary[] = [
     kind: 'series',
     title: 'Arcane',
     year: 2021,
-    genres: ['Animation', 'Action'],
-    extent: '2 saisons',
-    synopsis:
+    genres: [genre.animation(), genre.action()],
+    extent: t.catalog.library.seasons(2),
+    synopsis: say(
       'Entre la cité brillante de Piltover et les bas-fonds de Zaun, deux sœurs que tout oppose se retrouvent au cœur d’une guerre de technologies et de convictions.',
+      'Between the shining city of Piltover and the underbelly of Zaun, two sisters at odds in everything end up at the heart of a war of technologies and convictions.',
+    ),
     badges: ['4K UHD', 'HDR10', '5.1'],
     artwork: art.arcanis,
     backdrop: 'arcane-backdrop',
@@ -97,14 +132,14 @@ export const featured: MediaSummary[] = [
     tint: '#4475ac',
     focusX: 0.62,
   },
-]
+])
 
-export const resume: ResumeEntry[] = [
+export const resume: ResumeEntry[] = perLocale(() => [
   {
     id: 'r1',
     mediaId: 'm_tlou',
     title: 'The Last of Us',
-    subtitle: 'S1 Ép. 3 · Long, Long Time',
+    subtitle: episode(1, 3, 'Long, Long Time'),
     progress: 0.48,
     remainingMin: 39,
     artwork: art.arcanis,
@@ -114,7 +149,7 @@ export const resume: ResumeEntry[] = [
     id: 'r2',
     mediaId: 'm_severance',
     title: 'Severance',
-    subtitle: 'S1 Ép. 9 · The We We Are',
+    subtitle: episode(1, 9, 'The We We Are'),
     progress: 0.62,
     remainingMin: 16,
     artwork: art.horizon,
@@ -124,7 +159,7 @@ export const resume: ResumeEntry[] = [
     id: 'r3',
     mediaId: 'm_andor',
     title: 'Andor',
-    subtitle: 'S1 Ép. 7 · Announcement',
+    subtitle: episode(1, 7, 'Announcement'),
     progress: 0.3,
     remainingMin: 33,
     artwork: art.nexus,
@@ -133,55 +168,53 @@ export const resume: ResumeEntry[] = [
   {
     id: 'r4',
     mediaId: 'm_foundation',
-    title: 'Fondation',
-    subtitle: "S1 Ép. 1 · The Emperor's Peace",
+    title: say('Fondation', 'Foundation'),
+    subtitle: episode(1, 1, "The Emperor's Peace"),
     progress: 0.2,
     remainingMin: 56,
     artwork: art.solstice,
     still: 'foundation-still',
   },
-]
+])
 
-const browseTitles = [
-  ['Interstellar', 2014, 'interstellar', '4K', 'Science-fiction', '2 h 49'],
-  ['Inception', 2010, 'inception', '4K', 'Science-fiction', '2 h 28'],
-  ['Avatar', 2009, 'avatar', 'HDR', 'Aventure', '2 h 42'],
-  ['Matrix', 1999, 'matrix', '4K', 'Action', '2 h 16'],
-  ['Mad Max : Fury Road', 2015, 'madmax', 'HDR', 'Action', '2 h 00'],
-  ['Avengers : Endgame', 2019, 'endgame', '4K', 'Action', '3 h 01'],
-  ['Les Gardiens de la Galaxie', 2014, 'gotg', undefined, 'Aventure', '2 h 01'],
-  ['Black Panther', 2018, 'blackpanther', 'HDR', 'Action', '2 h 14'],
-  ['Hunger Games', 2012, 'hungergames', undefined, 'Aventure', '2 h 22'],
-  ['Spider-Man : No Way Home', 2021, 'nowayhome', '4K', 'Action', '2 h 28'],
-  ['Iron Man', 2008, 'ironman', undefined, 'Action', '2 h 06'],
-  ['Avengers : Infinity War', 2018, 'infinitywar', '4K', 'Action', '2 h 29'],
-] as const
+type BrowseRow = [title: string, year: number, poster: string, badge: '4K' | 'HDR' | undefined, genre: string, minutes: number]
+const browseTitles = (): BrowseRow[] => [
+  ['Interstellar', 2014, 'interstellar', '4K', genre.scifi(), 169],
+  ['Inception', 2010, 'inception', '4K', genre.scifi(), 148],
+  ['Avatar', 2009, 'avatar', 'HDR', genre.adventure(), 162],
+  ['Matrix', 1999, 'matrix', '4K', genre.action(), 136],
+  [say('Mad Max : Fury Road', 'Mad Max: Fury Road'), 2015, 'madmax', 'HDR', genre.action(), 120],
+  [say('Avengers : Endgame', 'Avengers: Endgame'), 2019, 'endgame', '4K', genre.action(), 181],
+  [say('Les Gardiens de la Galaxie', 'Guardians of the Galaxy'), 2014, 'gotg', undefined, genre.adventure(), 121],
+  ['Black Panther', 2018, 'blackpanther', 'HDR', genre.action(), 134],
+  [say('Hunger Games', 'The Hunger Games'), 2012, 'hungergames', undefined, genre.adventure(), 142],
+  [say('Spider-Man : No Way Home', 'Spider-Man: No Way Home'), 2021, 'nowayhome', '4K', genre.action(), 148],
+  ['Iron Man', 2008, 'ironman', undefined, genre.action(), 126],
+  [say('Avengers : Infinity War', 'Avengers: Infinity War'), 2018, 'infinitywar', '4K', genre.action(), 149],
+]
 
 const browsePool = [art.frontier, art.horizon, art.nexus, art.arcanis, art.abysses, art.solstice, art.frontierDune]
 
-export const browseItems = browseTitles.map(([title, year, poster, badge, genre, runtime], i) => ({
-  id: `b_${i}`,
-  title,
-  year,
-  genre,
-  runtime,
-  poster: `poster-${poster}`,
-  artwork: { ...browsePool[i % browsePool.length], seed: `browse-${i}` } as ArtworkSpec,
-  badge,
-}))
+export const browseItems = perLocale(() =>
+  browseTitles().map(([title, year, poster, badge, genre, minutes], i) => ({
+    id: `b_${i}`,
+    title,
+    year,
+    genre,
+    runtime: formatRuntime(minutes * MIN),
+    poster: `poster-${poster}`,
+    artwork: { ...browsePool[i % browsePool.length], seed: `browse-${i}` } as ArtworkSpec,
+    badge,
+  })),
+)
 
 /**
  * Home category tiles. Counts are synthetic demo values until the library
  * API answers them. Music and live TV are designed in the web client on
  * demo data; their server side does not exist yet (PRODUCT.md).
  */
-export const categories = [
-  { id: 'films', to: '/films', label: 'Films', count: '1 284 films', posters: ['poster-interstellar', 'poster-matrix', 'poster-madmax'] },
-  { id: 'series', to: '/series', label: 'Séries', count: '212 séries', stills: ['severance-still', 'andor-still', 'tlou-still'] },
-  { id: 'tv', to: '/tv', label: 'TV', count: '8 chaînes en direct', channels: true },
-  { id: 'music', to: '/musique', label: 'Musique', count: '12 albums', albums: true },
-] as const satisfies readonly {
-  id: string
+type Category = {
+  id: 'films' | 'series' | 'tv' | 'music'
   to: string
   label: string
   count: string
@@ -189,7 +222,13 @@ export const categories = [
   stills?: readonly string[]
   channels?: boolean
   albums?: boolean
-}[]
+}
+export const categories: readonly Category[] = perLocale(() => [
+  { id: 'films', to: '/films', label: t.catalog.home.category.films, count: t.catalog.home.films(1284), posters: ['poster-interstellar', 'poster-matrix', 'poster-madmax'] },
+  { id: 'series', to: '/series', label: t.catalog.home.category.series, count: t.catalog.home.series(212), stills: ['severance-still', 'andor-still', 'tlou-still'] },
+  { id: 'tv', to: '/tv', label: t.catalog.home.category.tv, count: t.catalog.home.channels(8), channels: true },
+  { id: 'music', to: '/musique', label: t.catalog.home.category.music, count: t.catalog.music.albums(12), albums: true },
+] satisfies Category[])
 
 /* ---------------- Viewer account (synthetic) ---------------- */
 
@@ -201,19 +240,22 @@ export type Notification = {
   title: string
   body: string
   time: string
+  /** Shown under « Today » rather than « Earlier ». */
+  today: boolean
   unread: boolean
   /** Still or poster to show, when the notification is about a title. */
   image?: { name: string; kind: 'still' | 'poster' | 'backdrop' }
   to: string
 }
 
-export const notifications: Notification[] = [
+export const notifications: Notification[] = perLocale(() => [
   {
     id: 'n1',
     kind: 'episode',
-    title: 'Nouvel épisode disponible',
-    body: 'Severance · S2 Ép. 1 est prêt à être regardé.',
-    time: 'Il y a 12 min',
+    title: say('Nouvel épisode disponible', 'New episode available'),
+    body: say(`Severance · ${ep(2, 1)} est prêt à être regardé.`, `Severance · ${ep(2, 1)} is ready to watch.`),
+    time: formatRelative(ago(12)),
+    today: true,
     unread: true,
     image: { name: 'severance-still', kind: 'still' },
     to: '/titre/m_severance',
@@ -221,9 +263,10 @@ export const notifications: Notification[] = [
   {
     id: 'n2',
     kind: 'added',
-    title: 'Ajouté en 4K Dolby Vision',
-    body: 'Dune : Deuxième partie rejoint la bibliothèque Films.',
-    time: 'Il y a 2 h',
+    title: say('Ajouté en 4K Dolby Vision', 'Added in 4K Dolby Vision'),
+    body: say(`${dune2()} rejoint la bibliothèque Films.`, `${dune2()} joins the Movies library.`),
+    time: formatRelative(ago(120)),
+    today: true,
     unread: true,
     image: { name: 'dune2-backdrop', kind: 'backdrop' },
     to: '/titre/m_dune2',
@@ -231,116 +274,119 @@ export const notifications: Notification[] = [
   {
     id: 'n3',
     kind: 'library',
-    title: 'Scan terminé',
-    body: '18 nouveaux titres analysés dans Films. 3 attendent une identification.',
-    time: 'Hier, 04:12',
+    title: say('Scan terminé', 'Scan finished'),
+    body: say('18 nouveaux titres analysés dans Films. 3 attendent une identification.', '18 new titles analyzed in Movies. 3 are waiting to be identified.'),
+    time: formatRelative(ago(26 * 60)),
+    today: false,
     unread: true,
     to: '/admin/bibliotheques',
   },
   {
     id: 'n4',
     kind: 'storage',
-    title: 'Source hors ligne',
-    body: 'NAS bureau injoignable depuis 3 h. Les titres restent au catalogue.',
-    time: 'Hier, 01:40',
+    title: say('Source hors ligne', 'Source offline'),
+    body: say('NAS bureau injoignable depuis 3 h. Les titres restent au catalogue.', 'Office NAS unreachable for 3 h. Its titles stay in the catalog.'),
+    time: formatRelative(ago(29 * 60)),
+    today: false,
     unread: false,
     to: '/admin/serveur',
   },
   {
     id: 'n5',
     kind: 'episode',
-    title: 'Reprise disponible sur ce poste',
-    body: 'Andor · S1 Ép. 7, commencé sur la TV du salon.',
-    time: 'Lun.',
+    title: say('Reprise disponible sur ce poste', 'Pick up where you left off here'),
+    body: say(`Andor · ${ep(1, 7)}, commencé sur la TV du salon.`, `Andor · ${ep(1, 7)}, started on the living room TV.`),
+    time: formatRelative(ago(5 * 24 * 60)),
+    today: false,
     unread: false,
     image: { name: 'andor-still', kind: 'still' },
     to: '/titre/m_andor',
   },
-]
+])
 
 export type Profile = { id: string; name: string; role: string; kids?: boolean; hue: string }
 
-export const profiles: Profile[] = [
-  { id: 'p1', name: 'Camille', role: 'Admin', hue: '#e0645a' },
-  { id: 'p2', name: 'Hugo', role: 'Adulte', hue: '#4f7dff' },
-  { id: 'p3', name: 'Inès', role: 'Adulte', hue: '#17b8a6' },
-  { id: 'p4', name: 'Léo', role: 'Enfant', kids: true, hue: '#f2a93b' },
-]
+export const profiles: Profile[] = perLocale(() => [
+  { id: 'p1', name: 'Camille', role: t.shell.roles.admin, hue: '#e0645a' },
+  { id: 'p2', name: 'Hugo', role: t.shell.roles.adult, hue: '#4f7dff' },
+  { id: 'p3', name: 'Inès', role: t.shell.roles.adult, hue: '#17b8a6' },
+  { id: 'p4', name: 'Léo', role: t.shell.roles.child, kids: true, hue: '#f2a93b' },
+])
 
 /* ---------------- Administration ---------------- */
 
-export const libraries: Library[] = [
+export const libraries: Library[] = perLocale(() => [
   {
     id: 'lib_films',
-    name: 'Films',
+    name: t.catalog.home.category.films,
     kind: 'movies',
     itemCount: 1284,
     fileCount: 1351,
     sizeBytes: 38.2e12,
     sources: [
-      { id: 's1', path: '/mnt/media/films', state: 'online', lastSeen: 'il y a 1 min' },
-      { id: 's2', path: '/mnt/nas-salon/films-4k', state: 'online', lastSeen: 'il y a 1 min' },
+      { id: 's1', path: '/mnt/media/films', state: 'online', lastSeen: formatRelative(ago(1)) },
+      { id: 's2', path: '/mnt/nas-salon/films-4k', state: 'online', lastSeen: formatRelative(ago(1)) },
     ],
-    lastScan: 'Aujourd’hui, 04:00',
+    lastScan: formatRelative(ago(10 * 60)),
     pendingMatches: 7,
   },
   {
     id: 'lib_series',
-    name: 'Séries',
+    name: t.catalog.home.category.series,
     kind: 'series',
     itemCount: 212,
     fileCount: 9874,
     sizeBytes: 51.6e12,
     sources: [
-      { id: 's3', path: '/mnt/media/series', state: 'online', lastSeen: 'il y a 1 min' },
-      { id: 's4', path: '/mnt/nas-bureau/series', state: 'unavailable', lastSeen: 'il y a 3 h' },
+      { id: 's3', path: '/mnt/media/series', state: 'online', lastSeen: formatRelative(ago(1)) },
+      { id: 's4', path: '/mnt/nas-bureau/series', state: 'unavailable', lastSeen: formatRelative(ago(180)) },
     ],
-    lastScan: 'En cours',
+    lastScan: formatRelative(ago(26 * 60)),
     scan: { phase: 'analysis', progress: 0.63 },
     pendingMatches: 3,
   },
   {
     id: 'lib_musique',
-    name: 'Musique',
+    name: t.catalog.home.category.music,
     kind: 'music',
     itemCount: 6430,
     fileCount: 71208,
     sizeBytes: 1.9e12,
-    sources: [{ id: 's5', path: '/mnt/media/musique', state: 'online', lastSeen: 'il y a 1 min' }],
-    lastScan: 'Hier, 04:00',
+    sources: [{ id: 's5', path: '/mnt/media/musique', state: 'online', lastSeen: formatRelative(ago(1)) }],
+    lastScan: formatRelative(ago(30 * 60)),
     pendingMatches: 0,
   },
   {
     id: 'lib_perso',
-    name: 'Vidéos de famille',
+    name: say('Vidéos de famille', 'Family videos'),
     kind: 'personal',
     itemCount: 342,
     fileCount: 342,
     sizeBytes: 0.8e12,
     sources: [
-      { id: 's6', path: '/srv/famille', state: 'permission_denied', lastSeen: 'il y a 2 j' },
+      { id: 's6', path: '/srv/famille', state: 'permission_denied', lastSeen: formatRelative(ago(2 * 24 * 60)) },
     ],
-    lastScan: 'Il y a 2 jours',
+    lastScan: formatRelative(ago(2 * 24 * 60)),
     pendingMatches: 0,
   },
-]
+])
 
-export const sessions: PlaybackSession[] = [
+export const sessions: PlaybackSession[] = perLocale(() => [
   {
     id: 'ps_01',
     art: { name: 'mandalorian-backdrop', kind: 'backdrop' },
     user: 'Camille',
-    device: 'Salon — LG OLED C3',
+    device: say('Salon — LG OLED C3', 'Living room — LG OLED C3'),
     client: 'ProtoFlix TV 0.4',
     title: 'The Mandalorian',
-    subtitle: 'S2 Ép. 3',
+    subtitle: ep(2, 3),
     state: 'playing',
     mode: 'direct_play',
-    reasons: ['Conteneur, vidéo, audio et sous-titres compatibles avec le client'],
+    reasons: [say('Conteneur, vidéo, audio et sous-titres compatibles avec le client', 'Container, video, audio and subtitles the client can play')],
     position: 1712,
     duration: 3540,
-    video: { source: 'HEVC Main10 · 2160p · Dolby Vision P8.1', output: 'Original' },
-    audio: { source: 'E-AC3 Atmos 5.1', output: 'Original' },
+    video: { source: 'HEVC Main10 · 2160p · Dolby Vision P8.1', output: say('Original', 'Original') },
+    audio: { source: 'E-AC3 Atmos 5.1', output: say('Original', 'Original') },
     bitrateKbps: 42800,
     network: 'local',
   },
@@ -350,13 +396,16 @@ export const sessions: PlaybackSession[] = [
     user: 'Hugo',
     device: 'Chrome · Windows',
     client: 'ProtoFlix Web 0.4',
-    title: 'Dune : Deuxième partie',
+    title: dune2(),
     state: 'playing',
     mode: 'remux',
-    reasons: ['Conteneur MKV non lisible par le navigateur → HLS fMP4', 'Audio TrueHD non supporté → AAC 5.1'],
+    reasons: [
+      say('Conteneur MKV non lisible par le navigateur → HLS fMP4', 'MKV container the browser cannot read → HLS fMP4'),
+      say('Audio TrueHD non supporté → AAC 5.1', 'TrueHD audio not supported → AAC 5.1'),
+    ],
     position: 4120,
     duration: 7680,
-    video: { source: 'H.264 High · 1080p · SDR', output: 'Copie (sans réencodage)' },
+    video: { source: 'H.264 High · 1080p · SDR', output: say('Copie (sans réencodage)', 'Copy (no re-encoding)') },
     audio: { source: 'TrueHD 7.1', output: 'AAC 5.1 · 384 kb/s' },
     bitrateKbps: 11200,
     network: 'local',
@@ -368,19 +417,19 @@ export const sessions: PlaybackSession[] = [
     device: 'iPhone 15',
     client: 'ProtoFlix iOS 0.3',
     title: 'Severance',
-    subtitle: 'S1 Ép. 9 · The We We Are',
+    subtitle: episode(1, 9, 'The We We Are'),
     state: 'playing',
     mode: 'transcode',
     reasons: [
-      'Débit limité à 8 Mb/s (accès distant)',
-      'Sous-titres PGS → incrustation nécessaire',
-      'HDR10 → tone mapping SDR (client non HDR)',
+      say('Débit limité à 8 Mb/s (accès distant)', 'Bitrate capped at 8 Mb/s (remote access)'),
+      say('Sous-titres PGS → incrustation nécessaire', 'PGS subtitles → burn-in needed'),
+      say('HDR10 → tone mapping SDR (client non HDR)', 'HDR10 → SDR tone mapping (client without HDR)'),
     ],
     position: 980,
     duration: 3120,
-    video: { source: 'HEVC Main10 · 2160p · HDR10', output: 'H.264 · 1080p · SDR · 7,2 Mb/s' },
-    audio: { source: 'DTS-HD MA 5.1', output: 'AAC stéréo · 192 kb/s' },
-    subtitles: { source: 'PGS (fr)', output: 'Incrustés' },
+    video: { source: 'HEVC Main10 · 2160p · HDR10', output: say('H.264 · 1080p · SDR · 7,2 Mb/s', 'H.264 · 1080p · SDR · 7.2 Mb/s') },
+    audio: { source: 'DTS-HD MA 5.1', output: 'AAC 2.0 · 192 kb/s' },
+    subtitles: { source: 'PGS (fr)', output: say('Incrustés', 'Burned in') },
     bitrateKbps: 7400,
     encoder: 'VA-API · Intel UHD 770',
     transcodeSpeed: 2.4,
@@ -393,24 +442,24 @@ export const sessions: PlaybackSession[] = [
     device: 'Android TV — Shield',
     client: 'ProtoFlix TV 0.4',
     title: 'Arcane',
-    subtitle: 'S2 Ép. 1',
+    subtitle: ep(2, 1),
     state: 'paused',
     mode: 'direct_play',
-    reasons: ['Lecture directe — aucun traitement serveur'],
+    reasons: [say('Lecture directe — aucun traitement serveur', 'Direct play — no server processing')],
     position: 2010,
     duration: 2880,
-    video: { source: 'HEVC Main10 · 1080p · HDR10', output: 'Original' },
-    audio: { source: 'AC3 5.1', output: 'Original' },
+    video: { source: 'HEVC Main10 · 1080p · HDR10', output: say('Original', 'Original') },
+    audio: { source: 'AC3 5.1', output: say('Original', 'Original') },
     bitrateKbps: 9600,
     network: 'local',
   },
-]
+])
 
-export const jobs: Job[] = [
+export const jobs: Job[] = perLocale(() => [
   {
     id: 'j_9812',
     type: 'analysis',
-    label: 'Analyse technique — Séries (lot 41/65)',
+    label: say('Analyse technique — Séries (lot 41/65)', 'Technical analysis — Series (batch 41/65)'),
     state: 'running',
     attempts: 1,
     maxAttempts: 3,
@@ -420,7 +469,7 @@ export const jobs: Job[] = [
   {
     id: 'j_9813',
     type: 'metadata',
-    label: 'Enrichissement métadonnées — 18 éléments',
+    label: say('Enrichissement métadonnées — 18 éléments', 'Metadata enrichment — 18 items'),
     state: 'queued',
     attempts: 0,
     maxAttempts: 5,
@@ -429,17 +478,17 @@ export const jobs: Job[] = [
   {
     id: 'j_9809',
     type: 'scan',
-    label: 'Réconciliation — /mnt/nas-bureau/series',
+    label: say('Réconciliation — /mnt/nas-bureau/series', 'Reconciliation — /mnt/nas-bureau/series'),
     state: 'retry_wait',
     attempts: 2,
     maxAttempts: 5,
     createdAt: '13:40',
-    error: { code: 'storage_offline', message: 'Source indisponible — aucun fichier marqué supprimé' },
+    error: { code: 'storage_offline', message: say('Source indisponible — aucun fichier marqué supprimé', 'Source unavailable — no file marked deleted') },
   },
   {
     id: 'j_9790',
     type: 'fingerprint',
-    label: 'Empreinte complète — 212 fichiers',
+    label: say('Empreinte complète — 212 fichiers', 'Full fingerprint — 212 files'),
     state: 'succeeded',
     attempts: 1,
     maxAttempts: 3,
@@ -449,17 +498,17 @@ export const jobs: Job[] = [
   {
     id: 'j_9774',
     type: 'analysis',
-    label: 'Analyse — Brume (2019).mkv',
+    label: say('Analyse — Brume (2019).mkv', 'Analysis — Brume (2019).mkv'),
     state: 'dead_letter',
     attempts: 3,
     maxAttempts: 3,
     createdAt: '11:02',
-    error: { code: 'media_corrupt', message: 'ffprobe : en-tête EBML invalide à l’octet 0x1A45' },
+    error: { code: 'media_corrupt', message: say('ffprobe : en-tête EBML invalide à l’octet 0x1A45', 'ffprobe: invalid EBML header at byte 0x1A45') },
   },
   {
     id: 'j_9768',
     type: 'cleanup',
-    label: 'Nettoyage segments temporaires (TTL 6 h)',
+    label: say('Nettoyage segments temporaires (TTL 6 h)', 'Temporary segment clean-up (TTL 6 h)'),
     state: 'succeeded',
     attempts: 1,
     maxAttempts: 1,
@@ -469,20 +518,20 @@ export const jobs: Job[] = [
   {
     id: 'j_9761',
     type: 'artwork',
-    label: 'Cache artwork — 96 visuels',
+    label: say('Cache artwork — 96 visuels', 'Artwork cache — 96 pictures'),
     state: 'failed',
     attempts: 5,
     maxAttempts: 5,
     createdAt: '09:31',
-    error: { code: 'provider_rate_limited', message: 'Fournisseur externe : quota atteint (429)' },
+    error: { code: 'provider_rate_limited', message: say('Fournisseur externe : quota atteint (429)', 'External provider: quota reached (429)') },
   },
-]
+])
 
-export const health: ServerHealth = {
+export const health: ServerHealth = perLocale(() => ({
   version: '0.1.0-dev',
   build: 'a3f9c21 · 2026-11-04',
-  uptime: '6 j 4 h',
-  ffmpeg: '7.1.1 (build GPL, sans nonfree)',
+  uptime: formatUptime((6 * 24 + 4) * 60 * MIN),
+  ffmpeg: say('7.1.1 (build GPL, sans nonfree)', '7.1.1 (GPL build, no nonfree)'),
   database: 'PostgreSQL 17.6',
   cpu: { model: 'Intel Core i5-13500', cores: 14, load: 0.38 },
   memory: { usedGb: 9.4, totalGb: 32 },
@@ -495,7 +544,7 @@ export const health: ServerHealth = {
       level: 'validated',
       decode: ['H.264', 'HEVC 10-bit', 'AV1', 'VP9'],
       encode: ['H.264', 'HEVC'],
-      note: 'Chaîne décodage → tone mapping → encodage testée sur le corpus de référence',
+      note: say('Chaîne décodage → tone mapping → encodage testée sur le corpus de référence', 'Decode → tone mapping → encode chain tested on the reference corpus'),
     },
     {
       id: 'qsv',
@@ -504,38 +553,38 @@ export const health: ServerHealth = {
       level: 'experimental',
       decode: ['H.264', 'HEVC 10-bit', 'AV1'],
       encode: ['H.264', 'HEVC', 'AV1'],
-      note: 'Encodage AV1 non validé sur tous les profils',
+      note: say('Encodage AV1 non validé sur tous les profils', 'AV1 encoding not validated on every profile'),
     },
     {
       id: 'sw',
-      api: 'Logiciel (libx264 / libx265)',
-      device: 'CPU · 14 cœurs',
+      api: say('Logiciel (libx264 / libx265)', 'Software (libx264 / libx265)'),
+      device: say('CPU · 14 cœurs', 'CPU · 14 cores'),
       level: 'validated',
-      decode: ['Tous les codecs du build'],
+      decode: [say('Tous les codecs du build', 'Every codec in the build')],
       encode: ['H.264', 'HEVC'],
-      note: 'Fallback utilisé lorsque la chaîne matérielle échoue',
+      note: say('Repli utilisé lorsque la chaîne matérielle échoue', 'Fallback used when the hardware chain fails'),
     },
     {
       id: 'nvenc',
       api: 'NVIDIA NVENC',
-      device: 'Aucun périphérique',
+      device: say('Aucun périphérique', 'No device'),
       level: 'unsupported',
       decode: [],
       encode: [],
     },
   ],
   storage: [
-    { label: 'Segments temporaires', usedGb: 14.2, totalGb: 64, quotaGb: 64 },
-    { label: 'Artwork & miniatures', usedGb: 22.8, totalGb: 100, quotaGb: 100 },
-    { label: 'Base de données', usedGb: 3.1, totalGb: 480 },
+    { label: say('Segments temporaires', 'Temporary segments'), usedGb: 14.2, totalGb: 64, quotaGb: 64 },
+    { label: say('Artwork & miniatures', 'Artwork & thumbnails'), usedGb: 22.8, totalGb: 100, quotaGb: 100 },
+    { label: say('Base de données', 'Database'), usedGb: 3.1, totalGb: 480 },
   ],
   dependencies: [
-    { name: 'PostgreSQL', state: 'ok', detail: 'Latence 1,2 ms · 14 connexions' },
-    { name: 'FFmpeg', state: 'ok', detail: '7.1.1 · 1 processus actif' },
-    { name: 'Source NAS bureau', state: 'down', detail: 'Hors ligne depuis 3 h — bibliothèque préservée' },
-    { name: 'Fournisseur métadonnées', state: 'degraded', detail: 'Quota atteint, reprise à 15:00' },
+    { name: 'PostgreSQL', state: 'ok', detail: say('Latence 1,2 ms · 14 connexions', 'Latency 1.2 ms · 14 connections') },
+    { name: 'FFmpeg', state: 'ok', detail: say('7.1.1 · 1 processus actif', '7.1.1 · 1 active process') },
+    { name: say('Source NAS bureau', 'Office NAS source'), state: 'down', detail: say('Hors ligne depuis 3 h — bibliothèque préservée', 'Offline for 3 h — library kept') },
+    { name: say('Fournisseur métadonnées', 'Metadata provider'), state: 'degraded', detail: say('Quota atteint, reprise à 15:00', 'Quota reached, resumes at 3:00 PM') },
   ],
-}
+}))
 
 export const activity: ActivityPoint[] = [
   { t: '08h', direct: 1, remux: 0, transcode: 0 },

@@ -56,8 +56,10 @@ func newCorpus(t *testing.T) corpus {
 	src := []string{"-f", "lavfi", "-t", "1", "-i", "testsrc2=size=320x240:rate=25"}
 	gen(t, ffmpeg, dir, "h264_aac.mp4", append(src, "-f", "lavfi", "-t", "1", "-i", "sine=frequency=440:sample_rate=48000",
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")...)
+	// pools=2: WPP, x265's default, needs a thread pool, which x265 does not
+	// always make on its own (none in the test image): it then writes no WPP.
 	gen(t, ffmpeg, dir, "hevc10_hdr10.mkv", append(src, "-c:v", "libx265", "-pix_fmt", "yuv420p10le",
-		"-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-x265-params", "log-level=error:colorprim=bt2020:colormatrix=bt2020nc:transfer=smpte2084:hdr10=1:max-cll=1200,400")...)
+		"-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-x265-params", "log-level=error:pools=2:colorprim=bt2020:colormatrix=bt2020nc:transfer=smpte2084:hdr10=1:max-cll=1200,400")...)
 	gen(t, ffmpeg, dir, "hevc_hlg.mkv", append(src, "-c:v", "libx265", "-pix_fmt", "yuv420p10le",
 		"-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", "-x265-params", "log-level=error:colorprim=bt2020:colormatrix=bt2020nc:transfer=arib-std-b67")...)
 

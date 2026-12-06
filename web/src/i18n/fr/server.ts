@@ -289,6 +289,8 @@ const server = {
     account: 'Compte',
     unknownDevice: 'Appareil inconnu',
     unknownTitle: 'Titre inconnu',
+    /** A work of someone's own library, which administrators do not see. */
+    privateContent: 'Contenu privé',
     episode: (season: number, n: number) => `S${season} Ép. ${n}`,
     fileFits: 'Le fichier convient tel quel à l’appareil.',
   },
@@ -1132,6 +1134,7 @@ const server = {
       'library.scan.pending': { short: 'Nouveau scan à venir', long: (x: string) => `Fichiers tout juste modifiés, nouveau scan à venir : ${x}` },
       'media.analyze': { short: 'Analyse des fichiers', long: (x: string) => `Analyse des fichiers de ${x}` },
       'media.previews': { short: 'Images de la barre de lecture', long: (x: string) => `Images de la barre de lecture de ${x}` },
+      'media.markers': { short: 'Génériques', long: (x: string) => `Génériques de ${x}` },
       'catalog.identify': { short: 'Identification des fichiers', long: (x: string) => `Identification des fichiers de ${x}` },
       'metadata.match': { short: 'Fiches TMDB', long: (x: string) => `Fiches TMDB de ${x}` },
       'metadata.match_all': { short: 'Recherche des fiches TMDB', long: () => 'Recherche des fiches TMDB' },

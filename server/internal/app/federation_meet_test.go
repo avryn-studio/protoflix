@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/federation/meet"
+	"protoflix/server/internal/sqlitedb"
 
 	_ "modernc.org/sqlite"
 )
@@ -72,7 +73,7 @@ func TestMeetingPoint(t *testing.T) {
 
 	// Then neither can: no address leads anywhere, no reverse connection opens.
 	for _, s := range []*e2eServer{a, b} {
-		db, err := sql.Open("sqlite", filepath.Join(s.dir, "protoflix.db"))
+		db, err := sql.Open(sqlitedb.DriverName, sqlitedb.DSN(filepath.Join(s.dir, "protoflix.db"), false, 5*time.Second))
 		if err != nil {
 			t.Fatal(err)
 		}

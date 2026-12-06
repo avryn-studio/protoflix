@@ -209,8 +209,10 @@ export type FinishedPlay = {
   item_id: string
   /** The film, or the series for an episode. */
   title: string
+  /** A work of someone's own library: `title` is the server's « Contenu privé ». */
+  private?: boolean
   parent_id?: string
-  episode?: { season_number?: number; index_number?: number; title?: string } | null
+  episode?: { season?: number; number?: number; title?: string; untitled?: boolean } | null
   mode: 'direct_play' | 'remux' | 'transcode'
   /** The picture kept as it was (only the sound converted); null without picture. Absent from an older server. */
   video_kept?: boolean | null

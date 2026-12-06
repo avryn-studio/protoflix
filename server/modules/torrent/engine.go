@@ -257,6 +257,16 @@ func (e *engine) status(ref string) (torrentwire.Status, error) {
 	return e.statusOf(t), nil
 }
 
+// piecesChecked says every piece of f is written and matches its hash.
+func piecesChecked(t *torrent.Torrent, f *torrent.File) bool {
+	for i := f.BeginPieceIndex(); i < f.EndPieceIndex(); i++ {
+		if !t.PieceState(i).Complete {
+			return false
+		}
+	}
+	return true
+}
+
 // statusOf reports a torrent, and chooses its files the first time they are known.
 func (e *engine) statusOf(t *torrent.Torrent) torrentwire.Status {
 	ref := t.InfoHash().HexString()
@@ -275,7 +285,9 @@ func (e *engine) statusOf(t *torrent.Torrent) torrentwire.Status {
 		st.Size += f.Length()
 		done := f.BytesCompleted()
 		st.Done += done
-		if done < f.Length() {
+		// BytesCompleted counts the chunks received of a piece not yet checked
+		// (perhaps not yet written): a file is whole when its pieces are checked.
+		if done < f.Length() || !piecesChecked(t, f) {
 			complete = false
 		}
 		st.Files = append(st.Files, torrentwire.File{Path: ref + "/" + f.Path(), Size: f.Length()})

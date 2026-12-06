@@ -377,7 +377,8 @@ func TestClientModuleReachesItsAddress(t *testing.T) {
 	if err := w.install(def); err != nil {
 		t.Fatal(err)
 	}
-	settings := map[string]json.RawMessage{"url": json.RawMessage(strconv.Quote(srv.URL)), "local_folder": json.RawMessage(`"/x"`)}
+	settings := map[string]json.RawMessage{"url": json.RawMessage(strconv.Quote(srv.URL)), "local_folder": json.RawMessage(`"/x"`),
+		external.LocalNetworkKey: json.RawMessage(`true`)}
 	on := true
 	view, err := w.cat.Update(ctx, def.ID, &on, settings, nil)
 	if err != nil {

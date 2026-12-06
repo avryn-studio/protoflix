@@ -193,8 +193,8 @@ func (d *Identifier) plan(root *storage.Root, src SourceInfo, f FileRef, nfos ma
 			show.IDs = map[string]string{"tmdb": strconv.FormatInt(f.TMDB, 10)}
 		}
 		show.Key = topKey(show.Title, year)
-		season := Level{Kind: Season, Index: e.Season, Title: seasonTitle(e.Season)}
-		ep := Level{Kind: Episode, Index: e.Episode, Title: episodeTitle(e.Episode)}
+		season := Level{Kind: Season, Index: e.Season, Title: naming.DefaultSeasonTitle(e.Season)}
+		ep := Level{Kind: Episode, Index: e.Episode, Title: naming.DefaultEpisodeTitle(e.Episode)}
 		ep.Values = values(SourceFilename, e.Title, 0)
 		if info := d.readNFO(root, nil, dir+base+".nfo", nfo.Episode); info != nil {
 			ep.Values = append(ep.Values, nfoValues(info)...)
@@ -251,15 +251,6 @@ func topKey(title string, year int) string {
 	}
 	return k
 }
-
-func seasonTitle(n int) string {
-	if n == 0 {
-		return "Épisodes spéciaux"
-	}
-	return "Saison " + strconv.Itoa(n)
-}
-
-func episodeTitle(n int) string { return "Épisode " + strconv.Itoa(n) }
 
 // readNFO reads an NFO of the expected kind (or a bare link), caching
 // per path when cache is set. Problems are logged, never fatal.

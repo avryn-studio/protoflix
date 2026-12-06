@@ -136,6 +136,8 @@ data class Item(
     val title: String = "",
     val year: Int? = null,
     val index_number: Int? = null,
+    /** A season or an episode nothing named: [title] is the server's stand-in ("Saison 2", "Épisode 3"); say it in the app's language. */
+    val untitled: Boolean = false,
     val genres: List<String> = emptyList(),
     val duration_ms: Long? = null,
     val child_count: Int? = null,
@@ -290,6 +292,8 @@ data class Detail(
     val title: String = "",
     val year: Int? = null,
     val index_number: Int? = null,
+    /** A season or an episode nothing named: [title] is the server's stand-in ("Saison 2", "Épisode 3"); say it in the app's language. */
+    val untitled: Boolean = false,
     val genres: List<String> = emptyList(),
     val duration_ms: Long? = null,
     val child_count: Int? = null,

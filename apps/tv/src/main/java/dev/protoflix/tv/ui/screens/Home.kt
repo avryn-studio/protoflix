@@ -215,7 +215,7 @@ private suspend fun moduleFloors(api: dev.protoflix.core.api.Api): List<Floor> {
 private fun episodeLine(e: ResumeEntry): String? {
     if (e.parent_title == null) return null
     val number = listOfNotNull(e.season_number?.let { "S$it" }, e.item.index_number?.let { "É$it" }).joinToString(" ")
-    return listOf(number, e.item.title).filter { it.isNotBlank() }.joinToString(" · ")
+    return listOf(number, e.item.title.takeUnless { e.item.untitled }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 @Composable

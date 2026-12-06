@@ -1,5 +1,6 @@
 package dev.protoflix.mobile.screens
 
+import dev.protoflix.mobile.ui.shownTitle
 import dev.protoflix.core.api.SessionRequest
 import dev.protoflix.mobile.LocalPlatform
 import kotlinx.coroutines.delay
@@ -571,7 +572,7 @@ private fun Episode(e: Item, seriesId: String, seriesTitle: String, seasonTitle:
             }
         }
         Spacer(Modifier.width(Tok.Sp3))
-        val line = stringResource(Res.string.title_episode, e.index_number ?: 0, e.title)
+        val line = stringResource(Res.string.title_episode, e.index_number ?: 0, e.shownTitle())
         Column(Modifier.weight(1f)) {
             T(line, Type.Label, maxLines = 2)
             e.duration_ms?.takeIf { it > 0 }?.let { T(duration(it), Type.Caption, Tok.TextMuted) }

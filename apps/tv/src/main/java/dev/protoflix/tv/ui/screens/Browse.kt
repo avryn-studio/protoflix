@@ -287,7 +287,7 @@ private fun HistoryGrid() {
                 StillCard(
                     e.item.backdrop?.url, e.item.id,
                     e.parent_title ?: e.item.title,
-                    listOfNotNull(numbers.takeIf { it.isNotBlank() }?.let { "$it · ${e.item.title}" }, when_).joinToString(" · "),
+                    listOfNotNull(numbers.takeIf { it.isNotBlank() }?.let { if (e.item.untitled) it else "$it · ${e.item.title}" }, when_).joinToString(" · "),
                     key = "history:$i",
                     default = i == 0,
                     width = 400.dp,

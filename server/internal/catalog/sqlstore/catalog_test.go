@@ -231,11 +231,11 @@ func TestSeriesHierarchy(t *testing.T) {
 		t.Fatalf("series: %+v", sums)
 	}
 	seasons, err := e.svc.Children(e.ctx, e.admin, decode(t, id.Item, sums[0].ID))
-	if err != nil || len(seasons.Items) != 2 || seasons.Items[0].Title != "Saison 1" || *seasons.Items[0].ChildCount != 2 {
+	if err != nil || len(seasons.Items) != 2 || seasons.Items[0].Title != "Saison 1" || !seasons.Items[0].Untitled || *seasons.Items[0].ChildCount != 2 {
 		t.Fatalf("seasons: %+v, %v", seasons, err)
 	}
 	eps, err := e.svc.Children(e.ctx, e.admin, decode(t, id.Item, seasons.Items[0].ID))
-	if err != nil || !slices.Equal(titles(eps.Items), []string{"Dulcinea", "Épisode 2"}) || *eps.Items[1].IndexNumber != 2 {
+	if err != nil || !slices.Equal(titles(eps.Items), []string{"Dulcinea", "Épisode 2"}) || *eps.Items[1].IndexNumber != 2 || eps.Items[0].Untitled || !eps.Items[1].Untitled {
 		t.Fatalf("episodes: %+v, %v", eps, err)
 	}
 

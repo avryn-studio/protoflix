@@ -117,7 +117,7 @@ object WatchNext {
         put(TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, engaged)
         put(TvContract.WatchNextPrograms.COLUMN_TITLE, e.parent_title ?: e.item.title)
         if (episode) {
-            put(TvContract.WatchNextPrograms.COLUMN_EPISODE_TITLE, e.item.title)
+            if (!e.item.untitled) put(TvContract.WatchNextPrograms.COLUMN_EPISODE_TITLE, e.item.title)
             e.season_number?.let { put(TvContract.WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER, it.toString()) }
             e.item.index_number?.let { put(TvContract.WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER, it.toString()) }
         }

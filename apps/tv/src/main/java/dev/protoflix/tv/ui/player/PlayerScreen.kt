@@ -1,5 +1,6 @@
 package dev.protoflix.tv.ui.player
 
+import dev.protoflix.tv.ui.design.shownTitle
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -344,7 +345,7 @@ fun PlayerScreen(args: Screen.Player) {
                     lifted = lifted,
                     tone = tone.mark,
                     backdrop = d?.let { SceneImage(it.id, it.backdrop?.url) },
-                    title = d?.takeIf { isEpisode || logo == null }?.title,
+                    title = d?.takeIf { isEpisode || logo == null }?.shownTitle(),
                     // The line's place is kept while the season is on its way: nothing shifts when it comes.
                     under = if (isEpisode) episodeLine(controller) ?: " " else null,
                 ) {
@@ -460,7 +461,7 @@ private fun PauseScreen(c: PlaybackController, visible: Boolean, modifier: Modif
                 } else {
                     T(c.series?.title ?: d.title, Type.Display, modifier = Modifier.rise().padding(top = 12.dp), maxLines = 2)
                 }
-                episodeLine(c)?.let { T(listOfNotNull(it, d.title.takeIf { logo != null || c.series != null }).joinToString(" · "), Type.Title, Tok.Text, Modifier.rise().padding(top = 20.dp), maxLines = 1) }
+                episodeLine(c)?.let { T(listOfNotNull(it, d.shownTitle().takeIf { logo != null || c.series != null }).joinToString(" · "), Type.Title, Tok.Text, Modifier.rise().padding(top = 20.dp), maxLines = 1) }
                 d.synopsis?.takeIf { it.isNotBlank() }?.let { T(it, Type.Body.copy(lineHeight = 36.sp), Tok.TextSecondary, Modifier.rise().padding(top = 22.dp), maxLines = 4) }
                 Row(Modifier.rise().padding(top = 30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     val seen = if (c.duration > 0) (c.position.toFloat() / c.duration).coerceIn(0f, 1f) else 0f
@@ -478,7 +479,7 @@ private fun PauseScreen(c: PlaybackController, visible: Boolean, modifier: Modif
 @Composable
 private fun episodeLine(c: PlaybackController): String? {
     val d = c.detail?.takeIf { it.kind == "episode" } ?: return null
-    val season = c.season?.let { s -> s.title.ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) } } ?: return null
+    val season = c.season?.let { s -> s.shownTitle().ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) } } ?: return null
     return listOfNotNull(season, d.index_number?.let { stringResource(R.string.player_episode, it) }).joinToString(" · ")
 }
 
@@ -524,7 +525,7 @@ private fun Controls(c: PlaybackController, panel: Panel?, toButtons: Boolean, o
             episode?.let { episodeLine(c) }?.let {
                 T(it.uppercase(), Type.Small.copy(letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold), toneControls.mark.takeIf { fxControls.flourish } ?: Tok.TextSecondary, Modifier.padding(top = 14.dp), maxLines = 1)
             }
-            if (episode != null && (logo != null || c.series != null)) T(episode.title, Type.Title, Tok.Text, Modifier.padding(top = 2.dp), maxLines = 1)
+            if (episode != null && (logo != null || c.series != null)) T(episode.shownTitle(), Type.Title, Tok.Text, Modifier.padding(top = 2.dp), maxLines = 1)
             d?.badges?.takeIf { it.isNotEmpty() }?.let { BadgeRow(it, Modifier.padding(top = 14.dp)) }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = Tok.SafeX).padding(bottom = 40.dp).fillMaxWidth()) {
@@ -796,7 +797,7 @@ private fun NextCard(c: PlaybackController, next: Item, autoplay: Boolean, deadl
     val left = if (deadline == 0L) NEXT_COUNTDOWN_S else (((deadline - now) + 999) / 1000).toInt().coerceIn(0, NEXT_COUNTDOWN_S)
     val filled by animateFloatAsState(1f - left.toFloat() / NEXT_COUNTDOWN_S, tween(if (fx.dissolves) 950 else 0, easing = LinearEasing), label = "countdown")
     val numbers = listOfNotNull(
-        c.seasonOf(next.id)?.let { s -> s.title.ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) } },
+        c.seasonOf(next.id)?.let { s -> s.shownTitle().ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) } },
         next.index_number?.let { stringResource(R.string.player_episode, it) },
     ).joinToString(" · ")
     Column(Modifier.width(560.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1162,7 +1163,7 @@ private fun EpisodesPanel(c: PlaybackController, onPick: (String) -> Unit) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = Tok.RingRoom)) {
         item { T(stringResource(R.string.player_episodes), Type.H2, modifier = Modifier.padding(bottom = 8.dp)) }
         items(c.episodes, key = { it.id }) { e ->
-            PanelRow(listOfNotNull(e.index_number?.let { "$it." }, e.title).joinToString(" "), null, e.id == current, focus = if (e.id == current) focus else null) { onPick(e.id) }
+            PanelRow(listOfNotNull(e.index_number?.let { "$it." }, e.shownTitle()).joinToString(" "), null, e.id == current, focus = if (e.id == current) focus else null) { onPick(e.id) }
         }
     }
 }

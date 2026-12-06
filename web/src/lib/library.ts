@@ -30,6 +30,8 @@ export type ApiItem = {
   title: string
   year?: number
   index_number?: number
+  /** A season or an episode nothing named: `title` is the server's stand-in, said here in the reader's language. */
+  untitled?: boolean
   genres?: string[]
   duration_ms?: number
   child_count?: number
@@ -222,6 +224,12 @@ function resumeOf(it: ApiItem): MediaSummary['resume'] {
 
 /* ---------- View models ---------- */
 
+/** An item's title; a season or an episode nothing named, by its number in the reader's language. */
+export function itemTitle(it: Pick<ApiItem, 'kind' | 'title' | 'untitled' | 'index_number'>): string {
+  if (!it.untitled || it.index_number == null) return it.title
+  return it.kind === 'season' ? t.catalog.library.seasonName(it.index_number) : t.catalog.library.episodeName(it.index_number)
+}
+
 /** The poster card of the catalogues and shelves. */
 export function toPoster(it: ApiItem) {
   const b = badges(it.badges)
@@ -272,13 +280,13 @@ export function fromContinue(r: ApiResume): ResumeEntry {
   const inSeries = isEpisode && !!r.parent_id && !!r.season_number && !!it.index_number
   const left = Math.max(0, r.duration_ms - r.position_ms)
   // A film: what it is (its year, its genre), the time left being in the card's corner.
-  const where = isEpisode && r.season_number && it.index_number ? t.catalog.library.episode(r.season_number, it.index_number, it.title) : [it.year, it.genres?.[0]].filter(Boolean).join(' · ')
+  const where = isEpisode && r.season_number && it.index_number ? (it.untitled ? t.catalog.library.episodeOnly(r.season_number, it.index_number) : t.catalog.library.episode(r.season_number, it.index_number, it.title)) : [it.year, it.genres?.[0]].filter(Boolean).join(' · ')
   return {
     id: `r_${it.id}`,
     mediaId: inSeries ? r.parent_id! : it.id,
     season: inSeries ? r.season_number : undefined,
     episode: inSeries ? it.index_number : undefined,
-    title: isEpisode ? (r.parent_title ?? it.title) : it.title,
+    title: isEpisode ? (r.parent_title ?? itemTitle(it)) : it.title,
     subtitle: where,
     progress: r.up_next || r.duration_ms <= 0 ? 0 : Math.min(1, r.position_ms / r.duration_ms),
     remainingMin: Math.max(1, Math.round(left / 60_000)),
@@ -400,7 +408,7 @@ export function toTitleDetail(d: ApiItemDetail, seasons: { n: number; items: Api
       const p = e.progress
       return {
         n: e.index_number ?? 0,
-        title: e.title,
+        title: itemTitle(e),
         runtime: runtime(e.duration_ms),
         progress: p ? (p.completed ? 1 : e.duration_ms ? p.position_ms / e.duration_ms : undefined) : undefined,
         focusX: pick(e, 'still', 'thumb')?.focus_x ?? 0.5,

@@ -36,13 +36,16 @@ export function formatText(f?: ApiAlbum['format']) {
   return parts.join(' · ')
 }
 
+/** An artist's name; the artist of compilations in the reader's language. */
+export const artistName = (a: { name: string; various?: boolean }) => (a.various ? t.catalog.music.variousArtists : a.name)
+
 export function toAlbum(a: ApiAlbum | ApiAlbumDetail): Album {
   const accent = accentOf(a.id)
   const tracks = 'tracks' in a ? a.tracks : []
   return {
     id: a.id,
     title: a.title,
-    artist: a.artist.name,
+    artist: artistName(a.artist),
     artistId: a.artist.id,
     year: a.year ?? 0,
     genre: a.genres[0] ?? '',

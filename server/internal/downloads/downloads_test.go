@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -99,19 +100,46 @@ type env struct {
 	incoming string
 }
 
+// migratedBase is a base with every migration, made once for the package's
+// tests: each one starts from a copy (about a hundred tests, each running the
+// migrations, took more than the ten minutes of go test under the race
+// detector).
+var migratedBase = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "pf-downloads-base-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "d.db")
+	mg, err := sqlitedb.NewMigrator(path, migrations.FS, nil)
+	if err != nil {
+		return nil, err
+	}
+	_, err = mg.Up(context.Background())
+	if cerr := mg.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(path + "-wal"); err == nil {
+		return nil, errors.New("the migrated base kept a WAL file: a copy would miss part of it")
+	}
+	return os.ReadFile(path)
+})
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
 	data := t.TempDir()
 	path := filepath.Join(data, "d.db")
-	mg, err := sqlitedb.NewMigrator(path, migrations.FS, nil)
+	base, err := migratedBase()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mg.Up(ctx); err != nil {
+	if err := os.WriteFile(path, base, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	mg.Close()
 	db, err := sqlitedb.Open(ctx, path, sqlitedb.Options{})
 	if err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"protoflix/server/internal/catalog/naming"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/playback"
 	"protoflix/server/internal/sqlitedb/dbgen"
@@ -34,9 +35,9 @@ func (s *Store) Live(ctx context.Context, idleBefore time.Time, limit int) ([]pl
 			row.ItemKind, row.RootTitle = "private", playback.PrivateContentTitle
 		}
 		l := playback.LiveRecord{Record: r, AccountName: row.DisplayName, Device: row.DeviceName, Client: row.DeviceClient, Title: row.RootTitle,
-			Streams: map[int]playback.SourceTrack{}}
+			Private: row.PrivateItem == 1, Streams: map[int]playback.SourceTrack{}}
 		if row.ItemKind == "episode" && row.ItemIndex.Valid {
-			l.Episode = &playback.EpisodeRef{Season: int(row.SeasonNumber.Int64), Number: int(row.ItemIndex.Int64), Title: row.ItemTitle}
+			l.Episode = &playback.EpisodeRef{Season: int(row.SeasonNumber.Int64), Number: int(row.ItemIndex.Int64), Title: row.ItemTitle, Untitled: naming.IsDefaultTitle(row.ItemTitle)}
 			series, err := id.FromBytes(row.RootItemID)
 			if err != nil {
 				return nil, err
@@ -107,9 +108,9 @@ func (s *Store) Ended(ctx context.Context, startedBefore *time.Time, idBefore []
 			row.ItemKind, row.RootTitle = "private", playback.PrivateContentTitle
 		}
 		e := playback.EndedRecord{EndReason: row.PlaybackSession.EndReason, LiveRecord: playback.LiveRecord{Record: r, AccountName: row.DisplayName,
-			Device: row.DeviceName, Client: row.DeviceClient, Title: row.RootTitle}}
+			Device: row.DeviceName, Client: row.DeviceClient, Title: row.RootTitle, Private: row.PrivateItem == 1}}
 		if row.ItemKind == "episode" && row.ItemIndex.Valid {
-			e.Episode = &playback.EpisodeRef{Season: int(row.SeasonNumber.Int64), Number: int(row.ItemIndex.Int64), Title: row.ItemTitle}
+			e.Episode = &playback.EpisodeRef{Season: int(row.SeasonNumber.Int64), Number: int(row.ItemIndex.Int64), Title: row.ItemTitle, Untitled: naming.IsDefaultTitle(row.ItemTitle)}
 			series, err := id.FromBytes(row.RootItemID)
 			if err != nil {
 				return nil, err

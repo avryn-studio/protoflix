@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+### Corrigé — 2026-12-06
+
+- **Noms de remplacement dans la langue de chacun** : une saison ou un épisode que ni le fichier ni le fournisseur ne nomment, un contenu de la bibliothèque à soi d'un compte dans les vues d'administration et l'artiste des compilations ne s'affichent plus en français dans une application réglée en anglais. Le serveur garde ses noms (« Saison 2 », « Épisode 3 », « Contenu privé », « Artistes variés ») et dit ce qu'ils sont (`untitled`, `private`, `various`) ; le web, la TV et le téléphone les disent dans leur langue. Les anciennes applications affichent ce qu'elles affichaient.
+- **Historique des lectures (administration)** : l'épisode lu s'affiche de nouveau sous la série ; la page lisait des champs que le serveur n'envoie pas.
+
 ### Ajouté — 2026-12-03
 
 - **Images posées à côté des fichiers** : affiches, fonds, logos, affiches de saison et vignettes d'épisode sont repris des dossiers, aux noms de Kodi, Jellyfin et Plex (`poster.jpg`, `fanart.jpg`, `<film>-poster.jpg`, `season01-poster.jpg`, `<épisode>-thumb.jpg`…), sans TMDB. Ils passent avant les images du fournisseur, sauf choix d'un administrateur, et suivent les fichiers à chaque scan. Détail dans `docs/media/naming.md` §5 bis.

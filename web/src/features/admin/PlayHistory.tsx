@@ -27,8 +27,11 @@ const DoctorPanel = lazy(() => import('../doctor/DoctorPanel').then((m) => ({ de
 
 const where = (p: FinishedPlay) => {
   const e = p.episode
-  return e?.season_number && e.index_number ? t.catalog.library.episode(e.season_number, e.index_number, e.title ?? '') : ''
+  if (!e?.season || !e.number) return ''
+  return e.untitled || !e.title ? t.catalog.library.episodeOnly(e.season, e.number) : t.catalog.library.episode(e.season, e.number, e.title)
 }
+
+const titleOf = (p: FinishedPlay) => (p.private ? t.server.sessions.privateContent : p.title)
 
 const endOf = (code: string) => t.server.history.ends[code] ?? t.server.history.ended
 
@@ -74,13 +77,13 @@ function Row({ play, order }: { play: FinishedPlay; order: number }) {
   const Net = play.network === 'remote' ? Globe : House
   return (
     <li className={styles.row} data-open={open || undefined} style={{ '--i': Math.min(order, 12) } as CSSProperties}>
-      <button className={styles.head} aria-expanded={open} aria-label={th.show(play.title)} onClick={() => setOpen((o) => !o)}>
+      <button className={styles.head} aria-expanded={open} aria-label={th.show(titleOf(play))} onClick={() => setOpen((o) => !o)}>
         <span className={styles.mode}>
           <ModePill mode={play.mode} videoKept={play.video_kept} />
         </span>
         <span className={styles.what}>
           <span className={styles.title}>
-            {play.title}
+            {titleOf(play)}
             {where(play) && <span className={styles.episode}> · {where(play)}</span>}
           </span>
           <span className={styles.who}>

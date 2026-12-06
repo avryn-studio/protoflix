@@ -91,6 +91,7 @@
     <string name="title_resume">Reprendre</string>
     <string name="title_unavailable">Le fichier n’est pas joignable pour l’instant.</string>
     <string name="title_episode">%1$d. %2$s</string>
+    <string name="episode_name">Épisode %1$d</string>
     <string name="title_cast">Distribution</string>
     <string name="account_title">Mon compte</string>
     <string name="account_name">Nom affiché</string>

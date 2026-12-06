@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/federation"
+	"protoflix/server/internal/sqlitedb"
 )
 
 // Two servers linked by an invitation (ADR 0050): the one that receives sees
@@ -214,7 +215,7 @@ func TestLinkedServersShareSeePlayAndCopy(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":"peer_unknown","title":"no such link"}`))
 	}))
 	defer liar.Close()
-	bdb, err := sql.Open("sqlite", filepath.Join(b.dir, "protoflix.db"))
+	bdb, err := sql.Open(sqlitedb.DriverName, sqlitedb.DSN(filepath.Join(b.dir, "protoflix.db"), false, 5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}

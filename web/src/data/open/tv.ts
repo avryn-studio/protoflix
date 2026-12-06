@@ -5,6 +5,8 @@
  */
 import { makeTv } from '../../lib/tvGuide'
 import type { TvData } from '../../lib/tvGuide'
+import { t } from '../../i18n'
+import { perLocale, say } from '../localized'
 
 export type { TvData }
 
@@ -33,75 +35,83 @@ export type Program = {
   image?: string
 }
 
-export const channels: Channel[] = [
+/* The invented channels: their names said in the demo's language, like the rest of it. */
+export const channels: Channel[] = perLocale(() => [
   { id: 'c1', number: 1, name: 'Horizon 1', short: 'H1', color: '#5b84ff', category: 'general' },
-  { id: 'c2', number: 2, name: 'Cinéma Club', short: 'CC', color: '#d9a441', category: 'movies' },
-  { id: 'c3', number: 3, name: 'Séries+', short: 'S+', color: '#a07cf0', category: 'series' },
+  { id: 'c2', number: 2, name: say('Cinéma Club', 'Cinema Club'), short: 'CC', color: '#d9a441', category: 'movies' },
+  { id: 'c3', number: 3, name: say('Séries+', 'Series+'), short: 'S+', color: '#a07cf0', category: 'series' },
   { id: 'c4', number: 4, name: 'Info 24', short: '24', color: '#ef7b5b', category: 'news' },
   { id: 'c5', number: 5, name: 'Arena Sport', short: 'AS', color: '#34c27a', category: 'sport' },
-  { id: 'c6', number: 6, name: 'Découverte', short: 'Dé', color: '#3fb6b0', category: 'docs' },
+  { id: 'c6', number: 6, name: say('Découverte', 'Discovery'), short: say('Dé', 'Di'), color: '#3fb6b0', category: 'docs' },
   { id: 'c7', number: 7, name: 'Ludo', short: 'Lu', color: '#ffb347', category: 'kids' },
-  { id: 'c8', number: 8, name: 'Scène Live', short: 'SL', color: '#ff5fae', category: 'music' },
-]
+  { id: 'c8', number: 8, name: say('Scène Live', 'Live Stage'), short: say('SL', 'LS'), color: '#ff5fae', category: 'music' },
+])
 
 type Slot = [title: string, minutes: number, subtitle?: string, art?: Program['art']]
 
-const lineups: Record<string, Slot[]> = {
-  c1: [
-    ['Le journal', 40, 'Édition de la mi-journée'],
-    ['Météo', 10],
-    ['Le grand quiz', 50, 'Jeu'],
-    ['Terres de France', 60, 'Magazine · Le Jura en hiver'],
-    ['La maison du phare', 95, 'Téléfilm'],
-    ['Ce soir', 75, 'Talk-show'],
-  ],
-  c2: [
-    ['Sintel', 15, 'Film · 2010', { name: 'sintel-backdrop', kind: 'backdrop' }],
-    ['Ciné-débat', 30, 'Magazine'],
-    ['Tears of Steel', 12, 'Film · 2012', { name: 'tos-backdrop', kind: 'backdrop' }],
-    ['Big Buck Bunny', 10, 'Film · 2008', { name: 'bbb-backdrop', kind: 'backdrop' }],
-    ['Elephants Dream', 11, 'Film · 2006', { name: 'ed-backdrop', kind: 'backdrop' }],
-    ['Les coulisses des films libres', 45, 'Documentaire'],
-  ],
-  c3: [
-    ['Caminandes', 3, 'S1 Ép. 2 · Gran Dillama', { name: 'caminandes-still', kind: 'still' }],
-    ['La maison du phare', 50, 'S2 Ép. 4'],
-    ['Brigade de nuit', 55, 'S1 Ép. 2'],
-    ['Les voisins', 26, 'S3 Ép. 11'],
-    ['Caminandes', 3, 'S1 Ép. 2 · Gran Dillama', { name: 'caminandes-still', kind: 'still' }],
-    ['Station polaire', 52, 'S1 Ép. 6'],
-  ],
-  c4: [
-    ['Le journal', 30, 'Toutes les demi-heures'],
-    ['Le point éco', 30],
-    ['Le débat', 60, 'Invités et éditorialistes'],
-    ['Flash', 15],
-    ['Le journal du monde', 45],
-  ],
-  c5: [
-    ['Football : Lyon – Nantes', 110, 'Championnat · 14e journée'],
-    ['Tennis', 150, 'Quarts de finale'],
-    ['Le magazine du rugby', 45],
-    ['Cyclisme', 30, 'Résumé de l’étape'],
-  ],
-  c6: [
-    ['Les routes de l’Atlas', 52, 'Documentaire'],
-    ['Océans profonds', 55, 'Documentaire · Épisode 2'],
-    ['Les bâtisseurs de cathédrales', 50, 'Histoire'],
-    ['Vie sauvage', 45, 'Nature'],
-  ],
-  c7: [
-    ['Dessins animés', 30],
-    ['Les petits explorateurs', 25],
-    ['Atelier créatif', 20],
-    ['Mission planète', 25, 'Série animée'],
-  ],
-  c8: [
-    ['Lumen Drift en concert', 90, 'Live · Satellites Tour'],
-    ['Clips', 60, 'Nouveautés'],
-    ['Session acoustique', 45, 'Clara Vey'],
-    ['Top 20', 60],
-  ],
+const lineups = (): Record<string, Slot[]> => {
+  const film = (year: number) => `${t.catalog.kinds.movie} · ${year}`
+  const ep = (season: number, episode: number) => t.player.overlays.episodeShort(season, episode)
+  const caminandes: Slot = ['Caminandes', 3, t.catalog.library.episode(1, 2, 'Gran Dillama'), { name: 'caminandes-still', kind: 'still' }]
+  const doc = say('Documentaire', 'Documentary')
+  const news = say('Le journal', 'The news')
+  return {
+    c1: [
+      [news, 40, say('Édition de la mi-journée', 'Midday edition')],
+      [say('Météo', 'Weather'), 10],
+      [say('Le grand quiz', 'The big quiz'), 50, say('Jeu', 'Game show')],
+      [say('Terres de France', 'Lands of France'), 60, say('Magazine · Le Jura en hiver', 'Magazine · The Jura in winter')],
+      [say('La maison du phare', 'The Lighthouse House'), 95, say('Téléfilm', 'TV film')],
+      [say('Ce soir', 'Tonight'), 75, 'Talk-show'],
+    ],
+    c2: [
+      ['Sintel', 15, film(2010), { name: 'sintel-backdrop', kind: 'backdrop' }],
+      [say('Ciné-débat', 'Film talk'), 30, 'Magazine'],
+      ['Tears of Steel', 12, film(2012), { name: 'tos-backdrop', kind: 'backdrop' }],
+      ['Big Buck Bunny', 10, film(2008), { name: 'bbb-backdrop', kind: 'backdrop' }],
+      ['Elephants Dream', 11, film(2006), { name: 'ed-backdrop', kind: 'backdrop' }],
+      [say('Les coulisses des films libres', 'Behind the open movies'), 45, doc],
+    ],
+    c3: [
+      caminandes,
+      [say('La maison du phare', 'The Lighthouse House'), 50, ep(2, 4)],
+      [say('Brigade de nuit', 'Night Squad'), 55, ep(1, 2)],
+      [say('Les voisins', 'The Neighbors'), 26, ep(3, 11)],
+      caminandes,
+      [say('Station polaire', 'Polar Station'), 52, ep(1, 6)],
+    ],
+    c4: [
+      [news, 30, say('Toutes les demi-heures', 'Every half hour')],
+      [say('Le point éco', 'Business update'), 30],
+      [say('Le débat', 'The debate'), 60, say('Invités et éditorialistes', 'Guests and columnists')],
+      ['Flash', 15],
+      [say('Le journal du monde', 'World news'), 45],
+    ],
+    c5: [
+      [say('Football : Lyon – Nantes', 'Football: Lyon – Nantes'), 110, say('Championnat · 14e journée', 'League · Matchday 14')],
+      ['Tennis', 150, say('Quarts de finale', 'Quarter-finals')],
+      [say('Le magazine du rugby', 'Rugby magazine'), 45],
+      [say('Cyclisme', 'Cycling'), 30, say('Résumé de l’étape', 'Stage highlights')],
+    ],
+    c6: [
+      [say('Les routes de l’Atlas', 'Roads of the Atlas'), 52, doc],
+      [say('Océans profonds', 'Deep Oceans'), 55, say('Documentaire · Épisode 2', 'Documentary · Episode 2')],
+      [say('Les bâtisseurs de cathédrales', 'The Cathedral Builders'), 50, say('Histoire', 'History')],
+      [say('Vie sauvage', 'Wildlife'), 45, 'Nature'],
+    ],
+    c7: [
+      [say('Dessins animés', 'Cartoons'), 30],
+      [say('Les petits explorateurs', 'Little Explorers'), 25],
+      [say('Atelier créatif', 'Craft Corner'), 20],
+      [say('Mission planète', 'Mission Planet'), 25, say('Série animée', 'Animated series')],
+    ],
+    c8: [
+      [say('Lumen Drift en concert', 'Lumen Drift live'), 90, 'Live · Satellites Tour'],
+      ['Clips', 60, say('Nouveautés', 'New releases')],
+      [say('Session acoustique', 'Acoustic session'), 45, 'Clara Vey'],
+      ['Top 20', 60],
+    ],
+  }
 }
 
 const MIN = 60_000
@@ -113,8 +123,9 @@ function buildSchedule(): Program[] {
   const from = day.getTime() - 6 * 60 * MIN
   const to = day.getTime() + 48 * 60 * MIN
   const out: Program[] = []
+  const all = lineups()
   channels.forEach((c, ci) => {
-    const lineup = lineups[c.id]
+    const lineup = all[c.id]
     // Stagger the channels so their programmes don't all change on the hour.
     let t = from + ((ci * 17) % 60) * MIN
     let i = 0
@@ -128,7 +139,6 @@ function buildSchedule(): Program[] {
   return out
 }
 
-export const schedule = buildSchedule()
+export const schedule: Program[] = perLocale(buildSchedule)
 
-
-export const demoTv = makeTv(channels, schedule, 'demo')
+export const demoTv: TvData = perLocale(() => makeTv(channels, schedule, 'demo'))

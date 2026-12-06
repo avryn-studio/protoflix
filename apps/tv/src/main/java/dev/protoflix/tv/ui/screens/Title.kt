@@ -1,5 +1,6 @@
 package dev.protoflix.tv.ui.screens
 
+import dev.protoflix.tv.ui.design.shownTitle
 import dev.protoflix.tv.ui.design.liveArrival
 import dev.protoflix.tv.ui.design.arrivingOf
 import dev.protoflix.tv.ui.design.ArrivalLine
@@ -310,7 +311,7 @@ private fun Title(d: Detail) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(seasonList, key = { _, s -> s.id }) { _, s ->
-                            Choice(s.id == activeSeason?.id, s.title.ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) }, key = "season:${s.id}") { season = s }
+                            Choice(s.id == activeSeason?.id, s.shownTitle().ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) }, key = "season:${s.id}") { season = s }
                         }
                     }
                     Spacer(Modifier.height(34.dp))
@@ -323,7 +324,7 @@ private fun Title(d: Detail) {
                             val p = e.progress
                             StillCard(
                                 e.backdrop?.url, e.id,
-                                listOfNotNull(e.index_number?.let { "$it." }, e.title).joinToString(" "),
+                                listOfNotNull(e.index_number?.let { "$it." }, e.shownTitle()).joinToString(" "),
                                 e.duration_ms?.let { formatDuration(context, it) },
                                 key = "episode:${e.id}",
                                 onFocus = { onEpisode = e },
@@ -370,13 +371,13 @@ private fun EpisodeHero(e: Item, season: Item?, restedId: String?) {
     val record by rememberLoad("detail:${restedId ?: e.id}") { session.api!!.detail(restedId ?: e.id) }
     val synopsis = (record as? Load.Ready)?.value?.takeIf { it.id == e.id }?.synopsis
     val line = listOfNotNull(
-        season?.let { s -> s.title.ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) } },
+        season?.let { s -> s.shownTitle().ifBlank { stringResource(R.string.title_season, s.index_number ?: 0) } },
         e.index_number?.let { stringResource(R.string.player_episode, it) },
         e.duration_ms?.let { formatDuration(context, it) },
     ).joinToString(" · ")
     Column(Modifier.graphicsLayer { alpha = shown.value }, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         T(line, Type.Label, Tok.TextSecondary, maxLines = 1)
-        T(e.title, Type.H2, maxLines = 2)
+        T(e.shownTitle(), Type.H2, maxLines = 2)
         synopsis?.takeIf { it.isNotBlank() }?.let { T(it, Type.Body, Tok.TextSecondary, modifier = Modifier.width(880.dp), maxLines = 5) }
     }
 }
