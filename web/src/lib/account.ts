@@ -7,7 +7,7 @@ import { api, ApiError } from './api'
 import { isServerId, useOnServer } from './library'
 import type { ApiItem } from './library'
 import { persisted } from './store'
-import { t } from '../i18n'
+import { getLocale, t } from '../i18n'
 
 /* ---------- Ma liste ---------- */
 
@@ -162,7 +162,8 @@ export const prefs = persisted<Prefs>('protoflix.prefs', {
   skipIntro: false,
   subSize: 'm',
   subBackground: false,
-  language: 'fr',
+  // The demo's first language: the one last shown here, else the browser's (locale.ts).
+  language: getLocale(),
   trailers: 'ask',
   heroTrailer: true,
 })
