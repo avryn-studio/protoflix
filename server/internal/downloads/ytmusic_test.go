@@ -69,18 +69,6 @@ func (f *fakeYTMusic) Call(_ context.Context, method string, params, result any)
 	return nil
 }
 
-func (f *fakeYTMusic) file(t *testing.T, rel string, size int) ytmusicwire.File {
-	t.Helper()
-	p := filepath.Join(f.dir, ytmusicwire.Folder, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, make([]byte, size), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return ytmusicwire.File{Path: rel, Size: int64(size)}
-}
-
 const ytLink = "https://music.youtube.com/browse/MPREb_dcYZhAh5urI"
 
 func withYTMusic(t *testing.T, e *env) *fakeYTMusic {

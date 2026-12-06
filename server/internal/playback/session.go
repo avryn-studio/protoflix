@@ -146,6 +146,10 @@ type Store interface {
 	// default, best quality); SetWhenTooSlow changes it (keepup.go).
 	WhenTooSlow(ctx context.Context) (string, error)
 	SetWhenTooSlow(ctx context.Context, value string, by id.ID, at time.Time) error
+	// ReleaseAhead returns the lead, in minutes, past which a card's
+	// conversion gives its place back (transcoding release.go); nil: never set.
+	ReleaseAhead(ctx context.Context) (*int, error)
+	SetReleaseAhead(ctx context.Context, minutes int, by id.ID, at time.Time) error
 	// DeleteEnded removes finished sessions, those ended before a time if given.
 	DeleteEnded(ctx context.Context, before *time.Time) (int64, error)
 	// ExpireIdle ends idle sessions and returns them.

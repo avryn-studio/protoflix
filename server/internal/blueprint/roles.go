@@ -1,7 +1,5 @@
 package blueprint
 
-import "slices"
-
 // The roles a graph may take: the server's own requests, as it makes them to a
 // module in Go (docs/design/etude-tout-en-graphe.md). Each request starts one
 // event, whose outputs are the request's fields; the server checks the answer
@@ -113,15 +111,3 @@ var RefusalReasons = map[string]bool{"quota": true, "busy": true, "login": true}
 
 // refusalKinds are the kinds the refusal card offers.
 var refusalKinds = []string{"refused", "unavailable", "bad_credentials", "token_expired", "not_premium", "quota", "busy", "login", "not_found", "unauthorized"}
-
-func isRoleEvent(kind string) bool { return RoleOfEvent(kind) != "" }
-
-func roleEventKinds() []string {
-	out := make([]string, 0, len(roleEvents))
-	for _, r := range roleEvents {
-		if !slices.Contains(out, r.Event) {
-			out = append(out, r.Event)
-		}
-	}
-	return out
-}

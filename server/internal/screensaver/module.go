@@ -95,7 +95,7 @@ func (m *Module) Check(ctx context.Context) error {
 			return modules.SetupNeeded("Donnez l’adresse de Home Assistant et un jeton d’accès")
 		}
 		if err := m.S.ha.ping(ctx, c); err != nil {
-			return fmt.Errorf("Home Assistant : %w", err)
+			return fmt.Errorf("connexion à Home Assistant : %w", err)
 		}
 	}
 	return nil

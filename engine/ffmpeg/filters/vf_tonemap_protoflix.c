@@ -674,10 +674,21 @@ typedef int32_t vi4s __attribute__((vector_size(16)));
 typedef uint16_t vu16x4s __attribute__((vector_size(8)));
 typedef float vf2s __attribute__((vector_size(8)));
 
+/*
+ * Table lookups, four at a time. The indices go to memory in one store and
+ * come back as plain loads: taken out of the register lane by lane (pextrd),
+ * each cost two micro-operations on Sandy Bridge, one of them on its only
+ * shuffle port, and the lookups were a third of the filter's time there
+ * (Zetta, 2026-12-06). The empty asm keeps the compiler from reading them
+ * back out of the register.
+ */
 __attribute__((target("sse4.1")))
 static av_always_inline vf4 gather1_4s(const float *t, vi4s i)
 {
-    vf4 o = { t[i[0]], t[i[1]], t[i[2]], t[i[3]] };
+    int32_t k[4] __attribute__((aligned(16)));
+    memcpy(k, &i, sizeof(k));
+    __asm__("" : "+m"(k));
+    vf4 o = { t[k[0]], t[k[1]], t[k[2]], t[k[3]] };
     return o;
 }
 
@@ -687,6 +698,15 @@ static av_always_inline void gather3_4s(const float *t, vi4s a, vi4s b, vi4s c, 
     *x = gather1_4s(t, a);
     *y = gather1_4s(t, b);
     *z = gather1_4s(t, c);
+}
+
+/* Two neighbouring floats into the low half of a register (movsd). */
+__attribute__((target("sse4.1")))
+static av_always_inline __m128 load2_sse4(const float *p)
+{
+    double d;
+    memcpy(&d, p, sizeof(d));
+    return _mm_castpd_ps(_mm_set_sd(d));
 }
 
 /*
@@ -709,7 +729,16 @@ static av_always_inline vf4 oetf_sse4(const float *tab, vf4 v)
     vf4 f = __builtin_convertvector(d & ((1 << (23 - GAMMA_BITS)) - 1), vf4) * (1.0f / (1 << (23 - GAMMA_BITS)));
     i = (vi4s)_mm_and_si128(_mm_min_epi32((__m128i)i, _mm_set1_epi32(GAMMA_OCTAVES << GAMMA_BITS)), (__m128i)in);
     f = (vf4)((vi4s)f & in);
-    vf4 a = gather1_4s(tab, i), b = gather1_4s(tab, i + 1);
+    /* Each lane's entry and the next in one 8-byte load, then split: four
+     * loads and four shuffles, where two lookups took eight of each. The
+     * indices through memory, as in gather1_4s. */
+    int32_t k[4] __attribute__((aligned(16)));
+    memcpy(k, &i, sizeof(k));
+    __asm__("" : "+m"(k));
+    __m128 p0 = load2_sse4(tab + k[0]), p1 = load2_sse4(tab + k[1]);
+    __m128 p2 = load2_sse4(tab + k[2]), p3 = load2_sse4(tab + k[3]);
+    __m128 l01 = _mm_unpacklo_ps(p0, p1), l23 = _mm_unpacklo_ps(p2, p3);
+    vf4 a = (vf4)_mm_movelh_ps(l01, l23), b = (vf4)_mm_movehl_ps(l23, l01);
     return a + f * (b - a);
 }
 
@@ -960,7 +989,39 @@ static int measure_slice(AVFilterContext *ctx, void *arg, int jobnr, int nb_jobs
         const uint16_t *l = (const uint16_t *)(in->data[0] + y * in->linesize[0]);
         const uint16_t *u = (const uint16_t *)(in->data[1] + (y >> 1) * in->linesize[1]);
         const uint16_t *v = semi ? NULL : (const uint16_t *)(in->data[2] + (y >> 1) * in->linesize[2]);
-        for (int x = 0; x < in->width; x += 4) {
+        int x = 0;
+#if ARCH_X86
+        /* Four samples at a time (SSE2, any x86-64): the same operations in
+         * the same order, so the same codes, to the bit. The three divisions
+         * of each sample were most of this function's time, one at a time. */
+        for (; x + 12 < in->width; x += 16) {
+            const int c = x >> 1;
+            const __m128i yi = _mm_setr_epi32(l[x] >> sh, l[x + 4] >> sh, l[x + 8] >> sh, l[x + 12] >> sh);
+            const __m128i ui = semi ? _mm_setr_epi32(u[2 * c] >> sh, u[2 * c + 4] >> sh, u[2 * c + 8] >> sh, u[2 * c + 12] >> sh)
+                                    : _mm_setr_epi32(u[c], u[c + 2], u[c + 4], u[c + 6]);
+            const __m128i vi = semi ? _mm_setr_epi32(u[2 * c + 1] >> sh, u[2 * c + 5] >> sh, u[2 * c + 9] >> sh, u[2 * c + 13] >> sh)
+                                    : _mm_setr_epi32(v[c], v[c + 2], v[c + 4], v[c + 6]);
+            const __m128 c512 = _mm_set1_ps(512 / 896.0f), d896 = _mm_set1_ps(896.0f);
+            const __m128 Y  = _mm_div_ps(_mm_cvtepi32_ps(_mm_sub_epi32(yi, _mm_set1_epi32(64))), _mm_set1_ps(876.0f));
+            const __m128 cb = _mm_sub_ps(_mm_div_ps(_mm_cvtepi32_ps(ui), d896), c512);
+            const __m128 cr = _mm_sub_ps(_mm_div_ps(_mm_cvtepi32_ps(vi), d896), c512);
+            const __m128 r = _mm_add_ps(Y, _mm_mul_ps(_mm_set1_ps(1.4746f), cr));
+            const __m128 g = _mm_sub_ps(_mm_sub_ps(Y, _mm_mul_ps(_mm_set1_ps(0.164553f), cb)),
+                                        _mm_mul_ps(_mm_set1_ps(0.571353f), cr));
+            const __m128 b = _mm_add_ps(Y, _mm_mul_ps(_mm_set1_ps(1.8814f), cb));
+            /* _mm_max_ps(a, b) is a > b ? a : b, as FFMAX. */
+            const __m128 mx = _mm_max_ps(_mm_max_ps(r, g), b);
+            int32_t m[4];
+            _mm_storeu_si128((__m128i *)m, _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(mx, _mm_set1_ps(1023)), _mm_set1_ps(0.5f))));
+            for (int k = 0; k < 4; k++) {
+                const int mk = av_clip(m[k], 0, 1023);
+                hist[mk]++;
+                sum += mk;
+            }
+            n += 4;
+        }
+#endif
+        for (; x < in->width; x += 4) {
             const int c = x >> 1;
             const float Y = ((l[x] >> sh) - 64) / 876.0f;
             const float cb = ((semi ? u[2 * c] : u[c]) >> sh) / 896.0f - 512 / 896.0f;

@@ -1106,6 +1106,16 @@ const server = {
     neverPauseText: 'La définition baisse (720p, puis 540p) pour la suite de la lecture si la machine ne suit pas ; une lecture qui suit n’est jamais touchée.',
     saved: 'Réglage enregistré.',
   },
+  /** How far ahead a conversion on the card works before giving its place back. */
+  releaseAhead: {
+    title: 'Avance des conversions sur la carte',
+    hint: 'Une conversion faite par la carte graphique prend de l’avance sur la lecture, puis s’arrête et laisse sa place à d’autres. Elle repart toute seule avant que la lecture la rattrape.',
+    label: 'Avance avant de libérer la carte',
+    minutes: (n: number) => `${n} min`,
+    text: (n: number) =>
+      `Arrivée à ${n} minutes d’avance, une conversion libère sa place sur la carte ; elle repart quand la lecture n’est plus qu’à ${Math.round((n * 2) / 5)} minutes. Plus d’avance laisse la carte libre plus longtemps, mais prend plus de place sur le disque et se perd en cas de saut dans le film.`,
+    saved: 'Réglage enregistré.',
+  },
   /**
    * Jobs, said from their key (label_key) and what they name (label_params):
    * `short` is the action alone, `long` the whole label. The server's own

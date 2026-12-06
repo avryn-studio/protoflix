@@ -69,7 +69,22 @@ ProtoFlix is free software under the **GNU Affero General Public License v3** ([
 - The FFmpeg patches (`engine/ffmpeg/patches/`, mirrored at [avryn-studio/protoflix-ffmpeg](https://github.com/avryn-studio/protoflix-ffmpeg)) follow FFmpeg's licence (LGPL 2.1 or later, GPL when built with x264). Fonts keep theirs (SIL OFL). The Blender Foundation films used in the demo are under Creative Commons Attribution.
 - The licence covers the code, not the name and logo: a modified version must use another name, and cannot present itself as the official updates or module repository, which are signed by the project's keys.
 
-ProtoFlix is free and stays free. If it is useful to you, [a donation](https://protoflix.club/en/support/) helps pay for its servers.
+## Support ProtoFlix
+
+ProtoFlix is free and stays free: no subscription, no ads, nothing reserved for those who pay. But your server's updates, modules and relay run on a server the project pays for every month, as does the tool used to build it. If ProtoFlix is useful to you, a donation helps it last.
+
+<p>
+  <a href="https://ko-fi.com/protoflix"><img src="https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white" alt="Donate on Ko-fi"></a>
+</p>
+
+| What ProtoFlix costs | |
+|---|---|
+| Dedicated server, shared | €68.86 per month |
+| protoflix.club domain | €16.49 per year |
+| Google Play, planned | $25 once |
+| Claude, to build it | €20 per month |
+
+Once or every month, on [Ko-fi](https://ko-fi.com/protoflix). Where the money goes: [protoflix.club/en/support](https://protoflix.club/en/support/).
 
 ---
 
@@ -79,4 +94,4 @@ ProtoFlix est un serveur multimédia libre et auto-hébergé, avec ses applicati
 
 - Le site : **[protoflix.club](https://protoflix.club)**, l'installation : [protoflix.club/installer](https://protoflix.club/installer/), la documentation : [protoflix.club/docs](https://protoflix.club/docs/).
 - Licence **AGPL-3.0**, sans cession de droits : une fois publié, ProtoFlix ne peut plus être refermé. Les correctifs de FFmpeg gardent la licence de FFmpeg ; le nom et le logo ne sont pas couverts par la licence.
-- Fait par [AVRYN](https://avryn.studio), studio indépendant en Aveyron, en grande partie avec Claude, le modèle d'IA d'Anthropic. Pour aider : [soutenir le projet](https://protoflix.club/soutenir/).
+- Fait par [AVRYN](https://avryn.studio), studio indépendant en Aveyron, en grande partie avec Claude, le modèle d'IA d'Anthropic. Pour aider : [un don sur Ko-fi](https://ko-fi.com/protoflix), une fois ou chaque mois ; où va l'argent : [protoflix.club/soutenir](https://protoflix.club/soutenir/).

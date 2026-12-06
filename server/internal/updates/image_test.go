@@ -310,18 +310,22 @@ func TestImageGoesBackWhenTheServerDoesNotAnswer(t *testing.T) {
 	f.healthy["1.1.0"] = false
 	db := filepath.Join(f.data, "protoflix.db")
 	// The new server migrates the base before failing.
-	d.mu.Lock()
-	d.images["sha256:new"] = d.images["sha256:new"]
-	d.mu.Unlock()
+	migrated := false
 	orig := f.a.Healthy
 	f.a.Healthy = func(ctx context.Context, v string) error {
 		if v == "1.1.0" {
-			os.WriteFile(db, []byte("base migrée"), 0o600)
+			if err := os.WriteFile(db, []byte("base migrée"), 0o600); err != nil {
+				t.Error(err)
+			}
+			migrated = true
 		}
 		return orig(ctx, v)
 	}
 	if err := f.a.Main(context.Background()); err == nil {
 		t.Fatal("no error")
+	}
+	if !migrated {
+		t.Fatal("the new server never ran: the base was not migrated")
 	}
 	res, _ := ReadResult(filepath.Join(f.data, FolderName))
 	if res.OK || !res.RolledBack {

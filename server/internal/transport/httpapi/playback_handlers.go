@@ -413,17 +413,19 @@ func (a *playbackAPI) handleTranscodeSettings(w http.ResponseWriter, r *http.Req
 
 func (a *playbackAPI) handleSetTranscodeSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var body struct {
-		HybridDecode *bool   `json:"hybrid_decode"`
-		WhenTooSlow  *string `json:"when_too_slow"`
+		HybridDecode        *bool   `json:"hybrid_decode"`
+		WhenTooSlow         *string `json:"when_too_slow"`
+		ReleaseAheadMinutes *int    `json:"release_ahead_minutes"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.HybridDecode == nil && body.WhenTooSlow == nil {
-		writeProblem(w, r, apierror.New(http.StatusBadRequest, "bad_request", "hybrid_decode or when_too_slow is required"))
+	if body.HybridDecode == nil && body.WhenTooSlow == nil && body.ReleaseAheadMinutes == nil {
+		writeProblem(w, r, apierror.New(http.StatusBadRequest, "bad_request", "hybrid_decode, when_too_slow or release_ahead_minutes is required"))
 		return
 	}
-	set, err := a.svc.SetTranscodeSettings(r.Context(), p, playback.TranscodeChange{HybridDecode: body.HybridDecode, WhenTooSlow: body.WhenTooSlow})
+	set, err := a.svc.SetTranscodeSettings(r.Context(), p, playback.TranscodeChange{HybridDecode: body.HybridDecode, WhenTooSlow: body.WhenTooSlow,
+		ReleaseAheadMinutes: body.ReleaseAheadMinutes})
 	if err != nil {
 		a.writeError(w, r, err)
 		return

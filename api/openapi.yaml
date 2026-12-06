@@ -4442,6 +4442,7 @@ paths:
               properties:
                 hybrid_decode: { type: boolean }
                 when_too_slow: { enum: [best_quality, never_pause] }
+                release_ahead_minutes: { type: integer, minimum: 2, maximum: 30 }
       responses:
         '200':
           description: Enregistré
@@ -6819,8 +6820,18 @@ components:
               hybrid_decode: { type: boolean }
     TranscodeSettings:
       type: object
-      required: [hybrid_decode, hybrid_available, when_too_slow]
+      required: [hybrid_decode, hybrid_available, when_too_slow, release_ahead_minutes]
       properties:
+        release_ahead_minutes:
+          type: integer
+          minimum: 2
+          maximum: 30
+          description: |
+            Une conversion entièrement sur la carte (décodée et encodée par elle), arrivée à autant de minutes
+            d'avance sur son lecteur, s'arrête après son dernier segment complet et rend sa place sur la carte.
+            Ses segments restent ; elle repart au même endroit quand le lecteur n'en est plus qu'à 40 % de cette
+            avance (la playlist marque une discontinuité). Une conversion à 70 % ou plus de l'avance prête aussi
+            sa place à une lecture qui en a besoin tout de suite. 10 par défaut.
         when_too_slow:
           enum: [best_quality, never_pause]
           description: |

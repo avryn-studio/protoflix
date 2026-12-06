@@ -2,7 +2,7 @@ module protoflix/server/modules/ytmusic
 
 go 1.27
 
-toolchain go1.27.3
+toolchain go1.27.4
 
 require (
 	modernc.org/quickjs v0.27.0

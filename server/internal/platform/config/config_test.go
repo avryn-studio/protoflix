@@ -158,13 +158,13 @@ func TestOwnFFmpegBesideTheServer(t *testing.T) {
 	// The .deb and the archive: bin/protoflix, lib/protoflix/ffmpeg/bin/ffmpeg.
 	exe := place("usr/bin/protoflix")
 	executable = func() (string, error) { return exe, nil }
-	want := place("usr/lib/protoflix/ffmpeg/bin/ffmpeg")
+	want := place("usr/lib/protoflix/ffmpeg/bin/" + ffmpegName)
 	if got := ownFFmpeg(); got != filepath.Clean(want) {
 		t.Errorf("package: %q", got)
 	}
 	// A release in Docker's app volume: release/protoflix, release/ffmpeg/bin/ffmpeg.
 	exe = place("app/release/protoflix")
-	want = place("app/release/ffmpeg/bin/ffmpeg")
+	want = place("app/release/ffmpeg/bin/" + ffmpegName)
 	if got := ownFFmpeg(); got != filepath.Clean(want) {
 		t.Errorf("volume: %q", got)
 	}

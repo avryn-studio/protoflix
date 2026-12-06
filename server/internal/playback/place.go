@@ -126,7 +126,7 @@ func place(in Input, chains []transcoding.ChainState, pol transcoding.Placement)
 	// What the processor already does: its own conversions and the hybrid
 	// ones in full, a quarter of each on a card (demuxing, sound, segments).
 	// For a hybrid one, a dedicated card's own conversions weigh less
-// (hybridCardShare), an iGPU's more (hybridIGPUShare).
+	// (hybridCardShare), an iGPU's more (hybridIGPUShare).
 	var procHW *transcoding.Hardware
 	busy, busyHybrid := 0.0, 0.0
 	for i, c := range chains {

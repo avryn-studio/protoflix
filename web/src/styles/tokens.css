@@ -131,6 +131,8 @@
   --ease-cine: cubic-bezier(0.16, 1, 0.3, 1);
   /* For things leaving the screen. */
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* Symmetric, for a change in place (the logo's unfolding). */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   /* Entrances of cards and rows (with a cascade delay of --i × 50 ms). */
   --dur-enter: 560ms;
 
@@ -149,6 +151,8 @@
   --z-raised: 2;
   --z-sticky: 20;
   --z-rail: 30;
+  /* The public demo's floating bar: above the rail, under overlays. */
+  --z-demo-bar: 45;
   --z-overlay: 50;
   --z-modal: 60;
   --z-toast: 70;

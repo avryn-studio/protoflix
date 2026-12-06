@@ -41,17 +41,16 @@ type rangedBody struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu       sync.Mutex
-	cond     *sync.Cond
-	claimed  int // next block to fetch
-	next     int // next block to hand on
-	got      map[int][]byte
-	failed   map[int]error
-	workers  int // allowed at once
-	running  int
-	cur      []byte
-	solo     bool // refused: one connection from now on
-	finished bool
+	mu      sync.Mutex
+	cond    *sync.Cond
+	claimed int // next block to fetch
+	next    int // next block to hand on
+	got     map[int][]byte
+	failed  map[int]error
+	workers int // allowed at once
+	running int
+	cur     []byte
+	solo    bool // refused: one connection from now on
 }
 
 // rangedOrNot says whether the answer to a first request allows ranges, and

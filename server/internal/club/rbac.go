@@ -85,16 +85,6 @@ func encodePerms(p []string) string {
 	return string(b)
 }
 
-// subset says whether every permission of a is in b.
-func subset(a, b []string) bool {
-	for _, p := range a {
-		if !slices.Contains(b, p) {
-			return false
-		}
-	}
-	return true
-}
-
 // Role is a name, a description and a set of permissions.
 type Role struct {
 	ID          string   `json:"id"`

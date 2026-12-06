@@ -3,9 +3,11 @@ package playback
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/transcoding"
 )
 
 // HybridSwitch turns hybrid conversions on and off (transcoding.Manager):
@@ -15,6 +17,10 @@ type HybridSwitch interface {
 	SetHybrid(on bool)
 	// HybridState: on, and whether this machine's card can take any.
 	HybridState() (on, available bool)
+	// ReleaseAhead and SetReleaseAhead: the lead past which a conversion all
+	// on the card gives its place back (transcoding release.go).
+	ReleaseAhead() time.Duration
+	SetReleaseAhead(d time.Duration)
 }
 
 // TranscodeSettings are the administrator's choices for conversions.
@@ -28,13 +34,20 @@ type TranscodeSettings struct {
 	// WhenTooSlow: what a conversion that cannot keep up does
 	// (WhenSlowBestQuality, the default, or WhenSlowNeverPause; keepup.go).
 	WhenTooSlow string `json:"when_too_slow"`
+	// ReleaseAheadMinutes: a conversion all on the card, this many minutes
+	// ahead of its player, stops and gives its place back; it starts again
+	// when the player comes within 40 % of that. 10 by default.
+	ReleaseAheadMinutes int `json:"release_ahead_minutes"`
 }
 
 // TranscodeChange is what an administrator changes; nil: left as it is.
 type TranscodeChange struct {
-	HybridDecode *bool
-	WhenTooSlow  *string
+	HybridDecode        *bool
+	WhenTooSlow         *string
+	ReleaseAheadMinutes *int
 }
+
+var errBadReleaseAhead = &Error{"validation_failed", 422, "release_ahead_minutes must be between 2 and 30"}
 
 // TranscodeSettings returns the choices (admin).
 func (s *Service) TranscodeSettings(ctx context.Context, p identity.Principal) (TranscodeSettings, error) {
@@ -52,6 +65,14 @@ func (s *Service) TranscodeSettings(ctx context.Context, p identity.Principal) (
 	set := TranscodeSettings{HybridDecode: on != nil && *on, WhenTooSlow: cmpOr(slow, WhenSlowBestQuality)}
 	if s.hybrid != nil {
 		_, set.HybridAvailable = s.hybrid.HybridState()
+		set.ReleaseAheadMinutes = int(s.hybrid.ReleaseAhead() / time.Minute)
+	} else if n, err := s.store.ReleaseAhead(ctx); err != nil {
+		return TranscodeSettings{}, err
+	} else {
+		set.ReleaseAheadMinutes = 10
+		if n != nil {
+			set.ReleaseAheadMinutes = *n
+		}
 	}
 	return set, nil
 }
@@ -64,6 +85,9 @@ func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal
 	}
 	if w := set.WhenTooSlow; w != nil && *w != WhenSlowBestQuality && *w != WhenSlowNeverPause {
 		return TranscodeSettings{}, errBadWhenSlow
+	}
+	if n := set.ReleaseAheadMinutes; n != nil && (time.Duration(*n)*time.Minute < transcoding.MinReleaseAhead || time.Duration(*n)*time.Minute > transcoding.MaxReleaseAhead) {
+		return TranscodeSettings{}, errBadReleaseAhead
 	}
 	if set.HybridDecode != nil {
 		if err := s.store.SetTranscodeHybrid(ctx, *set.HybridDecode, p.AccountID, s.now().UTC()); err != nil {
@@ -80,6 +104,15 @@ func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal
 		}
 		s.log.InfoContext(ctx, "transcoding settings changed", slog.String("by", id.Encode(id.Account, p.AccountID)), slog.String("when_too_slow", *set.WhenTooSlow))
 	}
+	if n := set.ReleaseAheadMinutes; n != nil {
+		if err := s.store.SetReleaseAhead(ctx, *n, p.AccountID, s.now().UTC()); err != nil {
+			return TranscodeSettings{}, err
+		}
+		if s.hybrid != nil {
+			s.hybrid.SetReleaseAhead(time.Duration(*n) * time.Minute)
+		}
+		s.log.InfoContext(ctx, "transcoding settings changed", slog.String("by", id.Encode(id.Account, p.AccountID)), slog.Int("release_ahead_minutes", *n))
+	}
 	return s.TranscodeSettings(ctx, p)
 }
 
@@ -89,6 +122,11 @@ func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal
 func (s *Service) ApplyTranscodeSettings(ctx context.Context) error {
 	if s.hybrid == nil {
 		return nil
+	}
+	if n, err := s.store.ReleaseAhead(ctx); err != nil {
+		return err
+	} else if n != nil {
+		s.hybrid.SetReleaseAhead(time.Duration(*n) * time.Minute)
 	}
 	on, err := s.store.TranscodeHybrid(ctx)
 	if err != nil || on == nil {

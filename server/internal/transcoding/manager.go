@@ -130,6 +130,16 @@ type entry struct {
 	// noGain: behind, but no smaller size would keep up (said once).
 	noGain bool
 	failed bool // a part could not start: the session's output ends there
+	// Stopped ahead (release.go): releasable, it may; parked, it has no
+	// process and its playlist is the parts kept; released, it holds no place
+	// on the card (false again while its next part starts); due, its player
+	// is near and it waits for a place; lent, it gave its place to another
+	// and takes one again nearer its player. cut: where it stopped; nextSeg:
+	// the number of the next segment. runAt: when the current run started.
+	releasable, parked, released, due, lent bool
+	cut                                     time.Duration
+	nextSeg                                 int
+	runAt                                   time.Time
 }
 
 // Manager owns the runs and their directories, one per playback session.
@@ -149,6 +159,7 @@ type Manager struct {
 	// MaxEncodes, not the administrator's).
 	costed bool
 	woken  atomic.Int64 // last Wake, in Unix nanoseconds
+	ahead  atomic.Int64 // ReleaseAhead, in nanoseconds (release.go)
 	// chains: every hardware chain found (ADR 0061), the first being
 	// hardware's; set before ready, never changed after.
 	chains []*chainRun
@@ -222,6 +233,7 @@ func NewManager(engine Engine, o Options) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{engine: engine, o: o, ctx: ctx, cancel: cancel, sessions: map[id.ID]*entry{}, ready: make(chan struct{}), place: DefaultPlacement(), autoRuns: autoRuns}
 	m.hybrid.Store(o.Hybrid)
+	m.ahead.Store(int64(releaseAhead))
 	// In the background: timing the encoder takes up to 30 s, and the server
 	// should answer meanwhile (a first install opens its page at once). What
 	// needs the result waits for it (Hardware, CanEncodeVideo, Start).
@@ -323,7 +335,7 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 	}
 	m.mu.Lock()
 	prev := m.sessions[sessionID]
-	if maxRuns := m.maxRuns(); prev == nil && len(m.sessions) >= maxRuns {
+	if maxRuns := m.maxRuns(); prev == nil && m.liveRuns() >= maxRuns {
 		m.mu.Unlock()
 		if spec.Chain != "" {
 			m.o.Logger.InfoContext(ctx, "transcoding: chain refused", slog.String("chain", spec.Chain), slog.String("why", "runs"), slog.Int("max_runs", maxRuns))
@@ -356,9 +368,13 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 	if spec.Chain == "" {
 		cost = m.encodeCost(spec)
 	}
-	if spec.Chain == "" && spec.Encode != nil && (prev == nil || !prev.encode) {
+	var lent *entry // a run far ahead that gives its place to this one (release.go)
+	if spec.Chain == "" && spec.Encode != nil && (prev == nil || !prev.encode || prev.released) {
 		card, hybrid, proc, load := 0, 0, 0, 0.0
 		for _, e := range m.sessions {
+			if e.released || e.ended() {
+				continue // a run over, or stopped ahead, holds no place (release.go)
+			}
 			switch {
 			case e.hybrid:
 				hybrid++
@@ -370,7 +386,17 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 			}
 			load += e.cost
 		}
-		if card >= m.o.MaxEncodes || load+cost > 1+costSlack {
+		full := card >= m.o.MaxEncodes || load+cost > 1+costSlack
+		if newRelease := releasable(spec, hybridStart, false, spec.Encode.Hardware == ""); newRelease && prev == nil && m.tooManyParked() {
+			full = true // as many as the card can come back to, or one waiting to
+		} else if full && newRelease {
+			if lent = m.lender(nil); lent != nil {
+				if full = m.cardFull(nil, cost); full {
+					lent.parked, lent.released, lent = false, false, nil // not enough: it goes on
+				}
+			}
+		}
+		if full {
 			// The card is full. With Options.Hybrid, this one is decoded on the
 			// processor, a quarter of the processors at most; and where the card
 			// counts its share (EncodeCost), only if that still fits.
@@ -423,7 +449,8 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 	}
 	e := &entry{encode: spec.Encode != nil, soft: soft, hybrid: hybridStart, cpu: cpuStart, cost: cost, softwareFallback: cpuStart,
 		gen: gen, dir: filepath.Join(m.o.Dir, sessionID.String(), strconv.Itoa(gen)), rung: rung,
-		chain: spec.Chain, load: spec.Load, mem: spec.Memory, started: time.Now()}
+		chain: spec.Chain, load: spec.Load, mem: spec.Memory, started: time.Now(),
+		releasable: releasable(spec, hybridStart, cpuStart, soft)}
 	if spec.Chain != "" {
 		e.sys = m.systemCost(spec)
 	}
@@ -431,7 +458,16 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 		placed.used()
 	}
 	m.sessions[sessionID] = e
+	var lentRun Run
+	if lent != nil {
+		lentRun = lent.run
+	}
 	m.mu.Unlock()
+	if lent != nil {
+		// Its process ends before this one starts: their memory would not
+		// both fit on the card.
+		m.park(lent, lentRun, "lent")
+	}
 
 	if spec.Chain == "" && hybridStart && prev == nil && m.hardware.HybridRoom != nil {
 		// Asked outside the lock (nvidia-smi takes tens of milliseconds); the
@@ -514,7 +550,7 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 		m.o.Logger.WarnContext(ctx, "transcoding: hardware chain failed, falling back to software", slog.Any("error", err))
 		if err = m.relaunch(ctx, sessionID, e, soft); err == nil {
 			m.mu.Lock()
-			e.softwareFallback = true
+			e.softwareFallback, e.releasable = true, false
 			if e.chain != "" {
 				// Off its card now: what it held there is free (ADR 0061).
 				e.chain, e.mem = ChainProcessor, 0
@@ -582,7 +618,7 @@ func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
 		<-run.Done()
 		return ErrStopped
 	}
-	e.run, e.spec, e.base = run, spec, run.Offset()
+	e.run, e.spec, e.base, e.runAt = run, spec, run.Offset(), time.Now()
 	m.mu.Unlock()
 	m.wg.Add(1)
 	go m.watch(e, run)
@@ -659,7 +695,17 @@ func (m *Manager) watch(e *entry, run Run) {
 			return
 		case <-t.C:
 		}
-		if p, ok := run.(Pauser); ok {
+		m.mu.Lock()
+		release := e.releasable
+		m.mu.Unlock()
+		if release {
+			// All on the card: it works on, and far enough ahead gives its
+			// place back rather than holding it in pause (release.go).
+			if ahead := run.Offset() + run.Position() - m.playerAt(e, run, started); ahead > m.ReleaseAhead() && m.claimPark(e) {
+				m.park(e, run, "ahead")
+				return
+			}
+		} else if p, ok := run.(Pauser); ok {
 			switch ahead := run.Offset() + run.Position() - m.playerAt(e, run, started); {
 			case !paused && ahead > pauseAhead:
 				p.Pause()
@@ -704,10 +750,16 @@ func (m *Manager) watch(e *entry, run Run) {
 
 // playerAt estimates where the player is in the film.
 func (m *Manager) playerAt(e *entry, run Run, started time.Time) time.Duration {
+	offset := run.Offset()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.playerAtLocked(e, offset, started)
+}
+
+// playerAtLocked is playerAt under mu, for a run that started at offset.
+func (m *Manager) playerAtLocked(e *entry, offset time.Duration, started time.Time) time.Duration {
 	if !e.clientKnown {
-		return run.Offset() + time.Since(started)
+		return offset + time.Since(started)
 	}
 	if e.clientStill {
 		return e.clientPos
@@ -824,6 +876,12 @@ func (m *Manager) Info(sessionID id.ID) (Info, bool) {
 	}
 	in := Info{Offset: e.base, Capped: e.capped, Speed: e.run.Speed(), Produced: e.run.Offset() + e.run.Position(), SoftwareFallback: e.softwareFallback,
 		Chain: e.chain, Hybrid: e.hybrid}
+	if e.parked {
+		// Stopped ahead (release.go): made up to where it stopped, not over.
+		in.Produced, in.Speed = e.cut, 0
+		in.Ended, in.Failed = e.failed, e.failed // it could not start again
+		return in, true
+	}
 	if e.rung > 0 && e.spec.Encode != nil {
 		in.LoweredWidth, in.LoweredHeight = e.spec.Encode.Width, e.spec.Encode.Height
 	}
@@ -845,7 +903,7 @@ func (m *Manager) File(sessionID id.ID, name string) (string, bool) {
 	}
 	m.mu.Lock()
 	e := m.sessions[sessionID]
-	parts := e != nil && e.part > 0
+	parts := e != nil && (e.part > 0 || len(e.kept) > 0)
 	m.mu.Unlock()
 	if e == nil {
 		return "", false

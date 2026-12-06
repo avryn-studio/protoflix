@@ -519,7 +519,7 @@ func (m *Manager) stepDown(e *entry, run Run, to int, speed float64) bool {
 		<-nr.Done()
 		return true
 	}
-	e.run, e.spec, e.part, e.rung = nr, next, part+1, to
+	e.run, e.spec, e.part, e.rung, e.runAt = nr, next, part+1, to, time.Now()
 	e.settled = time.Now().Add(keepUpSettle)
 	e.meter.reset()
 	m.mu.Unlock()
@@ -587,10 +587,10 @@ func withRung(spec Spec, i int) Spec {
 // current part's has changed. Called with a session that has parts.
 func (m *Manager) joinedPlaylist(e *entry) {
 	m.mu.Lock()
-	kept, part, dir, switching := e.kept, e.part, e.dir, e.switching
+	kept, part, dir, switching := e.kept, e.part, e.dir, e.switching || e.parked
 	m.mu.Unlock()
 	if switching {
-		return // the playlist of the parts kept, written by stepDown
+		return // the playlist of the parts kept, written by stepDown or park
 	}
 	m.plMu.Lock()
 	defer m.plMu.Unlock()

@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -604,6 +605,16 @@ func joinPrefixes(ps []netip.Prefix) string {
 // ProtoFlix's own FFmpeg, and where the .deb now does (ADR 0041).
 const ProtoFlixFFmpeg = "/usr/lib/protoflix/ffmpeg/bin/ffmpeg"
 
+// ffmpegName: the program's file name here; ffmpeg.exe on Windows, as
+// engine/ffmpeg/build-windows.sh makes it (engine/ffmpeg/README.md,
+// 2026-12-06).
+var ffmpegName = func() string {
+	if runtime.GOOS == "windows" {
+		return "ffmpeg.exe"
+	}
+	return "ffmpeg"
+}()
+
 // executable is os.Executable, replaced by tests.
 var executable = os.Executable
 
@@ -618,8 +629,8 @@ func ownFFmpeg() string {
 			exe = r
 		}
 		dir := filepath.Dir(exe)
-		places = append(places, filepath.Join(dir, "ffmpeg", "bin", "ffmpeg"),
-			filepath.Join(dir, "..", "lib", "protoflix", "ffmpeg", "bin", "ffmpeg"))
+		places = append(places, filepath.Join(dir, "ffmpeg", "bin", ffmpegName),
+			filepath.Join(dir, "..", "lib", "protoflix", "ffmpeg", "bin", ffmpegName))
 	}
 	for _, p := range append(places, ProtoFlixFFmpeg) {
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {

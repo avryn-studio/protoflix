@@ -5,7 +5,7 @@
  */
 
 .view {
-  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-cine: var(--ease-out);
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -303,7 +303,7 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: #0a0a0b;
+  color: var(--on-contrast);
   background: var(--text);
   box-shadow: 0 8px 20px -8px rgb(0 0 0 / 0.8);
 }
@@ -477,7 +477,7 @@
 }
 
 .tab[aria-selected="true"] {
-  color: #0a0a0b;
+  color: var(--on-contrast);
   background: var(--text);
 }
 

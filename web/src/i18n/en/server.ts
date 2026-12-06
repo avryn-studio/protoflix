@@ -1067,6 +1067,15 @@ const server: typeof fr = {
     neverPauseText: 'The resolution drops (720p, then 540p) for the rest of the playback if the machine can’t keep up; playback that keeps up is never touched.',
     saved: 'Setting saved.',
   },
+  releaseAhead: {
+    title: 'Lead of conversions on the card',
+    hint: 'A conversion done by the graphics card works ahead of playback, then stops and leaves its place to others. It starts again by itself before playback catches up.',
+    label: 'Lead before freeing the card',
+    minutes: (n: number) => `${n} min`,
+    text: (n: number) =>
+      `Once ${n} minutes ahead, a conversion frees its place on the card; it starts again when playback is ${Math.round((n * 2) / 5)} minutes away. More lead keeps the card free longer, but takes more disk space and is lost when you skip ahead in the film.`,
+    saved: 'Setting saved.',
+  },
   jobLabels: {
     subject: (name: string) => `“${name}”`,
     privateSpace: 'an account’s private space',

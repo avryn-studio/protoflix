@@ -1863,5 +1863,5 @@
 
 .subsError {
   margin-top: 12px;
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }

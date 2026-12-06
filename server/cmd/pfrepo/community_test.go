@@ -117,9 +117,9 @@ func TestCommunity(t *testing.T) {
 
 // Audit V1, 5.5: an author's text cannot drive the reviewer's terminal.
 func TestAuthorsTextIsShownInert(t *testing.T) {
-	in := "ok\x1b[2K\x1b]52;c;ZXZpbA==\x07 ‮fin\nligne"
+	in := "ok\x1b[2K\x1b]52;c;ZXZpbA==\x07 \u202efin\nligne"
 	got := shown(in)
-	if strings.ContainsAny(got, "\x1b\x07‮") || !strings.Contains(got, "\nligne") {
+	if strings.ContainsAny(got, "\x1b\x07\u202e") || !strings.Contains(got, "\nligne") {
 		t.Fatalf("%q", got)
 	}
 }

@@ -223,6 +223,32 @@ func (s *Store) SetWhenTooSlow(ctx context.Context, value string, by id.ID, at t
 	})
 }
 
+const settingReleaseAhead = "playback.release_ahead_minutes"
+
+// ReleaseAhead returns the lead, in minutes, past which a card's conversion
+// gives its place back; nil: never set (the default).
+func (s *Store) ReleaseAhead(ctx context.Context) (*int, error) {
+	row, err := s.q.GetSetting(ctx, s.db.Reader(), settingReleaseAhead)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	n, err := strconv.Atoi(row.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", settingReleaseAhead, err)
+	}
+	return &n, nil
+}
+
+// SetReleaseAhead changes it.
+func (s *Store) SetReleaseAhead(ctx context.Context, minutes int, by id.ID, at time.Time) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		return s.q.UpsertSetting(ctx, tx, dbgen.UpsertSettingParams{Key: settingReleaseAhead, Value: strconv.Itoa(minutes), UpdatedAt: at.UnixMilli(), UpdatedBy: by.Bytes()})
+	})
+}
+
 // DeleteEnded removes finished sessions, those ended before a time if given,
 // with their timelines.
 func (s *Store) DeleteEnded(ctx context.Context, before *time.Time) (int64, error) {
@@ -257,7 +283,6 @@ func (s *Store) TranscodePlacement(ctx context.Context) (*transcoding.Placement,
 	}
 	return &p, nil
 }
-
 
 // SetTranscodePlacement keeps them.
 func (s *Store) SetTranscodePlacement(ctx context.Context, p transcoding.Placement, by id.ID, at time.Time) error {

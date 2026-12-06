@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
-          # go.mod pins the toolchain (go1.27.3: stdlib security fixes).
+          # go.mod pins the toolchain (go1.27.4: stdlib security fixes).
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       # Ubuntu runners have gcc (for -race) and Docker (sqlc, OpenAPI validator).

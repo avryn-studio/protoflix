@@ -27,8 +27,14 @@ const BUDGET = {
   /** Any other chunk (a page), gzip; the video library and the shared vendor chunk aside. */
   chunk: 30 * 1024,
 }
-/** Chunks allowed over the page budget: hls.js (full and light), only loaded by the player and live TV. */
-const EXEMPT = [/^hls[.-]/]
+/**
+ * Chunks allowed over the page budget: hls.js (full and light), only loaded by
+ * the player and live TV; and, for the administrators only, the management
+ * console's text (i18n/<lang>/console.ts, about 38 kB gzip, fetched on
+ * entering /admin) and the graph studio (StudioPage, about 60 kB), loaded when
+ * it is opened.
+ */
+const EXEMPT = [/^hls[.-]/, /^console-/, /^StudioPage-/]
 
 const html = readFileSync(join(dist, 'index.html'), 'utf8')
 const first = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1])

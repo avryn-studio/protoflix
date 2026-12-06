@@ -34,8 +34,7 @@ type Card struct {
 	// Only says where the card may stand: "main" (not in a function), "function".
 	Only string `json:"only,omitempty"`
 
-	pins    func(n *nodeCheck) ([]Pin, []Pin, []string, error)
-	prepare func(n *nodeCheck) error
+	pins func(n *nodeCheck) ([]Pin, []Pin, []string, error)
 }
 
 // Pin is one input or output of a card.

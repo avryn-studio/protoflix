@@ -49,7 +49,7 @@
 
 .warning {
   font-size: var(--fs-sm);
-  color: var(--warning, #e7a33e);
+  color: var(--warning);
 }
 
 .rows {
@@ -129,7 +129,7 @@
 
 .state[data-state='suspended'],
 .state[data-state='revoked_by_peer'] {
-  color: var(--warning, #e7a33e);
+  color: var(--warning);
 }
 
 .block {
@@ -186,11 +186,11 @@
 }
 
 .reach[data-tone='ok'] > svg {
-  color: var(--success, #4caf7a);
+  color: var(--success);
 }
 
 .reach[data-tone='warn'] > svg {
-  color: var(--warning, #e7a33e);
+  color: var(--warning);
 }
 
 .reach p + p {
@@ -223,12 +223,12 @@
 }
 
 .copy[data-state='done'] > svg {
-  color: var(--success, #4caf7a);
+  color: var(--success);
 }
 
 .copy[data-state='failed'] > svg,
 .copy[data-state='refused'] > svg {
-  color: var(--warning, #e7a33e);
+  color: var(--warning);
 }
 
 .copyBody {

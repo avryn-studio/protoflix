@@ -10557,6 +10557,7 @@ export interface paths {
                         hybrid_decode?: boolean;
                         /** @enum {unknown} */
                         when_too_slow?: "best_quality" | "never_pause";
+                        release_ahead_minutes?: number;
                     };
                 };
             };
@@ -14802,6 +14803,14 @@ export interface components {
             }[];
         };
         TranscodeSettings: {
+            /**
+             * @description Une conversion entièrement sur la carte (décodée et encodée par elle), arrivée à autant de minutes
+             *     d'avance sur son lecteur, s'arrête après son dernier segment complet et rend sa place sur la carte.
+             *     Ses segments restent ; elle repart au même endroit quand le lecteur n'en est plus qu'à 40 % de cette
+             *     avance (la playlist marque une discontinuité). Une conversion à 70 % ou plus de l'avance prête aussi
+             *     sa place à une lecture qui en a besoin tout de suite. 10 par défaut.
+             */
+            release_ahead_minutes: number;
             /**
              * @description « Jamais de pause » : ce que fait une conversion mesurée plus lente que le temps réel. `best_quality`
              *     (par défaut) : la définition prévue, quitte à ce que le lecteur attende. `never_pause` : le serveur

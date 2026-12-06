@@ -14,13 +14,6 @@ type limiter struct {
 
 func newLimiter() *limiter { return &limiter{m: map[string][]time.Time{}} }
 
-// allow says whether one more event fits in the window, without counting it.
-func (l *limiter) allow(key string, now time.Time, window time.Duration, max int) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.recent(key, now, window) < max
-}
-
 // take counts an event if it fits, and says whether it did.
 func (l *limiter) take(key string, now time.Time, window time.Duration, max int) bool {
 	l.mu.Lock()

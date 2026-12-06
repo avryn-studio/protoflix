@@ -357,16 +357,16 @@ func (r *run) eventOutputs(ev *blueprint.CNode) []any {
 			outs[i] = blueprint.ItemID(r.req.Context.ItemID)
 		case "position_ms":
 			outs[i] = float64(r.req.Context.PositionMS)
-		default:
-			if v, ok := r.req.inputs[p.Name]; ok {
-				outs[i] = v
-			}
 		case "locale":
 			outs[i] = r.req.Locale
 		case "audience":
 			outs[i] = r.req.Audience
 		case "values":
 			outs[i] = values
+		default:
+			if v, ok := r.req.inputs[p.Name]; ok {
+				outs[i] = v
+			}
 		}
 	}
 	return outs

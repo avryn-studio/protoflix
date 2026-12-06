@@ -12,6 +12,7 @@ import { formatBytes, formatUptime, t } from '../../i18n'
 import { hardwareOf } from './format'
 import styles from './LiveServerPage.module.css'
 import { KeepUpSetting } from './KeepUpSetting'
+import { ReleaseAheadSetting } from './ReleaseAheadSetting'
 import { ServerLanguage } from './ServerLanguage'
 import { ServerName } from './ServerName'
 import { TranscodeChains } from './TranscodeChains'
@@ -178,6 +179,7 @@ export function LiveServerPage() {
       {probe.state === 'ok' ? <ServerReport r={probe.data} /> : probe.state !== 'loading' && <UpdatePanel />}
 
       <KeepUpSetting />
+      <ReleaseAheadSetting />
 
       <TranscodeChains />
       <ServerLanguage />

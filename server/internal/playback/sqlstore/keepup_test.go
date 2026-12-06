@@ -82,3 +82,28 @@ func TestNeverPauseSetting(t *testing.T) {
 		t.Fatalf("%d lowered events: %+v", n, events)
 	}
 }
+
+// The lead past which a card's conversion gives its place back: 10 minutes
+// until an administrator chooses, within 2 to 30, and kept.
+func TestReleaseAheadSetting(t *testing.T) {
+	e := newEnv(t)
+	admin := identity.Principal{AccountID: id.New(), Role: identity.RoleAdmin}
+	if got, err := e.svc.TranscodeSettings(e.ctx, admin); err != nil || got.ReleaseAheadMinutes != 10 {
+		t.Fatalf("by default: %+v, %v", got, err)
+	}
+	for _, bad := range []int{1, 31} {
+		if _, err := e.svc.SetTranscodeSettings(e.ctx, admin, playback.TranscodeChange{ReleaseAheadMinutes: &bad}); err == nil {
+			t.Fatalf("%d minutes accepted", bad)
+		}
+	}
+	fifteen := 15
+	if _, err := e.svc.SetTranscodeSettings(e.ctx, e.alice, playback.TranscodeChange{ReleaseAheadMinutes: &fifteen}); !errors.Is(err, playback.ErrForbidden) {
+		t.Fatalf("set by a user: %v", err)
+	}
+	if got, err := e.svc.SetTranscodeSettings(e.ctx, admin, playback.TranscodeChange{ReleaseAheadMinutes: &fifteen}); err != nil || got.ReleaseAheadMinutes != 15 {
+		t.Fatalf("set: %+v, %v", got, err)
+	}
+	if got, _ := e.svc.TranscodeSettings(e.ctx, admin); got.ReleaseAheadMinutes != 15 {
+		t.Fatalf("read back: %+v", got)
+	}
+}
