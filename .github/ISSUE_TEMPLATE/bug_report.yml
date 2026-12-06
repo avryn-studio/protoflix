@@ -1,0 +1,61 @@
+name: Bug report
+description: Something does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Issues in English or French. Security problems go through [SECURITY.md](https://github.com/avryn-studio/protoflix/blob/main/SECURITY.md), not here.
+        Remove anything private from logs and screenshots (tokens, addresses, file paths you do not want public).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. …\n2. …\n3. …"
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where
+      options:
+        - Server
+        - Web app (browser)
+        - Android TV app
+        - Phone app
+        - A module
+        - Installation or update
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ProtoFlix version
+      description: Shown in the server administration, or `protoflix version` on the server.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System and hardware
+      description: How it is installed (.deb, archive, Docker), the system, CPU and GPU, and the client device for playback problems.
+      placeholder: "Docker on Debian 12, Intel N100, played on a Chromecast with Google TV"
+  - type: textarea
+    id: plan
+    attributes:
+      label: Playback plan (for playback problems)
+      description: Copy the playback plan from the player or the "Why is it transcoded?" page. It says what the server decided and why.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines from the server log (`journalctl -u protoflix`, or `docker logs`).
+      render: text

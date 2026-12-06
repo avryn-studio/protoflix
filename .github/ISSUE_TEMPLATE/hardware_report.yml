@@ -1,0 +1,38 @@
+name: Hardware report
+description: How ProtoFlix runs on a machine or a device we may not have.
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: Results from real machines decide what ProtoFlix supports. Thank you for measuring.
+  - type: input
+    id: machine
+    attributes:
+      label: Machine or device
+      placeholder: "Synology DS920+ (Celeron J4125), or Nvidia Shield TV Pro 2019"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and install
+      placeholder: "DSM 7.2, Docker"
+  - type: input
+    id: version
+    attributes:
+      label: ProtoFlix version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What works and what does not
+      description: The hardware acceleration the server detected (shown in its administration), files that play directly or get converted, and how fast.
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Playback plans or logs
+      render: text

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/avryn-studio/protoflix/discussions
+    about: Ask how to do something, or share your setup. Issues are for bugs and feature requests.
+  - name: Security problem
+    url: https://github.com/avryn-studio/protoflix/security/advisories/new
+    about: Report a vulnerability privately. Never in a public issue.
+  - name: Documentation
+    url: https://protoflix.club/en/docs/
+    about: Installation, hardware, formats and troubleshooting.
