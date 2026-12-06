@@ -379,6 +379,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		defer mgr.Shutdown()
 		popts.Runner = mgr
 		popts.Hybrid = mgr // the administrator's choice (playback.TranscodeSettings)
+		popts.Policy = mgr // the power mode (ADR 0062)
 		canEncode = mgr.CanEncodeVideo
 		hardwareEncoder = func() string { return mgr.Hardware().Encoder }
 		subs, err := transcoding.NewSubtitleCache(ffmpeg.Engine{Path: cfg.FFmpegPath},

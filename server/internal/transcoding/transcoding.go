@@ -87,10 +87,19 @@ type Rung struct {
 // and its media times start at TimeOffset (the playlist's time where it
 // begins), so that they follow those of the parts before it. The playlist the
 // Manager makes still marks a discontinuity (the picture's size changes).
+//
+// SoundEnd is where the sound of the parts before it ends, on the same clock
+// (0: unknown). A stopped part's last segment holds its picture up to
+// TimeOffset, but its sound only up to the encoder's delay before it: the
+// muxer interleaves by decoding time, and NVENC's B-frames put the last 0.11
+// to 0.13 s of sound in the segment that is never kept. The new part's sound
+// starts there, not at TimeOffset, or players meet a hole in the sound at
+// each join (Media3 on the TV: UnexpectedDiscontinuityException, 2026-12-06).
 type Part struct {
 	N            int
 	FirstSegment int
 	TimeOffset   time.Duration
+	SoundEnd     time.Duration
 }
 
 // InitPart is the init segment of part n (0: InitName).
@@ -344,6 +353,14 @@ type Hardware struct {
 	DeinterlaceCard bool
 	// MaxEncodes: how many it holds together (0: the Manager's default).
 	MaxEncodes int
+	// MaxPlaybacks: playbacks on the card at most, working or stopped ahead
+	// of their players (0: parkedShare times its places). Below that where
+	// the decoder, not the places, is the limit. GTX 1080 (Pascal, one NVDEC):
+	// about 11 times real time in all on 4K HEVC 10-bit; eleven viewers on
+	// eight places waited 3 s in all over 20 minutes, twelve waited up to
+	// 382 s each (engine/ffmpeg/README.md, « Windows : la GTX 1080 face à la
+	// RTX 3050 », 2026-12-06).
+	MaxPlaybacks int
 	// LeanCard: this FFmpeg keeps a conversion's card memory low (engine/ffmpeg
 	// patches 0093 to 0097, the series applied whole: tried by 0097's option,
 	// scale_cuda's fused). Nvidia: 4K HDR10 to 1080p takes 424 to 448 MiB of an
@@ -362,8 +379,19 @@ type Hardware struct {
 	// at once for the card's own sake, its memory (0: no bound of its own; a
 	// quarter of the processors still applies). Nvidia: a second one beside the
 	// five a 4 GB RTX 3050 holds failed, "Cannot allocate memory"
-	// (engine/ffmpeg/README.md, 2026-11-30).
+	// (engine/ffmpeg/README.md, 2026-11-30); and with its own, never more than
+	// the eight NVENC sessions a GeForce opens (2026-12-06).
 	HybridMax int
+	// DecodePlaces: with hybrid conversions on, at most this many of the
+	// card's MaxEncodes places decode on the card, the others on the
+	// processor (hybrid), each of them given back and taken again like any
+	// (release.go); and the playbacks are parkedShare times the places, not
+	// MaxPlaybacks. 0: hybrid conversions come beyond MaxEncodes, up to
+	// HybridMax. For a card whose places are all its encoder opens and whose
+	// decoder is the limit: a GTX 1080 holds eight NVENC sessions, and six
+	// decoded there with two by the processor made 13.9 times real time in
+	// all, eight decoded there 10.9 (engine/ffmpeg/README.md, 2026-12-06).
+	DecodePlaces int
 	// HybridRoom asks the card, just before a conversion is made hybrid,
 	// whether its memory still has room for one more encoder (nil: not known,
 	// HybridMax alone). No room: the conversion goes all on the processor.

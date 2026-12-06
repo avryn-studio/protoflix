@@ -10,6 +10,7 @@ import { Switch } from '../../design/primitives/Switch'
 import { formatBytes, formatNumber, t } from '../../i18n'
 import styles from './LiveServerPage.module.css'
 import own from './TranscodeChains.module.css'
+import { refreshTranscoding } from './transcodeRefresh'
 import {
   effectiveOrder,
   moveInOrder,
@@ -41,7 +42,10 @@ export function TranscodeChains() {
     mutate(() => transcodePlacementApi.save(next), {
       optimistic: [{ target: at(transcodePlacementResource), update: (c) => ({ ...(c as PlacementView), settings: next }) }],
     })
-      .then((r) => put(transcodePlacementResource, [], r))
+      .then((r) => {
+        put(transcodePlacementResource, [], r)
+        refreshTranscoding()
+      })
       .catch((e) => setError(errorText(e, 'general')))
   }
 

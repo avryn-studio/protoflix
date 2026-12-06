@@ -10518,6 +10518,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/transcoding/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mode d'énergie des conversions (admin, ADR 0062) — implémenté
+         * @description Le réglage en vigueur et ce qu'il donne sur cette machine, les trois modes (économie, modéré, maximal) avec leurs
+         *     valeurs ici et leur estimation (lectures des deux sources de référence, watts, part du processeur, ce qui les borne),
+         *     et les chaînes. `bench_at` nul : rien n'est encore mesuré, les chiffres viennent de la sorte de carte (`measured` faux).
+         *     Les routes `/admin/server/transcoding` et `/admin/transcoding/placement` lisent et changent le même réglage.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Mode, modes et chaînes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranscodePolicyView"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        /**
+         * Change le mode d'énergie (admin, ADR 0062) — implémenté
+         * @description `mode` eco, balanced ou max : les valeurs de ce mode sur cette machine, le reste du corps ignoré. `custom` : chaque
+         *     champ tel qu'envoyé. Appliqué aux conversions qui commencent ; ce qui tourne finit comme il a commencé. Un changement par
+         *     une ancienne route fait passer en `custom`. Refus 400 : placement hors bornes ; 422 : mode inconnu, avance hors de 2 à 30.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TranscodePolicy"];
+                };
+            };
+            responses: {
+                /** @description Enregistré */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranscodePolicyView"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/server/transcoding": {
         parameters: {
             query?: never;
@@ -14756,6 +14833,51 @@ export interface components {
             reserve: boolean;
             /** @description Les cartes pleines, tout sur le processeur, s'il suit. */
             processor: boolean;
+        };
+        TranscodePolicy: {
+            /** @enum {unknown} */
+            mode: "eco" | "balanced" | "max" | "custom";
+            all_cards?: boolean;
+            disabled?: string[];
+            order?: string[];
+            max_encodes?: {
+                [key: string]: number;
+            };
+            reserve?: boolean;
+            /** @description Le processeur seul quand les cartes sont pleines */
+            processor?: boolean;
+            /** @description Décodé sur le processeur */
+            hybrid?: boolean;
+            /** @description Une conversion très en avance s'arrête et rend sa place ; faux : chacune la garde jusqu'au bout */
+            release?: boolean;
+            release_ahead_minutes?: number;
+        };
+        TranscodeEstimate: {
+            /** @description Lectures « 4K HDR10 HEVC → 1080p » servies ensemble sans attente */
+            viewers_4k: number;
+            /** @description Lectures « 1080p H.264 → 1080p à plus bas débit » */
+            viewers_1080: number;
+            watts_idle: number;
+            watts_busy: number;
+            cpu_share: number;
+            limits?: ("decoder" | "nvenc_sessions" | "cpu" | "memory" | "vram" | "chains")[];
+            /** @description Mesuré par le banc de cette machine ; faux */
+            measured: boolean;
+        };
+        TranscodePolicyView: {
+            settings: components["schemas"]["TranscodePolicy"];
+            estimate: components["schemas"]["TranscodeEstimate"];
+            modes: {
+                /** @enum {unknown} */
+                mode: "eco" | "balanced" | "max";
+                settings: components["schemas"]["TranscodePolicy"];
+                estimate: components["schemas"]["TranscodeEstimate"];
+            }[];
+            chains: components["schemas"]["TranscodePlacementView"]["chains"];
+            default_order: string[];
+            hybrid_available: boolean;
+            /** Format: date-time */
+            bench_at: string | null;
         };
         TranscodePlacementView: {
             saved: boolean;

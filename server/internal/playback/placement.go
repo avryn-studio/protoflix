@@ -59,6 +59,9 @@ var errBadPlacement = &Error{"bad_request", 400, "placement: at most 16 chains n
 
 // LoadPlacement gives the runner what the administrator chose, at startup.
 func (s *Service) LoadPlacement(ctx context.Context) error {
+	if s.policy != nil {
+		return nil // given with the power mode (ApplyPolicy, ADR 0062)
+	}
 	ps, ok := s.runner.(placementSetter)
 	if !ok {
 		return nil
@@ -76,6 +79,10 @@ func (s *Service) PlacementSettings(ctx context.Context, p identity.Principal) (
 	if !p.IsAdmin() {
 		return PlacementView{}, ErrForbidden
 	}
+	if s.policy != nil {
+		// Saved: chosen by hand, the power mode custom (ADR 0062).
+		return s.placementView(s.policy.Policy().Mode == transcoding.ModeCustom), nil
+	}
 	saved, err := s.store.TranscodePlacement(ctx)
 	if err != nil {
 		return PlacementView{}, err
@@ -91,6 +98,16 @@ func (s *Service) SetPlacementSettings(ctx context.Context, p identity.Principal
 	}
 	if !validPlacement(set) {
 		return PlacementView{}, errBadPlacement
+	}
+	if s.policy != nil {
+		// Through the power mode (ADR 0062): a change makes it custom.
+		if err := s.changePolicy(ctx, p, func(pol *transcoding.Policy) {
+			pol.Placement = set
+			pol.Placement.Hybrid = false
+		}); err != nil {
+			return PlacementView{}, err
+		}
+		return s.placementView(true), nil
 	}
 	if err := s.store.SetTranscodePlacement(ctx, set, p.AccountID, s.now().UTC()); err != nil {
 		return PlacementView{}, err

@@ -40,6 +40,30 @@ func TestHybridVAAPI(t *testing.T) {
 	}
 }
 
+// Hybrid on a Nvidia card: decoded on the processor, uploaded to CUDA, then
+// the card's own chain: scale_cuda, its tones, NVENC.
+func TestHybridNvidia(t *testing.T) {
+	args := func(e transcoding.VideoEncode) (string, string) {
+		e.Hardware, e.Width, e.Height, e.Bitrate, e.Hybrid = hardwareNVIDIA, 1920, 800, 4e6, true
+		s := transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1, Encode: &e}
+		return strings.Join(prefix(s), " "), strings.Join(Args(s), " ")
+	}
+	p, a := args(transcoding.VideoEncode{})
+	if strings.Contains(p, "-hwaccel") || !strings.Contains(p, "-init_hw_device cuda=cu -filter_hw_device cu -threads") ||
+		!strings.Contains(a, "-vf format=nv12|p010le,hwupload,scale_cuda=1920:800:format=nv12:interp_algo=lanczos -c:v h264_nvenc") {
+		t.Errorf("SDR:\n%s\n%s", p, a)
+	}
+	_, a = args(transcoding.VideoEncode{ToneMap: true, SoftToneMap: true, ToneFilter: true, ToneDynamic: true, TonePeakNits: 1000, CardTones: true})
+	if !strings.Contains(a, "-vf format=nv12|p010le,hwupload,scale_cuda=1920:800:format=p010le:interp_algo=lanczos,tonemap_protoflix_cuda=") {
+		t.Errorf("HDR10, the card's tones:\n%s", a)
+	}
+	// Subtitles burnt in stay the processor's chain, as before.
+	_, a = args(transcoding.VideoEncode{BurnSubtitle: new(int)})
+	if strings.Contains(a, "hwupload,scale_cuda") {
+		t.Errorf("burnt subtitles:\n%s", a)
+	}
+}
+
 // One picture queued (Hardware.FrameQueue1): on a VAAPI or Nvidia card's chain.
 func TestFrameQueue1(t *testing.T) {
 	for _, c := range []struct {

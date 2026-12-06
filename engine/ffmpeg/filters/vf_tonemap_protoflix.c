@@ -104,7 +104,9 @@
 #define GAMMA_BITS 10      /* and mantissa bits of each */
 
 enum { TRC_AUTO, TRC_PQ, TRC_HLG, TRC_DOVI };
-enum { MODE_PQ, MODE_HLG, MODE_DOVI };
+enum { HK_TINY, HK_A, HK_CB, HK_DE, HK_B, HK_DF, HK_EF, HK_W, HK_NB };
+/* MODE_PQC: PQ with curve=bt2390, where it is built as a path of its own. */
+enum { MODE_PQ, MODE_HLG, MODE_DOVI, MODE_PQC };
 
 /* DoviMap, read from each frame's RPU: shared with the card filters. */
 #include "vf_tonemap_protoflix_dovi.h"
@@ -163,6 +165,9 @@ typedef struct TonemapProtoFlixContext {
     unsigned mhist[MEASURE_JOBS][1024];
     uint64_t msum[MEASURE_JOBS];
     unsigned mn[MEASURE_JOBS];
+    /* SSE4.1: the Hable factor's constants and the white, four of each, read
+     * from here (hable_k_sse4). */
+    float hk[HK_NB][4] __attribute__((aligned(16)));
 } TonemapProtoFlixContext;
 
 typedef struct ThreadData {
@@ -274,6 +279,14 @@ static av_cold int init(AVFilterContext *ctx)
                                    (k >> GAMMA_BITS) - GAMMA_OCTAVES);
             s->gtab[k] = pow(FFMIN(x, 1.0), 1 / 2.4);
         }
+        /* Hable's constants as the generic code has them, products and
+         * quotient in floats. */
+        const float a = 0.15f, b = 0.5f, c = 0.1f, d = 0.2f, e = 0.02f, f = 0.3f;
+        const float hk[HK_W] = { [HK_TINY] = 1e-6f, [HK_A] = a, [HK_CB] = c * b, [HK_DE] = d * e,
+                                 [HK_B] = b, [HK_DF] = d * f, [HK_EF] = e / f };
+        for (int k = 0; k < HK_W; k++)
+            for (int l = 0; l < 4; l++)
+                s->hk[k][l] = hk[k];
     }
 #endif
 #if ARCH_AARCH64 && defined(__GNUC__)
@@ -723,12 +736,13 @@ __attribute__((target("sse4.1")))
 static av_always_inline vf4 oetf_sse4(const float *tab, vf4 v)
 {
     const vi4s base = (vi4s){ 0 } + ((127 - GAMMA_OCTAVES) << 23);
-    vi4s bits = (vi4s)v, d = bits - base;
-    vi4s in = (vi4s)(bits > base - 1);    /* under 2^-32 (or 0): the first entry, 2^-13 */
+    /* v is in [0, 1] (clamped by the caller): at most the entry of 1.0, with
+     * no fraction. Under 2^-32 (or 0), the first entry with no fraction, as
+     * 2^-32 itself: one maximum, where masks took three operations and a
+     * minimum one more. */
+    vi4s bits = (vi4s)_mm_max_ps((__m128)v, _mm_castsi128_ps((__m128i)base)), d = bits - base;
     vi4s i = (vi4s)_mm_srli_epi32((__m128i)d, 23 - GAMMA_BITS);
     vf4 f = __builtin_convertvector(d & ((1 << (23 - GAMMA_BITS)) - 1), vf4) * (1.0f / (1 << (23 - GAMMA_BITS)));
-    i = (vi4s)_mm_and_si128(_mm_min_epi32((__m128i)i, _mm_set1_epi32(GAMMA_OCTAVES << GAMMA_BITS)), (__m128i)in);
-    f = (vf4)((vi4s)f & in);
     /* Each lane's entry and the next in one 8-byte load, then split: four
      * loads and four shuffles, where two lookups took eight of each. The
      * indices through memory, as in gather1_4s. */
@@ -751,6 +765,49 @@ static av_always_inline void put4_sse4(uint8_t *dst, vi4s v)
     memcpy(dst, &b, sizeof(b));
 }
 
+/*
+ * Four uint16 to four floats: widened (pmovzxwd), then converted (cvtdq2ps).
+ * GCC converted them lane by lane, pextrw and cvtsi2ss for each, with a pxor
+ * and the shuffles to put them back: about 19 micro-operations for four, 11
+ * of them on Sandy Bridge's shuffle port; a block has twelve such conversions
+ * with chroma=1. Exact either way.
+ */
+__attribute__((target("sse4.1")))
+static av_always_inline vf4 u16tof_sse4(vu16x4s v)
+{
+    /* From memory as GCC sees it: folded into pmovzxwd's own load when v was
+     * just read, no shuffle to widen it otherwise. */
+    return (vf4)_mm_cvtepi32_ps(_mm_cvtepu16_epi32(_mm_loadl_epi64((const __m128i *)&v)));
+}
+
+/*
+ * hable(sig) / white / sig, as the template computes it (the same operations
+ * in the same order), its constants read from memory: GCC built each from a
+ * scalar (movss and shufps), on the shuffle port, at every use.
+ */
+__attribute__((target("sse4.1")))
+static av_always_inline vf4 hable_k_sse4(const TonemapProtoFlixContext *s, vf4 R, vf4 G, vf4 B)
+{
+    const vf4 *c = (const vf4 *)s->hk;
+    const vf4 sig = (vf4)_mm_max_ps(_mm_max_ps((__m128)R, (__m128)G), _mm_max_ps((__m128)B, (__m128)c[HK_TINY]));
+    const vf4 num = sig * (c[HK_A] * sig + c[HK_CB]) + c[HK_DE];
+    const vf4 den = sig * (c[HK_A] * sig + c[HK_B]) + c[HK_DF];
+    return (num - c[HK_EF] * den) / (den * c[HK_W] * sig);
+}
+
+#define U16TOF(v) u16tof_sse4(v)
+/* The chroma's sums in 32-bit lanes, widened as they are read, and taken
+ * modulo 2^16 as the uint16 lanes had them: the same for codes out of the
+ * 10 bits too. */
+#define CI vi4s
+#define CI_LOAD(dst, p) ((dst) = (vi4s)_mm_cvtepu16_epi32(_mm_loadl_epi64((const __m128i *)(p))))
+#define CI_TOF(v) ((vf4)_mm_cvtepi32_ps((__m128i)((v) & 0xffff)))
+#define HABLE_K(s, R, G, B) hable_k_sse4(s, R, G, B)
+/* The even lanes of a, then of b: one shufps. */
+#define EVENJOIN(a, b) __builtin_shufflevector(a, b, 0, 2, 4, 6)
+/* curve=bt2390 built apart: the Hable path keeps no indices for it. */
+#define SPLIT_CURVE 1
+#define CURVE(s) (mode == MODE_PQC)
 #define VF vf4
 #define VI vi4s
 #define VU16 vu16x4s
@@ -810,7 +867,13 @@ typedef float vf2 __attribute__((vector_size(8)));
 
 static av_always_inline vf4 gather1_4(const float *t, vi4 i)
 {
-    vf4 o = { t[i[0]], t[i[1]], t[i[2]], t[i[3]] };
+    /* The indices out of the vector two at a time (umov x, v.d[n]), split
+     * by a shift: half the moves from the vector registers, which held up
+     * the loads (a quarter of the filter's samples on the Cortex-X1). The
+     * indices are never negative. */
+    const uint64x2_t q = vreinterpretq_u64_s32((int32x4_t)i);
+    const uint64_t lo = vgetq_lane_u64(q, 0), hi = vgetq_lane_u64(q, 1);
+    vf4 o = { t[(uint32_t)lo], t[lo >> 32], t[(uint32_t)hi], t[hi >> 32] };
     return o;
 }
 
@@ -847,6 +910,11 @@ static av_always_inline vf4 oetf_neon(vf4 v)
     typedef uint32_t vu4 __attribute__((vector_size(16)));
     return (vf4)((vi4)out + (vi4)((vu4)__builtin_convertvector(kf, vi4) << 23));
 }
+
+/* Four uint16 to four floats in two instructions (uxtl, ucvtf), where GCC 12
+ * converted them lane by lane (umov, ucvtf, ins: 240 of each in the row
+ * function). Exact either way. */
+#define U16TOF(v) ((vf4)vcvtq_f32_u32(vmovl_u16((uint16x4_t)(v))))
 
 /* Four values in [0, 255] to four bytes. */
 static av_always_inline void put4_neon(uint8_t *dst, vi4 v)
@@ -1021,6 +1089,54 @@ static int measure_slice(AVFilterContext *ctx, void *arg, int jobnr, int nb_jobs
             n += 4;
         }
 #endif
+#if ARCH_AARCH64 && defined(__GNUC__)
+        /* Eight samples at a time (NEON, any aarch64): every fourth sample
+         * taken out by de-interleaving loads, then the scalar code's
+         * operations in its order, which the compiler fuses as it fuses the
+         * scalar ones (checked against the C path): the same codes, to the
+         * bit. */
+        for (; x + 32 <= in->width; x += 32) {
+            const int c = x >> 1;
+            const int16x8_t shr = vdupq_n_s16(-sh);
+            const uint16x8_t yv = vshlq_u16(vld4q_u16(l + x).val[0], shr);
+            uint16x8_t uv, vv;
+            if (semi) {
+                const uint16x8x4_t q = vld4q_u16(u + 2 * c);
+                uv = vshlq_u16(q.val[0], shr);
+                vv = vshlq_u16(q.val[1], shr);
+            } else {
+                uv = vld2q_u16(u + c).val[0];
+                vv = vld2q_u16(v + c).val[0];
+            }
+            int32x4_t mi[2];
+            for (int h = 0; h < 2; h++) {
+                const uint16x4_t yh = h ? vget_high_u16(yv) : vget_low_u16(yv);
+                const uint16x4_t uh = h ? vget_high_u16(uv) : vget_low_u16(uv);
+                const uint16x4_t vh = h ? vget_high_u16(vv) : vget_low_u16(vv);
+                const float32x4_t c512 = vdupq_n_f32(512 / 896.0f), d896 = vdupq_n_f32(896.0f);
+                const float32x4_t Y = vdivq_f32(vcvtq_f32_s32(vsubq_s32(vreinterpretq_s32_u32(vmovl_u16(yh)), vdupq_n_s32(64))),
+                                                vdupq_n_f32(876.0f));
+                const float32x4_t cb = vsubq_f32(vdivq_f32(vcvtq_f32_u32(vmovl_u16(uh)), d896), c512);
+                const float32x4_t cr = vsubq_f32(vdivq_f32(vcvtq_f32_u32(vmovl_u16(vh)), d896), c512);
+                const float32x4_t r = vaddq_f32(Y, vmulq_n_f32(cr, 1.4746f));
+                const float32x4_t g = vsubq_f32(vsubq_f32(Y, vmulq_n_f32(cb, 0.164553f)), vmulq_n_f32(cr, 0.571353f));
+                const float32x4_t b = vaddq_f32(Y, vmulq_n_f32(cb, 1.8814f));
+                /* vmaxq differs from FFMAX only on NaN (none here) and on the
+                 * sign of a zero, which the code below does not keep. */
+                const float32x4_t mx = vmaxq_f32(vmaxq_f32(r, g), b);
+                const int32x4_t m = vcvtq_s32_f32(vaddq_f32(vmulq_n_f32(mx, 1023), vdupq_n_f32(0.5f)));
+                mi[h] = vminq_s32(vmaxq_s32(m, vdupq_n_s32(0)), vdupq_n_s32(1023));
+            }
+            int32_t m[8];
+            vst1q_s32(m, mi[0]);
+            vst1q_s32(m + 4, mi[1]);
+            for (int k = 0; k < 8; k++) {
+                hist[m[k]]++;
+                sum += m[k];
+            }
+            n += 8;
+        }
+#endif
         for (; x < in->width; x += 4) {
             const int c = x >> 1;
             const float Y = ((l[x] >> sh) - 64) / 876.0f;
@@ -1150,6 +1266,8 @@ static int filter_frame(AVFilterLink *link, AVFrame *in)
         const double unit = s->is_hlg ? 100 : s->unit;
         if (peak != s->built_for || unit != s->built_unit) {
             s->white = hable(peak / unit);
+            for (int l = 0; l < 4; l++)
+                s->hk[HK_W][l] = s->white;
             s->built_for = peak;
             s->built_unit = unit;
         }

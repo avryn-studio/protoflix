@@ -240,7 +240,7 @@ func (s *Service) liveSessions(ctx context.Context) ([]AdminSession, error) {
 		if r.ParentID != nil {
 			a.ParentID = id.Encode(id.Item, *r.ParentID)
 		}
-		a.Chain = r.Plan.Placement
+		a.Chain = s.chainNow(r.ID, r.Plan.Placement)
 		for _, t := range r.Plan.Tracks {
 			src, known := r.Streams[t.Stream]
 			switch {
@@ -266,4 +266,26 @@ func (s *Service) liveSessions(ctx context.Context) ([]AdminSession, error) {
 		out = append(out, a)
 	}
 	return append(out, s.listenSessions(ctx)...), nil
+}
+
+// chainNow: where a placed conversion runs now. Stopped ahead, it may have
+// gone on on another card giving the same picture (ADR 0061, transcoding's
+// release_pool.go).
+func (s *Service) chainNow(sid id.ID, pl *Placed) *Placed {
+	pc, ok := s.runner.(Placer)
+	if pl == nil || !ok {
+		return pl
+	}
+	in, ok := s.runner.Info(sid)
+	if !ok || in.Chain == "" || in.Chain == pl.Chain {
+		return pl
+	}
+	now := *pl
+	now.Chain, now.Label = in.Chain, in.Chain
+	for _, c := range pc.Chains() {
+		if c.Hardware.Name == in.Chain {
+			now.Label = c.Label
+		}
+	}
+	return &now
 }

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -150,6 +151,13 @@ type Store interface {
 	// conversion gives its place back (transcoding release.go); nil: never set.
 	ReleaseAhead(ctx context.Context) (*int, error)
 	SetReleaseAhead(ctx context.Context, minutes int, by id.ID, at time.Time) error
+	// TranscodePolicy returns the power mode and its detail (ADR 0062); nil:
+	// never set, the older settings stand. TranscodeBench returns the quick
+	// bench's result; nil: never run.
+	TranscodePolicy(ctx context.Context) (*transcoding.Policy, error)
+	SetTranscodePolicy(ctx context.Context, p transcoding.Policy, by id.ID, at time.Time) error
+	TranscodeBench(ctx context.Context) (*transcoding.Bench, error)
+	SetTranscodeBench(ctx context.Context, b transcoding.Bench, by id.ID, at time.Time) error
 	// DeleteEnded removes finished sessions, those ended before a time if given.
 	DeleteEnded(ctx context.Context, before *time.Time) (int64, error)
 	// ExpireIdle ends idle sessions and returns them.
@@ -236,6 +244,9 @@ type Service struct {
 	// them, and the player then only reads "ended".
 	stopped sync.Map
 	hybrid  HybridSwitch
+	policy  PolicyRunner
+	// policyGen counts the power mode's changes (ApplyPolicy).
+	policyGen atomic.Int64
 	// lowered: the size each session was last noted lowered to (keepup.go).
 	lowered sync.Map
 }
@@ -267,6 +278,9 @@ type Options struct {
 	// Hybrid turns the hybrid conversions on and off (transcoding.Manager;
 	// TranscodeSettings). Nil: no conversions here.
 	Hybrid HybridSwitch
+	// Policy is the power mode's runner (transcoding.Manager; ADR 0062). Nil:
+	// no conversions here.
+	Policy PolicyRunner
 }
 
 // NewService returns a playback service.
@@ -281,7 +295,7 @@ func NewService(store Store, media Media, signer *Signer, o Options) *Service {
 		o.Doctor = NewDoctor(nil)
 	}
 	return &Service{adapt: newAdaptor(), doc: o.Doctor, store: store, media: media, signer: signer, runner: o.Runner, subtitles: o.Subtitles, events: o.Events, log: o.Logger, allowExperimental: o.AllowExperimental, readAhead: o.ReadAhead, now: o.Now, voiceBoost: o.VoiceBoost,
-		arrival: o.Arrival, remote: o.Remote, hybrid: o.Hybrid}
+		arrival: o.Arrival, remote: o.Remote, hybrid: o.Hybrid, policy: o.Policy}
 }
 
 // Request asks to play an item (PlaybackRequest in the contract).

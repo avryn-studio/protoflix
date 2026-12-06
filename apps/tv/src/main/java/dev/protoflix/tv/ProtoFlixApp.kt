@@ -41,6 +41,8 @@ class ProtoFlixApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // FFmpeg's sound decoder starts this class in its isolated process, which has no storage: nothing app-wide there.
+        if (dev.protoflix.core.playback.IsolatedProcess.current()) return
         // A crash is kept on the TV and handed to the server at the next start (ADR 0053).
         dev.protoflix.core.api.CrashNote.install(this, "tv", BuildConfig.VERSION_NAME)
         guard.watchNetwork()

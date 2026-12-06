@@ -2,9 +2,10 @@ package transcoding
 
 import (
 	"log/slog"
-	"os"
 	"path/filepath"
 	"time"
+
+	"protoflix/server/internal/platform/sharedfile"
 )
 
 // A conversion entirely on a card (decoded and encoded there) holds a place
@@ -59,6 +60,20 @@ const (
 	lentReclaim = 48 * time.Second
 )
 
+// A part that cannot start, or that dies on its own, is tried again rather
+// than ending its playback mid-film: at 20 viewers on two cards, two parts
+// ran out of threads (pthread_create, the module sandbox's task limit) and
+// their viewers waited for good (engine/ffmpeg/README.md, 2026-12-06). Its
+// segments stay, its place goes back, and it starts again from the next one,
+// on its card or another, after partRetryAfter times the tries so far. After
+// maxPartTries in a row, its output ends there. A run that worked for
+// partHealthy counts as a fresh start. Variables, so that tests can shrink them.
+var (
+	maxPartTries   = 3
+	partRetryAfter = 2 * time.Second
+	partHealthy    = time.Minute
+)
+
 // lendAt is how far ahead a conversion lends its place (lendLead, less
 // with a shorter lead chosen, in tests).
 func (m *Manager) lendAt() time.Duration { return min(m.preemptAt(), lendLead) }
@@ -85,13 +100,100 @@ func (m *Manager) SetReleaseAhead(d time.Duration) {
 // again before their players catch up.
 const parkedShare = 1.5
 
-// releasable says whether a run may stop ahead and give its place back: on
-// the one chain (ADR 0061 places conversions otherwise), all on the card,
-// a film rather than live television (Follow).
-func releasable(spec Spec, hybrid, cpu, soft bool) bool {
+// releasable says whether a run may stop ahead and give its place back: all
+// on a card, or hybrid in one of its places (pooled, Hardware.DecodePlaces,
+// on the one chain only), a film rather than live television (Follow). With
+// every chain (ADR 0061), on a card's chain, not the processor's: the cards'
+// places are then shared by all (release_pool.go).
+func releasable(spec Spec, hybrid, cpu, soft, pooled bool) bool {
 	enc := spec.Encode
-	return spec.Chain == "" && spec.Follow == nil && enc != nil && enc.Hardware != "" && enc.HWDecode &&
-		!enc.Hybrid && !hybrid && !cpu && !soft
+	if spec.Chain == ChainProcessor || spec.Follow != nil || enc == nil || enc.Hardware == "" || cpu || soft {
+		return false
+	}
+	if spec.Hybrid || enc.Hybrid || hybrid {
+		return pooled && spec.Chain == ""
+	}
+	return enc.HWDecode
+}
+
+// releases says, under mu, whether runs on chain may give their place back
+// ahead of their players and lend it (chain "": the one card). Not where a
+// place is a share of the video engine's time (Hardware.EncodeCost, the
+// N100): a full card there runs each conversion at about 1.1 times, so one
+// that stopped ahead cannot make its lead back once it takes a place again.
+// Measured on the N100 with 12 viewers (engine/ffmpeg/README.md,
+// 2026-12-06): without release 6 served and 0.2 s of waiting; with it 8 or 9
+// served and 670 to 1,150 s of waiting, and still 720 to 1,070 s when
+// lending was kept to cards summing 1.2 times a run.
+func (m *Manager) releases(chain string) bool {
+	if !m.release.Load() {
+		return false
+	}
+	if chain == "" {
+		return !m.costed
+	}
+	_, hw, ok := m.chainNamed(chain)
+	return !ok || hw.EncodeCost == nil
+}
+
+// pooled: the card's places are decoded on it or, hybrid, on the processor
+// (Hardware.DecodePlaces); a hybrid run then holds one of them.
+func (m *Manager) pooled() bool { return m.hardware.DecodePlaces > 0 }
+
+// pooledHybrid: new runs may be decoded on the processor in the card's
+// places (pooled, and hybrid conversions on).
+func (m *Manager) pooledHybrid() bool { return m.pooled() && m.hybrid.Load() }
+
+// holdsPlace: it takes one of the card's places now, decoded there or, in a
+// pooled card, on the processor. Called under mu.
+func (m *Manager) holdsPlace(e *entry) bool {
+	if e.holdsCard() {
+		return true
+	}
+	return m.pooled() && e.encode && e.hybrid && !e.cpu && !e.released && !e.ended()
+}
+
+// decodedOnCard counts, under mu, the runs holding a place and decoded on
+// the card; self is left out.
+func (m *Manager) decodedOnCard(self *entry) int {
+	n := 0
+	for _, e := range m.sessions {
+		if e != self && e.holdsCard() {
+			n++
+		}
+	}
+	return n
+}
+
+// placeDecode chooses, under mu, where a run taking a place in a pooled card
+// decodes: on the card while fewer than DecodePlaces are, else on the
+// processor if it can (canHybrid on the card's own spec). card is the spec
+// decoded on the card; it returns the spec to run and whether it is hybrid.
+func (m *Manager) placeDecode(self *entry, card Spec) (Spec, bool) {
+	if !m.pooledHybrid() || m.decodedOnCard(self) < m.hardware.DecodePlaces || !m.canHybrid(card) {
+		return card, false
+	}
+	return hybridSpec(card), true
+}
+
+// hybridSpec: the same conversion decoded on the processor.
+func hybridSpec(spec Spec) Spec {
+	enc := *spec.Encode
+	enc.HWDecode, enc.Hybrid = false, true
+	spec.Encode = &enc
+	return spec
+}
+
+// onCardSpec: the same conversion decoded on the card again, from a hybrid
+// one made by hybridSpec.
+func onCardSpec(spec Spec) Spec {
+	if spec.Encode == nil || !spec.Encode.Hybrid {
+		return spec
+	}
+	enc := *spec.Encode
+	enc.HWDecode, enc.Hybrid = true, false
+	spec.Encode = &enc
+	return spec
 }
 
 // ended: its process is over and nothing follows it (a part being started
@@ -144,7 +246,7 @@ func (m *Manager) cardFull(self *entry, cost float64) bool {
 		if e == self || e.released || e.ended() {
 			continue
 		}
-		if e.holdsCard() {
+		if m.holdsPlace(e) {
 			card++
 		}
 		load += e.cost // a hybrid's encoder is on the card too
@@ -153,23 +255,28 @@ func (m *Manager) cardFull(self *entry, cost float64) bool {
 }
 
 // tooManyParked says, under mu, whether a new playback on the card would
-// make more than parkedShare of its places, or come before a stopped one
-// waiting for a place again.
+// make more than parkedShare of its places (or Hardware.MaxPlaybacks, if
+// fewer, but for hybrid ones in its places: the decoder is then not the
+// limit), or come before a stopped one waiting for a place again.
 func (m *Manager) tooManyParked() bool {
 	n := 0
+	pooled := m.pooled()
 	for _, e := range m.sessions {
 		if e.released && e.due {
 			return true
 		}
-		if e.encode && !e.hybrid && !e.cpu && !e.ended() {
+		if e.encode && (!e.hybrid || pooled) && !e.cpu && !e.ended() {
 			n++
 		}
+	}
+	if most := m.hardware.MaxPlaybacks; most > 0 && n >= most && !m.pooledHybrid() {
+		return true
 	}
 	return float64(n) >= parkedShare*float64(m.o.MaxEncodes)
 }
 
-// lender finds, under mu, among the runs at least lendAt ahead of their
-// players, the lightest, and claims it: it is counted as stopped from now,
+// lender finds, under mu, among the runs on chain ("" with one chain) at
+// least lendAt ahead of their players, the lightest, and claims it: it is counted as stopped from now,
 // and its caller stops it (park) before using the place.
 //
 // Lightest: the fastest of them on the card now, all sharing it alike. A
@@ -178,12 +285,12 @@ func (m *Manager) tooManyParked() bool {
 // Speeds within a tenth of each other count as alike: the one furthest
 // ahead lends then. A run whose speed is not known yet comes after the
 // others.
-func (m *Manager) lender(self *entry) *entry {
+func (m *Manager) lender(self *entry, chain string) *entry {
 	var best *entry
 	var bestLead time.Duration
 	bestSpeed := -1.0
 	for _, e := range m.sessions {
-		if e == self || !e.releasable || e.parked || e.closed || !e.shown || !e.holdsCard() {
+		if e == self || e.chain != chain || !e.releasable || e.parked || e.closed || !e.shown || !m.holdsPlace(e) {
 			continue
 		}
 		l := m.leadLocked(e)
@@ -204,6 +311,10 @@ func (m *Manager) lender(self *entry) *entry {
 	}
 	return best
 }
+
+// unlend gives back, under mu, a place claimed from a lender that turned out
+// not to be enough: it goes on.
+func (e *entry) unlend() { e.parked, e.released, e.lent = false, false, false }
 
 // claimPark marks e stopping ahead, under mu; false: it already is, or is
 // over.
@@ -232,7 +343,7 @@ func (m *Manager) park(e *entry, run Run, why string) {
 		run.Stop()
 	}
 	<-run.Done()
-	b, err := os.ReadFile(name)
+	b, err := sharedfile.ReadFile(name)
 	cur := parsePlaylist(b)
 	last := cur.lastNumber()
 	if err != nil || len(cur.segs) == 0 || last < 0 || cur.ended {
@@ -252,6 +363,9 @@ func (m *Manager) park(e *entry, run Run, why string) {
 		return
 	}
 	e.kept = append(append([]playlistPart(nil), e.kept...), cur)
+	if why != "failed" {
+		e.tries = 0
+	}
 	e.cut, e.nextSeg, e.plSize = cut, last+1, -1
 	kept := e.kept
 	lead := e.cut - m.playerAtLocked(e, e.base, e.started)
@@ -283,6 +397,10 @@ func (m *Manager) reclaim(e *entry) {
 			m.mu.Unlock()
 			return
 		}
+		if time.Now().Before(e.retryAt) {
+			m.mu.Unlock()
+			continue
+		}
 		lead := m.leadLocked(e)
 		near := m.reclaimFor(e)
 		if lead >= near {
@@ -292,8 +410,23 @@ func (m *Manager) reclaim(e *entry) {
 		}
 		e.due = true
 		var lent *entry
-		if m.cardFull(e, e.cost) {
-			if lent = m.lender(e); lent == nil {
+		spec, from := e.spec, e.chain
+		if e.chain != "" {
+			// Every chain (release_pool.go): its own card, or another giving
+			// the same picture, free or lent.
+			var ok bool
+			if spec, lent, ok = m.reclaimSpot(e); !ok {
+				m.mu.Unlock()
+				if !said && lead < near/2 {
+					said = true
+					m.o.Logger.Warn("transcoding: a conversion stopped ahead finds no place on any card again, its player may wait",
+						slog.Duration("lead", lead.Round(time.Second)), slog.String("chain", from))
+				}
+				continue
+			}
+			m.moveTo(e, spec)
+		} else if m.cardFull(e, e.cost) {
+			if lent = m.lender(e, ""); lent == nil {
 				m.mu.Unlock()
 				if !said && lead < near/2 {
 					said = true
@@ -304,7 +437,11 @@ func (m *Manager) reclaim(e *entry) {
 			}
 		}
 		e.released, e.due = false, false
-		spec, part, base, cut, next := e.spec, e.part, e.base, e.cut, e.nextSeg
+		part, base, cut, next := e.part, e.base, e.cut, e.nextSeg
+		if e.chain == "" && m.pooled() {
+			// Decoded where there is room now, on the card or the processor.
+			spec, e.hybrid = m.placeDecode(e, onCardSpec(spec))
+		}
 		lentRun := Run(nil)
 		if lent != nil {
 			lentRun = lent.run
@@ -317,11 +454,19 @@ func (m *Manager) reclaim(e *entry) {
 		spec.Part = &Part{N: part + 1, FirstSegment: next, TimeOffset: cut - base}
 		nr, err := m.launchPart(e, spec)
 		if err != nil {
-			m.o.Logger.Warn("transcoding: a conversion stopped ahead could not start again", slog.Any("error", err))
 			m.mu.Lock()
-			// Its playlist stays the parts kept, and ends there (Info).
-			e.released, e.failed = true, true
+			again := m.tryAgainLocked(e, 0)
+			// Its place goes back; without another try its playlist stays
+			// the parts kept, and ends there (Info).
+			e.released, e.failed = true, !again
+			tries := e.tries
 			m.mu.Unlock()
+			if again {
+				m.o.Logger.Warn("transcoding: a conversion stopped ahead could not start again, it tries again",
+					slog.Int("tries", tries), slog.String("chain", spec.Chain), slog.Any("error", err))
+				continue
+			}
+			m.o.Logger.Warn("transcoding: a conversion stopped ahead could not start again", slog.Any("error", err))
 			return
 		}
 		m.mu.Lock()
@@ -336,9 +481,45 @@ func (m *Manager) reclaim(e *entry) {
 		e.meter.reset()
 		m.mu.Unlock()
 		m.o.Logger.Info("transcoding: its player came near, the conversion goes on", slog.Duration("at", cut),
-			slog.Duration("lead", lead.Round(time.Second)), slog.Bool("lent", lent != nil))
+			slog.Duration("lead", lead.Round(time.Second)), slog.Bool("lent", lent != nil), slog.String("chain", spec.Chain), slog.String("from", from))
 		m.wg.Add(1)
 		go m.watch(e, nr)
 		return
 	}
+}
+
+// tryAgainLocked counts, under mu, a part of e that could not start or died
+// on its own after lived, and says whether it may start again: releasable,
+// not stopped, and fewer than maxPartTries in a row. It sets when.
+func (m *Manager) tryAgainLocked(e *entry, lived time.Duration) bool {
+	if !e.releasable || e.closed {
+		return false
+	}
+	if lived >= partHealthy {
+		e.tries = 0
+	}
+	e.tries++
+	if e.tries >= maxPartTries {
+		return false
+	}
+	e.retryAt = time.Now().Add(time.Duration(e.tries) * partRetryAfter)
+	return true
+}
+
+// diedAhead takes a releasable run that ended on its own with an error, after
+// lived: it keeps its segments, gives its place back, and starts again nearer
+// its player (park, reclaim). False: it may not, its output ends there.
+func (m *Manager) diedAhead(e *entry, run Run, lived time.Duration) bool {
+	m.mu.Lock()
+	if e.run != run || e.parked || e.switching || !m.tryAgainLocked(e, lived) {
+		m.mu.Unlock()
+		return false
+	}
+	e.parked, e.released = true, true
+	tries := e.tries
+	m.mu.Unlock()
+	m.o.Logger.Warn("transcoding: the conversion stopped on its own, it starts again from its last segment",
+		slog.Int("tries", tries), slog.Duration("lived", lived.Round(time.Second)))
+	m.park(e, run, "failed")
+	return true
 }

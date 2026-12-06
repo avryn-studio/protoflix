@@ -45,8 +45,8 @@ func TestArgsOfARunResizedInPlace(t *testing.T) {
 			t.Errorf("%s: %s", name, s)
 		}
 	}
-	// Without it, the times are brought to zero as before.
-	if s := strings.Join(Args(notInRun["setting off"]), " "); strings.Contains(s, "frag_discont") {
+	// Without it, the times are those of any first part (startsAtZero).
+	if s := strings.Join(Args(notInRun["setting off"]), " "); !strings.Contains(s, "-avoid_negative_ts disabled") {
 		t.Errorf("setting off: %s", s)
 	}
 }

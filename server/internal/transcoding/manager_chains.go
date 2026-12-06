@@ -126,10 +126,12 @@ func (m *Manager) enabled(name string) bool {
 	return !slices.Contains(m.place.Disabled, name)
 }
 
-// roomFor says, under mu, whether a placed conversion fits its chain now. A
-// seek or a track change on the chain it already holds always does.
-func (m *Manager) roomFor(spec Spec, sessionID id.ID, prev *entry) (ok bool, why string) {
-	if prev != nil && prev.chain == spec.Chain && prev.encode {
+// roomFor says, under mu, whether a placed conversion fits its chain now,
+// self (the session's run it replaces, or the one going on) left out. A seek
+// or a track change on the chain it already holds always does. A run over,
+// or stopped ahead, holds no place (release.go).
+func (m *Manager) roomFor(spec Spec, self, prev *entry) (ok bool, why string) {
+	if prev != nil && prev.chain == spec.Chain && prev.encode && !prev.released {
 		return true, ""
 	}
 	if spec.Encode == nil {
@@ -142,8 +144,8 @@ func (m *Manager) roomFor(spec Spec, sessionID id.ID, prev *entry) (ok bool, why
 	var load float64
 	var mem, coming int64
 	runs, proc := 0, 0
-	for sid, e := range m.sessions {
-		if sid == sessionID || !e.encode {
+	for _, e := range m.sessions {
+		if e == self || !e.encode || e.released || e.ended() {
 			continue
 		}
 		if e.chain == spec.Chain {
@@ -213,13 +215,44 @@ const settling = 20 * time.Second
 // chain, that its chain has room for, and says which (ADR 0061 § 3): the
 // room is checked and taken at once, so two playbacks placed together never
 // both take the last place.
+//
+// The cards first as they are, then, before a lesser picture (another card's
+// plan, the hybrid ones, the processor), the cards giving the best picture
+// again with a run far ahead lending its place (release_pool.go): it costs
+// that run nothing it will not make up. On the laptop, the RTX alone keeps
+// each scene's peak in HDR10 films: with it full, a new viewer took the
+// iGPU's lesser tones before a place lent there (2026-12-06).
 func (m *Manager) StartFirst(ctx context.Context, sessionID id.ID, specs []Spec) (int, error) {
+	lendTried := false
+	lend := func(upTo int) (int, error, bool) {
+		lendTried = true
+		for j, s := range specs[:upTo] {
+			if !poolable(s) {
+				continue
+			}
+			err := m.start(ctx, sessionID, s, startOpts{lend: true, alts: alternatives(specs, j)})
+			if !errors.Is(err, ErrChainFull) {
+				return j, err, true
+			}
+		}
+		return -1, nil, false
+	}
 	for i, spec := range specs {
-		err := m.Start(ctx, sessionID, spec)
+		if !lendTried && (!poolable(spec) || !samePicture(spec.Encode, specs[0].Encode)) {
+			if j, err, done := lend(i); done {
+				return j, err
+			}
+		}
+		err := m.start(ctx, sessionID, spec, startOpts{alts: alternatives(specs, i)})
 		if errors.Is(err, ErrChainFull) {
 			continue
 		}
 		return i, err
+	}
+	if !lendTried {
+		if j, err, done := lend(len(specs)); done {
+			return j, err
+		}
 	}
 	return -1, ErrBusy
 }
@@ -333,14 +366,15 @@ func (m *Manager) Chains() []ChainState {
 	return out
 }
 
-// usage counts, under mu, what a chain's conversions hold.
+// usage counts, under mu, what a chain's conversions hold: one over, or
+// stopped ahead (release.go), holds nothing.
 func (m *Manager) usage(st *ChainState) {
 	name := st.Hardware.Name
 	if st.Kind == ChainProcessor {
 		name = ChainProcessor
 	}
 	for _, e := range m.sessions {
-		if !e.encode || e.chain != name {
+		if !e.encode || e.chain != name || e.released || e.ended() {
 			continue
 		}
 		st.Runs++

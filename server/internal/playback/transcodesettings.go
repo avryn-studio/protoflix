@@ -63,7 +63,14 @@ func (s *Service) TranscodeSettings(ctx context.Context, p identity.Principal) (
 		return TranscodeSettings{}, err
 	}
 	set := TranscodeSettings{HybridDecode: on != nil && *on, WhenTooSlow: cmpOr(slow, WhenSlowBestQuality)}
-	if s.hybrid != nil {
+	if s.policy != nil {
+		// The power mode holds them (ADR 0062): what is in force.
+		pol := s.policy.Policy()
+		set.HybridDecode, set.ReleaseAheadMinutes = pol.Hybrid, int(pol.ReleaseAhead/time.Minute)
+		if s.hybrid != nil {
+			_, set.HybridAvailable = s.hybrid.HybridState()
+		}
+	} else if s.hybrid != nil {
 		_, set.HybridAvailable = s.hybrid.HybridState()
 		set.ReleaseAheadMinutes = int(s.hybrid.ReleaseAhead() / time.Minute)
 	} else if n, err := s.store.ReleaseAhead(ctx); err != nil {
@@ -88,6 +95,20 @@ func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal
 	}
 	if n := set.ReleaseAheadMinutes; n != nil && (time.Duration(*n)*time.Minute < transcoding.MinReleaseAhead || time.Duration(*n)*time.Minute > transcoding.MaxReleaseAhead) {
 		return TranscodeSettings{}, errBadReleaseAhead
+	}
+	if s.policy != nil && (set.HybridDecode != nil || set.ReleaseAheadMinutes != nil) {
+		// Through the power mode (ADR 0062): a change makes it custom.
+		if err := s.changePolicy(ctx, p, func(pol *transcoding.Policy) {
+			if set.HybridDecode != nil {
+				pol.Hybrid = *set.HybridDecode
+			}
+			if n := set.ReleaseAheadMinutes; n != nil {
+				pol.ReleaseAhead = time.Duration(*n) * time.Minute
+			}
+		}); err != nil {
+			return TranscodeSettings{}, err
+		}
+		set.HybridDecode, set.ReleaseAheadMinutes = nil, nil
 	}
 	if set.HybridDecode != nil {
 		if err := s.store.SetTranscodeHybrid(ctx, *set.HybridDecode, p.AccountID, s.now().UTC()); err != nil {
@@ -120,6 +141,9 @@ func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal
 // startup. Never set: left as the server's configuration says
 // (PROTOFLIX_TRANSCODE_HYBRID, off by default).
 func (s *Service) ApplyTranscodeSettings(ctx context.Context) error {
+	if s.policy != nil {
+		return s.ApplyPolicy(ctx) // the power mode holds them (ADR 0062)
+	}
 	if s.hybrid == nil {
 		return nil
 	}

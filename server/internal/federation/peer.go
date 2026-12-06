@@ -22,6 +22,7 @@ import (
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/apierror"
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/sharedfile"
 	"protoflix/server/internal/playback"
 	"protoflix/server/internal/storage"
 )
@@ -834,7 +835,7 @@ func (s *Service) handleHLS(w http.ResponseWriter, r *http.Request, c *peerCall)
 		writePeerError(w, err)
 		return
 	}
-	f, err := os.Open(out.Path)
+	f, err := sharedfile.Open(out.Path)
 	if err != nil {
 		writePeerError(w, ErrNotFound) // removed by a seek meanwhile
 		return

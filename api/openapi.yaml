@@ -4422,6 +4422,45 @@ paths:
               schema: { $ref: '#/components/schemas/TranscodePlacementView' }
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/transcoding/policy:
+    get:
+      tags: [admin]
+      summary: Mode d'énergie des conversions (admin, ADR 0062) — implémenté
+      description: |
+        Le réglage en vigueur et ce qu'il donne sur cette machine, les trois modes (économie, modéré, maximal) avec leurs
+        valeurs ici et leur estimation (lectures des deux sources de référence, watts, part du processeur, ce qui les borne),
+        et les chaînes. `bench_at` nul : rien n'est encore mesuré, les chiffres viennent de la sorte de carte (`measured` faux).
+        Les routes `/admin/server/transcoding` et `/admin/transcoding/placement` lisent et changent le même réglage.
+      responses:
+        '200':
+          description: Mode, modes et chaînes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodePolicyView' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [admin]
+      summary: Change le mode d'énergie (admin, ADR 0062) — implémenté
+      description: |
+        `mode` eco, balanced ou max : les valeurs de ce mode sur cette machine, le reste du corps ignoré. `custom` : chaque
+        champ tel qu'envoyé. Appliqué aux conversions qui commencent ; ce qui tourne finit comme il a commencé. Un changement par
+        une ancienne route fait passer en `custom`. Refus 400 : placement hors bornes ; 422 : mode inconnu, avance hors de 2 à 30.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranscodePolicy' }
+      responses:
+        '200':
+          description: Enregistré
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodePolicyView' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/server/transcoding:
     get:
       tags: [admin]
@@ -6794,6 +6833,50 @@ components:
         max_encodes: { type: object, additionalProperties: { type: integer, minimum: 1, maximum: 64 }, description: 'Conversions au plus par chaîne, à la place de sa capacité mesurée.' }
         reserve: { type: boolean, description: Une chaîne qui seule fait quelque chose garde de la place pour cela. }
         processor: { type: boolean, description: 'Les cartes pleines, tout sur le processeur, s''il suit.' }
+    TranscodePolicy:
+      type: object
+      required: [mode]
+      properties:
+        mode: { enum: [eco, balanced, max, custom] }
+        all_cards: { type: boolean }
+        disabled: { type: array, items: { type: string } }
+        order: { type: array, items: { type: string } }
+        max_encodes: { type: object, additionalProperties: { type: integer, minimum: 1, maximum: 64 } }
+        reserve: { type: boolean }
+        processor: { type: boolean, description: Le processeur seul quand les cartes sont pleines }
+        hybrid: { type: boolean, description: Décodé sur le processeur, encodé par la carte, au-delà de sa place }
+        release: { type: boolean, description: "Une conversion très en avance s'arrête et rend sa place ; faux : chacune la garde jusqu'au bout" }
+        release_ahead_minutes: { type: integer, minimum: 2, maximum: 30 }
+    TranscodeEstimate:
+      type: object
+      required: [viewers_4k, viewers_1080, watts_idle, watts_busy, cpu_share, measured]
+      properties:
+        viewers_4k: { type: integer, description: "Lectures « 4K HDR10 HEVC → 1080p » servies ensemble sans attente" }
+        viewers_1080: { type: integer, description: "Lectures « 1080p H.264 → 1080p à plus bas débit »" }
+        watts_idle: { type: number }
+        watts_busy: { type: number }
+        cpu_share: { type: number, minimum: 0, maximum: 1 }
+        limits: { type: array, items: { enum: [decoder, nvenc_sessions, cpu, memory, vram, chains] } }
+        measured: { type: boolean, description: Mesuré par le banc de cette machine ; faux, d'après la sorte de carte }
+    TranscodePolicyView:
+      type: object
+      required: [settings, estimate, modes, chains, default_order, hybrid_available, bench_at]
+      properties:
+        settings: { $ref: '#/components/schemas/TranscodePolicy' }
+        estimate: { $ref: '#/components/schemas/TranscodeEstimate' }
+        modes:
+          type: array
+          items:
+            type: object
+            required: [mode, settings, estimate]
+            properties:
+              mode: { enum: [eco, balanced, max] }
+              settings: { $ref: '#/components/schemas/TranscodePolicy' }
+              estimate: { $ref: '#/components/schemas/TranscodeEstimate' }
+        chains: { $ref: '#/components/schemas/TranscodePlacementView/properties/chains' }
+        default_order: { type: array, items: { type: string } }
+        hybrid_available: { type: boolean }
+        bench_at: { type: [string, 'null'], format: date-time }
     TranscodePlacementView:
       type: object
       required: [saved, settings, default_order, chains]

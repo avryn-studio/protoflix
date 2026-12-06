@@ -66,6 +66,8 @@ private object ImagesOnly : CacheStrategy {
 class MobileApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        // FFmpeg's sound decoder starts this class in its isolated process, which has no storage: nothing app-wide there.
+        if (dev.protoflix.core.playback.IsolatedProcess.current()) return
         // A crash is kept on the phone and handed to the server at the next start (ADR 0053).
         dev.protoflix.core.api.CrashNote.install(this, "mobile", BuildConfig.VERSION_NAME)
         // A new network may put another device at the saved address: the server proves itself again there.

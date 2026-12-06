@@ -169,21 +169,47 @@ func TestNvidiaPresetByBitrate(t *testing.T) {
 // The encodes a card holds, from its memory (README, 2026-11-29).
 func TestNvidiaEncodesFor(t *testing.T) {
 	for mem, want := range map[int]int{0: nvidiaMaxEncodes, 2048: 2, 4096: 5, 6144: 6, 24576: 6, 1024: 2} {
-		for _, turing := range []bool{false, true} {
-			if got := nvidiaEncodesFor(mem, false, turing); got != want {
+		for _, pascal := range []bool{false, true} {
+			if got := nvidiaEncodesFor(mem, false, pascal); got != want {
 				t.Errorf("%d MiB: %d, want %d", mem, got, want)
 			}
 		}
 	}
-	// With 0093 to 0097 (README, 2026-12-05): eight on the 4 GB RTX 3050;
-	// before Turing, six at most still.
+	// With 0093 to 0097 (README, 2026-12-05): eight on the 4 GB RTX 3050 and
+	// the 8 GB GTX 1080 (2026-12-06); before Pascal, six at most still.
 	for _, c := range []struct {
 		mem    int
-		turing bool
+		pascal bool
 		want   int
 	}{{0, true, nvidiaMaxEncodes}, {4096, true, 8}, {4096, false, 6}, {3072, true, 5}, {8192, true, 8}, {8192, false, 6}, {2048, true, 3}} {
-		if got := nvidiaEncodesFor(c.mem, true, c.turing); got != c.want {
-			t.Errorf("lean, %d MiB, turing %v: %d, want %d", c.mem, c.turing, got, c.want)
+		if got := nvidiaEncodesFor(c.mem, true, c.pascal); got != c.want {
+			t.Errorf("lean, %d MiB, pascal %v: %d, want %d", c.mem, c.pascal, got, c.want)
+		}
+	}
+}
+
+// Pascal's one NVDEC bounds the playbacks; other cards, their places.
+func TestNvidiaPlaybacksFor(t *testing.T) {
+	for _, c := range []struct {
+		cc   float64
+		want int
+	}{{0, 0}, {5.2, 0}, {6.1, 11}, {6.0, 11}, {7.5, 0}, {8.6, 0}} {
+		if got := nvidiaPlaybacksFor(c.cc); got != c.want {
+			t.Errorf("compute %v: %d, want %d", c.cc, got, c.want)
+		}
+	}
+}
+
+// Pascal with all eight NVENC sessions as places: six decoded on the card,
+// two on the processor with hybrid on; otherwise none such.
+func TestNvidiaDecodePlacesFor(t *testing.T) {
+	for _, c := range []struct {
+		cc      float64
+		encodes int
+		want    int
+	}{{6.1, 8, 6}, {6.1, 6, 0}, {8.6, 8, 0}, {0, 8, 0}} {
+		if got := nvidiaDecodePlacesFor(c.cc, c.encodes); got != c.want {
+			t.Errorf("compute %v, %d places: %d, want %d", c.cc, c.encodes, got, c.want)
 		}
 	}
 }

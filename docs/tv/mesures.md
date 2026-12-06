@@ -261,6 +261,31 @@ Essayé sur la TV avec Interstellar (DTS 5.1, Matroska), son coupé, environ 40 
 - les autres formats : TrueHD, FLAC, ALAC ;
 - la synchro du son, qui n'a pas été mesurée avec le flash et le bip.
 
+## Son DTS-HD : le processus isolé ne démarrait plus (2026-12-06)
+
+Tout film DTS-HD échouait en lecture directe : Android lance aussi `ProtoFlixApp` dans le processus isolé d'`IsolatedAudioService`, qui n'a pas de stockage. `getSharedPreferences` (via `Store`) y levait une NPE, et le processus mourait avant de servir le décodeur. Le lecteur attendait alors ses 5 s de démarrage, puis tentait encore la stéréo et FFmpeg, inutiles une fois FFmpeg en échec. Corrigé en deux commits : 7743f20c (rien de global dans un processus isolé, TV et mobile) et 11c1619e (un échec du décodeur FFmpeg part directement au serveur).
+
+**Montage.**
+- **TV** de référence ; copie d'essai `dev.protoflix.tv.debug` (build debug), désinstallée après.
+- **Serveur** protoflix-test du Pixel (9aecece2).
+- **Film** : Interstellar (Matroska, HEVC Main 10, piste VFF DTS-HD MA 5.1), ouvert par le lien `protoflix://play/…`, repris à 2 h 20.
+- **Volume** : « son coupé » demandé par `cmd media_session` ; ce n'est pas sûr qu'il l'ait été. Le volume est revenu de 12 à 19 par les touches.
+- Heures prises au journal du serveur (session, requêtes) et de la TV (`logcat`, `dumpsys media.audio_flinger`).
+
+| Version | Session ouverte → session convertie | Ce qui se passe | Son |
+| --- | --- | --- | --- |
+| Avant (81a7f4ef) | **32,2 s** (15:54:12,3 → 15:54:44,5) | 2 démarrages du processus isolé, chacun tué par la NPE ; 3 `audio_failed` à 10 s d'écart (FFmpeg, stéréo, FFmpeg), puis conversion | converti par le serveur |
+| Seul 11c1619e | **13,2 s** (15:55:21,9 → 15:55:35,1) | même NPE ; un seul `audio_failed`, puis conversion | converti par le serveur |
+| Les deux commits | aucune conversion | processus isolé démarré (`u0_i9008`) sans erreur ; le fichier reste lu tel quel | piste PCM 16 bits 5.1 à 48 kHz, active, **0 sous-alimentation** ; heartbeats « playing » toutes les 10 s |
+
+Avec les deux commits, le son sort 13,4 s après l'ouverture de la session (15:56:34,8 → 15:56:48,2). Ce délai vient surtout de la lecture du fichier à la reprise à 2 h 20 : les requêtes de plage prennent jusqu'à 4,5 s sur ce gros fichier. Une mesure par version, sur une TV dont la vitesse varie selon l'heure.
+
+**Pas essayé** :
+- la piste V.O. (DTS-HD MA, index 2) ;
+- une lecture depuis le début ;
+- la mort du processus isolé en cours de film ;
+- l'app mobile, corrigée de la même façon, mais non relancée sur un téléphone.
+
 ## Clé du serveur épinglée (2026-12-01)
 
 Audit V1, point 6.6, commit 932208d2. Version signée 0.2.15 (versionCode 17), non publiée, installée sur la TV de référence, son coupé. Le serveur d'essai du Pixel est en 1.0.0 (4a15ece3), dont `/server/info` ne donne pas encore de clé : seul le cas d'un serveur antérieur à la clé est essayé ici.

@@ -4,13 +4,13 @@ import (
 	"crypto/rand"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/apierror"
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/sharedfile"
 	"protoflix/server/internal/playback"
 	"protoflix/server/internal/transcoding"
 )
@@ -46,6 +46,8 @@ func (a *playbackAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/transcoding/placement", a.authed(a.handlePlacement))
 	mux.HandleFunc("PUT /api/v1/admin/transcoding/placement", a.authed(a.handleSetPlacement))
 	mux.HandleFunc("GET /api/v1/admin/server/transcoding", a.authed(a.handleTranscodeSettings))
+	mux.HandleFunc("GET /api/v1/admin/transcoding/policy", a.authed(a.handlePolicy))
+	mux.HandleFunc("PUT /api/v1/admin/transcoding/policy", a.authed(a.handleSetPolicy))
 	mux.HandleFunc("PUT /api/v1/admin/server/transcoding", a.authed(a.handleSetTranscodeSettings))
 	mux.HandleFunc("GET /api/v1/admin/sessions/{sessionId}/events", a.authed(a.handleSessionEvents))
 	mux.HandleFunc("DELETE /api/v1/admin/sessions/{sessionId}", a.authed(a.handleAdminStop))
@@ -335,7 +337,7 @@ func (a *playbackAPI) handleHLS(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(w, out.Stream)
 		return
 	}
-	f, err := os.Open(out.Path)
+	f, err := sharedfile.Open(out.Path)
 	if err != nil {
 		writeProblem(w, r, notFoundProblem()) // removed by a seek meanwhile
 		return
@@ -431,6 +433,29 @@ func (a *playbackAPI) handleSetTranscodeSettings(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, set)
+}
+
+// handlePolicy: the power mode, what each mode gives here, the chains (ADR 0062).
+func (a *playbackAPI) handlePolicy(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	v, err := a.svc.PolicySettings(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (a *playbackAPI) handleSetPolicy(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var body playback.PolicySettings
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	v, err := a.svc.SetPolicySettings(r.Context(), p, body)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 // handlePlacement: the choices for several chains, and the chains (ADR 0061).

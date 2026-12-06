@@ -107,8 +107,9 @@ Ce qui tourne déjà n'est pas touché par un changement : une conversion finit,
   - Les unités systemd ont `OOMPolicy=continue` : une conversion tuée ne coupe plus le serveur.
 - Une machine à une seule chaîne ne voit aucune différence, option allumée ou non, sinon la ligne `placed` dans le journal.
 - Le démarrage prend quelques secondes de plus option allumée : chaque chaîne est essayée, et le processeur timé. C'est déjà en arrière-plan.
+- **Rendre la place marche aussi avec plusieurs cartes (2026-12-06, `engine/ffmpeg/README.md`).** Toutes les lectures partagent les places de toutes les cartes. Une conversion arrêtée en avance reprend sur sa carte ou sur une autre qui donne la même image, avec la suite des numéros de segment. Le plafond est 1,5 fois les places réunies. Sur le portable, 12 puis 16 lectures 4K sont servies sans attente notable, contre 12 avec la RTX seule ; à 20, des reprises attendent jusqu'à 55 s. Les films HDR10 vont sur l'iGPU AMD seulement avec un FFmpeg construit avec Vulkan.
 - **Ce qui reste hors de cette décision :**
   - plusieurs cartes Nvidia ;
   - un découpage d'une même conversion entre deux cartes (décoder sur l'une, encoder sur l'autre) : les images passeraient par la mémoire, ce que les mesures du mode hybride montrent coûteux ;
-  - déplacer une conversion en cours vers une autre chaîne qui se libère.
+  - déplacer une conversion en cours vers une autre chaîne qui se libère, sinon à la reprise d'une conversion arrêtée en avance.
 - Si les mesures montrent que l'option sert sans défaut, elle pourra s'allumer d'office dans une version suivante : ce sera une autre décision.

@@ -130,6 +130,12 @@ func TestNvidiaHybridFor(t *testing.T) {
 			t.Errorf("%d MiB: %d, want %d", c.mem, got, c.want)
 		}
 	}
+	// Never more NVENC sessions than a GeForce opens: eight with the card's own.
+	for _, c := range []struct{ mem, encodes, want int }{{8192, 6, 2}, {8192, 7, 1}, {8192, 8, 0}, {4096, 5, 3}, {4096, 8, 0}, {0, 4, 1}} {
+		if got := nvidiaHybridMax(c.mem, c.encodes, true); got != c.want {
+			t.Errorf("%d MiB, %d encodes: %d hybrid, want %d", c.mem, c.encodes, got, c.want)
+		}
+	}
 	for free, want := range map[int]bool{0: true, 399: false, 400: true, 2000: true, 150: false} {
 		if got := nvidiaHasRoom(free); got != want {
 			t.Errorf("%d MiB free: %v", free, got)

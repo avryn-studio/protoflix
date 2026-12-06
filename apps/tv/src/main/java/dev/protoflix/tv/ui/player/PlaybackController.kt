@@ -348,7 +348,7 @@ class PlaybackController(
                 val s = session
                 val what = "${error.errorCodeName}: ${error.cause?.message ?: error.message}".take(200)
                 val audioFault = (decoder || audioOutput) && ofAudio && audio != null && s?.mode != "transcode"
-                if (audioFault && retryAudioHere(error, "$audio: $what")) {
+                if (audioFault && retryAudioHere(error, decoder, "$audio: $what")) {
                     // Tried again here, in stereo or with FFmpeg's decoder: the server is not needed for it.
                 } else if (audioFault && failedCodecs.add(audio!!)) {
                     // A sound this set could play neither as it is, nor in stereo, nor with FFmpeg: the server converts it.
@@ -802,14 +802,20 @@ class PlaybackController(
      * brought down to stereo (a set that claims 5.1 and refuses six channels), then decoded by FFmpeg, which the app
      * carries, in place of the set's own decoder. Each step is told to the server, which keeps it for the administrator.
      */
-    private fun retryAudioHere(error: PlaybackException, what: String): Boolean {
-        val format = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat?.takeIf { MimeTypes.isAudio(it.sampleMimeType) }
-            ?: player.audioFormat
+    private fun retryAudioHere(error: PlaybackException, decoder: Boolean, what: String): Boolean {
+        val exo = error as? androidx.media3.exoplayer.ExoPlaybackException
+        val format = exo?.rendererFormat?.takeIf { MimeTypes.isAudio(it.sampleMimeType) } ?: player.audioFormat
         val mime = format?.sampleMimeType ?: return false
-        val step = when {
-            !StereoDownmix.on && format.channelCount > 2 -> { StereoDownmix.on = true; "stereo" }
-            ffmpegAudio == null && ffmpegDecodes(mime) -> { ffmpegAudio = mime; "ffmpeg" }
-            else -> return false
+        val step = audioRetryStep(
+            channels = format.channelCount,
+            stereoOn = StereoDownmix.on,
+            ffmpegTried = ffmpegAudio != null,
+            ffmpegDecodes = ffmpegDecodes(mime),
+            ffmpegDecoderFailed = decoder && exo?.rendererName == ISOLATED_FFMPEG,
+        ) ?: return false
+        when (step) {
+            "stereo" -> StereoDownmix.on = true
+            "ffmpeg" -> ffmpegAudio = mime
         }
         reportError("audio_failed", "$what; tried again here: $step")
         player.seekTo(player.currentPosition)
@@ -1023,5 +1029,20 @@ class PlaybackController(
         @Volatile var probe: Pair<Long, Long>? = null
         val TOKEN_PATH = Regex("""/media/s/([^/]+)/""")
         const val SEEK_REST_MS = 350L
+        /** The name FFmpeg's renderer gives itself (apps/ffmpeg-audio/isolated). */
+        const val ISOLATED_FFMPEG = "IsolatedFfmpegAudioRenderer"
     }
+}
+
+/**
+ * What to try here after the sound failed, before the server converts it: "stereo", "ffmpeg", or null for the server.
+ * Once FFmpeg's own decoder failed (its isolated process did not start, or it could not read the track), neither
+ * helps: the sink's stereo comes after the decoder, and FFmpeg is what failed. Each useless try cost the 5 s the app
+ * waits for the isolated process: a DTS-HD film waited 3 tries, about 18 s, before the server converted it (2026-12-06).
+ */
+internal fun audioRetryStep(channels: Int, stereoOn: Boolean, ffmpegTried: Boolean, ffmpegDecodes: Boolean, ffmpegDecoderFailed: Boolean): String? = when {
+    ffmpegDecoderFailed -> null
+    !stereoOn && channels > 2 -> "stereo"
+    !ffmpegTried && ffmpegDecodes -> "ffmpeg"
+    else -> null
 }

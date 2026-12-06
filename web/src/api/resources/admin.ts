@@ -296,6 +296,22 @@ export const transcodePlacementResource = resource<[], TranscodePlacementView>({
   fresh: 15_000,
 })
 
+export type TranscodePolicy = components['schemas']['TranscodePolicy']
+export type TranscodePolicyView = components['schemas']['TranscodePolicyView']
+export type TranscodeEstimate = components['schemas']['TranscodeEstimate']
+
+/** The power mode of the conversions (ADR 0062): the one in force, the three modes on this machine, the chains. */
+export const transcodePolicyResource = resource<[], TranscodePolicyView>({
+  name: 'admin.transcode-policy',
+  fetch: (_, signal) => api('/api/v1/admin/transcoding/policy', { signal }), // i18n-ignore: API path
+  fresh: 15_000,
+})
+
+export const transcodePolicyApi = {
+  /** A mode by its name takes this machine's values for it; `custom`, every field as sent. */
+  save: (p: TranscodePolicy) => api<TranscodePolicyView>('/api/v1/admin/transcoding/policy', { method: 'PUT', body: p }), // i18n-ignore: API path
+}
+
 export const transcodePlacementApi = {
   /** Applies from the next conversion; running ones finish on their chain. */
   save: (p: TranscodePlacement) => api<TranscodePlacementView>('/api/v1/admin/transcoding/placement', { method: 'PUT', body: p }), // i18n-ignore: API path

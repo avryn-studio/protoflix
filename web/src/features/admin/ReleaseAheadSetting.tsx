@@ -6,6 +6,7 @@ import { Segmented } from '../../design/primitives/Segmented'
 import { toast } from '../../design/primitives/toast'
 import { t } from '../../i18n'
 import styles from './LiveServerPage.module.css'
+import { refreshTranscoding } from './transcodeRefresh'
 
 const choices = [5, 10, 15, 20] as const
 type Choice = `${(typeof choices)[number]}`
@@ -30,7 +31,10 @@ export function ReleaseAheadSetting() {
     mutate(() => transcodeApi.setReleaseAhead(n), {
       optimistic: [{ target: at(transcodeSettingsResource), update: (c) => ({ ...(c as object), release_ahead_minutes: n }) }],
     })
-      .then(() => toast(tk.saved))
+      .then(() => {
+        refreshTranscoding()
+        toast(tk.saved)
+      })
       .catch((e) => setError(errorText(e, 'general')))
   }
 

@@ -244,7 +244,7 @@ func TestTheLightestLends(t *testing.T) {
 	pick := func() *entry {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		return m.lender(nil)
+		return m.lender(nil, "")
 	}
 	if got := pick(); got != alike {
 		t.Fatalf("first: %+v", got)
@@ -260,5 +260,174 @@ func TestTheLightestLends(t *testing.T) {
 	}
 	if !alike.lent || !alike.parked || near.parked {
 		t.Fatal("marks")
+	}
+}
+
+// cardPlaybacks: a card of eight places whose decoder bounds its playbacks.
+type cardPlaybacks struct {
+	cardPace
+	most int
+}
+
+func (e cardPlaybacks) Hardware(context.Context) Hardware {
+	return Hardware{Name: "card", MaxEncodes: e.places, MaxPlaybacks: e.most}
+}
+
+// Playbacks on the card: parkedShare times its places, or MaxPlaybacks where
+// fewer (a GTX 1080's decoder: eleven on eight places).
+func TestMaxPlaybacks(t *testing.T) {
+	for _, c := range []struct{ most, room int }{{0, 12}, {11, 11}, {20, 12}} {
+		e := &paceEngine{speeds: map[int]float64{1080: 1}}
+		m, err := NewManager(cardPlaybacks{cardPace{e, 8}, c.most}, Options{Dir: filepath.Join(t.TempDir(), "t"), WatchEvery: 10 * time.Millisecond,
+			Free: func(string) (int64, bool) { return 1 << 40, true }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-m.ready
+		m.mu.Lock()
+		n := 0
+		for !m.tooManyParked() {
+			m.sessions[id.New()] = &entry{encode: true, released: true}
+			n++
+		}
+		clear(m.sessions)
+		m.mu.Unlock()
+		m.Shutdown()
+		if n != c.room {
+			t.Errorf("MaxPlaybacks %d: %d playbacks, want %d", c.most, n, c.room)
+		}
+	}
+}
+
+// cardPooled: a card whose places decode on it up to decode of them, the
+// others on the processor when hybrid conversions are on (DecodePlaces).
+type cardPooled struct {
+	cardPace
+	decode, most int
+}
+
+func (e cardPooled) Hardware(context.Context) Hardware {
+	return Hardware{Name: "card", MaxEncodes: e.places, DecodePlaces: e.decode, MaxPlaybacks: e.most, HybridDecode: true}
+}
+
+func pooledManager(t *testing.T, places, decode, most int, hybrid bool, speed float64, lead time.Duration) (*Manager, *paceEngine) {
+	t.Helper()
+	saved := releaseAhead
+	releaseAhead = lead
+	t.Cleanup(func() { releaseAhead = saved })
+	e := &paceEngine{speeds: map[int]float64{1080: speed}}
+	m, err := NewManager(cardPooled{cardPace{e, places}, decode, most}, Options{Dir: filepath.Join(t.TempDir(), "t"), WatchEvery: 10 * time.Millisecond,
+		Hybrid: hybrid, Free: func(string) (int64, bool) { return 1 << 40, true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { time.Sleep(50 * time.Millisecond) })
+	t.Cleanup(m.Shutdown)
+	<-m.ready
+	return m, e
+}
+
+// In a pooled card, the first places decode on it, the others on the
+// processor; none beyond the places, hybrid or not. Hybrid off, all decode on
+// the card.
+func TestPooledPlaces(t *testing.T) {
+	for _, hybrid := range []bool{true, false} {
+		m, e := pooledManager(t, 4, 2, 0, hybrid, 1, 10*time.Minute)
+		for range 4 {
+			if err := m.Start(context.Background(), id.New(), cardSpec()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := m.Start(context.Background(), id.New(), cardSpec()); !errors.Is(err, ErrBusy) {
+			t.Fatalf("hybrid %v, a fifth on four places: %v", hybrid, err)
+		}
+		for i := range 4 {
+			enc := e.run(i).spec.Encode
+			want := hybrid && i >= 2
+			if enc.Hybrid != want || enc.HWDecode == want {
+				t.Errorf("hybrid %v, run %d: hybrid %v, decoded on the card %v", hybrid, i, enc.Hybrid, enc.HWDecode)
+			}
+		}
+	}
+}
+
+// A hybrid run in a pooled card gives its place back far ahead like any, and
+// takes one again decoded where there is room then: on the card here.
+func TestPooledHybridReleasedAndBack(t *testing.T) {
+	m, e := pooledManager(t, 2, 1, 0, true, 20, 2*time.Second)
+	a, b := id.New(), id.New()
+	for _, s := range []id.ID{a, b} {
+		if err := m.Start(context.Background(), s, cardSpec()); err != nil {
+			t.Fatal(err)
+		}
+		m.Report(s, 0, false)
+	}
+	hyb := e.run(1)
+	if !hyb.spec.Encode.Hybrid {
+		t.Fatalf("the second: %+v", hyb.spec.Encode)
+	}
+	until(t, "the hybrid not stopped ahead", func() bool { in, _ := m.Info(b); return hyb.stopped.Load() && in.Produced > 0 })
+	until(t, "the first not stopped ahead", func() bool { return e.run(0).stopped.Load() })
+	in, _ := m.Info(b)
+	m.Report(b, in.Produced-300*time.Millisecond, true)
+	until(t, "not started again", func() bool {
+		for i := 0; i < e.count(); i++ {
+			if r := e.run(i); r.spec.Part != nil {
+				return true
+			}
+		}
+		return false
+	})
+	for i := 0; i < e.count(); i++ {
+		if r := e.run(i); r.spec.Part != nil && (r.spec.Encode.Hybrid || !r.spec.Encode.HWDecode) {
+			t.Fatalf("started again on a free card, still hybrid: %+v", r.spec.Encode)
+		}
+	}
+}
+
+// Hybrid ones in its places, the card's playbacks are parkedShare times its
+// places again; off, MaxPlaybacks.
+func TestPooledPlaybacks(t *testing.T) {
+	for _, c := range []struct {
+		hybrid bool
+		room   int
+	}{{true, 12}, {false, 11}} {
+		m, _ := pooledManager(t, 8, 6, 11, c.hybrid, 1, 10*time.Minute)
+		m.mu.Lock()
+		n := 0
+		for !m.tooManyParked() {
+			m.sessions[id.New()] = &entry{encode: true, released: true, hybrid: n%4 == 0}
+			n++
+		}
+		clear(m.sessions)
+		m.mu.Unlock()
+		if n != c.room {
+			t.Errorf("hybrid %v: %d playbacks, want %d", c.hybrid, n, c.room)
+		}
+	}
+}
+
+// Where a place is a share of the video engine's time (the N100), runs keep
+// their place to the end: none stops ahead, none lends. Measured there, one
+// stopped ahead could not make its lead back once it took a place again.
+func TestNoReleaseWhereAPlaceIsEngineTime(t *testing.T) {
+	m, _ := releaseManager(t, 2, 20, 2*time.Second)
+	<-m.ready
+	m.mu.Lock()
+	m.costed = true // places are shares of the engine, as on the N100
+	m.hardware.EncodeCost = func(Spec) float64 { return 0.25 }
+	m.mu.Unlock()
+	a := id.New()
+	if err := m.Start(context.Background(), a, cardSpec()); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	var releasable bool
+	for _, e := range m.sessions {
+		releasable = releasable || e.releasable
+	}
+	m.mu.Unlock()
+	if releasable {
+		t.Fatal("a run on an engine-time card may stop ahead")
 	}
 }

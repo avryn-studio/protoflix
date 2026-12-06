@@ -93,6 +93,24 @@ func Args(spec transcoding.Spec) []string {
 		a = append(a, "-map", "0:"+strconv.Itoa(spec.AudioIndex))
 		if spec.AudioCopy {
 			a = append(a, "-c:a", "copy")
+			if d, ok := soundJoin(spec); ok {
+				// Where the previous part's sound ends (Part.SoundEnd), up to
+				// a keyframe interval before the picture's start: the packets
+				// before that point are dropped, those after it kept. The
+				// filter sees the times counted from the seek.
+				a = append(a, "-copypriorss:a", "1",
+					"-bsf:a", "noise=drop=lt(pts*tb\\,"+strconv.FormatFloat((d-time.Millisecond).Seconds(), 'f', 6, 64)+")")
+			} else if (spec.Seek > 0 || startsAtZero(spec)) && spec.Follow == nil && spec.Encode != nil {
+				// A seek starts at the keyframe before it: the converted
+				// picture is cut to the position, a copied sound was not. A
+				// part after a stop ahead then began its sound up to a keyframe
+				// interval early (5 s of Forrest on the RTX), over the previous
+				// part's: the TV's player reset its sound and the picture stood
+				// still 5 s (2026-12-06). Not before the position, as the
+				// picture: within one AAC frame. A first part at zero drops
+				// what a file has before it, as no time may be negative there.
+				a = append(a, "-copypriorss:a", "0")
+			}
 		} else {
 			ch := max(spec.AudioChannels, 2)
 			// FFmpeg's own default coder: nmr since 9.1, which beats the two-loop
@@ -101,7 +119,16 @@ func Args(spec transcoding.Spec) []string {
 			// overshoots by up to 15 %, and is no slower, the Pixel's small cores
 			// included. Before 9.1 the default is two-loop, chosen at step E
 			// (engine/ffmpeg/README.md).
-			if f := downmixFilter(spec); f != "" {
+			f := downmixFilter(spec)
+			if startsAtZero(spec) {
+				f = strings.TrimPrefix(f+","+zeroAudio, ",")
+			} else if d, ok := soundJoin(spec); ok {
+				// The sound starts where the previous part's ends: silence up
+				// to the picture's start, priming first.
+				f = strings.TrimPrefix(f+","+fmt.Sprintf("aresample=48000,aresample=async=1:min_hard_comp=0.001:first_pts=%d",
+					aacPriming+int64(math.Round(d.Seconds()*48000))), ",")
+			}
+			if f != "" {
 				a = append(a, "-af", f)
 			}
 			rate := spec.AudioBitrate
@@ -123,6 +150,9 @@ func Args(spec transcoding.Spec) []string {
 		}
 	}
 	a = append(a, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	if startsAtZero(spec) {
+		a = append(a, "-avoid_negative_ts", "disabled")
+	}
 	a = append(a, partArgs(spec.Part)...)
 	a = append(a, resizeArgs(spec)...)
 	n := 0
@@ -137,9 +167,44 @@ func Args(spec transcoding.Spec) []string {
 		// Chrome's MSE ignores edit lists: any shift between the tracks must be
 		// in the segments' own times. After a seek both start at the keyframe
 		// (-noaccurate_seek, in prefix), so there is none left to carry.
-		"-hls_segment_options", segmentOptions(spec.Part, resizesInRun(spec)),
+		"-hls_segment_options", segmentOptions(spec.Part, resizesInRun(spec) || startsAtZero(spec)),
 		transcoding.PlaylistPart(n))
 }
+
+// startsAtZero: a converted picture's first part, whose first picture is
+// shown and decoded at its start. By default the muxer moves the whole part
+// later until no decoding time is negative: by NVENC's B-frames, 3 pictures
+// with p4 (0.125 s at 23.976), one with p3. The sound stayed at zero, so the
+// first part of every NVENC playback showed its picture about 0.1 s after its
+// sound, and the next part, which starts exactly at its place, overlapped it
+// (engine/ffmpeg/README.md, 2026-12-06). Written as the parts after it
+// (negative_cts_offsets) and not moved (-avoid_negative_ts disabled), its
+// first picture is at 0. The sound must not start before zero then: the AAC
+// encoder's priming would put it 13 ms early, a time players would read as
+// enormous. It starts at zero, priming first, as after a seek (alignAudio).
+// Copied sound keeps its own times, from zero (-copypriorss:a 0). It was left
+// out at first: its part's picture then started 0.125 s after its sound,
+// which Media3 shifts back as a whole to the playlist's zero while the next
+// part is not shifted, so at the first join the TV's sound moved by as much
+// (2026-12-06).
+func startsAtZero(spec transcoding.Spec) bool {
+	return spec.Encode != nil && spec.VideoIndex >= 0 && spec.Follow == nil && (spec.Part == nil || spec.Part.N <= 0)
+}
+
+// soundJoin: how far from the part's start its sound must start, to follow
+// the previous part's (Part.SoundEnd), when known and under a second away.
+func soundJoin(spec transcoding.Spec) (time.Duration, bool) {
+	p := spec.Part
+	if p == nil || p.N <= 0 || p.SoundEnd <= 0 || spec.Encode == nil || spec.Follow != nil {
+		return 0, false
+	}
+	d := p.SoundEnd - p.TimeOffset
+	return d, d > -time.Second && d < time.Second && d != 0
+}
+
+// zeroAudio starts converted sound at zero, priming first (startsAtZero). The
+// first pass fixes the rate: first_pts counts samples at 48 kHz.
+var zeroAudio = fmt.Sprintf("aresample=48000,aresample=async=1:min_hard_comp=0.001:first_pts=%d", aacPriming)
 
 // partArgs: a run that continues a playlist at a lower size (the Manager's
 // "never pause" setting) numbers its segments after the last one kept, and

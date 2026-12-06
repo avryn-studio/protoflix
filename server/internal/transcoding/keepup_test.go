@@ -2,6 +2,7 @@ package transcoding
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -176,50 +177,88 @@ type paceRun struct {
 	done    chan struct{}
 	stopped atomic.Bool
 	once    sync.Once
+	// mu: one write at a time; Stop writes what was made, then ends.
+	mu      sync.Mutex
+	written int
+	err     error // set by die
 }
 
 func (r *paceRun) Done() <-chan struct{} { return r.done }
-func (r *paceRun) Err() error            { return nil }
+func (r *paceRun) Err() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.err
+}
 func (r *paceRun) Offset() time.Duration { return r.spec.Seek }
 func (r *paceRun) Speed() float64        { return r.speed }
 func (r *paceRun) Position() time.Duration {
 	return time.Duration(float64(time.Since(r.started)) * r.speed)
 }
+
+// Stop ends the run with every whole segment made in its playlist, as
+// FFmpeg's does: a writer behind under load would leave it short.
 func (r *paceRun) Stop() {
-	r.once.Do(func() { r.stopped.Store(true); close(r.done) })
+	r.once.Do(func() {
+		r.mu.Lock()
+		r.flush()
+		r.stopped.Store(true)
+		close(r.done)
+		r.mu.Unlock()
+	})
+}
+
+// die ends the run on its own with err, its whole segments written, as an
+// FFmpeg that runs out of threads.
+func (r *paceRun) die(err error) {
+	r.once.Do(func() {
+		r.mu.Lock()
+		r.flush()
+		r.stopped.Store(true)
+		r.err = err
+		close(r.done)
+		r.mu.Unlock()
+	})
 }
 
 // segEvery: the media time of a segment in this test's runs.
 const segEvery = 200 * time.Millisecond
 
 func (r *paceRun) write() {
-	n, first := 0, 0
-	if r.spec.Part != nil {
-		n, first = r.spec.Part.N, r.spec.Part.FirstSegment
-	}
 	t := time.NewTicker(5 * time.Millisecond)
 	defer t.Stop()
-	written := -1
 	for {
 		select {
 		case <-r.done:
 			return
 		case <-t.C:
 		}
-		segs := int(r.Position() / segEvery)
-		if segs == written {
-			continue
+		r.mu.Lock()
+		if !r.stopped.Load() {
+			r.flush()
 		}
-		written = segs
-		var b strings.Builder
-		fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:%d\n#EXT-X-MAP:URI=%q\n", first, InitPart(n))
-		for i := 0; i < segs; i++ {
-			fmt.Fprintf(&b, "#EXTINF:%.6f,\nseg%05d.m4s\n", segEvery.Seconds(), first+i)
-			_ = os.WriteFile(filepath.Join(r.dir, fmt.Sprintf("seg%05d.m4s", first+i)), []byte("x"), 0o600)
-		}
-		if segs > 0 {
-			_ = writeFileAtomic(filepath.Join(r.dir, PlaylistPart(n)), []byte(b.String()))
-		}
+		r.mu.Unlock()
+	}
+}
+
+// flush writes the segments made so far and the playlist; under mu.
+func (r *paceRun) flush() {
+	n, first := 0, 0
+	if r.spec.Part != nil {
+		n, first = r.spec.Part.N, r.spec.Part.FirstSegment
+	}
+	segs := int(r.Position() / segEvery)
+	if segs == r.written {
+		return
+	}
+	r.written = segs
+	var b strings.Builder
+	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:%d\n#EXT-X-MAP:URI=%q\n", first, InitPart(n))
+	for i := 0; i < segs; i++ {
+		fmt.Fprintf(&b, "#EXTINF:%.6f,\nseg%05d.m4s\n", segEvery.Seconds(), first+i)
+		_ = os.WriteFile(filepath.Join(r.dir, fmt.Sprintf("seg%05d.m4s", first+i)), []byte("x"), 0o600)
+	}
+	if segs > 0 {
+		_ = writeFileAtomic(filepath.Join(r.dir, PlaylistPart(n)), []byte(b.String()))
 	}
 }
 
@@ -227,10 +266,36 @@ type paceEngine struct {
 	speeds map[int]float64 // by height
 	mu     sync.Mutex
 	runs   []*paceRun
+	// failing: the next starts that fail, -1 all of them.
+	failing int
+	failed  int
+}
+
+// fail makes the next n starts fail (-1: all).
+func (e *paceEngine) fail(n int) {
+	e.mu.Lock()
+	e.failing = n
+	e.mu.Unlock()
+}
+
+func (e *paceEngine) failures() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.failed
 }
 
 func (e *paceEngine) Start(_ context.Context, s Spec, dir string) (Run, error) {
-	r := &paceRun{spec: s, dir: dir, speed: e.speeds[s.Encode.Height], started: time.Now(), done: make(chan struct{})}
+	e.mu.Lock()
+	if e.failing != 0 {
+		if e.failing > 0 {
+			e.failing--
+		}
+		e.failed++
+		e.mu.Unlock()
+		return nil, errors.New("pthread_create() failed: Resource temporarily unavailable")
+	}
+	e.mu.Unlock()
+	r := &paceRun{spec: s, dir: dir, speed: e.speeds[s.Encode.Height], started: time.Now(), done: make(chan struct{}), written: -1}
 	e.mu.Lock()
 	e.runs = append(e.runs, r)
 	e.mu.Unlock()

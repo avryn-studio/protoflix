@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"protoflix/server/internal/platform/sharedfile"
 )
 
 // "Never pause" (Spec.KeepUp, an administrator's setting, off by default).
@@ -293,13 +295,33 @@ func joinPlaylist(parts []playlistPart) []byte {
 	return b.Bytes()
 }
 
+// keptSoundEnd: where the sound of the parts kept ends, read in the last
+// segment of the last one (Part.SoundEnd).
+func keptSoundEnd(dir string, kept []playlistPart) (time.Duration, bool) {
+	if len(kept) == 0 {
+		return 0, false
+	}
+	last := kept[len(kept)-1]
+	_, uri, ok := strings.Cut(last.mapLine, `URI="`)
+	uri, _, _ = strings.Cut(uri, `"`)
+	if !ok || uri == "" || len(last.segs) == 0 {
+		return 0, false
+	}
+	seg := last.segs[len(last.segs)-1].uri
+	if filepath.Base(uri) != uri || filepath.Base(seg) != seg {
+		return 0, false
+	}
+	at, err := soundEnd(filepath.Join(dir, uri), filepath.Join(dir, seg))
+	return at, err == nil && at > 0
+}
+
 // writeFileAtomic replaces a file in one step, as a player may read it at any time.
 func writeFileAtomic(path string, b []byte) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return sharedfile.Rename(tmp, path)
 }
 
 // keepUpCheck measures a run of a "never pause" session, and steps it down
@@ -439,7 +461,7 @@ func (m *Manager) stepDown(e *entry, run Run, to int, speed float64) bool {
 	spec, part, from, kept, base := e.spec, e.part, e.rung, e.kept, e.base
 	m.mu.Unlock()
 	name := PlaylistPart(part)
-	if b, err := os.ReadFile(filepath.Join(e.dir, name)); err != nil || len(parsePlaylist(b).segs) == 0 {
+	if b, err := sharedfile.ReadFile(filepath.Join(e.dir, name)); err != nil || len(parsePlaylist(b).segs) == 0 {
 		return false // nothing whole yet: later
 	}
 	// Meanwhile the session is not over, and its playlist is the parts kept.
@@ -459,7 +481,7 @@ func (m *Manager) stepDown(e *entry, run Run, to int, speed float64) bool {
 		run.Stop()
 	}
 	<-run.Done()
-	b, err := os.ReadFile(filepath.Join(e.dir, name))
+	b, err := sharedfile.ReadFile(filepath.Join(e.dir, name))
 	cur := parsePlaylist(b)
 	last := cur.lastNumber()
 	if err != nil || len(cur.segs) == 0 || last < 0 {
@@ -531,6 +553,16 @@ func (m *Manager) stepDown(e *entry, run Run, to int, speed float64) bool {
 // launchPart starts a part and waits for its first segment.
 func (m *Manager) launchPart(e *entry, spec Spec) (Run, error) {
 	spec = m.inRun(spec) // a part is never resized in its run
+	if spec.Part != nil && spec.Part.N > 0 && spec.Part.SoundEnd == 0 && spec.AudioIndex >= 0 {
+		m.mu.Lock()
+		kept := e.kept
+		m.mu.Unlock()
+		if at, ok := keptSoundEnd(e.dir, kept); ok {
+			p := *spec.Part
+			p.SoundEnd = at
+			spec.Part = &p
+		}
+	}
 	nr, err := m.engine.Start(m.ctx, spec, e.dir)
 	if err != nil {
 		return nil, err
@@ -542,7 +574,7 @@ func (m *Manager) launchPart(e *entry, spec Spec) (Run, error) {
 	defer tick.Stop()
 	name := filepath.Join(e.dir, PlaylistPart(spec.Part.N))
 	for {
-		if b, err := os.ReadFile(name); err == nil && len(parsePlaylist(b).segs) > 0 {
+		if b, err := sharedfile.ReadFile(name); err == nil && len(parsePlaylist(b).segs) > 0 {
 			return nr, nil
 		}
 		m.mu.Lock()
@@ -555,7 +587,7 @@ func (m *Manager) launchPart(e *entry, spec Spec) (Run, error) {
 		}
 		select {
 		case <-nr.Done():
-			if b, err := os.ReadFile(name); err == nil && len(parsePlaylist(b).segs) > 0 {
+			if b, err := sharedfile.ReadFile(name); err == nil && len(parsePlaylist(b).segs) > 0 {
 				return nr, nil // a short end, already whole
 			}
 			if err := nr.Err(); err != nil {
@@ -594,7 +626,7 @@ func (m *Manager) joinedPlaylist(e *entry) {
 	}
 	m.plMu.Lock()
 	defer m.plMu.Unlock()
-	info, err := os.Stat(filepath.Join(dir, PlaylistPart(part)))
+	info, err := sharedfile.Stat(filepath.Join(dir, PlaylistPart(part)))
 	if err != nil {
 		return
 	}
@@ -604,7 +636,7 @@ func (m *Manager) joinedPlaylist(e *entry) {
 	if same {
 		return
 	}
-	b, err := os.ReadFile(filepath.Join(dir, PlaylistPart(part)))
+	b, err := sharedfile.ReadFile(filepath.Join(dir, PlaylistPart(part)))
 	if err != nil {
 		return
 	}

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { optional, serverReportResource, transcodeApi, transcodeSettingsResource } from '../../api/resources/admin'
 import { errorText } from '../../api/errors'
-import { invalidate, useResource } from '../../api/store'
+import { useResource } from '../../api/store'
 import { Switch } from '../../design/primitives/Switch'
 import { toast } from '../../design/primitives/toast'
 import { formatBytes, formatUptime, t } from '../../i18n'
@@ -16,6 +16,8 @@ import { ReleaseAheadSetting } from './ReleaseAheadSetting'
 import { ServerLanguage } from './ServerLanguage'
 import { ServerName } from './ServerName'
 import { TranscodeChains } from './TranscodeChains'
+import { PowerModes } from './PowerModes'
+import { refreshTranscoding } from './transcodeRefresh'
 import { UpdateBadge, UpdatePanel } from './UpdatePanel'
 import { PageHeader } from './ui'
 
@@ -83,7 +85,7 @@ function HybridSetting() {
     setBusy(true)
     try {
       await transcodeApi.setHybrid(on)
-      invalidate(transcodeSettingsResource)
+      refreshTranscoding()
       toast(tl.hybridSaved(on))
     } catch (e) {
       toast(errorText(e))
@@ -179,9 +181,12 @@ export function LiveServerPage() {
       {probe.state === 'ok' ? <ServerReport r={probe.data} /> : probe.state !== 'loading' && <UpdatePanel />}
 
       <KeepUpSetting />
-      <ReleaseAheadSetting />
-
-      <TranscodeChains />
+      {/* The power mode first (ADR 0062); every detail under it, whose change makes it custom. */}
+      <PowerModes>
+        <HybridSetting />
+        <ReleaseAheadSetting />
+        <TranscodeChains />
+      </PowerModes>
       <ServerLanguage />
     </>
   )
@@ -283,7 +288,6 @@ function ServerReport({ r }: { r: Report }) {
           />
         </div>
 
-        {hw && <HybridSetting />}
 
         {/* With a hardware chain, the video conversion card above names it already: the band is for the other case. */}
         {!hw && (

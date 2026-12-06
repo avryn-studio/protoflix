@@ -37,15 +37,18 @@ const (
 // six 4K at 1.1× only. Two at least.
 //
 // lean (Hardware.LeanCard): 424 to 448 MB, counted 460; on the 4 GB, eight
-// (engine/ffmpeg/README.md, 2026-12-05). Eight at most from Turing on (turing:
-// compute capability 7.5 or more), where the RTX 3050 held eight at 1.9×
-// real time; six before, as the GTX 1080.
-func nvidiaEncodesFor(memMiB int, lean, turing bool) int {
+// (engine/ffmpeg/README.md, 2026-12-05). Eight at most from Pascal on
+// (pascal: compute capability 6.0 or more): the RTX 3050 held eight at 1.9×
+// real time, the GTX 1080 eight at 1.21× or more on four real 4K films, its
+// one NVDEC full (README, « Windows : la GTX 1080 face à la RTX 3050 »,
+// 2026-12-06). Eight is also as many NVENC sessions as a GeForce driver
+// opens: a ninth fails. Six before Pascal, not measured.
+func nvidiaEncodesFor(memMiB int, lean, pascal bool) int {
 	if memMiB <= 0 {
 		return nvidiaMaxEncodes
 	}
 	per, most := nvidiaEncodeMiB(lean), 6
-	if lean && turing {
+	if lean && pascal {
 		most = 8
 	}
 	return min(max((memMiB-400)/per, 2), most)
@@ -82,6 +85,18 @@ func nvidiaHybridFor(memMiB, encodes int, lean bool) int {
 	return max((memMiB-400-encodes*nvidiaEncodeMiB(lean))/nvidiaHybridMiB, 1)
 }
 
+// nvidiaSessions: the NVENC sessions a GeForce driver opens at once; the
+// next fails, "OpenEncodeSessionEx failed: incompatible client key"
+// (GTX 1080, driver 582.78, 2026-12-06: the ninth of nine conversions). A
+// hybrid conversion is one too: beside the card's own, only what is left.
+const nvidiaSessions = 8
+
+// nvidiaHybridMax: the hybrid conversions beside encodes of the card's own,
+// by its memory (nvidiaHybridFor) and the sessions left; 0: none.
+func nvidiaHybridMax(memMiB, encodes int, lean bool) int {
+	return max(min(nvidiaHybridFor(memMiB, encodes, lean), nvidiaSessions-encodes), 0)
+}
+
 // nvidiaHybridRoom: the card reports room for one more hybrid conversion
 // (Hardware.HybridRoom). Not known (no nvidia-smi, no answer in time): yes,
 // nvidiaHybridFor still bounds them.
@@ -95,18 +110,49 @@ func nvidiaHasRoom(freeMiB int) bool {
 	return freeMiB <= 0 || freeMiB >= nvidiaHybridFree
 }
 
-// nvidiaTuring: the first card is Turing or later (compute capability 7.5 and
-// up), from nvidia-smi; false if unknown (older drivers do not say).
-func nvidiaTuring(ctx context.Context) bool {
+// nvidiaComputeCap: the first card's compute capability, from nvidia-smi;
+// 0 if unknown.
+func nvidiaComputeCap(ctx context.Context) float64 {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader").Output()
 	if err != nil {
-		return false
+		return 0
 	}
 	first, _, _ := strings.Cut(string(out), "\n")
 	cc, err := strconv.ParseFloat(strings.TrimSpace(first), 64)
-	return err == nil && cc >= 7.5
+	if err != nil {
+		return 0
+	}
+	return cc
+}
+
+// nvidiaDecodePlacesFor (Hardware.DecodePlaces): on Pascal holding all the
+// NVENC sessions a GeForce opens, six of them decoded on the card and two on
+// the processor when hybrid conversions are on. With eight 4K HEVC 10-bit
+// films on a GTX 1080 and a Ryzen 7 5700G: 13.6 times real time in all, the
+// slowest at 1.29 (six threads decoding each hybrid, decodeThreads; eight,
+// 13.9 and 1.35); eight decoded on the card, 10.9 and 1.21; five and three,
+// the processor slowed the slowest to 1.04 (engine/ffmpeg/README.md,
+// 2026-12-06). Other cards: 0.
+func nvidiaDecodePlacesFor(cc float64, encodes int) int {
+	if nvidiaPlaybacksFor(cc) > 0 && encodes >= nvidiaSessions {
+		return encodes - 2
+	}
+	return 0
+}
+
+// nvidiaPlaybacksFor (Hardware.MaxPlaybacks): on Pascal (compute capability
+// 6.x), eleven. Its one NVDEC decodes 4K HEVC 10-bit at about 11 times real
+// time in all, at 1683 MHz and no throttling (GTX 1080): eleven viewers on
+// eight places waited 3 s in all over 20 minutes, twelve up to 382 s each
+// (engine/ffmpeg/README.md, 2026-12-06). Later cards: no bound of their own
+// (the RTX 3050 served twelve, never waiting).
+func nvidiaPlaybacksFor(cc float64) int {
+	if cc >= 6.0 && cc < 7.0 {
+		return 11
+	}
+	return 0
 }
 
 // nvidiaMemory: the first card's memory, in MiB, from nvidia-smi (with the
@@ -145,9 +191,12 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 	// 0097's option says the whole series is there (Hardware.LeanCard).
 	lean := e.selfTestRun(ctx, []string{"-init_hw_device", "cuda=cu", "-filter_hw_device", "cu", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=24", "-frames:v", "1",
 		"-vf", "format=nv12,hwupload,scale_cuda=64:36:interp_algo=lanczos:fused=1"}, "-f", "null", "-") == nil
-	encodes := nvidiaEncodesFor(mem, lean, nvidiaTuring(ctx))
+	cc := nvidiaComputeCap(ctx)
+	encodes := nvidiaEncodesFor(mem, lean, cc >= 6.0)
 	hw := transcoding.Hardware{Name: hardwareNVIDIA, Encoder: encoderNVIDIA, DecodesBeforeSoftToneMap: true, MaxEncodes: encodes, LeanCard: lean,
-		HybridDecode: true, HybridMax: nvidiaHybridFor(mem, encodes, lean), HybridRoom: nvidiaHybridRoom}
+		MaxPlaybacks: nvidiaPlaybacksFor(cc), HybridMax: nvidiaHybridMax(mem, encodes, lean), HybridRoom: nvidiaHybridRoom}
+	hw.DecodePlaces = nvidiaDecodePlacesFor(cc, encodes)
+	hw.HybridDecode = hw.HybridMax > 0 || hw.DecodePlaces > 0
 	// One picture queued between the threads (Hardware.FrameQueue1), where
 	// this FFmpeg has the option: one 4K copy less from NVDEC, 24 MB.
 	hw.FrameQueue1 = e.selfTestRun(ctx, []string{"-frame_queue_size", "1", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=24", "-frames:v", "1"}, "-f", "null", "-") == nil
@@ -271,6 +320,9 @@ func nvidiaScaleAndDownload(e transcoding.VideoEncode) string {
 }
 
 func nvidiaDecoderArgs(e transcoding.VideoEncode) []string {
+	if g, ok := hybridCard(e); ok {
+		return hybridDecoderArgs(g)
+	}
 	if !e.HWDecode {
 		return nil
 	}

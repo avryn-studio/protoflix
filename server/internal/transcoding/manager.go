@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/sharedfile"
 	"protoflix/server/internal/storage"
 )
 
@@ -140,6 +141,13 @@ type entry struct {
 	cut                                     time.Duration
 	nextSeg                                 int
 	runAt                                   time.Time
+	// tries: parts in a row that could not start or died on their own;
+	// retryAt: not before then for the next (release.go).
+	tries   int
+	retryAt time.Time
+	// alts: with every chain, the plans of each card giving the same
+	// picture, its own included, where it may go on (release_pool.go).
+	alts []chainPlan
 }
 
 // Manager owns the runs and their directories, one per playback session.
@@ -160,6 +168,9 @@ type Manager struct {
 	costed bool
 	woken  atomic.Int64 // last Wake, in Unix nanoseconds
 	ahead  atomic.Int64 // ReleaseAhead, in nanoseconds (release.go)
+	// release: conversions far ahead may stop and give their place back
+	// (Policy.Release, ADR 0062); off, each keeps it to the end.
+	release atomic.Bool
 	// chains: every hardware chain found (ADR 0061), the first being
 	// hardware's; set before ready, never changed after.
 	chains []*chainRun
@@ -167,12 +178,19 @@ type Manager struct {
 	proc       atomic.Pointer[Hardware]
 	procTiming atomic.Bool
 	// place: the administrator's choices, under mu.
-	place    Placement
+	place Placement
+	// mode: the power mode in force (ADR 0062); bench: the quick bench kept
+	// in the settings, nil before one. Under mu.
+	mode     string
+	bench    *Bench
 	autoRuns bool
 
 	mu       sync.Mutex
 	sessions map[id.ID]*entry
-	wg       sync.WaitGroup
+	// fullSpeed: by chain, the speed its conversions keep while it is
+	// full, under mu (release_pool.go).
+	fullSpeed map[string]float64
+	wg        sync.WaitGroup
 	// plMu: one joined playlist written at a time (keepup.go).
 	plMu sync.Mutex
 }
@@ -234,6 +252,8 @@ func NewManager(engine Engine, o Options) (*Manager, error) {
 	m := &Manager{engine: engine, o: o, ctx: ctx, cancel: cancel, sessions: map[id.ID]*entry{}, ready: make(chan struct{}), place: DefaultPlacement(), autoRuns: autoRuns}
 	m.hybrid.Store(o.Hybrid)
 	m.ahead.Store(int64(releaseAhead))
+	m.release.Store(true)
+	m.mode = ModeBalanced
 	// In the background: timing the encoder takes up to 30 s, and the server
 	// should answer meanwhile (a first install opens its page at once). What
 	// needs the result waits for it (Hardware, CanEncodeVideo, Start).
@@ -313,10 +333,33 @@ func (m *Manager) detect(autoEncodes, autoRuns bool) {
 // session and waits for its first segment, so that the playlist is
 // playable when the client receives its URL.
 func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
+	return m.start(ctx, sessionID, spec, startOpts{lend: true})
+}
+
+// startOpts: with every chain, whether a run far ahead on the chosen card may
+// lend its place, and the other cards' plans for the same picture.
+type startOpts struct {
+	lend bool
+	alts []chainPlan
+}
+
+func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o startOpts) error {
 	select {
 	case <-m.ready:
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+	if spec.Chain != "" {
+		// A seek in a conversion that went on on another card stays there
+		// (release_pool.go).
+		m.mu.Lock()
+		if prev := m.sessions[sessionID]; prev != nil {
+			spec = m.onItsChain(prev, spec)
+			if o.alts == nil {
+				o.alts = prev.alts
+			}
+		}
+		m.mu.Unlock()
 	}
 	hw := m.hardware
 	var placed *chainRun
@@ -344,15 +387,30 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 		return ErrBusy
 	}
 	hybridStart, cpuStart := spec.Hybrid, false
+	var lent *entry // a run far ahead that gives its place to this one (release.go)
 	if spec.Chain != "" {
-		if ok, why := m.roomFor(spec, sessionID, prev); !ok {
+		pooled := m.releases(spec.Chain) && releasable(spec, false, false, false, false)
+		ok, why := m.roomFor(spec, prev, prev)
+		if ok && pooled && prev == nil && m.poolFull(spec, o.alts) {
+			ok, why = false, "parked_share" // as many as the cards can come back to, or one waiting
+		}
+		if !ok && o.lend && pooled && placeShort(why) {
+			if lent = m.lender(prev, spec.Chain); lent != nil {
+				if ok, why = m.roomFor(spec, prev, prev); !ok {
+					lent.unlend()
+					lent = nil
+				}
+			}
+		}
+		if !ok {
 			m.mu.Unlock()
 			m.o.Logger.InfoContext(ctx, "transcoding: chain refused", slog.String("chain", spec.Chain), slog.String("why", why),
 				slog.Bool("hybrid", spec.Hybrid), slog.Float64("load", spec.Load), slog.Int64("memory_mb", spec.Memory>>20))
 			return ErrChainFull
 		}
-	} else if spec.Encode != nil && prev != nil && prev.hybrid {
-		// A seek in a hybrid run stays one: the card is still full.
+	} else if spec.Encode != nil && prev != nil && prev.hybrid && !(m.pooled() && prev.released) {
+		// A seek in a hybrid run stays one: the card is still full. In a
+		// pooled card, one stopped ahead takes a place as any (release.go).
 		enc := *spec.Encode
 		enc.HWDecode, enc.Hybrid = false, true
 		spec.Encode = &enc
@@ -368,7 +426,6 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 	if spec.Chain == "" {
 		cost = m.encodeCost(spec)
 	}
-	var lent *entry // a run far ahead that gives its place to this one (release.go)
 	if spec.Chain == "" && spec.Encode != nil && (prev == nil || !prev.encode || prev.released) {
 		card, hybrid, proc, load := 0, 0, 0, 0.0
 		for _, e := range m.sessions {
@@ -376,6 +433,8 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 				continue // a run over, or stopped ahead, holds no place (release.go)
 			}
 			switch {
+			case e.hybrid && m.pooled():
+				card++ // in one of the card's places (Hardware.DecodePlaces)
 			case e.hybrid:
 				hybrid++
 				proc++
@@ -387,14 +446,24 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 			load += e.cost
 		}
 		full := card >= m.o.MaxEncodes || load+cost > 1+costSlack
-		if newRelease := releasable(spec, hybridStart, false, spec.Encode.Hardware == ""); newRelease && prev == nil && m.tooManyParked() {
+		if newRelease := m.releases("") && releasable(spec, hybridStart, false, spec.Encode.Hardware == "", m.pooled()); newRelease && prev == nil && m.tooManyParked() {
 			full = true // as many as the card can come back to, or one waiting to
 		} else if full && newRelease {
-			if lent = m.lender(nil); lent != nil {
+			if lent = m.lender(nil, ""); lent != nil {
 				if full = m.cardFull(nil, cost); full {
-					lent.parked, lent.released, lent = false, false, nil // not enough: it goes on
+					lent.unlend() // not enough: it goes on
+					lent = nil
 				}
 			}
+		}
+		if full && m.pooled() {
+			// Its hybrid ones are in its places: none beyond them.
+			m.mu.Unlock()
+			return ErrBusy
+		}
+		if m.pooled() && !hybridStart {
+			// A place, decoded on the card or, hybrid, on the processor.
+			spec, hybridStart = m.placeDecode(nil, spec)
 		}
 		if full {
 			// The card is full. With Options.Hybrid, this one is decoded on the
@@ -450,7 +519,10 @@ func (m *Manager) Start(ctx context.Context, sessionID id.ID, spec Spec) error {
 	e := &entry{encode: spec.Encode != nil, soft: soft, hybrid: hybridStart, cpu: cpuStart, cost: cost, softwareFallback: cpuStart,
 		gen: gen, dir: filepath.Join(m.o.Dir, sessionID.String(), strconv.Itoa(gen)), rung: rung,
 		chain: spec.Chain, load: spec.Load, mem: spec.Memory, started: time.Now(),
-		releasable: releasable(spec, hybridStart, cpuStart, soft)}
+		releasable: m.releases(spec.Chain) && releasable(spec, hybridStart, cpuStart, soft, m.pooled())}
+	if spec.Chain != "" && e.releasable {
+		e.alts = o.alts
+	}
 	if spec.Chain != "" {
 		e.sys = m.systemCost(spec)
 	}
@@ -691,12 +763,14 @@ func (m *Manager) watch(e *entry, run Run) {
 			// command and FFmpeg's last words, said once.
 			if err := run.Err(); err != nil {
 				m.o.Logger.Warn("transcoding: the run ended with an error", slog.Any("error", err))
+				m.diedAhead(e, run, time.Since(started))
 			}
 			return
 		case <-t.C:
 		}
 		m.mu.Lock()
 		release := e.releasable
+		m.noteSpeedLocked(e, run)
 		m.mu.Unlock()
 		if release {
 			// All on the card: it works on, and far enough ahead gives its
@@ -912,7 +986,7 @@ func (m *Manager) File(sessionID id.ID, name string) (string, bool) {
 		m.joinedPlaylist(e)
 	}
 	p := filepath.Join(e.dir, name)
-	if _, err := os.Stat(p); err != nil {
+	if _, err := sharedfile.Stat(p); err != nil {
 		return "", false
 	}
 	return p, true
