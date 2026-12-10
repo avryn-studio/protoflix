@@ -4,6 +4,26 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.1.1] — 2026-12-10
+
+Une version corrective : paquets `.deb` et `.tar.gz` (amd64, arm64) et image Docker sur `updates.protoflix.club`, signés, construits depuis le commit 100ff8c7 avec Go 1.27, avec les applications Android TV 0.2.18 et téléphone 0.3.15.
+
+### Amélioré — 2026-12-10 (conversions)
+
+- **Banc rapide des modes d'énergie** : le serveur mesure lui-même ce que tient chaque carte et le processeur, une fois puis à chaque changement de matériel, de pilote ou de FFmpeg ; les places d'une carte sont bornées à ce qu'elle a tenu. Bouton « Remesurer » dans l'administration ; une lecture qui commence l'interrompt. Sur un Pixel 6 (Tensor) : 1 min 42 s, 3 spectateurs 4K et 3 en 1080p sur la puce.
+- **Places rendues** : aucune n'est comptée en trop sur un moteur vidéo partagé, conversions hybrides comprises.
+
+### Corrigé — 2026-12-10
+
+- **Vieux fichiers AVI XviD** : le son n'est plus décalé de l'image sur la TV et le téléphone (remux avec les images remises à l'heure).
+- **Qualité automatique** : la lecture ne se relance plus en boucle pour monter une qualité qu'elle ne peut pas tenir.
+- **Une conversion ne s'arrête plus au démarrage** à cause de sa limite de taille.
+- **TV 0.2.18 et téléphone 0.3.15** : l'épisode suivant vient à chaque fin, même convertie, et un fichier illisible n'en fait plus sauter un ; « Continuer à regarder » de l'accueil Android suit les épisodes enchaînés.
+
+### Ajouté — 2026-12-10
+
+- **Mise à jour des applications entre deux versions du serveur** (ADR 0063) : une nouvelle application TV ou téléphone signée peut arriver par le canal des mises à jour sans attendre le serveur suivant. Installées par le Play Store, les applications laissent le store les mettre à jour.
+
 ## [1.1.0] — 2026-12-06
 
 La deuxième version distribuée : paquets `.deb` et `.tar.gz` (amd64, arm64) et image Docker sur `updates.protoflix.club`, signés, construits depuis le commit 5ecbd73d avec Go 1.27.4, avec les applications Android TV 0.2.16 et téléphone 0.3.14. Elle reprend tout ce qui suit, jusqu'à la 1.0.0.
