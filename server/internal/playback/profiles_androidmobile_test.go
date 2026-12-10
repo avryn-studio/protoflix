@@ -73,7 +73,7 @@ func TestAndroidMobileCarriedDecoders(t *testing.T) {
 		{"MPEG-2 and AC-3 in a program stream", "mpeg", []ma.Stream{
 			{Index: 0, Kind: ma.Video, Codec: "mpeg2video", Profile: "Main", Width: 720, Height: 576, BitDepth: 8},
 			{Index: 1, Kind: ma.Audio, Codec: "ac3", Channels: 6, Default: true}}},
-		{"MPEG-4 Part 2 and MP3 in AVI", "avi", []ma.Stream{
+		{"MPEG-4 Part 2 and MP3 in Matroska", "matroska", []ma.Stream{
 			{Index: 0, Kind: ma.Video, Codec: "mpeg4", Profile: "Advanced Simple Profile", Width: 720, Height: 400, BitDepth: 8},
 			{Index: 1, Kind: ma.Audio, Codec: "mp3", Channels: 2, Default: true}}},
 		{"H.264 10 bits in Matroska", "matroska", []ma.Stream{

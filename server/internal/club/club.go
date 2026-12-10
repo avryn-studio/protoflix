@@ -98,6 +98,10 @@ type Options struct {
 	// CountsLogs are Caddy's logs without addresses that the download and
 	// install counters read (counts.go); none turns the counters off.
 	CountsLogs []string
+	// CountsFiles maps the address of the counted files to the folder that
+	// holds them ("/stable/" → "/srv/protoflix-updates/stable/"): a download
+	// counts only when every byte of the file left. None: not checked.
+	CountsFiles map[string]string
 }
 
 // Service is safe for concurrent use.

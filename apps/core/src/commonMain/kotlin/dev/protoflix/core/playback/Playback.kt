@@ -129,6 +129,7 @@ class Playback(
     private var seq = 0L
     private var preferences = Preferences()
     private var currentItem: String? = null
+    private var currentParent: String? = null
     private var suspendedAt: Long? = null
     private var stuckRetries = 0
     // The app's own decoder fell behind once: the platform has already lowered its declaration for good (ADR 0042).
@@ -158,11 +159,18 @@ class Playback(
                 _buffering.value = state == MediaPlayer.State.Buffering || state == MediaPlayer.State.Idle
                 val s = _session.value ?: return
                 if (state != MediaPlayer.State.Ended) return
-                // A file sent as it is has really ended. A conversion's list also ends when its encoder stops early
-                // (moved by a jump): the server says whether the film was all converted, else it goes on from here.
-                if (s.mode == "direct_play" || s.output_complete) {
-                    ended()
-                    return
+                // A file sent as it is has really ended, unless long before its end (EndVerdict). A conversion's list
+                // also ends when its encoder stops early (moved by a jump): the server says whether the film was all
+                // converted, else it goes on from here.
+                when (endVerdict(s.mode, s.output_complete, filmPosition(), duration)) {
+                    EndVerdict.Ended -> { ended(); return }
+                    EndVerdict.Unreadable -> {
+                        val video = _version.value?.video?.firstOrNull()
+                        if (video?.codec != null && avoid(video)) switchSession(filmPosition())
+                        else _phase.value = Phase.Failed(IllegalStateException("playback ended at ${filmPosition()} ms of $duration ms"))
+                        return
+                    }
+                    EndVerdict.AskServer -> Unit
                 }
                 scope.launch {
                     val done = try {
@@ -283,6 +291,10 @@ class Playback(
     private fun ended() {
         report("paused")
         _phase.value = Phase.Ended
+        // The episodes were not known yet: asked again, the next one is offered once they are.
+        val item = currentItem
+        val parent = currentParent
+        if (_next.value == null && item != null && parent != null) scope.launch { loadNext(item, parent) }
     }
 
     /** Takes [video] off the next declaration; false when it already was (the failure is then final). */
@@ -356,6 +368,7 @@ class Playback(
     /** Opens [itemId], from where the viewer stopped unless [fromStart]. [parentId] is an episode's series. */
     fun start(itemId: String, parentId: String?, fromStart: Boolean) {
         currentItem = itemId
+        currentParent = parentId
         _phase.value = Phase.Loading
         _pictured.value = false
         tick()
@@ -679,11 +692,21 @@ class Playback(
         }
     }
 
+    /** Without the episodes no next one is offered: asked again a few times rather than left empty after one failure. */
     private suspend fun loadNext(itemId: String, parentId: String) {
-        runCatching {
-            val all = api.children(parentId).items.flatMap { s -> if (s.kind == "season") api.children(s.id).items else listOf(s) }
-            val i = all.indexOfFirst { it.id == itemId }
-            _next.value = if (i >= 0) all.getOrNull(i + 1) else null
+        repeat(3) { attempt ->
+            val ok = try {
+                val all = api.children(parentId).items.flatMap { s -> if (s.kind == "season") api.children(s.id).items else listOf(s) }
+                val i = all.indexOfFirst { it.id == itemId }
+                _next.value = if (i >= 0) all.getOrNull(i + 1) else null
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) return
+            delay(2_000L * (attempt + 1))
         }
     }
 
@@ -782,7 +805,6 @@ class Playback(
         const val SUBTITLE_POLL_MS = 4000L
         const val MAX_SUBTITLE_FAILURES = 5
         /** The end of a conversion's list this close to the film's end is its end. */
-        const val END_SLACK_MS = 5000L
 
         /** The server's code for a session an administrator stopped (DELETE /admin/sessions/{id}). */
         const val STOPPED = "session_stopped"

@@ -17,6 +17,7 @@ import coil3.request.Options
 import dev.protoflix.core.api.Capabilities
 import dev.protoflix.core.api.Http
 import dev.protoflix.core.api.OkHttpTransport
+import dev.protoflix.core.update.InstallSource
 import dev.protoflix.core.api.originOf
 import dev.protoflix.core.discovery.FoundServer
 import dev.protoflix.core.discovery.ServerSearch
@@ -155,7 +156,8 @@ private class AndroidPlatform(private val context: Context, private val okHttp: 
 
     override val keeper: Keeper = AndroidKeeper(context)
 
-    override val installer: AppInstaller = AndroidInstaller(context)
+    // Installed by the Play Store, the app is the store's to update: no offer from the server (ADR 0063).
+    override val installer: AppInstaller? = if (InstallSource.byStore(context)) null else AndroidInstaller(context)
 
     override val music: MusicPlayer by lazy { AndroidMusic(context, media) { caps.declare(PROFILE, emptySet()) } }
 

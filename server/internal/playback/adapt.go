@@ -111,7 +111,8 @@ func (a *adaptor) started(k adaptKey, now time.Time) *AdaptNote {
 }
 
 // observe decides on a heartbeat. current is the rate now being sent;
-// ceiling the file's own (0 when unknown); limit: the session's, 0 when none.
+// ceiling the file's own (0 when unknown); limit: the session's, 0 when none
+// or when it holds nothing (limitHolds): then no higher one is advised.
 func (a *adaptor) observe(k adaptKey, now time.Time, current, ceiling, limit int64, o Observation) *Advice {
 	if current <= 0 || !o.Moving {
 		return nil
@@ -243,6 +244,21 @@ func heightForBudget(budget int64) int {
 		return 480
 	}
 	return 360
+}
+
+// limitHolds says whether a higher client limit could change the plan. A
+// conversion that the limit did not lower (LimitHeld) would come back the
+// same, and the player would only reload: an XviD of 1.08 Mb/s converted for
+// its codec, under a limit of 2 Mb/s, was advised up every 70 s because the
+// file's rate counts the sound (the Pixel, 2026-12-08). Nothing converted:
+// the file goes as it is, which the ceiling already says.
+func limitHolds(p Plan) bool {
+	for _, t := range p.Tracks {
+		if t.Kind == "video" && t.Action == "transcode" {
+			return t.LimitHeld
+		}
+	}
+	return true
 }
 
 // currentRate is what a plan now sends, for the video.

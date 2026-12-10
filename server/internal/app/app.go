@@ -61,6 +61,7 @@ import (
 	"protoflix/server/internal/transcoding"
 	"protoflix/server/internal/transcoding/ffmpeg"
 	"protoflix/server/internal/transport/httpapi"
+	"protoflix/server/internal/updates"
 )
 
 // Options holds what tests or the command line can inject.
@@ -131,6 +132,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		guard    *guardian.Service
 	)
 	cfg = withoutOldEngines(ctx, cfg, log)
+	bench := &benchJob{} // the quick bench's job, its service known once the API runs
 	if cfg.HasRole(config.RoleAPI) {
 		var err error
 		if cdb, err = openCoordinatorDB(ctx, cfg, log); err != nil {
@@ -208,7 +210,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		}
 		start("livetv", tv.svc.Run)
 		start("api", func(ctx context.Context) error {
-			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard)
+			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard, bench)
 		})
 		start("reaper", func(ctx context.Context) error { return runReaper(ctx, queue, log) })
 	}
@@ -223,6 +225,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			specs = append(specs, previewHandlers(libs, catDB, previews)...)
 			specs = append(specs, guardianHandlers(guard)...)
 			specs = append(specs, offlineHandlers(cfg, cdb.db)...)
+			specs = append(specs, bench.handlers()...)
 			if previews != nil {
 				specs = append(specs, markerHandlers(libs, catDB, ffmpeg.Engine{Path: cfg.FFmpegPath}.AudioFingerprint, recapCues(ffmpeg.Engine{Path: cfg.FFmpegPath}), log.With(slog.String("component", "markers")))...)
 			}
@@ -266,7 +269,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 // create the first administrator while none exists.
 const SetupCodeFile = "setup-code"
 
-func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []string, ln net.Listener, cdb *coordinatorDB, queue *jobs.Queue, bus *events.Bus, tv *livetv.Service, libs *library.Service, catDB *catsqlstore.Store, meta *metadataParts, previews *transcoding.PreviewStore, guard *guardian.Service) error {
+func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []string, ln net.Listener, cdb *coordinatorDB, queue *jobs.Queue, bus *events.Bus, tv *livetv.Service, libs *library.Service, catDB *catsqlstore.Store, meta *metadataParts, previews *transcoding.PreviewStore, guard *guardian.Service, bench *benchJob) error {
 	started := time.Now()
 	setupToken := cfg.SetupToken
 	if setupToken == "" {
@@ -378,8 +381,10 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		}
 		defer mgr.Shutdown()
 		popts.Runner = mgr
-		popts.Hybrid = mgr // the administrator's choice (playback.TranscodeSettings)
-		popts.Policy = mgr // the power mode (ADR 0062)
+		popts.Hybrid = mgr                      // the administrator's choice (playback.TranscodeSettings)
+		popts.Policy = mgr                      // the power mode (ADR 0062)
+		mgr.SetBenchPlanner(playback.BenchPlan) // the quick bench plans as playback does (ADR 0062)
+		popts.EnqueueBench = func(ctx context.Context) (string, error) { return enqueueBench(ctx, queue) }
 		canEncode = mgr.CanEncodeVideo
 		hardwareEncoder = func() string { return mgr.Hardware().Encoder }
 		subs, err := transcoding.NewSubtitleCache(ffmpeg.Engine{Path: cfg.FFmpegPath},
@@ -412,6 +417,10 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	play := playback.NewService(plays, cat.Playable, playback.NewSigner(meta.secret), popts)
 	if err := play.ApplyTranscodeSettings(ctx); err != nil {
 		log.WarnContext(ctx, "transcoding settings unreadable: hybrid conversions as configured", slog.Any("error", err))
+	}
+	if popts.EnqueueBench != nil {
+		bench.play.Store(play)
+		go benchIfDue(ctx, play, queue, log) // waits for the detection
 	}
 	fed.SetPlayback(play)
 	if meta.cache != nil {
@@ -568,6 +577,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		Identity:        ids,
 		WebDir:          cfg.WebDir,
 		ClientsDir:      cfg.ClientsDir,
+		TakenClientsDir: updates.TakenClientsDir(cfg.DataDir),
 		LocalNetworks:   cfg.LocalNetworks,
 		AllowedOrigins:  cfg.AllowedOrigins,
 		Jobs:            queue,

@@ -104,3 +104,23 @@
   outline-offset: 2px;
   border-radius: var(--r-sm);
 }
+
+/* "Estimated" or "measured on …", under each mode's figures. */
+.source {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* The bench's state and "Remesurer". */
+.bench {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.bench > .note {
+  margin-top: 0;
+}

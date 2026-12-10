@@ -102,16 +102,18 @@ const parkedShare = 1.5
 
 // releasable says whether a run may stop ahead and give its place back: all
 // on a card, or hybrid in one of its places (pooled, Hardware.DecodePlaces,
-// on the one chain only), a film rather than live television (Follow). With
-// every chain (ADR 0061), on a card's chain, not the processor's: the cards'
-// places are then shared by all (release_pool.go).
+// with one chain), a film rather than live television (Follow). With every
+// chain (ADR 0061), on a card's chain, not the processor's: the cards'
+// places are then shared by all (release_pool.go), and so are the hybrid
+// ones', an encoder's session on its card and a share of the processor
+// (ADR 0062).
 func releasable(spec Spec, hybrid, cpu, soft, pooled bool) bool {
 	enc := spec.Encode
 	if spec.Chain == ChainProcessor || spec.Follow != nil || enc == nil || enc.Hardware == "" || cpu || soft {
 		return false
 	}
 	if spec.Hybrid || enc.Hybrid || hybrid {
-		return pooled && spec.Chain == ""
+		return spec.Chain != "" || pooled
 	}
 	return enc.HWDecode
 }
@@ -150,7 +152,9 @@ func (m *Manager) holdsPlace(e *entry) bool {
 	if e.holdsCard() {
 		return true
 	}
-	return m.pooled() && e.encode && e.hybrid && !e.cpu && !e.released && !e.ended()
+	// With every chain, a hybrid one holds its card's encoder and a share
+	// of the processor (release_pool.go).
+	return (m.pooled() || (e.chain != "" && e.chain != ChainProcessor)) && e.encode && e.hybrid && !e.cpu && !e.released && !e.ended()
 }
 
 // decodedOnCard counts, under mu, the runs holding a place and decoded on
@@ -286,11 +290,16 @@ func (m *Manager) tooManyParked() bool {
 // ahead lends then. A run whose speed is not known yet comes after the
 // others.
 func (m *Manager) lender(self *entry, chain string) *entry {
+	return m.lenderWhere(self, func(e *entry) bool { return e.chain == chain })
+}
+
+// lenderWhere is lender among the runs that may lend for this need.
+func (m *Manager) lenderWhere(self *entry, may func(*entry) bool) *entry {
 	var best *entry
 	var bestLead time.Duration
 	bestSpeed := -1.0
 	for _, e := range m.sessions {
-		if e == self || e.chain != chain || !e.releasable || e.parked || e.closed || !e.shown || !m.holdsPlace(e) {
+		if e == self || !may(e) || !e.releasable || e.parked || e.closed || !e.shown || !m.holdsPlace(e) {
 			continue
 		}
 		l := m.leadLocked(e)

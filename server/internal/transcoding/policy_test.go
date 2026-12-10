@@ -39,11 +39,109 @@ func TestPresetEcoAndMax(t *testing.T) {
 	}
 	// A measured bench changes the choice: the dedicated card, here, costs less.
 	b := &Bench{Chains: map[string]ChainBench{
-		"nvidia:0":                  {WattsBusy: 9, WattsMeasured: true},
-		"vaapi:/dev/dri/renderD129": {WattsBusy: 14, WattsMeasured: true},
+		"nvidia:0":                  {Viewers4K: 4, Viewers1080: 8, WattsBusy: 9, WattsMeasured: true},
+		"vaapi:/dev/dri/renderD129": {Viewers4K: 3, Viewers1080: 6, WattsBusy: 14, WattsMeasured: true},
 	}}
 	if eco := Preset(ModeEco, chains, b); !slices.Equal(eco.Disabled, []string{"vaapi:/dev/dri/renderD129"}) {
 		t.Fatalf("eco, measured: %+v", eco)
+	}
+	// A card the bench found converting nothing is no choice, however thrifty.
+	b.Chains["nvidia:0"] = ChainBench{WattsBusy: 9, WattsMeasured: true}
+	if eco := Preset(ModeEco, chains, b); !slices.Equal(eco.Disabled, []string{"nvidia:0"}) {
+		t.Fatalf("eco, a card converting nothing: %+v", eco)
+	}
+}
+
+// With a bench, Estimate gives its figures: places times the speed they
+// keep when given back ahead, the hybrid ones and their processor share in
+// max, the watts measured.
+func TestEstimateFromBench(t *testing.T) {
+	chains := []ChainState{
+		{Chain: Chain{Hardware: Hardware{Name: "nvidia:0", MaxEncodes: 8, HybridDecode: true}, Kind: "nvidia", Capacity: 8}, Room: 8, MaxRuns: 16},
+		{Chain: Chain{Hardware: Hardware{Name: "vaapi:1"}, Kind: "vaapi", Integrated: true, Capacity: 3.5}, Room: 3.5, MaxRuns: 4},
+	}
+	b := &Bench{Chains: map[string]ChainBench{
+		"nvidia:0": {Viewers4K: 8, Viewers1080: 8, Speed4K: 1.36, Speed1080: 3, Hybrid4K: 2, CPUShare: 0.1, HybridCPUShare: 0.4,
+			WattsIdle: 8, WattsBusy: 70, WattsMeasured: true, Limits: []string{LimitSessions}},
+		"vaapi:1":      {Viewers4K: 3, Viewers1080: 6, Speed4K: 1.25, Speed1080: 1.3, CPUShare: 0.05, WattsIdle: 2, WattsBusy: 18, WattsMeasured: true, Limits: []string{LimitDecoder}},
+		ChainProcessor: {Viewers4K: 0, Viewers1080: 2, CPUShare: 0.9, WattsBusy: 40, WattsMeasured: true, Limits: []string{LimitCPU}},
+	}}
+	bal := estimate(Preset(ModeBalanced, chains, b), chains, b, 16)
+	// One chain, the first: 8 places, each serving 1.36 viewers.
+	if !bal.Measured || bal.Viewers4K != 10 || bal.Viewers1080 != 12 || bal.WattsBusy != 70 || bal.CPUShare != 0.1 ||
+		!slices.Equal(bal.Limits, []string{LimitChains, LimitSessions}) {
+		t.Fatalf("balanced: %+v", bal)
+	}
+	mx := estimate(Preset(ModeMax, chains, b), chains, b, 16)
+	// (8+2)×1.36 + 3×1.25, and the processor's own two.
+	if !mx.Measured || mx.Viewers4K != 13+3 || mx.Viewers1080 != 12+7+2 || mx.WattsBusy != 70+18+40 || mx.WattsIdle != 10 ||
+		mx.CPUShare != 1 || slices.Contains(mx.Limits, LimitChains) {
+		t.Fatalf("max: %+v", mx)
+	}
+	off := Preset(ModeMax, chains, b)
+	off.Release, off.Processor = false, false
+	if est := estimate(off, chains, b, 16); est.Viewers4K != 8+2+3 || est.CPUShare != 0.45 {
+		t.Fatalf("max without release nor processor: %+v", est)
+	}
+}
+
+// A custom count of places beyond the bench's is shown in the estimate,
+// counted at the bench's, and Bound brings it down without touching the
+// policy given; one within the bench, or a chain not measured, is kept.
+func TestPlacesBeyondTheBench(t *testing.T) {
+	chains := []ChainState{
+		{Chain: Chain{Hardware: Hardware{Name: "nvidia:0", MaxEncodes: 8}, Kind: "nvidia", Capacity: 8}, Room: 8, MaxRuns: 16},
+		{Chain: Chain{Hardware: Hardware{Name: "vaapi:1"}, Kind: "vaapi", Integrated: true, Capacity: 3.5}, Room: 3.5, MaxRuns: 4},
+	}
+	b := &Bench{Chains: map[string]ChainBench{
+		"nvidia:0": {Viewers4K: 8, Viewers1080: 8, Speed4K: 1.2, Speed1080: 2, MaxPlaces: 8},
+		"vaapi:1":  {Viewers4K: 2, Viewers1080: 6, Speed4K: 1.2, Speed1080: 1.2, MaxPlaces: 6},
+	}}
+	p := Preset(ModeMax, chains, b)
+	p.Mode, p.Release, p.Processor = ModeCustom, false, false
+	p.MaxEncodes = map[string]int{"nvidia:0": 12, "vaapi:1": 3, "other": 40}
+	est := estimate(p, chains, b, 16)
+	if !slices.Equal(est.OverMeasured, []string{"nvidia:0"}) || est.Viewers4K != 8+2 || est.Viewers1080 != 8+3 {
+		t.Fatalf("estimate: %+v", est)
+	}
+	bp, over := Bound(p, b)
+	if !slices.Equal(over, []string{"nvidia:0"}) || bp.MaxEncodes["nvidia:0"] != 8 || bp.MaxEncodes["vaapi:1"] != 3 ||
+		bp.MaxEncodes["other"] != 40 || p.MaxEncodes["nvidia:0"] != 12 {
+		t.Fatalf("bound: %v %v, given %v", over, bp.MaxEncodes, p.MaxEncodes)
+	}
+	if est := estimate(bp, chains, b, 16); len(est.OverMeasured) != 0 {
+		t.Fatalf("bounded, still over: %+v", est)
+	}
+	if _, over := Bound(p, nil); over != nil {
+		t.Fatalf("no bench, bounded: %v", over)
+	}
+	if got := (ChainBench{Viewers4K: 6, Viewers1080: 5, Hybrid4K: 4}).maxPlaces("nvidia"); got != 8 {
+		t.Fatalf("nvidia, beyond its sessions: %d", got)
+	}
+	if got := (ChainBench{Viewers4K: 3, Viewers1080: 5, Hybrid4K: 4}).maxPlaces("vaapi"); got != 7 {
+		t.Fatalf("vaapi, hybrid ones: %d", got)
+	}
+}
+
+// A card whose conversions share one engine gives no place back: its
+// places serve as many playbacks, whatever their speed.
+func TestReleasedOnASharedEngine(t *testing.T) {
+	for _, c := range []struct {
+		n      int
+		speed  float64
+		shared bool
+		want   int
+	}{
+		{8, 1.5, false, 12}, // own encoders: parkedShare
+		{8, 1.3, false, 10},
+		{4, 1.44, true, 4}, // the N100's iGPU
+		{4, 3, true, 4},
+		{4, 0, true, 4},
+		{4, 0, false, 6}, // unmeasured, its own encoders: parkedShare
+	} {
+		if got := released(c.n, c.speed, c.shared); got != c.want {
+			t.Errorf("released(%d, %v, %v) = %d, want %d", c.n, c.speed, c.shared, got, c.want)
+		}
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"protoflix/server/internal/clientapps"
 	"protoflix/server/internal/identity"
 )
 
@@ -147,5 +148,43 @@ func TestPhoneAppIsCarriedApart(t *testing.T) {
 	}
 	if tv, _ := a.androidTV(); tv == nil || tv.VersionCode != 4 {
 		t.Fatalf("tv: %+v", tv)
+	}
+}
+
+// A build taken from the channel (ADR 0063) is served when it is newer than the package's, and
+// only then.
+func TestTakenBuildIsServedWhenNewer(t *testing.T) {
+	dir, taken := t.TempDir(), t.TempDir()
+	writeClient(t, dir, []byte("carried"), 10, "0.2.10")
+	a := clientsFor(t, dir)
+	a.taken = taken
+	put := func(code int64, body string) {
+		d := clientapps.TakenDir(taken, "android-tv", code)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, clientapps.TakenAPK), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := clientapps.WriteMeta(filepath.Join(d, clientapps.TakenMeta), code, "taken"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apk := func() string {
+		w := httptest.NewRecorder()
+		a.handleAndroidTVApk(w, httptest.NewRequest("GET", "/api/v1/clients/android-tv/apk", nil), identity.Principal{})
+		return w.Body.String()
+	}
+	put(9, "older")
+	if b, _ := a.androidTV(); b == nil || b.VersionCode != 10 || apk() != "carried" {
+		t.Fatalf("older taken build served: %+v", b)
+	}
+	put(12, "newer")
+	if b, _ := a.androidTV(); b == nil || b.VersionCode != 12 || b.SizeBytes != 5 || apk() != "newer" {
+		t.Fatalf("newer taken build not served: %+v", b)
+	}
+	writeClient(t, dir, []byte("carried, newest"), 13, "0.2.13")
+	if b, _ := a.androidTV(); b == nil || b.VersionCode != 13 || apk() != "carried, newest" {
+		t.Fatalf("newer package not served: %+v", b)
 	}
 }

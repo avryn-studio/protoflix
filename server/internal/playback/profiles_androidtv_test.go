@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"slices"
 	"testing"
 
 	ma "protoflix/server/internal/mediaanalysis"
@@ -82,5 +83,35 @@ func TestAndroidTVDolbyVisionWithoutAnHDR10BaseIsNotSentAsIs(t *testing.T) {
 	p := Decide(Input{Container: "matroska", Streams: streams, AllowExperimental: true, CanConvert: true, Client: caps})
 	if p.Mode == DirectPlay {
 		t.Fatalf("Dolby Vision profile 5 on a set without Dolby Vision would show wrong colours: %v", codes(p))
+	}
+}
+
+// An XviD AVI is remuxed, not sent as it is: Media3's AviExtractor dates its
+// pictures in decoding order, the B-frames out of place (Lost S03E02 on the
+// TV, 2026-12-08). The picture and the MP3 are copied into fMP4, where FFmpeg
+// restores their times; the same stream in Matroska still plays as it is.
+func TestAndroidTVRemuxesMPEG4FromAVI(t *testing.T) {
+	streams := []ma.Stream{
+		{Index: 0, Kind: ma.Video, Codec: "mpeg4", Profile: "Advanced Simple Profile", Width: 608, Height: 336, BitDepth: 8, FrameRate: "25/1"},
+		{Index: 1, Kind: ma.Audio, Codec: "mp3", Channels: 2, SampleRate: 48000, Default: true},
+	}
+	for _, profile := range []string{"androidtv@1", "android-mobile@1"} {
+		caps := ClientCaps{Profile: profile,
+			Video: []VideoDecl{{Codec: "h264", MaxWidth: 3840, MaxHeight: 2160, BitDepths: []int{8}},
+				{Codec: "mpeg4", MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}}},
+			Audio: []AudioDecl{{Codec: "aac", MaxChannels: 6}, {Codec: "mp3", MaxChannels: 2}},
+		}
+		p := Decide(Input{Container: "avi", Streams: streams, AllowExperimental: true, CanConvert: true, CanEncodeVideo: true, Client: caps})
+		if p.Mode != Remux || p.Delivery.Protocol != "hls_fmp4" || !slices.ContainsFunc(p.Reasons, func(r Reason) bool { return r.Code == "container_unsupported" }) {
+			t.Fatalf("%s, XviD in AVI: mode %s, delivery %+v, reasons %v", profile, p.Mode, p.Delivery, codes(p))
+		}
+		for _, track := range p.Tracks {
+			if track.Action != "copy" {
+				t.Fatalf("%s, XviD in AVI: a track is converted, not copied: %+v", profile, track)
+			}
+		}
+		if p := Decide(Input{Container: "matroska", Streams: streams, AllowExperimental: true, CanConvert: true, CanEncodeVideo: true, Client: caps}); p.Mode != DirectPlay {
+			t.Fatalf("%s, MPEG-4 in Matroska: mode %s, reasons %v", profile, p.Mode, codes(p))
+		}
 	}
 }

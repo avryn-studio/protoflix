@@ -24,10 +24,11 @@ FFMPEG_COMMIT=$(pinned FFMPEG_COMMIT)
 [ -n "$FFMPEG_VERSION" ] && [ -n "$FFMPEG_SHA256" ] && [ -n "$FFMPEG_KEY" ] || { echo "cannot read the pinned FFmpeg in $ENGINE" >&2; exit 1; }
 MEDIA3_VERSION=1.11.1
 # Media3's sources (built and shipped) and the NDK (it compiles everything) are checked like FFmpeg: a tag moved or
-# a file changed on the way stops the build. Fingerprints taken on 2026-11-10 from the files first downloaded.
+# a file changed on the way stops the build. Fingerprints taken from the files first downloaded: Media3's on
+# 2026-11-10, the NDK r27d's on 2026-12-10 (its SHA-1 first checked against the one its GitHub release publishes).
 MEDIA3_SHA256=8fd245561097aad1e274c1cf8b60cc241e8df7b67e15c68b2983ad84e675cf88
-NDK=android-ndk-r27c
-NDK_SHA256=59c2f6dc96743b5daf5d1626684640b20a6bd2b1d85b13156b90333741bad5cc
+NDK=android-ndk-r27d
+NDK_SHA256=601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9
 # armeabi-v7a: Android TV boxes run a 32-bit system (the reference TV does).
 ABIS="arm64-v8a armeabi-v7a x86_64"
 MIN_API=26

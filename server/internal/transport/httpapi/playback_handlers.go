@@ -48,6 +48,7 @@ func (a *playbackAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/server/transcoding", a.authed(a.handleTranscodeSettings))
 	mux.HandleFunc("GET /api/v1/admin/transcoding/policy", a.authed(a.handlePolicy))
 	mux.HandleFunc("PUT /api/v1/admin/transcoding/policy", a.authed(a.handleSetPolicy))
+	mux.HandleFunc("POST /api/v1/admin/transcoding/bench", a.authed(a.handleStartBench))
 	mux.HandleFunc("PUT /api/v1/admin/server/transcoding", a.authed(a.handleSetTranscodeSettings))
 	mux.HandleFunc("GET /api/v1/admin/sessions/{sessionId}/events", a.authed(a.handleSessionEvents))
 	mux.HandleFunc("DELETE /api/v1/admin/sessions/{sessionId}", a.authed(a.handleAdminStop))
@@ -456,6 +457,17 @@ func (a *playbackAPI) handleSetPolicy(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// handleStartBench queues the quick bench again ("Remesurer", ADR 0062 § 5)
+// and returns its job.
+func (a *playbackAPI) handleStartBench(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	job, err := a.svc.StartBench(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"job_id": job})
 }
 
 // handlePlacement: the choices for several chains, and the chains (ADR 0061).

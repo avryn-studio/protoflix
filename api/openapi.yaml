@@ -2231,7 +2231,7 @@ paths:
   /api/v1/admin/updates:
     get:
       tags: [admin]
-      summary: État des mises à jour du serveur et de son interface web — implémenté
+      summary: État des mises à jour du serveur, de son interface web et des applications qu'il distribue — implémenté
       description: |
         Administrateurs. Les mises à jour sont une fonction du serveur, pas un module du catalogue : leur
         interrupteur et leurs réglages sont dans `feature`, et se changent par `PATCH /admin/updates`. Elles
@@ -2305,6 +2305,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UpdateStatus' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/updates/apps/{platform}/take:
+    parameters:
+      - { name: platform, in: path, required: true, schema: { enum: [android-tv, android-mobile] } }
+    post:
+      tags: [admin]
+      summary: Prend la build plus récente d'une application, connue sur le canal — implémenté
+      description: |
+        ADR 0063. Répond avant la fin : suivre `apps` dans `GET /admin/updates`. Le serveur télécharge l'APK, vérifie
+        son empreinte et sa signature (certificat de l'application fixé dans le serveur), puis le sert à la place de
+        celui de son paquet ; chaque appareil propose ensuite la mise à jour. En automatique, c'est fait sans clic.
+        `update_app_needs_server` (409) : cette build demande une version plus récente du serveur.
+      responses:
+        '202':
+          description: Demande prise en compte
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpdateStatus' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
   /api/v1/items/{itemId}/trailers/{trailerId}/file:
     parameters:
@@ -4409,6 +4428,7 @@ paths:
         Gardés dans la base, appliqués dès la conversion suivante, sans redémarrer ; ce qui tourne finit sur sa chaîne, et ses
         sauts y restent. Les noms sont ceux de `chains[].name` ; un nom inconnu est gardé (une carte absente ce jour-là).
         Refus 400 : plus de 16 noms par liste, un nom vide ou de plus de 128 caractères, un nombre hors de 1 à 64.
+        Refus 422 : `max_encodes` d'une chaîne au-delà de ce que le banc rapide l'a mesurée tenir (`max_places`, ADR 0062).
       requestBody:
         required: true
         content:
@@ -4422,6 +4442,7 @@ paths:
               schema: { $ref: '#/components/schemas/TranscodePlacementView' }
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/transcoding/policy:
     get:
       tags: [admin]
@@ -4430,6 +4451,8 @@ paths:
         Le réglage en vigueur et ce qu'il donne sur cette machine, les trois modes (économie, modéré, maximal) avec leurs
         valeurs ici et leur estimation (lectures des deux sources de référence, watts, part du processeur, ce qui les borne),
         et les chaînes. `bench_at` nul : rien n'est encore mesuré, les chiffres viennent de la sorte de carte (`measured` faux).
+        `bench_running` : le banc rapide tourne ou attend que personne ne regarde ; `bench_due` : un banc est à venir (jamais
+        mesuré, ou chaînes, pilotes, FFmpeg ou processeur changés). `max_places` de chaque chaîne borne `max_encodes`.
         Les routes `/admin/server/transcoding` et `/admin/transcoding/placement` lisent et changent le même réglage.
       responses:
         '200':
@@ -4445,7 +4468,8 @@ paths:
       description: |
         `mode` eco, balanced ou max : les valeurs de ce mode sur cette machine, le reste du corps ignoré. `custom` : chaque
         champ tel qu'envoyé. Appliqué aux conversions qui commencent ; ce qui tourne finit comme il a commencé. Un changement par
-        une ancienne route fait passer en `custom`. Refus 400 : placement hors bornes ; 422 : mode inconnu, avance hors de 2 à 30.
+        une ancienne route fait passer en `custom`. Refus 400 : placement hors bornes ; 422 : mode inconnu, avance hors de 2 à 30,
+        ou `max_encodes` d'une chaîne au-delà de ce que le banc l'a mesurée tenir (`max_places`).
       requestBody:
         required: true
         content:
@@ -4460,6 +4484,22 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/transcoding/bench:
+    post:
+      tags: [admin]
+      summary: Relance le banc rapide des conversions (admin, ADR 0062) — implémenté
+      description: |
+        Met en file la tâche `transcoding.bench`, une seule à la fois : celle déjà en file ou en cours est rendue. Le banc mesure
+        chaque chaîne avec des échantillons faits par la machine ; une lecture qui commence l'interrompt, il reprend deux minutes
+        après la dernière. Son résultat est gardé dans les réglages, et le mode d'énergie en vigueur le prend.
+      responses:
+        '202':
+          description: Tâche mise en file
+          content:
+            application/json:
+              schema: { type: object, properties: { job_id: { $ref: '#/components/schemas/Id' } }, required: [job_id] }
+        '403': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/server/transcoding:
     get:
@@ -6858,9 +6898,10 @@ components:
         cpu_share: { type: number, minimum: 0, maximum: 1 }
         limits: { type: array, items: { enum: [decoder, nvenc_sessions, cpu, memory, vram, chains] } }
         measured: { type: boolean, description: Mesuré par le banc de cette machine ; faux, d'après la sorte de carte }
+        over_measured: { type: array, items: { type: string }, description: "Les chaînes dont max_encodes dépasse ce que le banc les a mesurées tenir ; comptées au nombre mesuré" }
     TranscodePolicyView:
       type: object
-      required: [settings, estimate, modes, chains, default_order, hybrid_available, bench_at]
+      required: [settings, estimate, modes, chains, default_order, hybrid_available, bench_at, bench_running, bench_due]
       properties:
         settings: { $ref: '#/components/schemas/TranscodePolicy' }
         estimate: { $ref: '#/components/schemas/TranscodeEstimate' }
@@ -6877,6 +6918,8 @@ components:
         default_order: { type: array, items: { type: string } }
         hybrid_available: { type: boolean }
         bench_at: { type: [string, 'null'], format: date-time }
+        bench_running: { type: boolean, description: Le banc rapide tourne, ou attend que personne ne regarde }
+        bench_due: { type: boolean, description: "Un banc est à venir : jamais mesuré, ou la machine a changé depuis" }
     TranscodePlacementView:
       type: object
       required: [saved, settings, default_order, chains]
@@ -6888,7 +6931,7 @@ components:
           type: array
           items:
             type: object
-            required: [name, label, kind, integrated, enabled, abilities, exclusives, capacity, max_runs, measured_max_encodes, load, runs, hybrid, memory_used_bytes, system_memory, awake, hybrid_decode]
+            required: [name, label, kind, integrated, enabled, abilities, exclusives, capacity, max_runs, measured_max_encodes, load, runs, hybrid, memory_used_bytes, system_memory, awake, hybrid_decode, max_places]
             properties:
               name: { type: string, examples: [nvidia, 'vaapi:/dev/dri/renderD129', processor] }
               label: { type: string, examples: [NVIDIA GeForce RTX 3050 Laptop GPU, AMD · renderD129] }
@@ -6910,6 +6953,7 @@ components:
               free_system_bytes: { type: integer }
               awake: { type: boolean }
               hybrid_decode: { type: boolean }
+              max_places: { type: integer, description: "Le plus de conversions que le banc rapide l'a mesurée tenir ensemble, la borne de max_encodes ; 0 : pas mesurée." }
     TranscodeSettings:
       type: object
       required: [hybrid_decode, hybrid_available, when_too_slow, release_ahead_minutes]
@@ -8372,6 +8416,39 @@ components:
             rolled_back: { type: boolean, description: La version précédente et sa base ont été remises }
             error: { type: string }
             finished_at: { type: string, format: date-time }
+        apps:
+          type: [array, 'null']
+          description: |
+            Applications que ce serveur distribue, et leur canal (ADR 0063). `null` quand le serveur ne peut pas en
+            prendre (pas de dossier d'applications, ou pas de clé de signature). Une build plus ancienne ou égale à celle
+            servie n'est jamais montrée.
+          items:
+            type: object
+            required: [platform, name, served, latest, state]
+            properties:
+              platform: { enum: [android-tv, android-mobile] }
+              name: { type: string }
+              served:
+                type: [object, 'null']
+                description: Build que les appareils reçoivent de ce serveur
+                required: [version_code, version_name, source]
+                properties:
+                  version_code: { type: integer }
+                  version_name: { type: string }
+                  source: { enum: [package, channel], description: 'Venue avec le serveur, ou prise sur le canal depuis' }
+              latest:
+                type: [object, 'null']
+                description: Build plus récente du canal, signature du manifeste vérifiée
+                required: [version_code, version_name, min_server, released_at, size_bytes]
+                properties:
+                  version_code: { type: integer }
+                  version_name: { type: string }
+                  min_server: { type: string, description: Version du serveur que cette build demande }
+                  released_at: { type: string, format: date-time }
+                  notes: { type: string }
+                  size_bytes: { type: integer }
+              state: { enum: [idle, available, needs_server, downloading] }
+              error: { type: string }
     Trailer:
       type: object
       description: |

@@ -71,7 +71,7 @@ Dans les deux cas, l'installation attend qu'aucune lecture ni chaîne TV ne tour
 - **Image Docker lancée sans le conteneur `updater`** : le module l'indique, c'est l'image qui se remplace.
 - **Lancement manuel**, comme l'unité d'essai du Pixel : même réponse, puisque ni les unités ni le chemin du paquet ne sont là.
 - **Modules externes** : même principe de signature, mais avec leur propre accord de l'administrateur à chaque élargissement de droits (ADR 0024).
-- **Application Android TV** : portée par le paquet du serveur et proposée par lui (`/api/v1/clients/android-tv`, 2026-11-08) ; Android demande toujours une confirmation, et vérifie la signature de l'APK. Voir `docs/tv/produit.md`.
+- **Application Android TV** : portée par le paquet du serveur et proposée par lui (`/api/v1/clients/android-tv`, 2026-11-08) ; Android demande toujours une confirmation, et vérifie la signature de l'APK. Voir `docs/tv/produit.md`. Depuis le 2026-12-10, le serveur prend aussi les nouvelles versions des applications publiées entre deux des siennes, avec ce même module : ADR 0063.
 
 ## Publication
 

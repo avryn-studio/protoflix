@@ -13,6 +13,7 @@ import own from './TranscodeChains.module.css'
 import { refreshTranscoding } from './transcodeRefresh'
 import {
   effectiveOrder,
+  mostPlaces,
   moveInOrder,
   parseMaxEncodes,
   withEnabled,
@@ -146,7 +147,9 @@ function Chain({ c, settings, onSave }: { c: ChainView; settings: Placement; onS
   const saved = settings.max_encodes?.[c.name]
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? (saved ? String(saved) : '')
-  const parsed = parseMaxEncodes(text)
+  const most = mostPlaces(c)
+  const benched = c.max_places > 0
+  const parsed = parseMaxEncodes(text, most)
   const used = formatBytes(c.memory_used_bytes)
   const memory = c.system_memory
     ? c.free_system_bytes !== undefined
@@ -232,7 +235,7 @@ function Chain({ c, settings, onSave }: { c: ChainView; settings: Placement; onS
             type="number"
             inputMode="numeric"
             min={1}
-            max={64}
+            max={most}
             step={1}
             placeholder={String(c.measured_max_encodes)}
             value={text}
@@ -245,7 +248,13 @@ function Chain({ c, settings, onSave }: { c: ChainView; settings: Placement; onS
             }}
           />
           <span id={`${id}-hint`} className={own.note} role={parsed === undefined ? 'alert' : undefined}>
-            {parsed === undefined ? tp.maxEncodesBad : tp.maxEncodesHint(c.measured_max_encodes)}
+            {parsed === undefined
+              ? benched
+                ? tp.maxEncodesBadBenched(most)
+                : tp.maxEncodesBad
+              : benched
+                ? tp.maxEncodesHintBenched(c.measured_max_encodes, most)
+                : tp.maxEncodesHint(c.measured_max_encodes)}
           </span>
         </span>
       </div>

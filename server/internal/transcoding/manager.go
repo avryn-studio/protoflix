@@ -64,6 +64,9 @@ type Options struct {
 	Logger      *slog.Logger
 	// Free reads the space left; default storage.FreeBytes (tests).
 	Free func(dir string) (int64, bool)
+	// BenchWindow: what each step of the quick bench times (bench.go);
+	// default 3 s. Longer, to check it against films.
+	BenchWindow time.Duration
 }
 
 // How far a run works ahead of the player: past pauseAhead it waits, under
@@ -184,6 +187,16 @@ type Manager struct {
 	mode     string
 	bench    *Bench
 	autoRuns bool
+	// The quick bench (bench.go): benchPlan under mu; benching, one at a
+	// time; benchCancel and benchDone, its step under way, under benchMu.
+	benchPlan   BenchPlanner
+	benching    atomic.Bool
+	benchMu     sync.Mutex
+	benchCancel context.CancelFunc
+	benchDone   chan struct{}
+	playAt      atomic.Int64 // the last playback's start, in Unix nanoseconds
+	fpOnce      sync.Once
+	fingerprint string
 
 	mu       sync.Mutex
 	sessions map[id.ID]*entry
@@ -349,6 +362,8 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	// A viewer first: the bench's step under way stops (bench.go).
+	m.stopBench()
 	if spec.Chain != "" {
 		// A seek in a conversion that went on on another card stays there
 		// (release_pool.go).
@@ -391,15 +406,12 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 	if spec.Chain != "" {
 		pooled := m.releases(spec.Chain) && releasable(spec, false, false, false, false)
 		ok, why := m.roomFor(spec, prev, prev)
-		if ok && pooled && prev == nil && m.poolFull(spec, o.alts) {
-			ok, why = false, "parked_share" // as many as the cards can come back to, or one waiting
+		if ok && pooled && prev == nil && ((!spec.Hybrid && m.poolFull(spec, o.alts)) || (spec.Hybrid && m.hybridPoolFull())) {
+			ok, why = false, "parked_share" // as many as the places can come back to, or one waiting
 		}
-		if !ok && o.lend && pooled && placeShort(why) {
-			if lent = m.lender(prev, spec.Chain); lent != nil {
-				if ok, why = m.roomFor(spec, prev, prev); !ok {
-					lent.unlend()
-					lent = nil
-				}
+		if !ok && o.lend && pooled && placeShort(why, spec.Hybrid) {
+			if lent = m.lendFor(prev, prev, spec); lent != nil {
+				ok = true
 			}
 		}
 		if !ok {
@@ -755,6 +767,8 @@ func (m *Manager) watch(e *entry, run Run) {
 	last, since := time.Duration(-1), time.Now()
 	started := time.Now()
 	paused := false
+	// shown: its first segment and playlist are there (playable).
+	shown := false
 	for {
 		select {
 		case <-run.Done():
@@ -810,7 +824,13 @@ func (m *Manager) watch(e *entry, run Run) {
 			run.Stop()
 			return
 		}
-		if dirSize(e.dir) > m.o.MaxRunBytes {
+		if !shown {
+			shown = playable(e.dir)
+		}
+		// Only once it is playable: a run stopped between its first segment
+		// and its playlist would never start (waitFirstOutput), and its
+		// viewer would have nothing at all.
+		if shown && dirSize(e.dir) > m.o.MaxRunBytes {
 			// Segments so far stay playable; a seek starts a fresh run.
 			m.o.Logger.Warn("transcoding: run reached its size budget")
 			m.mu.Lock()

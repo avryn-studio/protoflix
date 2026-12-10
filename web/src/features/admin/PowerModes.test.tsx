@@ -50,6 +50,8 @@ const view = (mode: TranscodePolicyView['settings']['mode']): TranscodePolicyVie
   default_order: [],
   hybrid_available: true,
   bench_at: null,
+  bench_running: false,
+  bench_due: true,
 })
 
 describe('the power modes (ADR 0062)', () => {
@@ -68,7 +70,8 @@ describe('the power modes (ADR 0062)', () => {
     expect(radios[1].getAttribute('aria-checked')).toBe('true')
     expect(r.getByText(/9 lectures 4K HDR|9 4K HDR playbacks/)).toBeTruthy()
     expect(r.getAllByText(/Limité par|Limited by/).length).toBe(2)
-    expect(r.getByText(/estimés|Estimated/)).toBeTruthy()
+    expect(r.getByText(/estimés|Estimated from/)).toBeTruthy()
+    expect(r.getAllByText(/^(Estimé|Estimated)$/)).toHaveLength(3)
     fireEvent.click(radios[0])
     await waitFor(() => expect(calls.some((c) => c.body && (c.body as { mode: string }).mode === 'eco')).toBe(true))
     await waitFor(() => expect(r.getAllByRole('radio')[0].getAttribute('aria-checked')).toBe('true'))
@@ -85,5 +88,31 @@ describe('the power modes (ADR 0062)', () => {
       const sent = calls.find((c) => c.body && (c.body as { release?: boolean }).release === false)
       expect(sent?.body).toMatchObject({ mode: 'custom', release: false, release_ahead_minutes: 10 })
     })
+  })
+
+  it('measures again, then shows the measured figures and when', async () => {
+    let current = view('balanced')
+    answer = (path) => {
+      if (path === '/api/v1/admin/transcoding/bench') {
+        current = { ...current, bench_running: true }
+        return { job_id: 'job_1' }
+      }
+      return path === '/api/v1/admin/transcoding/policy' ? current : {}
+    }
+    const r = render(<PowerModes />)
+    const again = await waitFor(() => r.getByRole('button', { name: /Remesurer|Measure again/ }))
+    expect(r.getByText(/nouvelle mesure est prévue|new measurement is planned/)).toBeTruthy()
+    fireEvent.click(again)
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/v1/admin/transcoding/bench')).toBe(true))
+    await waitFor(() => expect((r.getByRole('button', { name: /Mesure en cours|Measuring/ }) as HTMLButtonElement).disabled).toBe(true))
+
+    // Measured: each mode says when.
+    cleanup()
+    resetStore()
+    const measured = (e: TranscodeEstimate) => ({ ...e, measured: true })
+    const v = view('balanced')
+    current = { ...v, bench_at: '2026-12-06T20:00:00Z', bench_due: false, modes: v.modes.map((m) => ({ ...m, estimate: measured(m.estimate) })) }
+    const r2 = render(<PowerModes />)
+    await waitFor(() => expect(r2.getAllByText(/^(Mesuré le|Measured on) /)).toHaveLength(3))
   })
 })

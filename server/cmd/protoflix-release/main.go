@@ -5,6 +5,9 @@
 //	protoflix-release image -oci image.tar -o registry -tags 0.2.0,latest -digests digests.json
 //	protoflix-release serverkeys -root root.key -version 1 -keys <base64>[,<base64>] [-revoked …] -o keys.json
 //	protoflix-release serve -dir site -addr 127.0.0.1:5000   (trials: the files and the registry)
+//	protoflix-release app-manifest -key release.key -platform android-tv -apk tv.apk -metadata output-metadata.json \
+//	    -min-server 1.1.0 -base-url https://…/stable/apps/android-tv/19 [-previous android-tv.json] -o android-tv.json
+//	protoflix-release renew -key release.key -i latest.json   (or -app android-tv -i android-tv.json)
 //
 // The private key stays out of the repository, and off the machines that serve
 // the releases. Publish latest.json, latest.json.sig and the files of dist.
@@ -38,7 +41,7 @@ func main() {
 
 func run(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: protoflix-release keygen|manifest|renew|image|serverkeys|serve")
+		return fmt.Errorf("usage: protoflix-release keygen|manifest|app-manifest|renew|image|serverkeys|serve")
 	}
 	switch args[0] {
 	case "keygen":
@@ -47,6 +50,8 @@ func run(args []string, stdout io.Writer) error {
 		return renew(args[1:], stdout)
 	case "manifest":
 		return manifest(args[1:], stdout)
+	case "app-manifest":
+		return appManifest(args[1:], stdout)
 	case "image":
 		return imageCmd(args[1:], stdout)
 	case "serverkeys":
@@ -254,6 +259,7 @@ func renew(args []string, stdout io.Writer) error {
 	keyFile := fs.String("key", "", "private key file")
 	in := fs.String("i", "latest.json", "the published manifest (its .sig beside it)")
 	out := fs.String("o", "", "output (default: the input, replaced)")
+	app := fs.String("app", "", "the manifest is an app's (ADR 0063): its platform, android-tv or android-mobile")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -266,6 +272,9 @@ func renew(args []string, stdout io.Writer) error {
 	key, err := readKey(*keyFile)
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
+	}
+	if *app != "" {
+		return renewApp(key, *app, *in, *out, stdout)
 	}
 	pub := []ed25519.PublicKey{key.Public().(ed25519.PublicKey)}
 	raw, err := os.ReadFile(*in)

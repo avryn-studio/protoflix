@@ -1,6 +1,8 @@
 package sqlstore_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -12,10 +14,27 @@ import (
 
 // fakePolicy stands for the conversions' Manager: it keeps what it is given.
 type fakePolicy struct {
-	p     transcoding.Policy
-	bench *transcoding.Bench
-	sets  int
+	p       transcoding.Policy
+	bench   *transcoding.Bench
+	sets    int
+	fp      string
+	benched int
+	running bool
 }
+
+// RunBench measures a machine with one chain holding 5 places.
+func (f *fakePolicy) RunBench(context.Context) (*transcoding.Bench, error) {
+	f.benched++
+	return &transcoding.Bench{Fingerprint: f.Fingerprint(), At: time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC),
+		Chains: map[string]transcoding.ChainBench{"nvidia": {Viewers4K: 5, Viewers1080: 5, MaxPlaces: 5}}}, nil
+}
+func (f *fakePolicy) Fingerprint() string {
+	if f.fp == "" {
+		return "ffmpeg 9.1 | cpu test ×8 | nvidia"
+	}
+	return f.fp
+}
+func (f *fakePolicy) Benching() bool { return f.running }
 
 func (f *fakePolicy) Policy() transcoding.Policy     { return f.p }
 func (f *fakePolicy) SetPolicy(p transcoding.Policy) { f.p = p; f.sets++ }
@@ -39,6 +58,80 @@ func (f *fakePolicy) SetReleaseAhead(d time.Duration) {
 
 func (e *env) withPolicy(f *fakePolicy) *playback.Service {
 	return playback.NewService(e.store, e.cat.Playable, e.signer, playback.Options{AllowExperimental: true, Now: e.clk.now, Policy: f, Hybrid: f})
+}
+
+// The quick bench (ADR 0062 § 4): due until a bench of this machine is kept,
+// then not until the machine changes; kept, it reaches the conversions, a
+// named mode takes it, and a custom mode beyond its places is refused.
+func TestTheQuickBenchIsKeptAndBounds(t *testing.T) {
+	e := newEnv(t)
+	admin := identity.Principal{AccountID: id.New(), Role: identity.RoleAdmin}
+	f := &fakePolicy{p: transcoding.DefaultPolicy()}
+	svc := e.withPolicy(f)
+	if err := svc.ApplyTranscodeSettings(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := svc.BenchDue(e.ctx); err != nil || !due {
+		t.Fatalf("never measured, not due: %v %v", due, err)
+	}
+	v, err := svc.PolicySettings(e.ctx, admin)
+	if err != nil || !v.BenchDue || v.BenchAt != nil || v.BenchRunning {
+		t.Fatalf("before: %+v, %v", v, err)
+	}
+	sets := f.sets
+	if err := svc.RunBench(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f.benched != 1 || f.bench == nil || f.bench.Chains["nvidia"].MaxPlaces != 5 || f.sets == sets {
+		t.Fatalf("not given to the conversions: %+v", f)
+	}
+	if kept, err := e.store.TranscodeBench(e.ctx); err != nil || kept == nil || kept.Fingerprint != f.Fingerprint() {
+		t.Fatalf("not kept: %+v, %v", kept, err)
+	}
+	if due, err := svc.BenchDue(e.ctx); err != nil || due {
+		t.Fatalf("measured, still due: %v %v", due, err)
+	}
+	f.running = true
+	if v, err = svc.PolicySettings(e.ctx, admin); err != nil || v.BenchDue || v.BenchAt == nil || !v.BenchRunning {
+		t.Fatalf("after: %+v, %v", v, err)
+	}
+	// Places beyond the bench's: refused; within: kept.
+	over := playback.PolicySettings{Mode: transcoding.ModeCustom, AllCards: true, MaxEncodes: map[string]int{"nvidia": 6}, Release: true, ReleaseAheadMinutes: 10}
+	var perr *playback.Error
+	if _, err := svc.SetPolicySettings(e.ctx, admin, over); !errors.As(err, &perr) || perr.Status != 422 {
+		t.Fatalf("beyond the bench: %v", err)
+	}
+	if _, err := svc.SetPlacementSettings(e.ctx, admin, transcoding.Placement{AllCards: true, MaxEncodes: map[string]int{"nvidia": 6}}); !errors.As(err, &perr) || perr.Status != 422 {
+		t.Fatalf("beyond the bench, by the older route: %v", err)
+	}
+	over.MaxEncodes["nvidia"] = 5
+	if _, err := svc.SetPolicySettings(e.ctx, admin, over); err != nil {
+		t.Fatalf("within the bench: %v", err)
+	}
+	// Another FFmpeg or driver: due again.
+	f.fp = "ffmpeg 9.2 | cpu test ×8 | nvidia"
+	if due, err := svc.BenchDue(e.ctx); err != nil || !due {
+		t.Fatalf("machine changed, not due: %v %v", due, err)
+	}
+}
+
+// "Remesurer" queues the bench: administrators only, and a queue needed.
+func TestStartBench(t *testing.T) {
+	e := newEnv(t)
+	admin := identity.Principal{AccountID: id.New(), Role: identity.RoleAdmin}
+	f := &fakePolicy{p: transcoding.DefaultPolicy()}
+	if _, err := e.withPolicy(f).StartBench(e.ctx, admin); err == nil {
+		t.Fatal("queued without a queue")
+	}
+	queued := 0
+	svc := playback.NewService(e.store, e.cat.Playable, e.signer, playback.Options{Now: e.clk.now, Policy: f, Hybrid: f,
+		EnqueueBench: func(context.Context) (string, error) { queued++; return "job_1", nil }})
+	if _, err := svc.StartBench(e.ctx, e.alice); err == nil || queued != 0 {
+		t.Fatal("an adult started the bench")
+	}
+	if j, err := svc.StartBench(e.ctx, admin); err != nil || j != "job_1" || queued != 1 {
+		t.Fatalf("start: %q %v", j, err)
+	}
 }
 
 // The older settings are carried into the power mode once: unchanged, the

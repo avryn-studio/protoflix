@@ -68,6 +68,10 @@ type Track struct {
 	InBitDepth  int     `json:"in_bit_depth,omitempty"`
 	OutBitrate  int64   `json:"out_bitrate,omitempty"`
 	Deinterlace bool    `json:"deinterlace,omitempty"`
+	// LimitHeld: the client's limit lowered this conversion, its rate, its
+	// size or its codec; a higher one would change it. Without it, a higher
+	// limit gives the same plan, and automatic quality does not advise one.
+	LimitHeld bool `json:"limit_held,omitempty"`
 	// ToneMap: HDR turned into SDR. HWDecode: decoded on the hardware. Encoder:
 	// what produces the picture.
 	ToneMap bool `json:"tone_map,omitempty"`
@@ -310,6 +314,8 @@ func Decide(in Input) Plan {
 	if in.Client.MaxBitrate > 0 && (maxBitrate == 0 || in.Client.MaxBitrate < maxBitrate) {
 		maxBitrate = in.Client.MaxBitrate
 	}
+	// The client's limit is the one that binds, not the profile's.
+	clientBinds := in.Client.MaxBitrate > 0 && in.Client.MaxBitrate == maxBitrate
 
 	transcode, videoCopied := false, false
 	containerOK := deliverable
@@ -484,6 +490,7 @@ func Decide(in Input) Plan {
 				if m := in.Hardware.MaxHeight; m > 0 && (limit == 0 || m < limit) {
 					limit = m
 				}
+				unbudgeted := limit
 				if in.Client.MaxBitrate > 0 {
 					// A limit lowers the picture too (ADR 0026). A hardware encoder
 					// needs half as much again for the same image, see below; not
@@ -497,6 +504,9 @@ func Decide(in Input) Plan {
 					}
 				}
 				w, h := fit(v.Width, v.Height, t.MaxWidth, t.MaxHeight, limit)
+				if _, h0 := fit(v.Width, v.Height, t.MaxWidth, t.MaxHeight, unbudgeted); h0 != h {
+					track.LimitHeld = true // made smaller for the limit
+				}
 				if m := in.Hardware.MaxHeight; m > 0 && max(v.Height, v.Width*9/16) > m && (in.MaxHeight == 0 || m < in.MaxHeight) {
 					reasons = append(reasons, Reason{Code: "output_limited_by_server", Track: "video", Params: map[string]any{"max_height": m}})
 				}
@@ -518,6 +528,11 @@ func Decide(in Input) Plan {
 				}
 				if maxBitrate > 0 {
 					rate = min(rate, maxBitrate*9/10)
+				}
+				// A source above the limit: it chose the rate or the codec (the
+				// HEVC above). Unknown: it may have.
+				if s := cmp.Or(v.BitRate, in.BitRate); clientBinds && (s == 0 || s > maxBitrate*9/10) {
+					track.LimitHeld = true
 				}
 				track.OutCodec, track.OutWidth, track.OutHeight, track.OutBitrate = "h264", w, h, rate
 				track.InWidth, track.InHeight = v.Width, v.Height
@@ -673,7 +688,9 @@ func Decide(in Input) Plan {
 	if maxBitrate > 0 && audioStream != nil {
 		for i := range plan.Tracks {
 			if t := &plan.Tracks[i]; t.Kind == "video" && t.Action == "transcode" && t.OutBitrate > 0 {
-				t.OutBitrate = min(t.OutBitrate, max(maxBitrate*9/10-sound, 300000))
+				if share := max(maxBitrate*9/10-sound, 300000); t.OutBitrate > share {
+					t.OutBitrate, t.LimitHeld = share, t.LimitHeld || clientBinds
+				}
 			}
 		}
 	}

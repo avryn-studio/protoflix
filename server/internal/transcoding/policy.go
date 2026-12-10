@@ -53,6 +53,10 @@ type Estimate struct {
 	Limits []string `json:"limits,omitempty"`
 	// Measured: from this machine's bench; false, from the kind of card.
 	Measured bool `json:"measured"`
+	// OverMeasured: the chains, by name, whose MaxEncodes goes beyond the
+	// places the bench measured them holding (ChainBench.MaxPlaces). SetPolicy
+	// brings them back to it.
+	OverMeasured []string `json:"over_measured,omitempty"`
 }
 
 // What bounds a mode, for Estimate.Limits.
@@ -87,9 +91,61 @@ type ChainBench struct {
 	WattsIdle     float64 `json:"watts_idle"`
 	WattsBusy     float64 `json:"watts_busy"`
 	WattsMeasured bool    `json:"watts_measured"`
-	// CPUShare: of the processor at Viewers4K (and Hybrid4K).
-	CPUShare float64  `json:"cpu_share"`
-	Limits   []string `json:"limits,omitempty"`
+	// CPUShare: of the processor at Viewers4K; HybridCPUShare: with
+	// Hybrid4K beside them.
+	CPUShare       float64  `json:"cpu_share"`
+	HybridCPUShare float64  `json:"hybrid_cpu_share,omitempty"`
+	Limits         []string `json:"limits,omitempty"`
+	// Speed4K and Speed1080: the slowest conversion's speed at Viewers4K and
+	// Viewers1080, in times real time: how many times its places a chain
+	// serves when they are given back ahead (parkedShare at most).
+	Speed4K   float64 `json:"speed_4k,omitempty"`
+	Speed1080 float64 `json:"speed_1080,omitempty"`
+	// MaxPlaces: the most conversions the chain held together at 1.2 times
+	// real time or more, of either source, hybrid ones included, never above
+	// a consumer Nvidia card's 8 sessions: the most Placement.MaxEncodes may
+	// give it. 0 when it converts nothing.
+	MaxPlaces int `json:"max_places"`
+}
+
+// maxPlaces: what ChainBench.MaxPlaces says for a chain of this kind.
+func (cb ChainBench) maxPlaces(kind string) int {
+	n := max(cb.Viewers1080, cb.Viewers4K+cb.Hybrid4K)
+	if kind == "nvidia" {
+		n = min(n, nvidiaSessions)
+	}
+	return n
+}
+
+// MaxPlaces: the places the bench measured a chain holding; 0 when there
+// is no bench or the chain was not measured.
+func (b *Bench) MaxPlaces(chain string) int {
+	cb, ok := benchOf(b, chain)
+	if !ok {
+		return 0
+	}
+	return cb.MaxPlaces
+}
+
+// Bound keeps a policy within what the bench measured: each chain's
+// MaxEncodes at most its MaxPlaces. It returns the chains it brought down.
+// Without a bench, or for a chain the bench did not measure, p is kept.
+func Bound(p Policy, b *Bench) (Policy, []string) {
+	var over []string
+	for name, n := range p.MaxEncodes {
+		if most := b.MaxPlaces(name); most > 0 && n > most {
+			over = append(over, name)
+		}
+	}
+	if len(over) == 0 {
+		return p, nil
+	}
+	slices.Sort(over)
+	p.Placement = clonePlacement(p.Placement)
+	for _, name := range over {
+		p.MaxEncodes[name] = b.MaxPlaces(name)
+	}
+	return p, over
 }
 
 // DefaultPolicy is "balanced": exactly the settings before ADR 0062, so that
@@ -127,12 +183,16 @@ func Preset(mode string, chains []ChainState, b *Bench) Policy {
 }
 
 // thriftiest: the hardware chain using the fewest watts at full load,
-// measured or by kind; integrated first at equal watts.
+// measured or by kind; integrated first at equal watts. One the bench found
+// converting neither source is no choice.
 func thriftiest(chains []ChainState, b *Bench) (string, bool) {
 	best, bestW := "", math.Inf(1)
 	for _, c := range chains {
 		name := c.Hardware.Name
 		if name == "" || name == ChainProcessor || c.Kind == ChainProcessor {
+			continue
+		}
+		if cb, ok := benchOf(b, name); ok && cb.Viewers4K == 0 && cb.Viewers1080 == 0 {
 			continue
 		}
 		w := chainWatts(c, b).busy
@@ -181,7 +241,8 @@ func (m *Manager) Policy() Policy {
 }
 
 // SetPolicy changes it at once, for the conversions that start from now on;
-// those running are not touched.
+// those running are not touched. A chain's MaxEncodes beyond what the bench
+// measured it holding is brought down to it (Bound, in SetPlacement).
 func (m *Manager) SetPolicy(p Policy) {
 	m.mu.Lock()
 	m.mode = p.Mode
@@ -204,9 +265,14 @@ func (m *Manager) Estimate(p Policy) Estimate {
 }
 
 // SetBench gives the Manager the bench kept in the settings (nil: none).
+// A chain's MaxEncodes in force beyond what it measured is brought down to
+// it, as SetPolicy does.
 func (m *Manager) SetBench(b *Bench) {
 	m.mu.Lock()
 	m.bench = b
+	if bp, over := Bound(Policy{Placement: m.place}, b); len(over) > 0 {
+		m.place.MaxEncodes = bp.MaxEncodes
+	}
 	m.mu.Unlock()
 }
 
@@ -253,15 +319,31 @@ func estimate(p Policy, chains []ChainState, b *Bench, cpus int) Estimate {
 			}
 		}
 		n4 := cb.Viewers4K
-		if p.Hybrid {
+		switch {
+		case !measured && p.Hybrid:
 			n4 += cb.Hybrid4K
+			est.CPUShare += cb.CPUShare
+		case measured && p.Hybrid && cb.Hybrid4K > 0:
+			n4 += cb.Hybrid4K
+			est.CPUShare += cb.HybridCPUShare
+		case measured:
 			est.CPUShare += cb.CPUShare
 		}
 		n10 := cb.Viewers1080
+		if most := p.MaxEncodes[c.Hardware.Name]; most > 0 {
+			// The administrator's count of places, the bench's at most.
+			if measured && cb.MaxPlaces > 0 && most > cb.MaxPlaces {
+				est.OverMeasured = append(est.OverMeasured, c.Hardware.Name)
+				most = cb.MaxPlaces
+			}
+			n4, n10 = min(n4, most), min(n10, most)
+		}
 		if p.Release {
-			// Stopped ahead, they hold no place: up to parkedShare playbacks a place.
-			n4 = int(float64(n4) * parkedShare)
-			n10 = int(float64(n10) * parkedShare)
+			// Stopped ahead, they hold no place: as many playbacks a place as
+			// times real time the slowest kept, measured, parkedShare at most.
+			shared := c.Hardware.EncodeCost != nil
+			n4 = released(n4, cb.Speed4K, shared)
+			n10 = released(n10, cb.Speed1080, shared)
 		}
 		est.Viewers4K += n4
 		est.Viewers1080 += n10
@@ -269,12 +351,19 @@ func estimate(p Policy, chains []ChainState, b *Bench, cpus int) Estimate {
 			limits[l] = true
 		}
 	}
-	if p.Processor || nUsed == 0 {
+	// The processor alone takes conversions beside the cards with every
+	// chain only (Placement.Processor), or when there is no card.
+	if (p.Processor && p.AllCards) || nUsed == 0 {
 		if cb, ok := benchOf(b, ChainProcessor); ok {
 			est.Viewers4K += cb.Viewers4K
 			est.Viewers1080 += cb.Viewers1080
 			est.CPUShare += cb.CPUShare
-			est.WattsBusy += cb.WattsBusy
+			if cb.WattsMeasured {
+				est.WattsIdle += cb.WattsIdle
+				est.WattsBusy += cb.WattsBusy
+			} else {
+				est.WattsBusy += 45
+			}
 		} else if nUsed == 0 {
 			est.Measured = false
 			est.Viewers1080 += max(cpus/4, 1)
@@ -289,11 +378,32 @@ func estimate(p Policy, chains []ChainState, b *Bench, cpus int) Estimate {
 		limits[LimitChains] = true
 	}
 	est.CPUShare = min(est.CPUShare, 1)
+	slices.Sort(est.OverMeasured)
 	for l := range limits {
 		est.Limits = append(est.Limits, l)
 	}
 	slices.Sort(est.Limits)
 	return est
+}
+
+// released: the playbacks n places serve when given back ahead. A card
+// whose conversions share one engine (Hardware.EncodeCost, the N100) gives
+// none back (Manager.releases): its places, no more.
+func released(n int, speed float64, shared bool) int {
+	if shared {
+		return n
+	}
+	return int(float64(n) * placeShare(speed))
+}
+
+// placeShare: the playbacks a place serves when places are given back ahead:
+// the speed its conversions keep together, between 1 and parkedShare;
+// parkedShare when not measured.
+func placeShare(speed float64) float64 {
+	if speed <= 0 {
+		return parkedShare
+	}
+	return min(max(speed, 1), parkedShare)
 }
 
 func benchOf(b *Bench, name string) (ChainBench, bool) {

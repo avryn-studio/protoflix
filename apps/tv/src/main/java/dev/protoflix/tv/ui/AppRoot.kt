@@ -78,6 +78,7 @@ import dev.protoflix.tv.ui.screens.SettingsScreen
 import dev.protoflix.tv.ui.screens.TitleScreen
 import dev.protoflix.tv.ui.surfaces.SurfacePageScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 /** The look the owner chose, live: changing a setting restyles the app at once. */
@@ -203,8 +204,12 @@ private fun Signed() {
     LaunchedEffect(link) {
         if (link != null) {
             DeepLinks.pending = null
+            // An episode of the row stands for its series: the server says which one comes next now.
+            val seriesNext = link.parentId?.let { parent ->
+                runCatching { withTimeoutOrNull(5_000) { session.api?.detail(parent)?.next_episode_id } }.getOrNull()
+            }
             nav.reset()
-            nav.push(link)
+            nav.push(dev.protoflix.tv.data.rowTarget(link, seriesNext))
         }
     }
     LaunchedEffect(session.token) { context.app.syncWatchNext() }
@@ -216,7 +221,7 @@ private fun Signed() {
             while (true) {
                 val wait = checked + UPDATE_EVERY_MS - System.currentTimeMillis()
                 if (wait > 0) delay(wait)
-                AppUpdate.check(api)
+                AppUpdate.check(api, context)
                 checked = System.currentTimeMillis()
             }
         }

@@ -87,6 +87,12 @@ func Args(spec transcoding.Spec) []string {
 			if spec.VideoCodec == "hevc" {
 				a = append(a, "-tag:v", "hvc1") // required by Safari in fMP4
 			}
+			if spec.VideoCodec == "mpeg4" {
+				// DivX's "packed" B-frames (two pictures in one packet, then an
+				// empty one) are not valid in MP4: one picture per packet. The
+				// filter leaves an unpacked stream as it is.
+				a = append(a, "-bsf:v", "mpeg4_unpack_bframes")
+			}
 		}
 	}
 	if spec.AudioIndex >= 0 {
@@ -614,6 +620,13 @@ func prefix(spec transcoding.Spec) []string {
 		dec = append(dec, "-skip_loop_filter", "noref")
 	}
 	a = append(a, dec...)
+	if spec.Encode == nil && spec.VideoIndex >= 0 && spec.VideoCodec == "mpeg4" {
+		// An AVI gives its pictures no presentation times: copied as they
+		// are, MP4 got them in decoding order, the B-frames out of place
+		// (XviD at 25 i/s, 2026-12-08). FFmpeg rebuilds them from the
+		// stream's reordering.
+		a = append(a, "-fflags", "+genpts")
+	}
 	if spec.Seek > 0 && spec.Follow == nil {
 		if spec.VideoIndex >= 0 && spec.Encode == nil {
 			// Copied video starts at the keyframe before the target. Converted

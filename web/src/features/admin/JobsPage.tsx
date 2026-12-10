@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Download, Fingerprint, HardDriveDownload, ImageIcon, ListChecks, Radio, RotateCcw, ScanLine, Search, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, Fingerprint, Gauge, HardDriveDownload, ImageIcon, ListChecks, Radio, RotateCcw, ScanLine, Search, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -34,6 +34,7 @@ const typeIcon: Record<JobType, LucideIcon> = {
   tv: Radio,
   download: Download,
   offline: Smartphone,
+  bench: Gauge,
 }
 const typeMeta = (type: JobType) => ({ label: t.server.jobs.types[type], icon: typeIcon[type] })
 
@@ -46,6 +47,7 @@ function familyOf(type: string): JobType {
   // A download or a copy for a phone is not an analysis of the files.
   if (type.startsWith('downloads.')) return 'download'
   if (type.startsWith('offline.')) return 'offline'
+  if (type === 'transcoding.bench') return 'bench' // i18n-ignore: job type
   if (type.includes('metadata')) return 'metadata'
   if (type.includes('artwork')) return 'artwork'
   return 'analysis'

@@ -227,7 +227,7 @@ func (m *Manager) StartFirst(ctx context.Context, sessionID id.ID, specs []Spec)
 	lend := func(upTo int) (int, error, bool) {
 		lendTried = true
 		for j, s := range specs[:upTo] {
-			if !poolable(s) {
+			if !poolable(s) && !hybridPoolable(s) {
 				continue
 			}
 			err := m.start(ctx, sessionID, s, startOpts{lend: true, alts: alternatives(specs, j)})
@@ -253,6 +253,18 @@ func (m *Manager) StartFirst(ctx context.Context, sessionID id.ID, specs []Spec)
 		if j, err, done := lend(len(specs)); done {
 			return j, err
 		}
+	} else {
+		// The hybrid ones last: a run far ahead lends its encoder and its
+		// share of the processor (ADR 0062), the cards' own having lent first.
+		for j, s := range specs {
+			if !hybridPoolable(s) {
+				continue
+			}
+			err := m.start(ctx, sessionID, s, startOpts{lend: true, alts: alternatives(specs, j)})
+			if !errors.Is(err, ErrChainFull) {
+				return j, err
+			}
+		}
 	}
 	return -1, ErrBusy
 }
@@ -267,12 +279,18 @@ func (m *Manager) Placement() Placement {
 }
 
 // SetPlacement changes it: from the next conversion on, what runs is not
-// touched. With every chain and the processor, it is timed once, in the
-// background.
+// touched. A chain's MaxEncodes beyond what the bench measured it holding
+// is brought down to it (Bound). With every chain and the processor, it is
+// timed once, in the background.
 func (m *Manager) SetPlacement(p Placement) {
 	m.mu.Lock()
-	m.place = clonePlacement(p)
+	bp, over := Bound(Policy{Placement: p}, m.bench)
+	m.place = clonePlacement(bp.Placement)
 	m.mu.Unlock()
+	if len(over) > 0 {
+		m.o.Logger.Warn("transcoding: places beyond the bench brought down", slog.Any("chains", over))
+		p = bp.Placement
+	}
 	hybrid := m.hybrid.Load()
 	if p.AllCards && (p.Processor || hybrid) {
 		m.timeProcessor() // the hybrid ones ask it too
@@ -353,13 +371,14 @@ func (m *Manager) Chains() []ChainState {
 		if c.SystemMemory {
 			st.FreeSystem = free
 		}
+		st.MaxPlaces = m.bench.MaxPlaces(c.Hardware.Name)
 		m.usage(&st)
 		out = append(out, st)
 	}
 	if p := m.proc.Load(); p != nil {
 		n := processorShare()
 		st := ChainState{Chain: Chain{Hardware: *p, Kind: ChainProcessor, Label: ChainProcessor, Integrated: true}, Enabled: m.place.Processor,
-			Room: float64(n), MaxRuns: n, Awake: true}
+			Room: float64(n), MaxRuns: n, Awake: true, MaxPlaces: m.bench.MaxPlaces(ChainProcessor)}
 		m.usage(&st)
 		out = append(out, st)
 	}

@@ -56,6 +56,9 @@ import dev.protoflix.core.playback.pickTracks
 import dev.protoflix.core.playback.sameLanguage
 import dev.protoflix.tv.data.SharedHttp
 import dev.protoflix.tv.data.Store
+import dev.protoflix.core.playback.END_SLACK_MS
+import dev.protoflix.core.playback.EndVerdict
+import dev.protoflix.core.playback.endVerdict
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +90,7 @@ private const val STUCK_RETRY_MS = 600L
  * The server decides what is sent and says why; this class never re-decides, it only follows.
  */
 private const val JUMP_SETTLES_MS = 5000L
+private const val STALL_AT_END_MS = 6000L
 private val LANGUAGE = Regex("^[a-z]{2}(-[a-z]{2})?$")
 
 /**
@@ -319,11 +323,7 @@ class PlaybackController(
                     if (player.currentPosition > 1_000) player.seekTo(player.currentPosition)
                     player.playWhenReady = true
                 }
-                // A conversion still running only ran out of what it has made; a file sent as it is has really ended.
-                if (state == Player.STATE_ENDED && (session?.mode == "direct_play" || session?.output_complete == true)) {
-                    report("paused")
-                    phase = Phase.Ended
-                }
+                if (state == Player.STATE_ENDED) reachedEnd()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -387,6 +387,7 @@ class PlaybackController(
                 if (intro != null && intro.kind == "intro" && store.skipIntro && isPlaying) seekTo(intro.end_ms)
                 val now = System.currentTimeMillis()
                 noPictureWatch(now)
+                stallAtEndWatch(now)
                 val waiting = waitingForData()
                 if ((isPlaying || waiting) && now - lastHeartbeat > 10_000) {
                     lastHeartbeat = now
@@ -927,6 +928,14 @@ class PlaybackController(
     }
 
     private suspend fun loadSiblings(itemId: String, parentId: String) {
+        // Without them no episode follows: asked again a few times rather than left empty after one failed request.
+        repeat(3) { attempt ->
+            if (loadSiblingsOnce(itemId, parentId)) return
+            delay(2_000L * (attempt + 1))
+        }
+    }
+
+    private suspend fun loadSiblingsOnce(itemId: String, parentId: String): Boolean =
         runCatching {
             val seasons = api.children(parentId).items
             val bySeason = HashMap<String, Item>()
@@ -940,7 +949,59 @@ class PlaybackController(
             episodes = all
             val i = all.indexOfFirst { it.id == itemId }
             nextEpisode = if (i >= 0) all.getOrNull(i + 1) else null
+        }.onFailure { if (it is CancellationException) throw it }.isSuccess
+
+    /**
+     * The player has nothing more to play. A file sent as it is has really ended, unless it stopped long before its
+     * end: then this set could not read it (an AVI of Lost ended after 0.1 s and the next episode came instead,
+     * 2026-12-08), and the server converts it. A conversion's list also ends when it only ran out of what was made:
+     * the server says whether the film was all converted, as on the phone. Until then the TV stayed on the last
+     * picture and the next episode never came (2026-12-08 and 09).
+     */
+    private fun reachedEnd() {
+        val s = session ?: return
+        if (phase !is Phase.Playing) return
+        when (endVerdict(s.mode, s.output_complete, filmPosition(), duration)) {
+            EndVerdict.Ended -> ended()
+            EndVerdict.Unreadable -> {
+                val codec = version?.video?.firstOrNull()?.codec
+                if (codec != null && failedCodecs.add(codec)) {
+                    reportError("ended_early", "$codec: ended at ${filmPosition()} ms of $duration ms")
+                    switchSession(filmPosition())
+                } else phase = Phase.Failed(IllegalStateException("playback ended at ${filmPosition()} ms of $duration ms"))
+            }
+            EndVerdict.AskServer -> scope.launch {
+                val done = try {
+                    api.session(s.id).output_complete
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (session?.id != s.id || phase !is Phase.Playing) return@launch
+                if (done || filmPosition() >= duration - END_SLACK_MS) ended() else switchSession(filmPosition())
+            }
         }
+    }
+
+    private fun ended() {
+        report("paused")
+        phase = Phase.Ended
+        // The episodes were not known yet: asked again, the card of the next one comes once they are.
+        val item = currentItem
+        val parent = currentParent
+        if (nextEpisode == null && item != null && parent != null) scope.launch { loadSiblings(item, parent) }
+    }
+
+    private var stalledAtEndSince = 0L
+
+    /** Held on its last picture without ever saying it ended, at the very end of the film: that is the end. */
+    private fun stallAtEndWatch(now: Long) {
+        val atEnd = phase is Phase.Playing && player.playWhenReady && !player.isPlaying && duration > 0 &&
+            filmPosition() >= duration - END_SLACK_MS
+        if (!atEnd) { stalledAtEndSince = 0L; return }
+        if (stalledAtEndSince == 0L) { stalledAtEndSince = now; return }
+        if (now - stalledAtEndSince >= STALL_AT_END_MS) { stalledAtEndSince = 0L; reachedEnd() }
     }
 
     /** Out of data while meant to play. Not after a jump: a seek always waits, and says nothing of the network. */

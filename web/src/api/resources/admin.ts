@@ -310,6 +310,8 @@ export const transcodePolicyResource = resource<[], TranscodePolicyView>({
 export const transcodePolicyApi = {
   /** A mode by its name takes this machine's values for it; `custom`, every field as sent. */
   save: (p: TranscodePolicy) => api<TranscodePolicyView>('/api/v1/admin/transcoding/policy', { method: 'PUT', body: p }), // i18n-ignore: API path
+  /** Measures this machine again ("Remesurer"): the job, one at a time; it waits while someone watches. */
+  bench: () => api<{ job_id: string }>('/api/v1/admin/transcoding/bench', { method: 'POST' }), // i18n-ignore: API path
 }
 
 export const transcodePlacementApi = {

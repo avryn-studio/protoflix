@@ -15,8 +15,8 @@ android {
         applicationId = "dev.protoflix.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.2.16"
+        versionCode = 20
+        versionName = "0.2.18"
     }
 
     // Only the two ABIs TV chipsets ship: arm64 and the 32-bit userland many still run.

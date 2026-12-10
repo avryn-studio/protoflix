@@ -316,6 +316,8 @@ const serverModules: typeof fr = {
     maxEncodes: 'Most conversions',
     maxEncodesHint: (n: number) => `Empty: its measured room (${n}).`,
     maxEncodesBad: 'A number from 1 to 64, or empty.',
+    maxEncodesHintBenched: (n: number, most: number) => `Empty: its measured room (${n}). At most ${most}, what the measurement saw it hold.`,
+    maxEncodesBadBenched: (most: number) => `A number from 1 to ${most}, what the measurement saw it hold, or empty.`,
     orderTitle: 'Preference order, for the same picture',
     orderHint: 'By default, first the card that shares the system’s memory and never sleeps, then the one that alone does the least.',
     orderLabel: 'Chain preference order',

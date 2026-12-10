@@ -30,6 +30,19 @@ export type UpdateStatus = {
   last_result: { from: string; to: string; ok: boolean; rolled_back: boolean; error?: string; finished_at: string } | null
   /** The function itself: its switch, its settings (policy, window_start, window_end, url), the hosts it contacts. */
   feature?: ServerFeature
+  /** The apps this server hands out, and their channel (ADR 0063); null where it cannot take any. */
+  apps?: AppUpdate[] | null
+}
+
+/* An app of UpdateStatus.apps: the build served, a newer one on the channel. */
+export type AppUpdate = {
+  platform: 'android-tv' | 'android-mobile'
+  name: string
+  served: { version_code: number; version_name: string; source: 'package' | 'channel' } | null
+  latest: { version_code: number; version_name: string; min_server: string; released_at: string; notes?: string; size_bytes: number } | null
+  state: 'idle' | 'available' | 'needs_server' | 'downloading'
+  /** Technical, in English. */
+  error?: string
 }
 
 /** In the interface's language: the feature's name and settings come from the dictionary. */
@@ -47,19 +60,23 @@ export const updatesResource = resource<[], UpdateStatus>({
 export function useUpdates() {
   const snap = useResource(updatesResource)
   const state = snap.data?.state
+  const taking = !!snap.data?.apps?.some((a) => a.state === 'downloading')
   const { refresh } = snap
   useEffect(() => {
-    const every = state === 'downloading' ? 1200 : state === 'waiting_for_playback' ? 5000 : 0
+    const every = state === 'downloading' || taking ? 1200 : state === 'waiting_for_playback' ? 5000 : 0
     if (!every) return
     const id = setInterval(() => void refresh().catch(() => {}), every)
     return () => clearInterval(id)
-  }, [state, refresh])
+  }, [state, taking, refresh])
   return { ...optional(snap), refresh }
 }
 
 export const updatesApi = {
   check: () => api<UpdateStatus>('/api/v1/admin/updates/check', { method: 'POST' }).then(keep), // i18n-ignore: API path
   apply: (force = false) => api<UpdateStatus>('/api/v1/admin/updates/apply', { method: 'POST', body: { force } }).then(keep), // i18n-ignore: API path
+  /** Takes the newer build of an app from the channel (ADR 0063); the download follows in the status. */
+  takeApp: (platform: AppUpdate['platform']) =>
+    api<UpdateStatus>(`/api/v1/admin/updates/apps/${platform}/take`, { method: 'POST' }).then(keep), // i18n-ignore: API path
   /** Switches them on or off, or changes a setting; the server checks its source at once. */
   configure: (change: FeatureChange) => api<UpdateStatus>('/api/v1/admin/updates', { method: 'PATCH', body: change }).then(keep), // i18n-ignore: API path
 }

@@ -245,6 +245,8 @@ type Service struct {
 	stopped sync.Map
 	hybrid  HybridSwitch
 	policy  PolicyRunner
+	// enqueueBench: Options.EnqueueBench.
+	enqueueBench func(ctx context.Context) (string, error)
 	// policyGen counts the power mode's changes (ApplyPolicy).
 	policyGen atomic.Int64
 	// lowered: the size each session was last noted lowered to (keepup.go).
@@ -281,6 +283,9 @@ type Options struct {
 	// Policy is the power mode's runner (transcoding.Manager; ADR 0062). Nil:
 	// no conversions here.
 	Policy PolicyRunner
+	// EnqueueBench queues the quick bench as a job (transcoding.bench) and
+	// returns its id; the job calls RunBench. Nil: no job queue.
+	EnqueueBench func(ctx context.Context) (string, error)
 }
 
 // NewService returns a playback service.
@@ -295,7 +300,7 @@ func NewService(store Store, media Media, signer *Signer, o Options) *Service {
 		o.Doctor = NewDoctor(nil)
 	}
 	return &Service{adapt: newAdaptor(), doc: o.Doctor, store: store, media: media, signer: signer, runner: o.Runner, subtitles: o.Subtitles, events: o.Events, log: o.Logger, allowExperimental: o.AllowExperimental, readAhead: o.ReadAhead, now: o.Now, voiceBoost: o.VoiceBoost,
-		arrival: o.Arrival, remote: o.Remote, hybrid: o.Hybrid, policy: o.Policy}
+		arrival: o.Arrival, remote: o.Remote, hybrid: o.Hybrid, policy: o.Policy, enqueueBench: o.EnqueueBench}
 }
 
 // Request asks to play an item (PlaybackRequest in the contract).
@@ -1028,7 +1033,11 @@ func (s *Service) ProgressAdvice(ctx context.Context, p identity.Principal, sess
 	if ev.BufferMs != nil {
 		buffer = *ev.BufferMs
 	}
-	advice := s.adapt.observe(adaptKey{p.AccountID, p.DeviceID, r.ItemID}, now, currentRate(r.Plan), r.Plan.MediaBitrate, r.Plan.ClientLimit,
+	limit := r.Plan.ClientLimit
+	if !limitHolds(r.Plan) {
+		limit = 0 // a higher one would give the same plan
+	}
+	advice := s.adapt.observe(adaptKey{p.AccountID, p.DeviceID, r.ItemID}, now, currentRate(r.Plan), r.Plan.MediaBitrate, limit,
 		Observation{Moving: ev.State != "paused", Buffering: ev.State == "buffering", ThroughputBps: ev.ThroughputBps, BufferMs: buffer})
 	if advice != nil {
 		s.log.InfoContext(ctx, "automatic quality: change advised", slog.String("direction", advice.Direction), slog.String("reason", advice.Reason),

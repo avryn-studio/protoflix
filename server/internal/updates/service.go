@@ -100,6 +100,11 @@ type Options struct {
 	Now    func() time.Time
 	// AllowLocal lets the source be on this machine: tests only.
 	AllowLocal bool
+	// ClientsDir is the package's folder of apps (ADR 0063): with it, the server also takes newer
+	// builds of the apps from the channel. "" leaves the apps to the package.
+	ClientsDir string
+	// AppSigners replaces the certificates the apps must be signed with, by platform: tests only.
+	AppSigners map[string]string
 }
 
 // Settings are what the administrator chooses.
@@ -133,6 +138,8 @@ type Status struct {
 	LastCheck  *time.Time `json:"last_check"`
 	LastError  string     `json:"last_error,omitempty"`
 	LastResult *Result    `json:"last_result"`
+	// Apps are the native apps this server hands out, and their channel (ADR 0063).
+	Apps []AppStatus `json:"apps"`
 }
 
 // Release is what the admin screen says of a release.
@@ -164,6 +171,7 @@ type Service struct {
 	asked     time.Time // when the root service was asked
 	wanted    bool      // clicked: apply as soon as it may
 	force     bool      // clicked, and playback may be cut
+	apps      map[string]*appState
 }
 
 // New returns a service.
@@ -237,6 +245,7 @@ func (s *Service) Status() Status {
 	if r, err := ReadResult(s.o.Dir); err == nil {
 		st.LastResult = &r
 	}
+	st.Apps = s.appsStatus()
 	return st
 }
 
@@ -278,7 +287,20 @@ func (s *Service) Check(ctx context.Context) (Status, error) {
 		return s.Status(), ErrInProgress
 	}
 	defer s.op.Unlock()
-	if err := s.check(ctx); err != nil {
+	err := s.check(ctx)
+	if err == ErrDisabled && s.Unavailable() != "" {
+		// The apps may still come from the channel when the server cannot update itself.
+		s.mu.Lock()
+		on := s.settings.Enabled
+		s.lastCheck = s.o.Now()
+		s.mu.Unlock()
+		if on && s.appsUsable() {
+			err = nil
+		}
+	}
+	s.checkApps(ctx)
+	s.nudge() // the apps due are taken by the loop
+	if err != nil {
 		return s.Status(), err
 	}
 	return s.Status(), nil
@@ -345,34 +367,47 @@ func (s *Service) fetchManifest(ctx context.Context, url string) (raw, sig, list
 	if g.Status != http.StatusOK {
 		return nil, nil, nil, m, fmt.Errorf("signature: HTTP %d", g.Status)
 	}
+	keys, list, err := s.resolveKeys(ctx, hc, url)
+	if err != nil {
+		return nil, nil, nil, m, err
+	}
+	if m, err = Verify(r.Body, g.Body, keys); err != nil {
+		return nil, nil, nil, m, err
+	}
+	return r.Body, g.Body, list, m, nil
+}
+
+// releaseKeys are the keys a manifest of the source at url may be signed with.
+func (s *Service) releaseKeys(ctx context.Context, hc *outbound.Client, url string) ([]ed25519.PublicKey, error) {
+	keys, _, err := s.resolveKeys(ctx, hc, url)
+	return keys, err
+}
+
+func (s *Service) resolveKeys(ctx context.Context, hc *outbound.Client, url string) (keys []ed25519.PublicKey, list []byte, err error) {
 	// The list of release keys, when the root key is known: a source without
 	// one leaves the keys of this build.
 	if len(s.o.Root) != 0 {
-		k, err := hc.Get(ctx, keysURL(url), nc)
+		k, err := hc.Get(ctx, keysURL(url), http.Header{"Cache-Control": {"no-cache"}})
 		if err != nil {
-			return nil, nil, nil, m, err
+			return nil, nil, err
 		}
 		switch k.Status {
 		case http.StatusOK:
 			list = k.Body
 		case http.StatusNotFound:
 		default:
-			return nil, nil, nil, m, fmt.Errorf("keys: HTTP %d", k.Status)
+			return nil, nil, fmt.Errorf("keys: HTTP %d", k.Status)
 		}
 	}
 	t := s.trust()
 	before := t.seen()
-	keys, err := t.Resolve(list)
-	if err != nil {
-		return nil, nil, nil, m, err
+	if keys, err = t.Resolve(list); err != nil {
+		return nil, nil, err
 	}
 	if t.seen() > before {
 		s.passKeys(ctx, list)
 	}
-	if m, err = Verify(r.Body, g.Body, keys); err != nil {
-		return nil, nil, nil, m, err
-	}
-	return r.Body, g.Body, list, m, nil
+	return keys, list, nil
 }
 
 // passKeys hands a newer list of release keys to the root service, without an update: it keeps its own
@@ -446,11 +481,23 @@ func (s *Service) tick(ctx context.Context) {
 	c := s.settings
 	due := s.lastCheck.IsZero() || s.o.Now().Sub(s.lastCheck) >= checkEvery
 	s.mu.Unlock()
-	if !c.Enabled || s.Unavailable() != "" {
+	if !c.Enabled {
 		return
 	}
 	if due {
-		_ = s.check(ctx) // said in the status
+		if s.Unavailable() == "" {
+			_ = s.check(ctx) // said in the status
+		} else {
+			s.mu.Lock()
+			s.lastCheck = s.o.Now()
+			s.mu.Unlock()
+		}
+		// The apps (ADR 0063) come from the channel even where the server cannot update itself.
+		s.checkApps(ctx)
+	}
+	s.takeApps(ctx)
+	if s.Unavailable() != "" {
+		return
 	}
 	s.mu.Lock()
 	wanted := s.wanted || s.autoDue()

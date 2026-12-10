@@ -3,7 +3,6 @@ package httpapi
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -13,31 +12,21 @@ import (
 	"sync"
 	"time"
 
+	"protoflix/server/internal/clientapps"
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/apierror"
 )
 
-// The native clients this server carries in its package, next to the web
-// interface: a client learns which version is here and fetches it from its
-// own server, never from elsewhere, so it is never out of step with the API
-// it talks to. Android TV (ADR 0023) and the phone app (ADR 0033); the stores
-// may come later.
+// The native clients this server hands out: the build its package carries, next to the web
+// interface, or a newer one it took from the project's channel since (ADR 0063). A client learns
+// which version is here and fetches it from its own server, never from elsewhere: a build that
+// asks for a newer server is never taken. Android TV (ADR 0023) and the phone app (ADR 0033).
 
+// The TV app's files in the package's folder (tests).
 const (
 	androidTVApk  = "android-tv.apk"
 	androidTVMeta = "android-tv.json" // the build's own output-metadata.json, as Gradle writes it
 )
-
-// carried is one app of the package: its file, its build's metadata, and how
-// it is named to people.
-type carried struct {
-	apk, meta, name string
-}
-
-var carriedApps = map[string]carried{
-	"android-tv":     {androidTVApk, androidTVMeta, "Android TV"},
-	"android-mobile": {"android-mobile.apk", "android-mobile.json", "Android"},
-}
 
 // ClientBuild is a client the server can hand out.
 type ClientBuild struct {
@@ -52,6 +41,8 @@ type ClientBuild struct {
 type clientsAPI struct {
 	*authAPI
 	dir string
+	// taken holds the builds taken from the channel, "" for none.
+	taken string
 
 	mu     sync.Mutex
 	cached map[string]cachedBuild
@@ -59,6 +50,7 @@ type clientsAPI struct {
 
 type cachedBuild struct {
 	build *ClientBuild
+	apk   string
 	stamp time.Time
 }
 
@@ -75,54 +67,38 @@ var errNoClient = errors.New("no such app in this server's package")
 // androidTV is the TV app's build (see describe).
 func (a *clientsAPI) androidTV() (*ClientBuild, error) { return a.describe("android-tv") }
 
-// describe reads a build's metadata and fingerprints the file, once per
-// file: a new package replaces both, and the next call sees it.
+// describe reads the served build's metadata and fingerprints its file, once per file: a new
+// package or a taken build replaces it, and the next call sees it.
 func (a *clientsAPI) describe(platform string) (*ClientBuild, error) {
-	app, ok := carriedApps[platform]
-	if !ok {
-		return nil, errNoClient
-	}
-	root, err := os.OpenRoot(a.dir)
+	b, _, err := a.served(platform)
+	return b, err
+}
+
+func (a *clientsAPI) served(platform string) (*ClientBuild, string, error) {
+	l, err := clientapps.Served(a.dir, a.taken, platform)
 	if err != nil {
-		return nil, errNoClient
-	}
-	defer root.Close()
-	st, err := root.Stat(app.apk)
-	if err != nil || !st.Mode().IsRegular() {
-		return nil, errNoClient
+		return nil, "", errNoClient
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if c, ok := a.cached[platform]; ok && c.build.SizeBytes == st.Size() && c.stamp.Equal(st.ModTime()) {
-		return c.build, nil
+	if c, ok := a.cached[platform]; ok && c.apk == l.APK && c.build.SizeBytes == l.Size && c.stamp.Equal(l.ModTime) &&
+		c.build.VersionCode == l.VersionCode {
+		return c.build, l.APK, nil
 	}
-	raw, err := root.ReadFile(app.meta)
+	f, err := os.Open(l.APK)
 	if err != nil {
-		return nil, errNoClient
-	}
-	var meta struct {
-		Elements []struct {
-			VersionCode int64  `json:"versionCode"`
-			VersionName string `json:"versionName"`
-		} `json:"elements"`
-	}
-	if err := json.Unmarshal(raw, &meta); err != nil || len(meta.Elements) == 0 || meta.Elements[0].VersionCode <= 0 {
-		return nil, errNoClient
-	}
-	f, err := root.Open(app.apk)
-	if err != nil {
-		return nil, errNoClient
+		return nil, "", errNoClient
 	}
 	defer f.Close()
 	h := sha256.New()
 	n, err := io.Copy(h, f)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	b := &ClientBuild{
 		Platform:    platform,
-		VersionCode: meta.Elements[0].VersionCode,
-		VersionName: meta.Elements[0].VersionName,
+		VersionCode: l.VersionCode,
+		VersionName: l.VersionName,
 		SizeBytes:   n,
 		SHA256:      hex.EncodeToString(h.Sum(nil)),
 		URL:         "/api/v1/clients/" + platform + "/apk",
@@ -130,8 +106,8 @@ func (a *clientsAPI) describe(platform string) (*ClientBuild, error) {
 	if a.cached == nil {
 		a.cached = map[string]cachedBuild{}
 	}
-	a.cached[platform] = cachedBuild{b, st.ModTime()}
-	return b, nil
+	a.cached[platform] = cachedBuild{b, l.APK, l.ModTime}
+	return b, l.APK, nil
 }
 
 func (a *clientsAPI) handleAndroidTV(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -155,17 +131,12 @@ func (a *clientsAPI) handleInfo(platform string) func(http.ResponseWriter, *http
 
 func (a *clientsAPI) handleApk(platform string) func(http.ResponseWriter, *http.Request, identity.Principal) {
 	return func(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
-		if _, err := a.describe(platform); err != nil {
+		_, path, err := a.served(platform)
+		if err != nil {
 			a.noClient(w, r, platform, err)
 			return
 		}
-		root, err := os.OpenRoot(a.dir)
-		if err != nil {
-			a.noClient(w, r, platform, errNoClient)
-			return
-		}
-		defer root.Close()
-		f, err := root.Open(carriedApps[platform].apk)
+		f, err := os.Open(path)
 		if err != nil {
 			a.noClient(w, r, platform, errNoClient)
 			return
@@ -184,7 +155,7 @@ func (a *clientsAPI) handleApk(platform string) func(http.ResponseWriter, *http.
 }
 
 func (a *clientsAPI) noClient(w http.ResponseWriter, r *http.Request, platform string, err error) {
-	name := carriedApps[platform].name
+	name := clientapps.Apps[platform].Name
 	if errors.Is(err, errNoClient) || errors.Is(err, fs.ErrNotExist) {
 		writeProblem(w, r, apierror.New(http.StatusNotFound, apierror.CodeNotFound, "This server carries no "+name+" app"))
 		return

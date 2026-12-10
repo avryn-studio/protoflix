@@ -54,15 +54,35 @@ func samePicture(a, b *VideoEncode) bool {
 		burn(a.BurnSubtitle) == burn(b.BurnSubtitle) && a.Faster == b.Faster
 }
 
+// hybridPoolable: a placed plan decoded on the processor and encoded by a
+// card, that may share the hybrid places (ADR 0062): an encoder's session on
+// its card and a share of the processor.
+func hybridPoolable(s Spec) bool {
+	enc := s.Encode
+	return s.Chain != "" && s.Chain != ChainProcessor && s.Hybrid && s.Follow == nil && enc != nil
+}
+
 // alternatives: for specs[i], the cards' plans among specs giving the same
 // picture, its own first, then in the order of preference; nil when it
-// does not share the places.
+// does not share the places. A hybrid one's are the cards' plans decoded
+// there, its own card's first: stopped ahead, it goes on decoded on a card
+// where there is room, else hybrid again.
 func alternatives(specs []Spec, i int) []chainPlan {
-	if !poolable(specs[i]) {
+	own := specs[i]
+	var out []chainPlan
+	switch {
+	case poolable(own):
+		out = []chainPlan{{chain: own.Chain, enc: *own.Encode, load: own.Load, mem: own.Memory}}
+	case hybridPoolable(own):
+		for _, s := range specs {
+			if s.Chain == own.Chain && poolable(s) && samePicture(own.Encode, s.Encode) {
+				out = []chainPlan{{chain: s.Chain, enc: *s.Encode, load: s.Load, mem: s.Memory}}
+				break
+			}
+		}
+	default:
 		return nil
 	}
-	own := specs[i]
-	out := []chainPlan{{chain: own.Chain, enc: *own.Encode, load: own.Load, mem: own.Memory}}
 	for _, s := range specs {
 		if !poolable(s) || slices.ContainsFunc(out, func(p chainPlan) bool { return p.chain == s.Chain }) || !samePicture(own.Encode, s.Encode) {
 			continue
@@ -114,8 +134,9 @@ func (m *Manager) onto(spec Spec, p chainPlan) (Spec, bool) {
 
 // onItsChain: a seek's spec, planned for the card the session started on,
 // on the card its conversion went on to, under mu.
+// Decoded where it was too: on the card, or on the processor (hybrid).
 func (m *Manager) onItsChain(prev *entry, spec Spec) Spec {
-	if !prev.encode || prev.chain == spec.Chain || prev.chain == "" || prev.chain == ChainProcessor {
+	if !prev.encode || prev.chain == "" || prev.chain == ChainProcessor || (prev.chain == spec.Chain && prev.hybrid == spec.Hybrid) {
 		return spec
 	}
 	for _, p := range prev.alts {
@@ -123,15 +144,64 @@ func (m *Manager) onItsChain(prev *entry, spec Spec) Spec {
 			s, enc := spec, p.enc // as planned: Start applies the card's hardware
 			s.Encode = &enc
 			s.Chain, s.Load, s.Memory, s.Hybrid = p.chain, p.load, p.mem, false
+			if prev.hybrid {
+				if h, ok := m.hybridOnto(s); ok {
+					return h
+				}
+				return spec
+			}
 			return s
 		}
 	}
 	return spec
 }
 
-// placeShort: a refusal a run lending its place may lift.
-func placeShort(why string) bool {
-	return why == "conversions" || why == "load" || why == "card_memory"
+// placeShort: a refusal a run lending its place may lift; for a hybrid one,
+// the processor's share too.
+func placeShort(why string, hybrid bool) bool {
+	return why == "conversions" || why == "load" || why == "card_memory" || (hybrid && why == "processor_share")
+}
+
+// mayLend: e's place, lent, may make room for spec: on spec's card, or a
+// hybrid's share of the processor for a hybrid one.
+func mayLend(e *entry, spec Spec) bool {
+	return e.chain == spec.Chain || (spec.Hybrid && e.hybrid && e.chain != "" && e.chain != ChainProcessor)
+}
+
+// lendFor finds, under mu, the lightest run far ahead whose place, lent,
+// lets spec in (roomFor, self and prev as there), and claims it; nil: none.
+// The lightest that is not enough goes on, and the next lightest is tried.
+func (m *Manager) lendFor(self, prev *entry, spec Spec) *entry {
+	tried := map[*entry]bool{}
+	for {
+		l := m.lenderWhere(self, func(e *entry) bool { return !tried[e] && mayLend(e, spec) })
+		if l == nil {
+			return nil
+		}
+		if ok, _ := m.roomFor(spec, self, prev); ok {
+			return l
+		}
+		l.unlend()
+		tried[l] = true
+	}
+}
+
+// hybridPoolFull says, under mu, whether a new hybrid playback with every
+// chain would make more than parkedShare times the processor's share of
+// them, working or stopped ahead, or come before a stopped one waiting for
+// a place again (as poolFull for the cards' places).
+func (m *Manager) hybridPoolFull() bool {
+	n := 0
+	for _, e := range m.sessions {
+		if !e.encode || !e.hybrid || e.cpu || e.chain == "" || e.chain == ChainProcessor || e.ended() {
+			continue
+		}
+		if e.released && e.due {
+			return true
+		}
+		n++
+	}
+	return float64(n) >= parkedShare*float64(processorShare())
 }
 
 // poolFull says, under mu, whether a new playback sharing the cards' places
@@ -179,7 +249,8 @@ func (m *Manager) poolFull(spec Spec, alts []chainPlan) bool {
 		}
 		w := weight(e.chain, e.load)
 		used += w
-		if len(can) == 1 {
+		if _, hybrid := m.hybridOnto(e.spec); len(can) == 1 && !hybrid {
+			// One that may go on hybrid on its card is not held to its decoder.
 			pinned[can[0]] += w
 		}
 	}
@@ -212,7 +283,7 @@ var (
 // noteSpeedLocked samples, under mu, the speed of e's run if its card is
 // full, for the card's share.
 func (m *Manager) noteSpeedLocked(e *entry, run Run) {
-	if !e.releasable || e.released || e.chain == "" || e.chain == ChainProcessor || time.Since(e.runAt) < speedSettle {
+	if !e.releasable || e.released || e.hybrid || e.chain == "" || e.chain == ChainProcessor || time.Since(e.runAt) < speedSettle {
 		return
 	}
 	sp := run.Speed()
@@ -258,38 +329,72 @@ func (m *Manager) shareLocked(chain string) float64 {
 	return parkedShare
 }
 
-// reclaimSpot finds, under mu, where a stopped conversion goes on: its own
-// card, then the others giving the same picture, with a place free; else
-// one lent there. The spec is its next run's, the lender claimed.
+// reclaimSpot finds, under mu, where a stopped conversion goes on: decoded
+// on its own card, then on the others giving the same picture, with a place
+// free; then decoded on the processor and encoded by one of those cards
+// (hybrid, ADR 0062), with a session and the processor's share free; else
+// a place lent for one of these, the lightest run lending first. The spec
+// is its next run's, the lender claimed.
 func (m *Manager) reclaimSpot(e *entry) (Spec, *entry, bool) {
-	specs := []Spec{e.spec}
+	var cards []Spec
+	if !e.spec.Hybrid {
+		cards = append(cards, e.spec)
+	}
 	for _, p := range e.alts {
-		if p.chain == e.chain {
+		if p.chain == e.chain && !e.spec.Hybrid {
 			continue
 		}
 		if s, ok := m.onto(e.spec, p); ok {
-			specs = append(specs, s)
+			cards = append(cards, s)
 		}
 	}
+	var hybrids []Spec
+	if e.spec.Hybrid {
+		hybrids = append(hybrids, e.spec)
+	}
+	for _, s := range cards {
+		if h, ok := m.hybridOnto(s); ok && !slices.ContainsFunc(hybrids, func(o Spec) bool { return o.Chain == h.Chain }) {
+			hybrids = append(hybrids, h)
+		}
+	}
+	specs := append(cards, hybrids...)
 	for _, s := range specs {
 		if ok, _ := m.roomFor(s, e, nil); ok {
 			return s, nil, true
 		}
 	}
 	for _, s := range specs {
-		if l := m.lender(e, s.Chain); l != nil {
-			if ok, _ := m.roomFor(s, e, nil); ok {
-				return s, l, true
-			}
-			l.unlend()
+		if l := m.lendFor(e, nil, s); l != nil {
+			return s, l, true
 		}
 	}
 	return Spec{}, nil, false
 }
 
-// moveTo puts a stopped conversion, under mu, on the card of its next run.
+// hybridOnto: s, decoded on a card, decoded on the processor instead and
+// encoded by the same card, where playback would place a hybrid one there
+// (playback.place): hybrid conversions on, a card of its own that allows
+// them, decoded there, no subtitle drawn. The picture is the same.
+func (m *Manager) hybridOnto(s Spec) (Spec, bool) {
+	c := m.chainRunNamed(s.Chain)
+	if !m.hybrid.Load() || c == nil || c.Integrated || !c.Hardware.HybridDecode || s.Encode == nil || !s.Encode.HWDecode ||
+		s.Encode.BurnSubtitle != nil || s.Follow != nil {
+		return s, false
+	}
+	h := hybridSpec(s)
+	h.Hybrid = true
+	if c.MemoryBudget > 0 {
+		h.Memory = CardMemory(0, 0, 0, false, c.Hardware.LeanCard)
+	}
+	return h, true
+}
+
+// moveTo puts a stopped conversion, under mu, on the card of its next run,
+// decoded there or on the processor.
 func (m *Manager) moveTo(e *entry, s Spec) {
+	e.hybrid = s.Hybrid
 	if s.Chain == e.chain {
+		e.mem, e.sys = s.Memory, m.systemCost(s)
 		return
 	}
 	e.chain, e.load, e.mem, e.sys = s.Chain, s.Load, s.Memory, m.systemCost(s)

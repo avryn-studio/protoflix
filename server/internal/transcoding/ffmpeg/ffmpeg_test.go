@@ -341,3 +341,24 @@ func TestOldEnginesDoNotReadAhead(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// Copied MPEG-4 Part 2 (XviD, DivX) gets presentation times rebuilt from the
+// stream, which an AVI does not carry, and its packed B-frames unpacked for
+// MP4. Neither when it is converted: the decoder orders its pictures itself.
+func TestArgsOfCopiedMPEG4(t *testing.T) {
+	spec := transcoding.Spec{VideoIndex: 0, VideoCodec: "mpeg4", AudioIndex: 1, AudioCopy: true, Seek: 60 * time.Second}
+	p := strings.Join(prefix(spec), " ")
+	if !strings.Contains(p, "-fflags +genpts") || strings.Index(p, "-fflags") > strings.Index(p, "-ss") {
+		t.Errorf("copied MPEG-4, input options: %s", p)
+	}
+	if s := strings.Join(Args(spec), " "); !strings.Contains(s, "-map 0:0 -c:v copy -bsf:v mpeg4_unpack_bframes") {
+		t.Errorf("copied MPEG-4: %s", s)
+	}
+	spec.Encode = &transcoding.VideoEncode{Height: 352, Bitrate: 1e6}
+	if p, s := strings.Join(prefix(spec), " "), strings.Join(Args(spec), " "); strings.Contains(p, "genpts") || strings.Contains(s, "mpeg4_unpack") {
+		t.Errorf("converted MPEG-4: %s / %s", p, s)
+	}
+	if p, s := strings.Join(prefix(transcoding.Spec{VideoIndex: 0, VideoCodec: "h264"}), " "), strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "h264"}), " "); strings.Contains(p, "genpts") || strings.Contains(s, "-bsf:v") {
+		t.Errorf("copied H.264: %s / %s", p, s)
+	}
+}

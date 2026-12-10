@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"protoflix/server/internal/catalog"
 	ma "protoflix/server/internal/mediaanalysis"
@@ -844,5 +845,82 @@ func TestReachableIsWhatHasArrivedLessAMinute(t *testing.T) {
 	}
 	if got := reachableMs(catalog.Arrival{Total: 1000, Done: 1}, 3600*1000); got != 0 {
 		t.Fatalf("start: %d", got)
+	}
+}
+
+// An XviD converted for its codec, not its rate, under a limit that holds
+// nothing: automatic quality must not advise a higher one, which would give
+// the same plan and only reload the picture. The file's rate counts its MP3,
+// so the rate sent stays under 90 % of it (the Pixel, 2026-12-08: up every
+// 70 s, to the same plan).
+func TestNoClimbWhenTheLimitHoldsNothing(t *testing.T) {
+	hw := transcoding.Hardware{Name: "gs101", Encoder: "h264_v4l2m2m", ToneMap: true, EncodesHEVC: true, EncoderHEVC: "hevc_v4l2m2m",
+		HEVCMaxBitrate: 6e6, MaxHeight: 1080, Decodes: func(s transcoding.Source) bool { return s.Codec == "hevc" }}
+	decl := []VideoDecl{{Codec: "h264", MaxWidth: 1920, MaxHeight: 1080, BitDepths: []int{8}},
+		{Codec: "hevc", MaxWidth: 1920, MaxHeight: 1080, BitDepths: []int{8, 10}}}
+	xvid := ma.Stream{Index: 0, Kind: ma.Video, Codec: "mpeg4", Profile: "Advanced Simple Profile", Width: 624, Height: 352, BitDepth: 8, HDR: ma.SDR, BitRate: 1_080_154}
+	mp3 := ma.Stream{Index: 1, Kind: ma.Audio, Codec: "mp3", Channels: 2, SampleRate: 48000, BitRate: 172_071, Default: true}
+	const file = 1_252_225
+	plan := func(limit int64) Plan {
+		return Decide(Input{Container: "avi", Streams: []ma.Stream{xvid, mp3}, BitRate: file, CanConvert: true, CanEncodeVideo: true, Hardware: hw,
+			AllowExperimental: true, Client: ClientCaps{Profile: "androidtv@1", Video: decl, MaxBitrate: limit}})
+	}
+	p := plan(2e6)
+	if got := currentRate(p); got != 1_080_154 {
+		t.Fatalf("rate sent %d, plan %+v", got, p.Tracks)
+	}
+	if limitHolds(p) {
+		t.Fatalf("a limit of 2 Mb/s said to hold the XviD: %+v", p.Tracks)
+	}
+	// What a higher limit would give: the same.
+	if q := plan(0); !reflect.DeepEqual(q.Tracks, p.Tracks) {
+		t.Fatalf("unlimited differs:\n%+v\n%+v", q.Tracks, p.Tracks)
+	}
+	// Ten minutes of heartbeats, every 10 s, a good link and a full buffer. The
+	// TV opens a new session on each advice, and that session comes back with
+	// a limit again, as on the Pixel: a new session every 60 to 70 s for the
+	// first ten minutes of each Lost S03 AVI (S03E10, 2026-12-09).
+	restarts := func(limit int64) []time.Duration {
+		s := newAdaptSim()
+		start, last := s.now, s.now
+		var gaps []time.Duration
+		for s.now.Sub(start) < 10*time.Minute {
+			s.now = s.now.Add(10 * time.Second)
+			a := s.a.observe(s.k, s.now, currentRate(p), file, limit, Observation{Moving: true, ThroughputBps: 20e6, BufferMs: 60000})
+			if a == nil {
+				continue
+			}
+			if a.Direction != "up" || a.MaxBitrateBps != 0 {
+				t.Fatalf("advised %+v", a)
+			}
+			gaps = append(gaps, s.now.Sub(last))
+			s.now = s.now.Add(time.Second) // the new session, same plan
+			s.a.started(s.k, s.now)
+			last = s.now
+		}
+		return gaps
+	}
+	limit := p.ClientLimit // what session.go passes
+	if !limitHolds(p) {
+		limit = 0
+	}
+	if gaps := restarts(limit); len(gaps) > 0 {
+		t.Fatalf("%d restarts to the same plan: %v", len(gaps), gaps)
+	}
+	// Before: the limit passed as it is, the same numbers restarted every
+	// 60 to 70 s.
+	gaps := restarts(2e6)
+	if len(gaps) < 8 {
+		t.Fatalf("the reproduction no longer reproduces: %v", gaps)
+	}
+	for _, g := range gaps {
+		if g < 60*time.Second || g > 70*time.Second {
+			t.Fatalf("restarts every %v, not 60 to 70 s: %v", g, gaps)
+		}
+	}
+
+	// A limit that does hold it: 1.2 Mb/s lowers the rate, and the climb stays.
+	if h := plan(12e5); !limitHolds(h) || currentRate(h) >= 1_080_154 {
+		t.Errorf("1.2 Mb/s: rate %d, tracks %+v", currentRate(h), h.Tracks)
 	}
 }

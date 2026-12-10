@@ -5349,7 +5349,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * État des mises à jour du serveur et de son interface web — implémenté
+         * État des mises à jour du serveur, de son interface web et des applications qu'il distribue — implémenté
          * @description Administrateurs. Les mises à jour sont une fonction du serveur, pas un module du catalogue : leur
          *     interrupteur et leurs réglages sont dans `feature`, et se changent par `PATCH /admin/updates`. Elles
          *     restent désactivées tant que l'administrateur ne les a pas activées : le serveur ne cherche rien
@@ -5503,6 +5503,54 @@ export interface paths {
                         "application/json": components["schemas"]["UpdateStatus"];
                     };
                 };
+                409: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/updates/apps/{platform}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "android-tv" | "android-mobile";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prend la build plus récente d'une application, connue sur le canal — implémenté
+         * @description ADR 0063. Répond avant la fin : suivre `apps` dans `GET /admin/updates`. Le serveur télécharge l'APK, vérifie
+         *     son empreinte et sa signature (certificat de l'application fixé dans le serveur), puis le sert à la place de
+         *     celui de son paquet ; chaque appareil propose ensuite la mise à jour. En automatique, c'est fait sans clic.
+         *     `update_app_needs_server` (409) : cette build demande une version plus récente du serveur.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    platform: "android-tv" | "android-mobile";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Demande prise en compte */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UpdateStatus"];
+                    };
+                };
+                404: components["responses"]["Problem"];
                 409: components["responses"]["Problem"];
             };
         };
@@ -10484,6 +10532,7 @@ export interface paths {
          * @description Gardés dans la base, appliqués dès la conversion suivante, sans redémarrer ; ce qui tourne finit sur sa chaîne, et ses
          *     sauts y restent. Les noms sont ceux de `chains[].name` ; un nom inconnu est gardé (une carte absente ce jour-là).
          *     Refus 400 : plus de 16 noms par liste, un nom vide ou de plus de 128 caractères, un nombre hors de 1 à 64.
+         *     Refus 422 : `max_encodes` d'une chaîne au-delà de ce que le banc rapide l'a mesurée tenir (`max_places`, ADR 0062).
          */
         put: {
             parameters: {
@@ -10509,6 +10558,7 @@ export interface paths {
                 };
                 400: components["responses"]["Problem"];
                 403: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
             };
         };
         post?: never;
@@ -10530,6 +10580,8 @@ export interface paths {
          * @description Le réglage en vigueur et ce qu'il donne sur cette machine, les trois modes (économie, modéré, maximal) avec leurs
          *     valeurs ici et leur estimation (lectures des deux sources de référence, watts, part du processeur, ce qui les borne),
          *     et les chaînes. `bench_at` nul : rien n'est encore mesuré, les chiffres viennent de la sorte de carte (`measured` faux).
+         *     `bench_running` : le banc rapide tourne ou attend que personne ne regarde ; `bench_due` : un banc est à venir (jamais
+         *     mesuré, ou chaînes, pilotes, FFmpeg ou processeur changés). `max_places` de chaque chaîne borne `max_encodes`.
          *     Les routes `/admin/server/transcoding` et `/admin/transcoding/placement` lisent et changent le même réglage.
          */
         get: {
@@ -10558,7 +10610,8 @@ export interface paths {
          * Change le mode d'énergie (admin, ADR 0062) — implémenté
          * @description `mode` eco, balanced ou max : les valeurs de ce mode sur cette machine, le reste du corps ignoré. `custom` : chaque
          *     champ tel qu'envoyé. Appliqué aux conversions qui commencent ; ce qui tourne finit comme il a commencé. Un changement par
-         *     une ancienne route fait passer en `custom`. Refus 400 : placement hors bornes ; 422 : mode inconnu, avance hors de 2 à 30.
+         *     une ancienne route fait passer en `custom`. Refus 400 : placement hors bornes ; 422 : mode inconnu, avance hors de 2 à 30,
+         *     ou `max_encodes` d'une chaîne au-delà de ce que le banc l'a mesurée tenir (`max_places`).
          */
         put: {
             parameters: {
@@ -10589,6 +10642,51 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/transcoding/bench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relance le banc rapide des conversions (admin, ADR 0062) — implémenté
+         * @description Met en file la tâche `transcoding.bench`, une seule à la fois : celle déjà en file ou en cours est rendue. Le banc mesure
+         *     chaque chaîne avec des échantillons faits par la machine ; une lecture qui commence l'interrompt, il reprend deux minutes
+         *     après la dernière. Son résultat est gardé dans les réglages, et le mode d'énergie en vigueur le prend.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tâche mise en file */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            job_id: components["schemas"]["Id"];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -14863,6 +14961,8 @@ export interface components {
             limits?: ("decoder" | "nvenc_sessions" | "cpu" | "memory" | "vram" | "chains")[];
             /** @description Mesuré par le banc de cette machine ; faux */
             measured: boolean;
+            /** @description Les chaînes dont max_encodes dépasse ce que le banc les a mesurées tenir ; comptées au nombre mesuré */
+            over_measured?: string[];
         };
         TranscodePolicyView: {
             settings: components["schemas"]["TranscodePolicy"];
@@ -14878,6 +14978,10 @@ export interface components {
             hybrid_available: boolean;
             /** Format: date-time */
             bench_at: string | null;
+            /** @description Le banc rapide tourne */
+            bench_running: boolean;
+            /** @description Un banc est à venir : jamais mesuré, ou la machine a changé depuis */
+            bench_due: boolean;
         };
         TranscodePlacementView: {
             saved: boolean;
@@ -14934,6 +15038,8 @@ export interface components {
                 free_system_bytes?: number;
                 awake: boolean;
                 hybrid_decode: boolean;
+                /** @description Le plus de conversions que le banc rapide l'a mesurée tenir ensemble, la borne de max_encodes ; 0 : pas mesurée. */
+                max_places: number;
             }[];
         };
         TranscodeSettings: {
@@ -16616,6 +16722,40 @@ export interface components {
                 /** Format: date-time */
                 finished_at: string;
             } | null;
+            /**
+             * @description Applications que ce serveur distribue, et leur canal (ADR 0063). `null` quand le serveur ne peut pas en
+             *     prendre (pas de dossier d'applications, ou pas de clé de signature). Une build plus ancienne ou égale à celle
+             *     servie n'est jamais montrée.
+             */
+            apps?: {
+                /** @enum {unknown} */
+                platform: "android-tv" | "android-mobile";
+                name: string;
+                /** @description Build que les appareils reçoivent de ce serveur */
+                served: {
+                    version_code: number;
+                    version_name: string;
+                    /**
+                     * @description Venue avec le serveur, ou prise sur le canal depuis
+                     * @enum {unknown}
+                     */
+                    source: "package" | "channel";
+                } | null;
+                /** @description Build plus récente du canal, signature du manifeste vérifiée */
+                latest: {
+                    version_code: number;
+                    version_name: string;
+                    /** @description Version du serveur que cette build demande */
+                    min_server: string;
+                    /** Format: date-time */
+                    released_at: string;
+                    notes?: string;
+                    size_bytes: number;
+                } | null;
+                /** @enum {unknown} */
+                state: "idle" | "available" | "needs_server" | "downloading";
+                error?: string;
+            }[] | null;
         };
         /**
          * @description Bande-annonce. `youtube` : à lire uniquement dans le lecteur officiel (aucun calque,

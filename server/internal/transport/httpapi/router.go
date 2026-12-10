@@ -156,6 +156,9 @@ type Options struct {
 	// ClientsDir holds the native clients the package carries (android-tv.apk
 	// and its build metadata); empty: none to hand out.
 	ClientsDir string
+	// TakenClientsDir holds the newer builds taken from the project's channel
+	// (ADR 0063); empty: none.
+	TakenClientsDir string
 }
 
 // NewHandler returns the root handler with all middleware applied.
@@ -269,7 +272,7 @@ func NewHandler(o Options) http.Handler {
 			(&federationAPI{authAPI: auth, svc: o.Federation, mods: o.Modules}).register(mux)
 		}
 		if o.ClientsDir != "" {
-			(&clientsAPI{authAPI: auth, dir: o.ClientsDir}).register(mux)
+			(&clientsAPI{authAPI: auth, dir: o.ClientsDir, taken: o.TakenClientsDir}).register(mux)
 		}
 	}
 

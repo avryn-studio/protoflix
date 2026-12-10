@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { effectiveOrder, moveInOrder, parseMaxEncodes, withEnabled, withMaxEncodes, type Placement } from './transcodePlacement'
+import { effectiveOrder, mostPlaces, moveInOrder, parseMaxEncodes, withEnabled, withMaxEncodes, type Placement } from './transcodePlacement'
 
 const base: Placement = { all_cards: true, reserve: true, processor: true }
 
@@ -37,5 +37,10 @@ describe('transcode placement', () => {
     expect(parseMaxEncodes('0')).toBeUndefined()
     expect(parseMaxEncodes('65')).toBeUndefined()
     expect(parseMaxEncodes('2.5')).toBeUndefined()
+    // Within what the bench measured the chain holding (ADR 0062).
+    expect(parseMaxEncodes('8', 8)).toBe(8)
+    expect(parseMaxEncodes('9', 8)).toBeUndefined()
+    expect(mostPlaces({ max_places: 0 })).toBe(64)
+    expect(mostPlaces({ max_places: 5 })).toBe(5)
   })
 })

@@ -141,7 +141,7 @@ export type JobState =
   | 'cancelled'
   | 'dead_letter'
 
-export type JobType = 'scan' | 'analysis' | 'metadata' | 'fingerprint' | 'cleanup' | 'artwork' | 'probe' | 'tv' | 'download' | 'offline'
+export type JobType = 'scan' | 'analysis' | 'metadata' | 'fingerprint' | 'cleanup' | 'artwork' | 'probe' | 'tv' | 'download' | 'offline' | 'bench'
 
 export type Job = {
   id: string

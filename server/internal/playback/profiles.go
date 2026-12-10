@@ -158,7 +158,12 @@ var (
 			{Codec: "vp9", Profiles: []string{"profile 0", "profile 2"}, MaxWidth: 7680, MaxHeight: 4320, BitDepths: []int{8, 10}, HDR: []string{"hdr10", "hlg"}, Containers: nativeContainers, Support: ex},
 			{Codec: "av1", Profiles: []string{"main"}, MaxWidth: 7680, MaxHeight: 4320, BitDepths: []int{8, 10}, HDR: []string{"hdr10", "hlg"}, Containers: nativeContainers, Support: ex},
 			{Codec: "mpeg2video", MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}, Containers: []string{"mpegts", "mpeg", "matroska"}, Support: ex},
-			{Codec: "mpeg4", MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}, Containers: []string{"avi", "matroska", "mp4"}, Support: ex},
+			// Not from an AVI: Media3's AviExtractor dates each chunk by its
+			// place in the file, the decoding order, so the B-frames of an XviD
+			// or DivX come out with wrong times (the sound drifted from the
+			// picture on the TV, and its Realtek decoder failed on another such
+			// file, 2026-12-08). Remuxed, FFmpeg restores their times.
+			{Codec: "mpeg4", MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}, Containers: []string{"matroska", "mp4"}, Support: ex},
 			// Media3 reads VC-1 from Matroska only, not from a Blu-ray's transport stream.
 			{Codec: "vc1", MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}, Containers: []string{"matroska"}, Support: ex},
 		},

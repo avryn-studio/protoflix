@@ -324,6 +324,8 @@ const serverModules = {
     maxEncodes: 'Conversions au plus',
     maxEncodesHint: (n: number) => `Vide : sa place mesurée (${n}).`,
     maxEncodesBad: 'Un nombre de 1 à 64, ou vide.',
+    maxEncodesHintBenched: (n: number, most: number) => `Vide : sa place mesurée (${n}). Au plus ${most}, ce que la mesure a vu tenir.`,
+    maxEncodesBadBenched: (most: number) => `Un nombre de 1 à ${most}, ce que la mesure a vu tenir, ou vide.`,
     orderTitle: 'L’ordre de préférence, à image égale',
     orderHint: 'Par défaut, d’abord la carte qui partage la mémoire du système et ne dort pas, puis celle qui seule fait le moins.',
     orderLabel: 'Ordre de préférence des chaînes',

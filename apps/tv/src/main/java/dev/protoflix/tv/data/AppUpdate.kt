@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.ClientBuild
+import dev.protoflix.core.update.InstallSource
 import dev.protoflix.tv.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,7 +39,9 @@ object AppUpdate {
     var step by mutableStateOf<Step>(Step.Idle)
         internal set
 
-    suspend fun check(api: Api) {
+    suspend fun check(api: Api, context: Context) {
+        // Installed by the Play Store, the app is the store's to update (ADR 0063).
+        if (InstallSource.byStore(context)) return
         val build = runCatching { api.androidTvBuild() }.getOrNull() ?: return
         available = build.takeIf { it.version_code > BuildConfig.VERSION_CODE }
     }

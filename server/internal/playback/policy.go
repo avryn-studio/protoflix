@@ -25,6 +25,12 @@ type PolicyRunner interface {
 	Chains() []transcoding.ChainState
 	Estimate(transcoding.Policy) transcoding.Estimate
 	SetBench(*transcoding.Bench)
+	// RunBench measures this machine (ADR 0062 § 4): long, it waits while
+	// someone watches. Fingerprint says what it measured; Benching, that
+	// it is under way.
+	RunBench(ctx context.Context) (*transcoding.Bench, error)
+	Fingerprint() string
+	Benching() bool
 }
 
 // PolicySettings is the setting as the administration reads and sends it.
@@ -67,6 +73,11 @@ type PolicyView struct {
 	// BenchAt: when the quick bench last measured this machine; nil: never,
 	// the figures are estimated from the kind of card.
 	BenchAt *time.Time `json:"bench_at"`
+	// BenchRunning: the bench is under way (measuring, or waiting for no one
+	// to watch). BenchDue: none kept, or the chains, their drivers, FFmpeg or
+	// the processor changed since: a new one is coming.
+	BenchRunning bool `json:"bench_running"`
+	BenchDue     bool `json:"bench_due"`
 }
 
 var (
@@ -209,6 +220,8 @@ func (s *Service) PolicySettings(ctx context.Context, p identity.Principal) (Pol
 		at := bench.At
 		v.BenchAt = &at
 	}
+	v.BenchRunning = s.policy.Benching()
+	v.BenchDue = benchDue(bench, s.policy.Fingerprint())
 	return v, nil
 }
 
@@ -230,6 +243,9 @@ func (s *Service) SetPolicySettings(ctx context.Context, p identity.Principal, s
 		}
 		if next.ReleaseAhead < transcoding.MinReleaseAhead || next.ReleaseAhead > transcoding.MaxReleaseAhead {
 			return PolicyView{}, errBadReleaseAhead
+		}
+		if err := s.withinBench(ctx, next.Placement); err != nil {
+			return PolicyView{}, err
 		}
 	case slices.Contains(transcoding.Modes, set.Mode):
 		bench, err := s.store.TranscodeBench(ctx)

@@ -118,6 +118,28 @@ class PlaybackTest {
         assertTrue("\"codec\":\"truehd\"" in last, "the sound is not blamed: $last")
     }
 
+    /**
+     * A file sent as it is that "ends" at once was not read (an AVI of Lost on the TV, 2026-12-08): the server is asked
+     * to convert it, and the player does not end, so no next episode comes in its place. At its real end, it ends.
+     */
+    @Test
+    fun aFileThatEndsAtOnceIsConvertedInsteadOfEnding() = runTest {
+        val server = Server(DIRECT, TEN_BIT)
+        val player = Player()
+        val p = directPlayback(server, player)
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        player.positionMs = 142
+        player.listener!!.onState(MediaPlayer.State.Ended)
+        runCurrent()
+        assertTrue(p.phase.value !is Playback.Phase.Ended, "not an end: ${p.phase.value}")
+        assertEquals(2, server.bodies.count { "capabilities" in it }, "a second session is asked")
+        player.positionMs = 7_200_000
+        player.listener!!.onState(MediaPlayer.State.Ended)
+        runCurrent()
+        assertTrue(p.phase.value is Playback.Phase.Ended, "the real end: ${p.phase.value}")
+    }
+
     /** The sound's decoder failing takes the sound's codec off, and leaves the picture alone. */
     @Test
     fun aFailingSoundDecoderBlamesTheSound() = runTest {

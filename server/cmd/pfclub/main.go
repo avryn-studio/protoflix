@@ -35,6 +35,9 @@
 //	PFCLUB_WATCH_FFMPEG        the FFmpeg watch's state file, shown on the status page
 //	PFCLUB_COUNTS_LOG          Caddy's logs without addresses, comma-separated, that the
 //	                           anonymous download and install counters read; empty for none
+//	PFCLUB_COUNTS_FILES        where the counted files are, comma-separated "<address>=<folder>"
+//	                           (/stable/=/srv/protoflix-updates/stable/): a download counts only
+//	                           when the whole file left; empty: not checked
 //	PFCLUB_DEV                 "true" for the dev mode, as -dev
 //
 // The dev mode (-dev) needs none of these: its data go to ./pfclub-dev, its key
@@ -103,6 +106,7 @@ type config struct {
 	resolveHosts bool
 	signupClosed bool
 	countsLogs   []string
+	countsFiles  map[string]string
 }
 
 func env(name, def string) string {
@@ -129,6 +133,19 @@ func load(dev bool, stderr io.Writer) (*config, error) {
 			}
 			c.countsLogs = append(c.countsLogs, p)
 		}
+	}
+	for _, kv := range strings.Split(os.Getenv("PFCLUB_COUNTS_FILES"), ",") {
+		if kv = strings.TrimSpace(kv); kv == "" {
+			continue
+		}
+		at, dir, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(at, "/") || !strings.HasSuffix(at, "/") || !filepath.IsAbs(dir) {
+			return nil, fmt.Errorf("PFCLUB_COUNTS_FILES: %q is not « /address/=/absolute/folder »", kv)
+		}
+		if c.countsFiles == nil {
+			c.countsFiles = map[string]string{}
+		}
+		c.countsFiles[at] = dir
 	}
 	switch v := os.Getenv("PFCLUB_SIGNUP"); v {
 	case "", "open":
@@ -263,7 +280,7 @@ func run(args []string, stderr io.Writer, log *slog.Logger) error {
 
 func open(ctx context.Context, c *config, log *slog.Logger) (*club.Service, error) {
 	return club.New(ctx, club.Options{Dir: c.data, SiteURL: c.site, Mailer: c.mailer, Log: log, Key: c.key, SignupClosed: c.signupClosed,
-		CountsLogs: c.countsLogs})
+		CountsLogs: c.countsLogs, CountsFiles: c.countsFiles})
 }
 
 func owner(ctx context.Context, c *config, args []string, stderr io.Writer, log *slog.Logger) error {

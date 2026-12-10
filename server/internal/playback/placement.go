@@ -53,6 +53,9 @@ type ChainView struct {
 	FreeSystemBytes    int64   `json:"free_system_bytes,omitempty"`
 	Awake              bool    `json:"awake"`
 	HybridDecode       bool    `json:"hybrid_decode"`
+	// MaxPlaces: the most conversions the quick bench measured it holding,
+	// the most max_encodes may give it (ADR 0062); 0: not measured.
+	MaxPlaces int `json:"max_places"`
 }
 
 var errBadPlacement = &Error{"bad_request", 400, "placement: at most 16 chains named, of 1 to 128 characters, and 1 to 64 conversions each"}
@@ -100,6 +103,9 @@ func (s *Service) SetPlacementSettings(ctx context.Context, p identity.Principal
 		return PlacementView{}, errBadPlacement
 	}
 	if s.policy != nil {
+		if err := s.withinBench(ctx, set); err != nil {
+			return PlacementView{}, err
+		}
 		// Through the power mode (ADR 0062): a change makes it custom.
 		if err := s.changePolicy(ctx, p, func(pol *transcoding.Policy) {
 			pol.Placement = set
@@ -155,7 +161,7 @@ func (s *Service) placementView(saved bool) PlacementView {
 			Abilities: nonNil(transcoding.Abilities(c.Hardware)), Exclusives: nonNil(c.Exclusives), MaxRuns: c.MaxRuns,
 			MeasuredMaxEncodes: c.Hardware.MaxEncodes, Load: c.Load, Runs: c.Runs, Hybrid: c.Hybrid, MemoryUsedBytes: c.Memory,
 			MemoryBudgetBytes: c.MemoryBudget, SystemMemory: c.SystemMemory, FreeSystemBytes: c.FreeSystem, Awake: c.Awake,
-			HybridDecode: c.Hardware.HybridDecode}
+			HybridDecode: c.Hardware.HybridDecode, MaxPlaces: c.MaxPlaces}
 		if c.Room < 1e300 {
 			r := c.Room
 			cv.Capacity = &r

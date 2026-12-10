@@ -535,3 +535,83 @@ func TestAccountDeletionTakesItsListAlong(t *testing.T) {
 		t.Fatalf("%d rows, %v", n, err)
 	}
 }
+
+// TestContinueAfterAChainOfEpisodes replays an evening on the TV (2026-12-06):
+// the viewer opens S02E17 from the home screen's row, the player goes on by
+// itself to E18, E19, E20, starts E21, and the TV is turned off a few seconds
+// later. Each next episode's session begins before the one before it saves
+// its end. « Reprendre », and the series' own next episode, must name E21 the
+// next day, not E17 where the evening began.
+func TestContinueAfterAChainOfEpisodes(t *testing.T) {
+	e, _ := personalEnv(t)
+	for n := 16; n <= 22; n++ {
+		e.write("Séries", fmt.Sprintf("Lost/Saison 2/Lost S02E%02d.mkv", n), fmt.Sprintf("lost%d", n))
+	}
+	e.sync("Séries")
+	lost := e.byTitle()["Lost"]
+	ep := map[int]id.ID{}
+	for i, x := range e.episodes(lost) {
+		ep[16+i] = x
+	}
+	if len(ep) != 7 {
+		t.Fatalf("episodes: %v", ep)
+	}
+	alice := e.account(identity.AgeNone)
+	// What the player sends: the latest client event wins, as UpsertProgress does.
+	save := func(n int, pos int64, done bool, at int64) {
+		t.Helper()
+		c := 0
+		if done {
+			c = 1
+		}
+		e.sql(`INSERT INTO playback_progress (account_id, item_id, position_ms, duration_ms, completed, client_event_at, updated_at)
+			VALUES (?, ?, ?, 2600000, ?, ?, ?)
+			ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = excluded.position_ms, completed = excluded.completed,
+				client_event_at = excluded.client_event_at, updated_at = excluded.updated_at
+			WHERE excluded.client_event_at >= playback_progress.client_event_at`,
+			alice.AccountID.Bytes(), ep[n].Bytes(), pos, c, at, at)
+	}
+	resume := func() string {
+		t.Helper()
+		got, err := e.svc.Continue(e.ctx, alice, 0)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("« Reprendre »: %+v %v", got, err)
+		}
+		kind := "resume"
+		if got[0].UpNext {
+			kind = "next"
+		}
+		return fmt.Sprintf("%s E%d", kind, *got[0].Item.IndexNumber)
+	}
+	seriesNext := func() id.ID {
+		t.Helper()
+		d, err := e.svc.Get(e.ctx, alice, lost)
+		if err != nil || d.NextEpisodeID == nil {
+			t.Fatalf("series' next episode: %+v %v", d.NextEpisodeID, err)
+		}
+		return decode(t, id.Item, *d.NextEpisodeID)
+	}
+
+	save(16, 2551048, true, 1_000) // the evening before
+	if got := resume(); got != "next E17" {
+		t.Fatalf("before the evening: %s", got)
+	}
+	at := int64(10_000)
+	for n := 17; n <= 20; n++ {
+		save(n, 0, false, at)            // the session starts: nothing seen yet
+		save(n, 600_000, false, at+600)  // saved while it plays
+		save(n+1, 0, false, at+2_550)    // the next one begins over the credits...
+		save(n, 2556000, true, at+2_560) // ...before this one's last save
+		if got, want := resume(), fmt.Sprintf("next E%d", n+1); got != want {
+			t.Fatalf("after E%d: %s, want %s", n, got, want)
+		}
+		at += 2_600
+	}
+	save(21, 1_000, false, at) // E21 plays a second, then the TV goes off
+	if got := resume(); got != "resume E21" {
+		t.Fatalf("the next day: %s", got)
+	}
+	if got := seriesNext(); got != ep[21] {
+		t.Fatalf("the series' next episode: %v, want E21 %v", got, ep[21])
+	}
+}

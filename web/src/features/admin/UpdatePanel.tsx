@@ -10,7 +10,7 @@ import { Capabilities, Field } from './ModuleParts'
 import parts from './ModuleParts.module.css'
 import styles from './UpdatePanel.module.css'
 import { clickError, failedBefore, isMajor, LATE_MS, notesOf, phaseOf, updatesApi, useInstall, useUpdates, windowOf } from './updates'
-import type { Install, Phase, UpdateStatus } from './updates'
+import type { AppUpdate, Install, Phase, UpdateStatus } from './updates'
 
 /*
  * Gestion › Serveur › Mises à jour (ADR 0027). One surface whose look follows
@@ -55,6 +55,7 @@ export function UpdatePanel() {
       {u.state === 'loading' && <p className={styles.wait}>{tu.reading}</p>}
       {u.state === 'failed' && <p className={styles.wait}>{tu.failed}</p>}
       {u.state === 'ok' && <Panel s={u.data} />}
+      {u.state === 'ok' && u.data.enabled && !!u.data.apps?.length && <Apps apps={u.data.apps} />}
     </section>
   )
 }
@@ -536,6 +537,63 @@ function InstallScreen({ i, onClose }: { i: Install; onClose: () => void }) {
         </footer>
       </div>
     </Dialog>
+  )
+}
+
+/* ---------- The apps the server hands out (ADR 0063) ---------- */
+
+/** One line per app: the build devices get from here, and a newer one from the channel. */
+function Apps({ apps }: { apps: AppUpdate[] }) {
+  const ta = t.server.updates.apps
+  return (
+    <div className={styles.apps}>
+      <h3>{ta.title}</h3>
+      <p className={styles.appsHint}>{ta.hint}</p>
+      <ul>
+        {apps.map((a) => (
+          <AppLine key={a.platform} a={a} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function AppLine({ a }: { a: AppUpdate }) {
+  const ta = t.server.updates.apps
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const take = () => {
+    setBusy(true)
+    setError('')
+    updatesApi
+      .takeApp(a.platform)
+      .catch((e: unknown) => setError(clickError(e, t.server.updates.errors)))
+      .finally(() => setBusy(false))
+  }
+  const l = a.latest
+  return (
+    <li className={styles.app}>
+      <div>
+        <b>{a.name}</b>
+        <span className={styles.appServed}>
+          {a.served ? (a.served.source === 'channel' ? ta.servedChannel(a.served.version_name) : ta.servedPackage(a.served.version_name)) : ta.none}
+        </span>
+        {l && a.state === 'needs_server' && <span className={styles.appNote}>{ta.needsServer(l.version_name, l.min_server)}</span>}
+        {l && a.state === 'available' && <span className={styles.appNote}>{ta.available(l.version_name, formatBytes(l.size_bytes))}</span>}
+        {a.state === 'downloading' && <span className={styles.appNote}>{ta.taking(l?.version_name ?? '')}</span>}
+        {a.error && <Technical text={a.error} />}
+        {error && (
+          <span className={styles.error} role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+      {l && a.state === 'available' && (
+        <Button variant="secondary" icon={<CloudDownload size={16} />} busy={busy} onClick={take}>
+          {ta.take(l.version_name)}
+        </Button>
+      )}
+    </li>
   )
 }
 

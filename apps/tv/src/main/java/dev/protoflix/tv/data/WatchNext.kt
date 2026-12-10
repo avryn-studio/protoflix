@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
@@ -41,6 +42,15 @@ private val SAFE_ID = Regex("^[A-Za-z0-9_-]{1,80}$")
 fun deepLinkTo(itemId: String, parentId: String?): String =
     "protoflix://$DEEP_LINK_HOST/${URLEncoder.encode(itemId, "UTF-8")}" + (parentId?.let { "?parent=${URLEncoder.encode(it, "UTF-8")}" } ?: "")
 
+/**
+ * Where a program of the row leads, once the server has said which episode of the series comes next. A program can
+ * be older than what was watched since (the row was last written before an evening of episodes): for a series, the
+ * server's next episode wins over the one the program names. Without an answer, the program's own episode.
+ */
+fun rowTarget(link: Screen.Player, seriesNext: String?): Screen.Player =
+    if (link.parentId != null && seriesNext != null && seriesNext != link.itemId && SAFE_ID.matches(seriesNext)) link.copy(itemId = seriesNext)
+    else link
+
 /** The screen a link asks for. Any app can send one: nothing but a well-formed identifier gets through. */
 fun screenOfDeepLink(link: String?): Screen.Player? {
     if (link == null) return null
@@ -57,6 +67,7 @@ fun screenOfDeepLink(link: String?): Screen.Player? {
 object WatchNext {
     private const val TAG = "ProtoFlix"
     private const val MAX = 10
+    private const val ART_WAIT_MS = 4_000L
     private val lock = Mutex()
     private val programs: Uri get() = TvContract.WatchNextPrograms.CONTENT_URI
 
@@ -98,7 +109,16 @@ object WatchNext {
         val before = known(context)
         val kept = HashSet<String>()
         entries.forEachIndexed { i, e ->
-            val art = saveArt(context, base, e)
+            // A picture that does not come (the TV going to sleep, the server's key not proved again yet) must not
+            // keep the row on what was watched before: the program is written without it.
+            val art = try {
+                withTimeoutOrNull(ART_WAIT_MS) { saveArt(context, base, e) }
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                Log.w(TAG, "watch next picture not saved", x)
+                null
+            }
             if (art != null) kept += art
             val values = valuesOf(context, e, art, System.currentTimeMillis() - i * 60_000L)
             val id = before.remove(e.item.id)

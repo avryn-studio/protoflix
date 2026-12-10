@@ -53,6 +53,7 @@ func (a *updatesAPI) register(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /api/v1/admin/updates/check", a.authed(a.admin(a.handleCheck)))
 	mux.HandleFunc("POST /api/v1/admin/updates/apply", a.authed(a.admin(a.handleApply)))
+	mux.HandleFunc("POST /api/v1/admin/updates/apps/{platform}/take", a.authed(a.admin(a.handleTakeApp)))
 }
 
 func (a *updatesAPI) admin(h func(http.ResponseWriter, *http.Request, identity.Principal)) func(http.ResponseWriter, *http.Request, identity.Principal) {
@@ -112,5 +113,23 @@ func (a *updatesAPI) handleApply(w http.ResponseWriter, r *http.Request, p ident
 		target = st.Latest.Version
 	}
 	_ = a.authAPI.svc.RecordAdminAction(r.Context(), p, "update.requested", "server", map[string]any{"from": st.Current, "to": target, "force": in.Force})
+	a.write(w, r, http.StatusAccepted, st)
+}
+
+// handleTakeApp is the click that takes a newer build of an app from the channel (ADR 0063).
+func (a *updatesAPI) handleTakeApp(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	platform := r.PathValue("platform")
+	st, err := a.svc.TakeApp(platform)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	target := ""
+	for _, app := range st.Apps {
+		if app.Platform == platform && app.Latest != nil {
+			target = app.Latest.VersionName
+		}
+	}
+	_ = a.authAPI.svc.RecordAdminAction(r.Context(), p, "update.app_requested", platform, map[string]any{"to": target})
 	a.write(w, r, http.StatusAccepted, st)
 }

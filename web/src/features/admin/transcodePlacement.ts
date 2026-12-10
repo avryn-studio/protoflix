@@ -39,11 +39,20 @@ export function withMaxEncodes(p: Placement, name: string, max: number | null): 
   return { ...p, max_encodes: next }
 }
 
-/** What the number field holds, read: null when empty, undefined when not a value the server takes (1..64). */
-export function parseMaxEncodes(text: string): number | null | undefined {
+/**
+ * What the number field holds, read: null when empty, undefined when not a
+ * value the server takes: 1 to 64, and no more than the quick bench measured
+ * the chain holding (`most`, ADR 0062).
+ */
+export function parseMaxEncodes(text: string, most = 64): number | null | undefined {
   const s = text.trim()
   if (!s) return null
   if (!/^\d+$/.test(s)) return undefined
   const n = Number(s)
-  return n >= 1 && n <= 64 ? n : undefined
+  return n >= 1 && n <= Math.min(64, most) ? n : undefined
+}
+
+/** The most conversions a chain may be given: what the bench measured, else 64. */
+export function mostPlaces(c: Pick<ChainView, 'max_places'>): number {
+  return c.max_places > 0 ? Math.min(c.max_places, 64) : 64
 }

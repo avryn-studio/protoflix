@@ -189,6 +189,9 @@ fun PlayerScreen(args: Screen.Player) {
             lifecycle.removeObserver(observer)
             view.keepScreenOn = false
             controller.release()
+            // The home screen's row follows each film or episode left, the next one of a chain included: when only the
+            // app's leaving updated it, a TV turned off after an evening of episodes kept the first one (2026-12-06).
+            context.app.syncWatchNext(delayMs = 2_000)
         }
     }
 

@@ -86,6 +86,9 @@ type ChainState struct {
 	Awake bool
 	// FreeSystem: the system's available memory, for SystemMemory (0: unknown).
 	FreeSystem int64
+	// MaxPlaces: the most conversions the bench measured it holding, the
+	// bound of its MaxEncodes (ChainBench.MaxPlaces); 0: not measured.
+	MaxPlaces int
 }
 
 // ChainDetector is an engine that finds every chain, not only the first.

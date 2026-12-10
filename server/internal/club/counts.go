@@ -129,7 +129,7 @@ func (s *Service) readCountsLog(ctx context.Context, p string) error {
 	tally := map[countKey]int{}
 	if head != "" && head != cur {
 		if old := rotatedLog(p, head); old != "" {
-			if err := countFile(old, off, tally); err != nil {
+			if err := countFile(old, off, tally, s.wholeFile); err != nil {
 				return err
 			}
 		}
@@ -140,7 +140,7 @@ func (s *Service) readCountsLog(ctx context.Context, p string) error {
 	} else if st.Size() < off {
 		off = 0 // truncated
 	}
-	n, err := countFrom(f, off, tally)
+	n, err := countFrom(f, off, tally, s.wholeFile)
 	if err != nil {
 		return err
 	}
@@ -191,7 +191,7 @@ func rotatedLog(p, head string) string {
 	return ""
 }
 
-func countFile(p string, off int64, tally map[countKey]int) error {
+func countFile(p string, off int64, tally map[countKey]int, whole func(string, int64) bool) error {
 	f, err := os.Open(p)
 	if err != nil {
 		return err
@@ -200,12 +200,13 @@ func countFile(p string, off int64, tally map[countKey]int) error {
 	if st, err := f.Stat(); err == nil && st.Size() < off {
 		off = 0
 	}
-	_, err = countFrom(f, off, tally)
+	_, err = countFrom(f, off, tally, whole)
 	return err
 }
 
 // countFrom counts the ended lines from off, and says how many bytes it read.
-func countFrom(f io.ReadSeeker, off int64, tally map[countKey]int) (int64, error) {
+// whole says whether a file download sent the whole file.
+func countFrom(f io.ReadSeeker, off int64, tally map[countKey]int, whole func(string, int64) bool) (int64, error) {
 	if _, err := f.Seek(off, io.SeekStart); err != nil {
 		return 0, err
 	}
@@ -223,7 +224,7 @@ func countFrom(f io.ReadSeeker, off int64, tally map[countKey]int) (int64, error
 		if len(line) > countsMaxLine {
 			continue
 		}
-		if k, ok := classify(line); ok {
+		if k, file, size, ok := classifyLine(line); ok && (file == "" || whole(file, size)) {
 			tally[k]++
 		}
 	}
@@ -233,6 +234,7 @@ func countFrom(f io.ReadSeeker, off int64, tally map[countKey]int) (int64, error
 type accessLine struct {
 	TS     float64 `json:"ts"`
 	Status int     `json:"status"`
+	Size   int64   `json:"size"` // the bytes sent
 	// UA: added by « log_append ua {http.request.header.User-Agent} », the
 	// headers themselves being deleted.
 	UA      string `json:"ua"`
@@ -254,9 +256,16 @@ var (
 // classify says what a line counts for, if anything: a successful download of
 // one of our files, a pull of the image by its tag, or a server's daily check.
 func classify(b []byte) (countKey, bool) {
+	k, _, _, ok := classifyLine(b)
+	return k, ok
+}
+
+// classifyLine is classify, and for a file download its address and the
+// bytes sent, for the check that the whole file left (wholeFile).
+func classifyLine(b []byte) (k countKey, file string, size int64, ok bool) {
 	var l accessLine
 	if json.Unmarshal(b, &l) != nil || l.TS <= 0 {
-		return countKey{}, false
+		return countKey{}, "", 0, false
 	}
 	sec, frac := int64(l.TS), l.TS-float64(int64(l.TS))
 	day := time.Unix(sec, int64(frac*1e9)).UTC().Format(time.DateOnly)
@@ -265,57 +274,121 @@ func classify(b []byte) (countKey, bool) {
 		p = u
 	}
 	if strings.Contains(p, "..") {
-		return countKey{}, false
+		return countKey{}, "", 0, false
 	}
 	ok2xx := l.Status >= 200 && l.Status < 300
 	get := l.Request.Method == http.MethodGet
-	key := func(kind, item string) (countKey, bool) { return countKey{day, kind, item}, true }
+	key := func(kind, item string) (countKey, string, int64, bool) { return countKey{day, kind, item}, "", 0, true }
+	fileKey := func(kind, item string) (countKey, string, int64, bool) {
+		return countKey{day, kind, item}, p, l.Size, true
+	}
 
-	// A server with updates on asks for the manifest once a day (internal/updates).
+	ua := l.UA
+	if ua == "" && len(l.Request.Headers["User-Agent"]) > 0 {
+		ua = l.Request.Headers["User-Agent"][0]
+	}
+	// A server with updates on asks for the manifest once a day
+	// (internal/updates), as « ProtoFlix/<version> ». Anyone else reading it,
+	// curl during a release, a browser, a robot, is not a server: not counted.
 	if p == "/stable/latest.json" {
 		if !get || !(ok2xx || l.Status == http.StatusNotModified) {
-			return countKey{}, false
-		}
-		ua := l.UA
-		if ua == "" && len(l.Request.Headers["User-Agent"]) > 0 {
-			ua = l.Request.Headers["User-Agent"][0]
+			return countKey{}, "", 0, false
 		}
 		v, found := strings.CutPrefix(ua, "ProtoFlix/")
 		v, _, _ = strings.Cut(v, " ")
 		if !found || !pfVersion.MatchString(v) {
-			v = "other"
+			return countKey{}, "", 0, false
 		}
 		return key(KindInstall, v)
 	}
 	// The image: a pull resolves its tag once, by HEAD (containerd, Docker 23
 	// and later) or by GET (older clients), then fetches the rest by digest.
 	// Counting the tag's manifest, either way, counts each pull once; the
-	// blobs and the manifests read by digest are not counted.
+	// blobs and the manifests read by digest are not counted. Only a container
+	// client pulls: a manifest read by curl is a check, not an installation.
 	if ref, found := strings.CutPrefix(p, "/v2/protoflix/manifests/"); found {
-		if !ok2xx || (!get && l.Request.Method != http.MethodHead) || strings.HasPrefix(ref, "sha256") || !dockerTag.MatchString(ref) {
-			return countKey{}, false
+		if !ok2xx || (!get && l.Request.Method != http.MethodHead) || strings.HasPrefix(ref, "sha256") || !dockerTag.MatchString(ref) || !containerClient(ua) {
+			return countKey{}, "", 0, false
 		}
 		return key(KindDocker, ref)
 	}
-	// Files: a GET answered 200 or 206, once per request; HEAD is not a download.
-	if !get || !ok2xx {
-		return countKey{}, false
+	// Files: a whole GET (200), once per request. HEAD is not a download, and a
+	// 206 is a piece of one (a resumed or parallel download, a reader's probe):
+	// counting pieces counted one download several times, or a 100-byte probe
+	// as a download. The project's own checks say who they are and are left out,
+	// and so are the robots that say so (a crawler fetches every link it finds).
+	if !get || l.Status != http.StatusOK || ownCheck(ua) || robot(ua) {
+		return countKey{}, "", 0, false
 	}
 	base := path.Base(p)
 	switch {
 	case strings.HasPrefix(p, "/stable/"):
 		if m := debName.FindStringSubmatch(base); m != nil {
-			return key(KindDeb, m[1]+" "+m[2])
+			return fileKey(KindDeb, m[1]+" "+m[2])
 		}
 		if m := archiveName.FindStringSubmatch(base); m != nil {
-			return key(KindArchive, m[1]+" "+m[2])
+			return fileKey(KindArchive, m[1]+" "+m[2])
 		}
 	case strings.HasPrefix(p, "/fichiers/applications/"):
 		if m := apkName.FindStringSubmatch(base); m != nil {
-			return key(KindAPK, m[1]+" "+m[2])
+			return fileKey(KindAPK, m[1]+" "+m[2])
 		}
 	}
-	return countKey{}, false
+	return countKey{}, "", 0, false
+}
+
+// containerClient says whether a user agent is one of the clients that pull
+// images: Docker and Moby, containerd (and nerdctl), BuildKit, and Podman,
+// Skopeo or CRI-O through containers/image.
+func containerClient(ua string) bool {
+	ua = strings.ToLower(ua)
+	for _, p := range []string{"docker/", "moby/", "containerd/", "buildkit/", "containers/", "podman/", "skopeo/", "cri-o/"} {
+		if strings.HasPrefix(ua, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// robot says whether a user agent says it is a robot: crawlers (ClaudeBot,
+// Googlebot, bingbot…), link and uptime monitors, preview fetchers, and curl:
+// every check of a release by the project uses it (a person installing reads
+// the guide in a browser, or uses wget).
+func robot(ua string) bool {
+	ua = strings.ToLower(ua)
+	for _, w := range []string{"bot", "crawl", "spider", "slurp", "monitor", "preview", "headless", "facebookexternalhit", "python-requests", "go-http-client", "scrapy", "curl/"} {
+		if strings.Contains(ua, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// wholeFile says whether a download sent the whole file: its bytes sent are
+// the file's size on disk. A download stopped on the way (a robot that reads
+// the first megabyte, a person who gave up) does not count. Without the
+// folders (CountsFiles), or for a file no longer there, the download counts.
+func (s *Service) wholeFile(at string, sent int64) bool {
+	for prefix, dir := range s.o.CountsFiles {
+		rest, ok := strings.CutPrefix(at, prefix)
+		if !ok || rest == "" || strings.Contains(rest, "..") {
+			continue
+		}
+		st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rest)))
+		if err != nil || !st.Mode().IsRegular() {
+			return true
+		}
+		return sent >= st.Size()
+	}
+	return true
+}
+
+// ownCheck says whether a request comes from one of the project's own checks
+// (the site's link check, a release check): they name themselves
+// « protoflix-…-check » in their user agent.
+func ownCheck(ua string) bool {
+	ua = strings.ToLower(ua)
+	return strings.Contains(ua, "protoflix-") && strings.Contains(ua, "-check")
 }
 
 // ----- what the team sees -----
