@@ -5,8 +5,8 @@ import { t } from '../../i18n'
 import styles from './Downloads.module.css'
 import { identify, magnetName, sourceName } from './identify'
 import type { Match } from './identify'
-import { inspect } from './inspect'
-import type { Inspection } from './inspect'
+import { hostOf, inspect } from './inspect'
+import type { Host, Inspection } from './inspect'
 import { destIcon, detect, displayTitle, kindMeta, size } from './model'
 import type { Kind } from './model'
 import { MediaArt, Recognition } from './visuals'
@@ -34,6 +34,8 @@ type Props = {
   torrents: boolean
   seeding: boolean
   debrid: { connected: boolean; torrents: boolean; hosters: boolean }
+  /** Mega-Debrid's hosts and their states, when known. */
+  hosts: Host[] | null
   destinations: Destination[]
   dragging: boolean
   /** A link or a .torrent file dropped on the page (k changes with each drop). */
@@ -43,7 +45,7 @@ type Props = {
   onAdd: (d: NewDownload) => Promise<boolean>
 }
 
-export function AddForm({ live, isAdmin, torrents, seeding, debrid, destinations, dragging, dropped, error, onAdd }: Props) {
+export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, destinations, dragging, dropped, error, onAdd }: Props) {
   const [link, setLink] = useState('')
   const [file, setFile] = useState<string | null>(null)
   const [dest, setDest] = useState('private')
@@ -85,6 +87,9 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, destinations
   // What the download will be called, read before anything is fetched.
   const candidate = file ?? (kind === 'magnet' ? magnetName(link) : result && 'name' in result ? result.name : '')
   const preview = candidate ? identify(candidate, pick?.name === candidate ? pick.key : undefined) : null
+  // On a server: a pasted link whose host Mega-Debrid does not serve now goes direct, said before adding.
+  const downHost = live && kind === 'url' && hostersOk ? hostOf(link, hosts ?? []) : undefined
+  const hostDownNow = downHost?.status === 'down' ? downHost : undefined
   const destId = destinations.some((d) => d.id === dest) ? dest : (destinations[0]?.id ?? '')
 
   const submit = async () => {
@@ -235,6 +240,7 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, destinations
                 : tx.torrentsOff}
             </span>
           )}
+          {hostDownNow && <span className={styles.warn}>{tx.hostDownNow(hostDownNow.name)}</span>}
           {live && kind === 'url' && !error && <span className={styles.hintLine}>{tx.serverChecks}</span>}
           {!torrentBlocked && isTorrent && live && !viaDebrid && <span className={styles.hintLine}>{tx.viaClient}</span>}
           {!torrentBlocked && isTorrent && !(live && !viaDebrid) && (

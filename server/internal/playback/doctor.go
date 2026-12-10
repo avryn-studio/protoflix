@@ -405,6 +405,8 @@ func reasonFinding(r Reason, slowServer bool) (Finding, bool) {
 		f.Cause, f.Fix = "client", "device_cannot_read"
 	case "video_interlaced":
 		f.Cause = "file"
+	case "video_refused_by_device":
+		f.Cause = "client"
 	case "hdr_tone_mapped", "hdr_tonemap_unavailable":
 		f.Cause = "client"
 	case "bitrate_exceeds_limit", "user_requested_quality":

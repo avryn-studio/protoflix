@@ -30,11 +30,11 @@ const (
 const probeSourcesEvery = 2 * time.Minute
 
 // Retention of finished jobs: successes and cancellations are kept a week
-// for the admin history, failures a month so they can be investigated.
+// for the admin history; failures as long as the administrator chose, a month
+// by default, so they can be investigated (jobs.KeepFailedDays).
 const (
-	keepDoneJobs   = 7 * 24 * time.Hour
-	keepFailedJobs = 30 * 24 * time.Hour
-	reapEvery      = 15 * time.Second
+	keepDoneJobs = 7 * 24 * time.Hour
+	reapEvery    = 15 * time.Second
 )
 
 // maintenanceHandlers are local-only: they need the coordinator's database.
@@ -45,7 +45,11 @@ func maintenanceHandlers(q *jobs.Queue, db *sqlitedb.DB) []jobs.HandlerSpec {
 		Timeout:   10 * time.Minute,
 		Handler: func(ctx context.Context, l jobs.Lease, _ jobs.Progress) (json.RawMessage, error) {
 			now := time.Now()
-			n, err := q.Purge(ctx, now.Add(-keepDoneJobs), now.Add(-keepFailedJobs))
+			keepFailed, err := q.KeepFailed(ctx)
+			if err != nil {
+				return nil, err
+			}
+			n, err := q.Purge(ctx, now.Add(-keepDoneJobs), now.Add(-keepFailed))
 			if err != nil {
 				return nil, err
 			}
@@ -269,7 +273,7 @@ func scanHandlers(libs *library.Service, sc *scanner.Scanner, q *jobs.Queue, ana
 }
 
 // jobAnalyse analyses the pending files of one source with ffprobe.
-const jobAnalyse = "media.analyze"
+const jobAnalyse = mediaanalysis.JobType
 
 type analysePayload struct {
 	SourceID string `json:"source_id"`
@@ -335,22 +339,27 @@ func analysisHandlers(libs *library.Service, an *mediaanalysis.Analyzer, pending
 			if err != nil {
 				return nil, err
 			}
-			if c.Analysed > 0 {
-				libs.CatalogChanged(src.LibraryID) // badges, durations
-			}
-			if lib, _, err := libs.LibraryOf(ctx, src.ID); err == nil {
-				if lib.Kind == library.Music || lib.Kind == library.Private {
-					_, _ = enqueueIdentify(ctx, q, src) // tracks were waiting for their tags
-				}
-				if previews && lib.PreviewsEnabled && lib.Kind != library.Music {
-					_ = enqueuePreviews(ctx, q, src) // what is settled costs nothing
-				}
-				if previews && lib.Kind == library.Series {
-					_ = enqueueMarkers(ctx, q, lib) // nor does a season already compared
-				}
-			}
+			afterAnalysis(ctx, libs, q, src, c, previews)
 			return json.Marshal(c)
 		}}}
+}
+
+// afterAnalysis is what follows an analysis, here or on a remote worker.
+func afterAnalysis(ctx context.Context, libs *library.Service, q *jobs.Queue, src library.Source, c mediaanalysis.Counters, previews bool) {
+	if c.Analysed > 0 {
+		libs.CatalogChanged(src.LibraryID) // badges, durations
+	}
+	if lib, _, err := libs.LibraryOf(ctx, src.ID); err == nil {
+		if lib.Kind == library.Music || lib.Kind == library.Private {
+			_, _ = enqueueIdentify(ctx, q, src) // tracks were waiting for their tags
+		}
+		if previews && lib.PreviewsEnabled && lib.Kind != library.Music {
+			_ = enqueuePreviews(ctx, q, src) // what is settled costs nothing
+		}
+		if previews && lib.Kind == library.Series {
+			_ = enqueueMarkers(ctx, q, lib) // nor does a season already compared
+		}
+	}
 }
 
 // sourceSubject lets clients link a source job to its library.

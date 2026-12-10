@@ -275,7 +275,7 @@ function Group({ g, onReport, open: opened }: { g: ErrorGroup; onReport: (id: st
         <Button size="sm" variant="secondary" icon={<FileText size={15} aria-hidden="true" />} onClick={() => onReport(g.id)}>
           {te.viewReport}
         </Button>
-        <button type="button" className={styles.toggle} aria-expanded={open} aria-controls={body} onClick={() => setOpen(!open)} aria-label={te.latest}>
+        <button type="button" className={styles.toggle} aria-expanded={open} aria-controls={open ? body : undefined} onClick={() => setOpen(!open)} aria-label={te.latest}>
           <ChevronDown size={18} aria-hidden="true" />
         </button>
       </div>

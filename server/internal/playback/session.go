@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -167,6 +168,13 @@ type Store interface {
 	EndOrphanRuns(ctx context.Context, now time.Time) (int, error)
 	// Live lists the sessions active since idleBefore, the latest first.
 	Live(ctx context.Context, idleBefore time.Time, limit int) ([]LiveRecord, error)
+	// AddRefusal keeps what a device never showed (ADR 0065), counting it
+	// again when already known; Refusals returns a device's, AllRefusals
+	// every device's, ClearRefusals forgets a device's.
+	AddRefusal(ctx context.Context, deviceID id.ID, r Refusal) error
+	Refusals(ctx context.Context, deviceID id.ID) ([]Refusal, error)
+	AllRefusals(ctx context.Context) ([]DeviceRefusals, error)
+	ClearRefusals(ctx context.Context, deviceID id.ID) error
 }
 
 // Runner runs conversions (transcoding.Manager); nil without ffmpeg.
@@ -189,6 +197,12 @@ type PositionReporter interface {
 // nil without ffmpeg.
 type SubtitleReader interface {
 	Read(ctx context.Context, src transcoding.SubtitleSource) (transcoding.SubtitleData, error)
+}
+
+// StyledReader readies a styled subtitle (ASS/SSA) to burn in: its script and
+// its file's fonts (transcoding.SubtitleCache.Styled).
+type StyledReader interface {
+	Styled(ctx context.Context, src transcoding.SubtitleSource, fonts []int) (transcoding.StyledSubtitle, error)
 }
 
 // Media picks what to play (catalog.Service.Playable).
@@ -234,6 +248,7 @@ type Service struct {
 	log               *slog.Logger
 	allowExperimental bool
 	voiceBoost        func(context.Context, identity.Principal) bool
+	styledAsText      func(context.Context, identity.Principal) bool
 	arrival           func(context.Context, id.ID) (catalog.Arrival, bool, error)
 	readAhead         *readahead.Manager
 	now               func() time.Time
@@ -272,6 +287,9 @@ type Options struct {
 	// VoiceBoost says whether the account asked for dialogue lifted when
 	// the sound is folded to stereo. Nil: never.
 	VoiceBoost func(context.Context, identity.Principal) bool
+	// StyledAsText says whether the account wants styled subtitles (ASS/SSA)
+	// as plain text rather than drawn into the picture. Nil: never.
+	StyledAsText func(context.Context, identity.Principal) bool
 	// Arrival says whether a file is still downloading, and how far it is
 	// (ADR 0048). Nil: files are always whole.
 	Arrival func(ctx context.Context, fileID id.ID) (catalog.Arrival, bool, error)
@@ -299,7 +317,7 @@ func NewService(store Store, media Media, signer *Signer, o Options) *Service {
 	if o.Doctor == nil {
 		o.Doctor = NewDoctor(nil)
 	}
-	return &Service{adapt: newAdaptor(), doc: o.Doctor, store: store, media: media, signer: signer, runner: o.Runner, subtitles: o.Subtitles, events: o.Events, log: o.Logger, allowExperimental: o.AllowExperimental, readAhead: o.ReadAhead, now: o.Now, voiceBoost: o.VoiceBoost,
+	return &Service{adapt: newAdaptor(), doc: o.Doctor, store: store, media: media, signer: signer, runner: o.Runner, subtitles: o.Subtitles, events: o.Events, log: o.Logger, allowExperimental: o.AllowExperimental, readAhead: o.ReadAhead, now: o.Now, voiceBoost: o.VoiceBoost, styledAsText: o.StyledAsText,
 		arrival: o.Arrival, remote: o.Remote, hybrid: o.Hybrid, policy: o.Policy, enqueueBench: o.EnqueueBench}
 }
 
@@ -357,6 +375,12 @@ func (s *Service) decideAll(ctx context.Context, p identity.Principal, r Request
 	if s.runner != nil {
 		in.Hardware = s.runner.Hardware()
 	}
+	in.Chain = cmp.Or(in.Hardware.Name, transcoding.ChainProcessor)
+	in.Refused = s.refusals(ctx, p)
+	if _, ok := s.subtitles.(StyledReader); !ok {
+		in.Hardware.StyledSubtitles = false
+	}
+	in.StyledAsText = s.styledAsText != nil && s.styledAsText(ctx, p)
 	in.VoiceBoost = s.voiceBoost != nil && s.voiceBoost(ctx, p)
 	if m.Arrival != nil {
 		in.Arriving = true
@@ -406,6 +430,7 @@ func (s *Service) startPlaced(ctx context.Context, rec *Record, m catalog.Playab
 	specs := make([]transcoding.Spec, len(cands))
 	for i, c := range cands {
 		specs[i] = specOf(c.plan, m.SourceRoot, m.RelPath, time.Duration(rec.PositionMs)*time.Millisecond)
+		s.styled(ctx, &specs[i], c.plan, m.FileID, m.Size, m.MTime)
 		if m.Arrival != nil {
 			specs[i].Follow = s.follow(*m.Arrival)
 		}
@@ -512,8 +537,14 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (V
 		plan.Adaptive, plan.MediaBitrate, plan.ClientLimit = true, m.BitRate, r.Client.MaxBitrate
 		plan.Adapted = s.adapt.started(adaptKey{p.AccountID, p.DeviceID, m.ItemID}, now)
 	}
+	// The account's lock covers its cap read and the session kept, not the
+	// conversion's start: a second device of the same account waited for the
+	// first one's FFmpeg (1.2 s on the N100).
+	unlock := func() {}
 	if plan.Mode != DirectPlay && p.Peer == "" { // a link bounds its own
-		unlock := s.lockAccount(p.AccountID)
+		var once sync.Once
+		release := s.lockAccount(p.AccountID)
+		unlock = func() { once.Do(release) }
 		defer unlock()
 		if err := s.makeRoom(ctx, p, now, r.Follows); err != nil {
 			return View{}, err
@@ -546,9 +577,13 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (V
 	} else if err := s.store.Create(ctx, rec); err != nil {
 		return View{}, err
 	}
+	if len(cands) == 0 {
+		unlock() // kept: the account's next start counts it
+	}
 	if plan.Mode != DirectPlay && len(cands) == 0 {
 		spec := specOf(plan, m.SourceRoot, m.RelPath, time.Duration(rec.PositionMs)*time.Millisecond)
 		spec.KeepUp = s.keepUp(ctx, plan)
+		s.styled(ctx, &spec, plan, m.FileID, m.Size, m.MTime)
 		if m.Arrival != nil {
 			spec.Follow = s.follow(*m.Arrival)
 		}
@@ -683,10 +718,10 @@ func specOf(p Plan, root, rel string, seek time.Duration) transcoding.Spec {
 			spec.VideoIndex, spec.VideoCodec = t.Stream, t.Codec
 			if t.Action == "transcode" {
 				spec.Encode = &transcoding.VideoEncode{Width: t.OutWidth, Height: t.OutHeight, Bitrate: t.OutBitrate, Deinterlace: t.Deinterlace,
-					ToneMap: t.ToneMap, HWDecode: t.HWDecode, SoftToneMap: t.ToneMapSoftware, TonePeakNits: t.TonePeakNits, KeepHDR: t.KeepHDR, HEVC: t.HEVC,
+					ToneMap: t.ToneMap, HWDecode: t.HWDecode, SoftToneMap: t.ToneMapSoftware, TonePeakNits: t.TonePeakNits, KeepHDR: t.KeepHDR, HEVC: t.HEVC, SDR10: t.SDR10,
 					ToneFilter: t.ToneFilter, ToneHLG: t.ToneHLG, ToneDynamic: t.ToneDynamic,
 					ToneDoVi: t.ToneDoVi, Faster: t.FasterEncode, SourceWidth: t.InWidth, SourceHeight: t.InHeight, SliceThreads: t.SliceThreads,
-					SourceFrameRate: t.InFrameRate, SourceBitDepth: t.InBitDepth}
+					SourceFrameRate: t.InFrameRate, SourceBitDepth: t.InBitDepth, SourceBitrate: t.InBitrate}
 			}
 		case "audio":
 			spec.AudioIndex, spec.AudioCopy, spec.AudioChannels, spec.AudioDownmix = t.Stream, t.Action == "copy", t.OutChannels, t.Downmix
@@ -707,6 +742,39 @@ func specOf(p Plan, root, rel string, seek time.Duration) transcoding.Spec {
 		}
 	}
 	return spec
+}
+
+// styled readies the styled subtitle a plan burns in: its script and fonts,
+// taken out of the file at the first viewing (one read of the whole file),
+// kept after. Should that fail, the picture goes without it rather than not
+// at all; the player still lists the track as WebVTT.
+func (s *Service) styled(ctx context.Context, spec *transcoding.Spec, p Plan, fileID id.ID, size, mtime int64) {
+	if spec.Encode == nil || spec.Encode.BurnSubtitle == nil {
+		return
+	}
+	i := slices.IndexFunc(p.Tracks, func(t Track) bool {
+		return t.Kind == "subtitle" && t.Action == "burn_in" && (t.Codec == "ass" || t.Codec == "ssa")
+	})
+	if i < 0 {
+		return
+	}
+	r, ok := s.subtitles.(StyledReader)
+	if !ok {
+		spec.Encode.BurnSubtitle = nil
+		return
+	}
+	started := time.Now()
+	st, err := r.Styled(ctx, transcoding.SubtitleSource{FileID: fileID, Size: size, MTime: mtime, Root: spec.Root, RelPath: spec.RelPath,
+		Stream: p.Tracks[i].Stream}, p.Tracks[i].Fonts)
+	if err != nil {
+		s.log.WarnContext(ctx, "transcoding: styled subtitle not ready, played without it", slog.Int("stream", p.Tracks[i].Stream), slog.Any("error", err))
+		spec.Encode.BurnSubtitle = nil
+		return
+	}
+	if d := time.Since(started); d > time.Second {
+		s.log.Info("transcoding: styled subtitle taken out", slog.Int("fonts", len(st.Fonts)), slog.Duration("took", d))
+	}
+	spec.Encode.BurnStyled = &st
 }
 
 // runError keeps engine details out of the answer: classified failures
@@ -751,6 +819,7 @@ func (s *Service) Seek(ctx context.Context, p identity.Principal, sessionID id.I
 	}
 	spec := specOf(r.Plan, f.Root, f.RelPath, time.Duration(positionMs)*time.Millisecond)
 	spec.KeepUp = s.keepUp(ctx, r.Plan)
+	s.styled(ctx, &spec, r.Plan, r.FileID, f.Size, f.MTime)
 	if s.arrival != nil {
 		a, arriving, err := s.arrival(ctx, r.FileID)
 		if err != nil {
@@ -914,6 +983,8 @@ type ProgressEvent struct {
 type ClientError struct {
 	Code   string // one of ClientErrorCodes
 	Detail string // what the player said; cut to clientErrorDetailMax
+	// Decoder: the device's picture decoder, as it names itself (no_picture).
+	Decoder string
 }
 
 // ClientErrorCodes: what a player may say failed.
@@ -1005,6 +1076,7 @@ func (s *Service) ProgressAdvice(ctx context.Context, p identity.Principal, sess
 		s.note(ctx, r.ID, EventClientError, pos, ev.Error.detail())
 		s.log.InfoContext(ctx, "playback: the player says it failed", slog.String("session", r.ID.String()),
 			slog.String("code", ev.Error.Code), slog.Int64("position_ms", pos))
+		s.learn(ctx, p, r, ev.Error, now)
 	}
 	if rep, ok := s.runner.(PositionReporter); ok && r.Mode != DirectPlay {
 		rep.Report(r.ID, time.Duration(pos)*time.Millisecond, ev.State == "playing")

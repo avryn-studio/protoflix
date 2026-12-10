@@ -52,16 +52,16 @@ func TestUnusedHandlesExpire(t *testing.T) {
 	idle, _ := store.Register("fcm", "token-of-a-phone-0103", now)
 	used, _ := store.Register("fcm", "token-of-a-phone-0104", now)
 	in := newInstall(t)
-	if _, err := store.Bind(used, in.pub, now.Add(170*24*time.Hour)); err != nil {
+	if _, err := store.Bind(used, in.pub, nil, now.Add(170*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Prune(now.Add(181 * 24 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Bind(idle, in.pub, now); err != ErrUnknown {
+	if _, err := store.Bind(idle, in.pub, nil, now); err != ErrUnknown {
 		t.Fatalf("a handle never written to was kept: %v", err)
 	}
-	if _, err := store.Bind(used, in.pub, now); err != nil {
+	if _, err := store.Bind(used, in.pub, nil, now); err != nil {
 		t.Fatalf("a handle in use was dropped: %v", err)
 	}
 }

@@ -97,11 +97,14 @@ func body(n int, seed byte) []byte {
 func TestFetchesOnlyWhatIsMedia(t *testing.T) {
 	film := body(300<<10, 1)
 	song := body(100<<10, 2)
+	srt := []byte("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n")
 	magnet := seeder(t, map[string][]byte{
 		"film.mkv":      film,
+		"film.fr.srt":   srt,
 		"sub/piste.mp3": song,
 		"virus.exe":     body(200<<10, 3),
 		"lisez-moi.txt": []byte("publicité"),
+		"huge.srt":      body(maxSubtitle+1, 4), // no subtitle is that big
 	})
 	dir := t.TempDir()
 	e := newEngine(dir)
@@ -115,7 +118,7 @@ func TestFetchesOnlyWhatIsMedia(t *testing.T) {
 	if !ok {
 		t.Fatalf("not complete: %+v", st)
 	}
-	if st.Name != "Album" || st.Size != int64(len(film)+len(song)) || st.Done != st.Size || len(st.Files) != 2 {
+	if st.Name != "Album" || st.Size != int64(len(film)+len(song)+len(srt)) || st.Done != st.Size || len(st.Files) != 3 {
 		t.Errorf("%+v", st)
 	}
 	for _, f := range st.Files {
@@ -124,8 +127,11 @@ func TestFetchesOnlyWhatIsMedia(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := film
-		if filepath.Ext(f.Path) == ".mp3" {
+		switch filepath.Ext(f.Path) {
+		case ".mp3":
 			want = song
+		case ".srt":
+			want = srt
 		}
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s differs", f.Path)

@@ -155,6 +155,9 @@ func New(store Store, libs Libraries, o Options) (*Service, error) {
 }
 
 // accountDir is opaque: no name of a person on the disk.
+// AccountDir is the folder of an account's files, for the export of its data.
+func (s *Service) AccountDir(account id.ID) string { return s.accountDir(account) }
+
 func (s *Service) accountDir(account id.ID) string {
 	return filepath.Join(s.o.Dir, hex.EncodeToString(account.Bytes()))
 }
@@ -422,6 +425,23 @@ func (s *Service) RemoveAccount(ctx context.Context, account id.ID) error {
 	return os.RemoveAll(s.accountDir(account))
 }
 
+// claim marks an upload busy: one request at a time writes, aborts or purges it.
+func (s *Service) claim(uploadID id.ID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy[uploadID] {
+		return false
+	}
+	s.busy[uploadID] = true
+	return true
+}
+
+func (s *Service) release(uploadID id.ID) {
+	s.mu.Lock()
+	delete(s.busy, uploadID)
+	s.mu.Unlock()
+}
+
 // own finds an upload of the caller; another's does not exist for it.
 func (s *Service) own(ctx context.Context, p identity.Principal, uploadID id.ID) (Upload, error) {
 	u, err := s.store.Upload(ctx, uploadID)
@@ -447,22 +467,16 @@ func (s *Service) Offset(ctx context.Context, p identity.Principal, uploadID id.
 // client asks where it stands and goes on. The last byte makes the file enter
 // the library, after its type is checked.
 func (s *Service) Append(ctx context.Context, p identity.Principal, uploadID id.ID, offset int64, body io.Reader) (UploadState, bool, error) {
+	// Claimed before it is read: an abort or a purge between the two would otherwise free
+	// the upload while this request writes it again (audit V1, 3.3).
+	if !s.claim(uploadID) {
+		return UploadState{}, false, ErrBusy
+	}
+	defer s.release(uploadID)
 	u, err := s.own(ctx, p, uploadID)
 	if err != nil {
 		return UploadState{}, false, err
 	}
-	s.mu.Lock()
-	if s.busy[uploadID] {
-		s.mu.Unlock()
-		return UploadState{}, false, ErrBusy
-	}
-	s.busy[uploadID] = true
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.busy, uploadID)
-		s.mu.Unlock()
-	}()
 
 	part := s.partPath(uploadID)
 	have := s.offsetOf(uploadID)
@@ -571,12 +585,10 @@ func (s *Service) Abort(ctx context.Context, p identity.Principal, uploadID id.I
 	if _, err := s.own(ctx, p, uploadID); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	writing := s.busy[uploadID]
-	s.mu.Unlock()
-	if writing {
+	if !s.claim(uploadID) {
 		return ErrBusy
 	}
+	defer s.release(uploadID)
 	if err := s.store.DeleteUpload(ctx, uploadID); err != nil {
 		return err
 	}
@@ -627,17 +639,18 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 	}
 	n := 0
 	for _, u := range old {
-		s.mu.Lock()
-		writing := s.busy[u.ID]
-		s.mu.Unlock()
-		if writing {
+		if !s.claim(u.ID) {
 			continue
 		}
-		if err := s.store.DeleteUpload(ctx, u.ID); err != nil {
+		err := s.store.DeleteUpload(ctx, u.ID)
+		if err == nil {
+			_ = os.Remove(s.partPath(u.ID))
+			n++
+		}
+		s.release(u.ID)
+		if err != nil {
 			return n, err
 		}
-		_ = os.Remove(s.partPath(u.ID))
-		n++
 	}
 	return n, nil
 }

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"log/slog"
 	"path/filepath"
 	"time"
 
@@ -23,13 +22,4 @@ func offlineHandlers(cfg config.Config, db *sqlitedb.DB) []jobs.HandlerSpec {
 	}
 	return []jobs.HandlerSpec{{Type: offline.JobConvert, LocalOnly: true, Timeout: 12 * time.Hour,
 		Handler: offline.Handler(offlinestore.New(db), ffmpeg.Engine{Path: cfg.FFmpegPath}, offlineDir(cfg), time.Now)}}
-}
-
-func newOffline(cfg config.Config, db *sqlitedb.DB, queue *jobs.Queue, o offline.Options, log *slog.Logger) *offline.Service {
-	o.Store = offlinestore.New(db)
-	o.Jobs = queue
-	o.Dir = offlineDir(cfg)
-	o.CanConvert = cfg.FFmpegPath != ""
-	o.Logger = log.With(slog.String("component", "offline"))
-	return offline.New(o)
 }

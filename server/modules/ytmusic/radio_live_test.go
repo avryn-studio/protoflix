@@ -14,6 +14,7 @@ func TestRadioLive(t *testing.T) {
 		t.Skip("YTM_RADIO not set")
 	}
 	c := newClient(t.TempDir())
+	serverNet(t, c)
 	for _, in := range []ytmusicwire.RadioRequest{
 		{Video: "fPKVETKHwGk"},
 		{Artist: "Cozik", Title: "Bambins"},

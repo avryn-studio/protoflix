@@ -47,15 +47,20 @@ func TestServerNameRoutes(t *testing.T) {
 		return e.do(req{method: "PUT", path: "/api/v1/admin/server/name", header: auth, body: string(b)})
 	}
 	expect(t, e.do(req{method: "PUT", path: "/api/v1/admin/server/name", body: `{"name":"X"}`}), http.StatusForbidden, "csrf_rejected")
-	for v, msg := range map[string]string{
-		"":                      "must not be empty",
-		" \t ":                  "must not be empty",
-		strings.Repeat("é", 61): "at most 60 characters",
-		"Salon\nCuisine":        "must not contain control characters",
+	// The English stays for older clients; error_codes is what a client translates (V2, administration).
+	for v, msg := range map[string][2]string{
+		"":                      {"must not be empty", "server_name_empty"},
+		" \t ":                  {"must not be empty", "server_name_empty"},
+		strings.Repeat("é", 61): {"at most 60 characters", "server_name_too_long"},
+		"Salon\nCuisine":        {"must not contain control characters", "server_name_control_characters"},
 	} {
 		w := put(v)
 		expect(t, w, http.StatusUnprocessableEntity, "validation_failed")
-		if !strings.Contains(w.Body.String(), `"server_name":"`+msg+`"`) {
+		var pb struct {
+			Errors     map[string]string `json:"errors"`
+			ErrorCodes map[string]string `json:"error_codes"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &pb); err != nil || pb.Errors["server_name"] != msg[0] || pb.ErrorCodes["server_name"] != msg[1] {
 			t.Errorf("%q: %s", v, w.Body)
 		}
 	}

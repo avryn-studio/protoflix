@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/platform/mounts"
 	"protoflix/server/internal/storage"
 )
 
@@ -42,6 +43,20 @@ type BrowseEntry struct {
 	// counted. HintCapped: at least that many.
 	MediaHint  *int `json:"media_hint,omitempty"`
 	HintCapped bool `json:"hint_capped,omitempty"`
+	// Disk: a starting point that is a disk or a share, with its name and
+	// size (V2); only among the roots.
+	Disk *Disk `json:"disk,omitempty"`
+}
+
+// Disk is a mounted disk or share offered as a starting point.
+type Disk struct {
+	// Label: the name its owner gave it; "" when it has none.
+	Label      string `json:"label"`
+	TotalBytes int64  `json:"total_bytes"`
+	FreeBytes  int64  `json:"free_bytes"`
+	Network    bool   `json:"network,omitempty"`
+	// System: the disk the system runs from ("/", or the Windows drive).
+	System bool `json:"system,omitempty"`
 }
 
 // Listing is one level of the folder browser.
@@ -67,8 +82,10 @@ func (s *Service) Browse(ctx context.Context, p identity.Principal, path string)
 	deadline := time.Now().Add(hintBudget)
 	if strings.TrimSpace(path) == "" {
 		out := Listing{Entries: []BrowseEntry{}}
-		for _, r := range browseRoots() {
-			out.Entries = append(out.Entries, s.browseEntry(r, r, sources, time.Time{}))
+		for _, r := range browseRoots(s.dataDir) {
+			e := s.browseEntry(r.path, r.path, sources, time.Time{})
+			e.Disk = r.disk
+			out.Entries = append(out.Entries, e)
 		}
 		return out, nil
 	}
@@ -211,35 +228,89 @@ func isDir(parent string, d fs.DirEntry) bool {
 	return err == nil && st.IsDir()
 }
 
-// browseRoots are the starting points: the drives on Windows; elsewhere
-// the root and the usual places of disks and shares that exist here.
-func browseRoots() []string {
-	var out []string
+// root is a starting point of the folder choice.
+type root struct {
+	path string
+	disk *Disk
+}
+
+// listMounts is mounts.List; a variable so tests can give their own.
+var listMounts = mounts.List
+
+// browseRoots are the starting points (V2): the drives on Windows, with
+// their label and size; elsewhere the root, the disks and shares mounted
+// here with theirs, then the usual places of disks and shares that exist
+// here. /mnt and /media are left out once a disk under them is offered:
+// the disk says more than the folder that holds it.
+func browseRoots(dataDir string) []root {
+	all := listMounts()
 	if runtime.GOOS == "windows" {
-		for c := 'A'; c <= 'Z'; c++ {
+		var out []root
+		sys := strings.ToUpper(filepath.VolumeName(os.Getenv("SystemRoot")))
+		for _, m := range all {
+			out = append(out, root{m.Point, &Disk{Label: m.Label, TotalBytes: m.Total, FreeBytes: m.Free, Network: m.Network,
+				System: sys != "" && strings.HasPrefix(strings.ToUpper(m.Point), sys)}})
+		}
+		if len(out) > 0 {
+			return out
+		}
+		for c := 'A'; c <= 'Z'; c++ { // the drives could not be asked: the letters that answer
 			d := string(c) + `:\`
 			if st, err := os.Stat(d); err == nil && st.IsDir() {
-				out = append(out, d)
+				out = append(out, root{path: d})
 			}
 		}
 		return out
 	}
-	out = append(out, "/")
+	out := []root{{path: "/"}}
+	if total, free, ok := mounts.Space("/"); ok {
+		out[0].disk = &Disk{TotalBytes: total, FreeBytes: free, System: true}
+	}
+	seen := map[string]bool{"/": true}
+	for _, m := range all {
+		if seen[m.Point] || !storage.BrowseAllowed(m.Point, dataDir) || under(m.Point, "/var", "/usr", "/opt", "/snap", "/tmp") {
+			continue
+		}
+		seen[m.Point] = true
+		out = append(out, root{m.Point, &Disk{Label: m.Label, TotalBytes: m.Total, FreeBytes: m.Free, Network: m.Network}})
+	}
 	candidates := []string{"/mnt", "/media", "/srv", "/data", "/volume1", "/share", "/nas", "/home"}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		candidates = append(candidates, home)
 	}
-	seen := map[string]bool{"/": true}
 	for _, c := range candidates {
 		if seen[c] {
 			continue
 		}
 		seen[c] = true
+		if (c == "/mnt" || c == "/media") && holdsDisk(out, c) {
+			continue
+		}
 		if st, err := os.Stat(c); err == nil && st.IsDir() {
-			out = append(out, c)
+			out = append(out, root{path: c})
 		}
 	}
 	return out
+}
+
+// under: path is one of dirs or inside one.
+func under(path string, dirs ...string) bool {
+	for _, d := range dirs {
+		if path == d || strings.HasPrefix(path, d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsDisk: a disk already offered lies under dir.
+func holdsDisk(roots []root, dir string) bool {
+	for _, r := range roots {
+		if r.disk != nil && strings.HasPrefix(r.path, dir+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // Errors of the folder browser.

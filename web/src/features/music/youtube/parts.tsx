@@ -21,7 +21,10 @@ const accentOf = (id: string) => {
 function useNow(it: YtItem) {
   const p = usePlayer()
   const got = useGetState(it.link)
-  const current = !!p.album && !!got?.albumId && p.album.id === got.albumId && (it.kind !== 'track' || trackIndex(p.album, it.title) === p.index)
+  // The server's queue names the song by its video; otherwise, the library album it became.
+  const current =
+    (it.kind === 'track' && !!p.queue?.current?.video_id && p.queue.current.video_id === it.id) ||
+    (!!p.album && !!got?.albumId && p.album.id === got.albumId && (it.kind !== 'track' || trackIndex(p.album, it.title) === p.index))
   return {
     p,
     got,
@@ -32,7 +35,7 @@ function useNow(it: YtItem) {
 }
 
 /** The round button: play, pause, or a ring filling while the song arrives. */
-export function PlayDisc({ it, list, className, size = 18 }: { it: YtItem; list?: YtItem[]; className?: string; size?: number }) {
+export function PlayDisc({ it, list, playlist, className, size = 18 }: { it: YtItem; list?: YtItem[]; playlist?: string; className?: string; size?: number }) {
   const play = usePlayYt()
   const { p, got, playing, current, coming } = useNow(it)
   const ty = t.catalog.music.youtube
@@ -43,7 +46,7 @@ export function PlayDisc({ it, list, className, size = 18 }: { it: YtItem; list?
       style={{ '--progress': got?.progress ?? 0 } as CSSProperties}
       aria-label={coming ? ty.getting(it.title) : ty.play(it.title)}
       aria-busy={coming || undefined}
-      onClick={() => (current ? p.toggle() : !coming && void play(it, { list }))}
+      onClick={() => (current ? p.toggle() : !coming && void play(it, { list, playlist }))}
     >
       {coming ? (
         <span className={styles.ring} aria-hidden="true" />
@@ -131,13 +134,13 @@ export function YtCard({ it, list, order = 0 }: { it: YtItem; list?: YtItem[]; o
 const clock = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '')
 
 /** A song as a row: its picture, title and artist, its length, play and add. */
-export function TrackRow({ it, list, n, order = 0 }: { it: YtItem; list?: YtItem[]; n?: number; order?: number }) {
+export function TrackRow({ it, list, playlist, n, order = 0 }: { it: YtItem; list?: YtItem[]; playlist?: string; n?: number; order?: number }) {
   const { current, playing } = useNow(it)
   return (
     <li className={styles.row} data-current={current || undefined} style={{ '--i': order } as CSSProperties}>
       <span className={styles.rowArt}>
         {n !== undefined && !it.image ? <span className={styles.rowN}>{current ? <Equalizer paused={!playing} /> : n}</span> : <Picture it={it} />}
-        <PlayDisc it={it} list={list} className={styles.rowPlay} size={14} />
+        <PlayDisc it={it} list={list} playlist={playlist} className={styles.rowPlay} size={14} />
       </span>
       <span className={styles.rowText}>
         <span className={styles.rowTitle}>

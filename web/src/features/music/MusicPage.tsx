@@ -16,11 +16,16 @@ import { musicAlbumResource, musicAlbumsResource, musicArtistsResource, musicRec
 import { albumLength, trackCount } from '../../lib/musicFormat'
 import { useAmbient } from '../../lib/ambient'
 import { usePlayer } from '../../lib/player'
+import { resumable } from '../../lib/musicQueue'
+import { dailyMixesResource } from '../../lib/musicMixes'
+import { useDeviceQueues } from '../../lib/useDeviceQueues'
+import { toast } from '../../design/primitives/toast'
 import { playlistsResource } from '../../lib/playlists'
 import type { ApiPlaylist } from '../../lib/playlists'
 import { useMe } from '../../lib/serverSession'
 import { useActiveModules } from '../../lib/catalog'
 import { YouTubeView } from './youtube/YouTubeView'
+import { MusicSearchBox, MusicSearchResults } from './MusicSearch'
 import yt from './youtube/YouTube.module.css'
 import { compareText, formatRelative, t } from '../../i18n'
 import styles from './Music.module.css'
@@ -67,7 +72,7 @@ function Spotlight({ a, kicker }: { a: Album; kicker: string }) {
           >
             {current ? (p.playing ? t.catalog.music.pause : t.catalog.music.resume) : t.catalog.music.listen}
           </Button>
-          <Button size="lg" variant="secondary" icon={<Shuffle size={18} />} onClick={() => p.play(a, random(trackCount(a)))}>
+          <Button size="lg" variant="secondary" icon={<Shuffle size={18} />} onClick={() => p.play(a, random(trackCount(a)), { shuffle: true })}>
             {t.catalog.music.shuffle}
           </Button>
         </div>
@@ -189,6 +194,7 @@ function ServerMusicPage() {
       albums={list}
       artists={shelf}
       recent={(recent ?? []).map(toAlbum)}
+      mixes
       spotlight={spot}
       kicker={t.catalog.music.added(formatRelative(albums.data.items[0].added_at))}
       summary={t.catalog.music.summary(albums.data.total, artists?.total ?? shelf.length, tracks)}
@@ -232,6 +238,8 @@ function Library(props: {
   youtube?: boolean
   /** Albums that came from YouTube, newest first. */
   fromYouTube?: Album[]
+  /** The mixes of the day, from the server's radio (lot 6). */
+  mixes?: boolean
 }) {
   const { albums, artists, recent, spotlight, artistKey } = props
   const [params, setParams] = useSearchParams()
@@ -244,22 +252,30 @@ function Library(props: {
   const genres = useMemo(() => [...new Set(albums.map((a) => a.genre).filter(Boolean))].sort(compareText), [albums])
   const shown = albums.filter((a) => (!genre || a.genre === genre) && (!artist || artistKey(a) === artist))
   const artistName = artists.find((x) => x.key === artist)?.name ?? artist
+  const [query, setQuery] = useState('')
+  const searchable = !!props.lists // the server's music: the demo has no search
 
   return (
     <div className={styles.page} style={{ '--ambient': spotlight.palette[1] } as CSSProperties}>
       <header className={styles.head}>
         <h1 className={styles.pageTitle}>{t.catalog.music.title}</h1>
         {!youtube && <p className={styles.pageSub}>{props.summary}</p>}
+        <ResumeMusic />
       </header>
       {props.youtube && <MusicTabs youtube={youtube} />}
 
+      {!youtube && searchable && <MusicSearchBox onQuery={setQuery} />}
+
       {youtube ? (
         <YouTubeView />
+      ) : searchable && query ? (
+        <MusicSearchResults q={query} youtube={!!props.youtube} />
       ) : (
         <>
         <Spotlight a={spotlight} kicker={props.kicker} />
 
         <div className={styles.sections}>
+          {props.mixes && <DailyMixes />}
           {recent.length > 0 && (
             <Shelf title={t.catalog.music.recentlyPlayed} columns={6} minItemWidth={170}>
               {recent.map((a, i) => (
@@ -408,4 +424,51 @@ function useYouTubeTab() {
   const active = useActiveModules()
   const allowed = me?.role === 'admin' || (me?.role === 'adult' && !!me.policy.downloads_allowed)
   return allowed && active.has('downloads.ytmusic') // i18n-ignore: module id
+}
+
+/** « Reprendre la musique » (lot 5): while nothing plays here, the latest song of another device, at its place. */
+function ResumeMusic() {
+  const p = usePlayer()
+  const offer = resumable(useDeviceQueues(!p.album))
+  if (p.album || !offer?.current) return null
+  const name = offer.device_name || t.player.queue.otherDevice
+  return (
+    <Button variant="secondary" size="sm" className={styles.resume} onClick={() => void p.transfer('from', offer.device_id).catch(() => toast(t.player.queue.transferFailed))}>
+      <Play size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+      {t.player.queue.resumeFrom(offer.current.title, name)}
+    </Button>
+  )
+}
+
+/** « Mixes du jour » (lot 6): the radio of an artist listened to lately, one per mix, changing each day. */
+function DailyMixes() {
+  const p = usePlayer()
+  const mixes = useResource(dailyMixesResource).data ?? []
+  if (mixes.length === 0) return null
+  const tm = t.player.mixes
+  return (
+    <Shelf title={tm.title} columns={6} minItemWidth={170}>
+      {mixes.map((m, i) => (
+        <div key={m.artistId} className={styles.albumCard} style={{ '--i': i, '--accent': m.album.palette[2] } as CSSProperties}>
+          <div className={styles.coverWrap}>
+            <button
+              type="button"
+              className={`${styles.albumFrame} ${styles.mixFrame}`}
+              aria-label={tm.play(m.n, m.artist)}
+              onClick={() => void p.startQueue('radio', m.artistId).then((ok) => ok || toast(tm.failed))}
+            >
+              <AlbumCover album={m.album} className={styles.albumArt} />
+              <span className={styles.mixBadge} aria-hidden="true">
+                {tm.badge(m.n)}
+              </span>
+            </button>
+          </div>
+          <div className={styles.albumText}>
+            <span className={styles.albumTitle}>{tm.name(m.n)}</span>
+            <span className={styles.albumArtist}>{tm.seed(m.artist)}</span>
+          </div>
+        </div>
+      ))}
+    </Shelf>
+  )
 }

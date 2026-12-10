@@ -7,7 +7,7 @@ import { errorText, folderReason } from '../../api/errors'
 import { crumbs, folderName } from './folders'
 import type { FolderListing, PathTest } from '../../lib/serverAdmin'
 import styles from './FolderPicker.module.css'
-import { t } from '../../i18n'
+import { formatBytes, t } from '../../i18n'
 import { filesystemLabel } from './filesystem'
 
 
@@ -138,7 +138,7 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
             <ul className={styles.grid} data-roots={roots || undefined} key={path}>
               {data.entries.map((e, i) => {
                 const media = e.media_hint ?? 0
-                const Icon = !e.browsable ? FolderLock : roots ? HardDrive : media > 0 ? Film : Folder
+                const Icon = !e.browsable ? FolderLock : e.disk?.network ? Network : roots ? HardDrive : media > 0 ? Film : Folder
                 return (
                   <li key={e.path} style={{ '--i': Math.min(i, 24) } as CSSProperties}>
                     <button
@@ -153,14 +153,21 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
                         <Icon size={roots ? 24 : 22} strokeWidth={1.6} />
                       </span>
                       <span className={styles.tileText}>
-                        <span className={styles.tileName}>{roots && /^[a-zA-Z]:\\?$/.test(e.name) ? tf.drive(e.name[0].toUpperCase()) : e.name}</span>
-                        {/* A root: « Lecteur » for a Windows drive; elsewhere its name is its path, said once. */}
-                        {roots && e.browsable && !media && !e.refused && /^[a-zA-Z]:/.test(e.path) && <small>{tf.driveKind}</small>}
-                        {/* Open it, but not as a library itself: why (« Déjà couvert par une bibliothèque… »). */}
-                        {e.browsable && e.refused && !media && <small>{folderReason(e.reason_code, e.reason)}</small>}
+                        <span className={styles.tileName}>{roots ? rootName(e) : e.name}</span>
+                        {/* A disk (V2): its size, and where it is when its name is not its path. */}
+                        {e.disk ? (
+                          <small>{diskLine(e)}</small>
+                        ) : (
+                          /* A root: « Lecteur » for a Windows drive; elsewhere its name is its path, said once. */
+                          roots && e.browsable && !media && !e.refused && /^[a-zA-Z]:/.test(e.path) && <small>{tf.driveKind}</small>
+                        )}
+                        {/* Open it, but not as a library itself: why (« Déjà couvert par une bibliothèque… »), even when it holds media.
+                            A whole disk goes without saying among the disks. */}
+                        {e.browsable && e.refused && !(e.disk && e.reason_code === 'whole_drive') && <small>{folderReason(e.reason_code, e.reason)}</small>}
                         {!e.browsable ? (
                           <small>{folderReason(e.reason_code, e.reason) ?? tf.inaccessible}</small>
                         ) : (
+                          !e.refused &&
                           media > 0 && (
                             <small className={styles.hint}>
                               {tf.media(media, !!e.hint_capped)}
@@ -181,6 +188,29 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
       <Verdict path={path} test={test} testing={testing} />
     </div>
   )
+}
+
+type Entry = FolderListing['entries'][number]
+
+/** A starting point's name: its label (« Films (D:) »), the system's disk, or a drive's letter. */
+function rootName(e: Entry): string {
+  const tf = t.manage.folders
+  const letter = /^[a-zA-Z]:\\?$/.test(e.name) ? e.name[0].toUpperCase() : ''
+  const label = e.disk?.label.trim()
+  if (letter) return label ? tf.driveNamed(label, letter) : tf.drive(letter)
+  if (label) return label
+  if (e.disk?.system && e.path === '/') return tf.systemDisk
+  return e.name
+}
+
+/** « 1,2 To libres sur 4 To », with where it is when the name hides it, and « partage réseau ». */
+function diskLine(e: Entry): string {
+  const tf = t.manage.folders
+  const d = e.disk!
+  const parts = [tf.diskSpace(formatBytes(d.free_bytes), formatBytes(d.total_bytes))]
+  if (d.network) parts.unshift(tf.filesystems.network)
+  if (rootName(e) !== e.path && !/^[a-zA-Z]:/.test(e.path)) parts.unshift(e.path)
+  return parts.join(' · ')
 }
 
 function Verdict({ path, test, testing }: { path: string; test: PathTest | null; testing: boolean }) {

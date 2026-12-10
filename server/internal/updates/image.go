@@ -166,8 +166,26 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 		_ = d.start(ctx, old.ID)
 		return fmt.Errorf("updates: nothing changed, the copy of the database failed: %w", err)
 	}
+	// An image whose account changed (audit V1, 10.2): the server's folder is
+	// given to it before it starts, and back if it does not answer.
+	wasUID, wasGID, ownErr := ownerOf(a.DataDir)
+	nextUID, nextGID, moved := imageAccount(next.Config)
+	moved = moved && ownErr == nil && (nextUID != wasUID || nextGID != wasGID)
+	giveBack := func() {
+		if moved {
+			_, _ = a.giveFolders(wasUID, wasGID)
+		}
+	}
+	if moved {
+		if _, err := a.giveFolders(nextUID, nextGID); err != nil {
+			giveBack()
+			_ = d.start(ctx, old.ID)
+			return fmt.Errorf("updates: nothing changed, the server's folder could not be given to the image's account: %w", err)
+		}
+	}
 	name := strings.TrimPrefix(old.Name, "/")
 	if err := d.rename(ctx, old.ID, name+"-previous"); err != nil {
+		giveBack()
 		_ = d.start(ctx, old.ID)
 		return err
 	}
@@ -179,6 +197,7 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 		err = a.healthyWhileRunning(ctx, id, m.Version)
 	}
 	if err != nil {
+		giveBack()
 		rerr := a.backToContainer(ctx, old.ID, id, name)
 		if rerr != nil {
 			return fmt.Errorf("%w; going back also failed: %v", err, rerr)

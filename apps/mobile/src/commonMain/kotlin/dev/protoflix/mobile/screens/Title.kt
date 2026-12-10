@@ -69,6 +69,9 @@ import dev.protoflix.mobile.res.links_also_here
 import dev.protoflix.mobile.res.links_also_shared
 import dev.protoflix.mobile.res.links_shared_by
 import dev.protoflix.mobile.res.title_cast
+import dev.protoflix.mobile.res.role_creator
+import dev.protoflix.mobile.res.role_director
+import dev.protoflix.mobile.res.role_writer
 import dev.protoflix.mobile.res.title_episode
 import dev.protoflix.mobile.res.title_play
 import dev.protoflix.mobile.res.title_play_episode
@@ -588,23 +591,34 @@ private fun Episode(e: Item, seriesId: String, seriesTitle: String, seasonTitle:
 private fun Cast(credits: List<Credit>) {
     val base = LocalSession.current.server.orEmpty()
     val nav = LocalNav.current
+    val words = mapOf(
+        "director" to stringResource(Res.string.role_director),
+        "writer" to stringResource(Res.string.role_writer),
+        "creator" to stringResource(Res.string.role_creator),
+    )
+    // The actors once each, every character with them; then the makers once each, under their roles (as on the web).
+    val faces = remember(credits, words) {
+        dev.protoflix.core.api.actorsOf(credits).map { it to it.characters.joinToString(", ") } +
+            dev.protoflix.core.api.makerLines(credits).flatMap { l ->
+                l.people.map { p -> p.copy(photoUrl = credits.firstOrNull { it.person_id == p.id }?.photo_url) to l.roles.mapNotNull { words[it] }.joinToString(", ") }
+            }
+    }
+    if (faces.isEmpty()) return
     Column(Modifier.padding(top = Tok.Sp8)) {
         T(stringResource(Res.string.title_cast), Type.Large, modifier = Modifier.padding(horizontal = Tok.Gutter))
         Spacer(Modifier.height(Tok.Sp3))
         LazyRow(contentPadding = PaddingValues(horizontal = Tok.Gutter), horizontalArrangement = Arrangement.spacedBy(Tok.Sp3)) {
-            // One face per person: a director who also wrote is not shown twice.
-            items(credits.distinctBy { it.name }.take(30)) { c ->
+            items(faces.take(40), key = { (p, under) -> p.id + under }) { (p, under) ->
                 // A face opens what the person is credited on here (as on the web and the TV).
-                val open = c.person_id?.let { pid -> Modifier.press(c.name) { nav.open(Route.Person(pid, c.name)) } } ?: Modifier
-                Column(Modifier.width(84.dp).then(open), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(84.dp).press(p.name) { nav.open(Route.Person(p.id, p.name)) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(72.dp).clip(Tok.RPill).background(Tok.Surface2), contentAlignment = Alignment.Center) {
                         // No photo: the initials, as the person's page draws them.
-                        if (c.photo_url == null) T(initials(c.name), Type.Label, Tok.TextMuted)
-                        else Art(artUrl(base, c.photo_url, ArtWidth.Small), Modifier.fillMaxSize())
+                        if (p.photoUrl == null) T(initials(p.name), Type.Label, Tok.TextMuted)
+                        else Art(artUrl(base, p.photoUrl, ArtWidth.Small), Modifier.fillMaxSize())
                     }
                     Spacer(Modifier.height(Tok.Sp2))
-                    T(c.name, Type.Caption, Tok.TextSecondary, maxLines = 2)
-                    c.character?.let { T(it, Type.Caption, Tok.TextDim, maxLines = 1) }
+                    T(p.name, Type.Caption, Tok.TextSecondary, maxLines = 2)
+                    if (under.isNotBlank()) T(under, Type.Caption, Tok.TextDim, maxLines = 1)
                 }
             }
         }

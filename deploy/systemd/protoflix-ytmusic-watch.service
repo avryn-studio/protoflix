@@ -1,0 +1,52 @@
+# The yt-dlp watch of the YouTube Music module (server/modules/ytmusic/upstream,
+# docs/design/youtube-music/README.md « Suivre yt-dlp »), run every week by
+# protoflix-ytmusic-watch.timer. On the OVH server since 2026-12-10, with the
+# owner's agreement, beside the FFmpeg watch and under its account.
+#
+# It reads the module's upstream.json and yt.go, as copied into
+# /srv/protoflix-watch/protoflix/server/modules/ytmusic, and asks GitHub and
+# PyPI (public pages, nothing downloaded) what yt-dlp changed for YouTube.
+# The program is built here (linux/amd64, `go build ./upstream`) and copied to
+# /srv/protoflix-watch/bin/ytmusic-upstream. Copy upstream.json and yt.go
+# again after each module release, or it reports what was carried over.
+#
+# The unit fails when something is to review (exit 1) or a source did not
+# answer (exit 2): OnFailure= mails the report.
+[Unit]
+Description=Watch yt-dlp for YouTube fixes the YouTube Music module should carry over
+Wants=network-online.target
+After=network-online.target
+OnFailure=protoflix-ytmusic-watch-mail.service
+
+[Service]
+Type=oneshot
+User=protoflix-watch
+Group=protoflix-watch
+ExecStart=/bin/sh /srv/protoflix-watch/protoflix/server/modules/ytmusic/upstream/watch-run.sh /srv/protoflix-watch/bin/ytmusic-upstream /srv/protoflix-watch/protoflix/server/modules/ytmusic /srv/protoflix-watch/state/ytmusic.txt
+TimeoutStartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/protoflix-watch/state
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+# https to the projects' sites, and nothing else.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+UMask=0022
+CPUQuota=25%
+MemoryMax=256M

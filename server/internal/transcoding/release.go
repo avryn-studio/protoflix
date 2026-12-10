@@ -127,15 +127,24 @@ func releasable(spec Spec, hybrid, cpu, soft, pooled bool) bool {
 // 2026-12-06): without release 6 served and 0.2 s of waiting; with it 8 or 9
 // served and 670 to 1,150 s of waiting, and still 720 to 1,070 s when
 // lending was kept to cards summing 1.2 times a run.
+// Nor where the bench found that it adds nobody (ChainBench.Sharing): a
+// chain bound by its throughput, as the laptop's Vega beside its RTX, when
+// release is on for another.
 func (m *Manager) releases(chain string) bool {
 	if !m.release.Load() {
 		return false
 	}
+	name := chain
 	if chain == "" {
-		return !m.costed
+		if m.costed {
+			return false
+		}
+		name = m.hardware.Name
+	} else if _, hw, ok := m.chainNamed(chain); ok && hw.EncodeCost != nil {
+		return false
 	}
-	_, hw, ok := m.chainNamed(chain)
-	return !ok || hw.EncodeCost == nil
+	cb, ok := benchOf(m.bench, name)
+	return !ok || cb.Sharing != SharingNoGain
 }
 
 // pooled: the card's places are decoded on it or, hybrid, on the processor

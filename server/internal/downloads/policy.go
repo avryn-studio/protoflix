@@ -29,7 +29,9 @@ type RouteQuestion struct {
 	RouteHosters  bool   `json:"route_hosters"`  // and links of file hosts
 	Client        bool   `json:"client"`         // a download client takes magnets
 	// Hoster: the debrid provider lists the link's machine among the file
-	// hosts it unlocks (turbobit's trbt.cc, say), which no fixed list keeps up with.
+	// hosts it unlocks (turbobit's trbt.cc, say), which no fixed list keeps up
+	// with, and serves that host now. Only while the provider has never given
+	// its list does the server's fixed list stand in.
 	Hoster bool `json:"hoster"`
 }
 
@@ -47,7 +49,7 @@ const policyLimit = 10 * time.Second
 // direct; the name from the link.
 func DefaultRoute(q RouteQuestion) RouteAnswer {
 	a := RouteAnswer{Route: "direct"}
-	if q.Debrid && ((q.Kind == "magnet" && q.RouteTorrents) || (q.Kind == "url" && q.RouteHosters && (q.Hoster || hosterLink(q.Source)))) {
+	if q.Debrid && ((q.Kind == "magnet" && q.RouteTorrents) || (q.Kind == "url" && q.RouteHosters && q.Hoster)) {
 		a.Route = "debrid"
 	} else if q.Kind == "magnet" && q.Client {
 		a.Route = "client"

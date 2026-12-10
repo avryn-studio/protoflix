@@ -114,7 +114,7 @@ func (s *Server) Handle(from netip.AddrPort, b []byte) []Reply {
 	now := s.now()
 	cookie := s.cookieFor(from, now)
 	if !s.validCookie(from, p.Cookie, now) {
-		return []Reply{{To: from, Data: Seen(from, cookie)}}
+		return []Reply{{To: from, Data: Seen(from, cookie, p.Nonce)}}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -135,15 +135,22 @@ func (s *Server) Handle(from netip.AddrPort, b []byte) []Reply {
 		s.made[m] = q
 	}
 	budget := len(b)
-	seen := Seen(from, cookie)
+	seen := Seen(from, cookie, p.Nonce)
 	out := []Reply{{To: from, Data: seen}}
 	budget -= len(seen)
 	for _, t := range p.Tokens {
 		ends := s.tokens[t]
+		// Two ends at most per family: a server announces over IPv4 and over
+		// IPv6, and is introduced to the other's address of the same family
+		// (an IPv4 address cannot reach an IPv6 one).
 		kept := ends[:0:0]
-		var others []end
+		var others, apart []end
 		for _, e := range ends {
 			if e.addr == from || now.Sub(e.at) > Forget {
+				continue
+			}
+			if e.addr.Addr().Is4() != from.Addr().Is4() {
+				apart = append(apart, e)
 				continue
 			}
 			kept = append(kept, e)
@@ -153,6 +160,7 @@ func (s *Server) Handle(from netip.AddrPort, b []byte) []Reply {
 			kept = kept[len(kept)-1:] // the newest other stays
 			others = kept
 		}
+		kept = append(apart, kept...)
 		if len(ends) == 0 {
 			if s.entries >= MaxEntries || q.n >= maxNewPerIP {
 				continue

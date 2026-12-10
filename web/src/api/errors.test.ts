@@ -33,6 +33,10 @@ describe('describeError', () => {
     expect(d.text).toContain('Référence : 4f2a1c9e0b7d')
     expect(describeError(new ApiError(403, 'forbidden', '', 0, {}, id)).reference).toBeUndefined()
     expect(describeError(new ApiError(500, 'internal', '')).text).not.toContain('Référence')
+    // A full server: nothing went wrong, nothing to look up.
+    const full = describeError(new ApiError(503, 'resources_exhausted', '', 0, {}, id), 'playback')
+    expect(full.reference).toBeUndefined()
+    expect(full.text).not.toContain('Référence')
   })
 
   it('tells the two library conflicts apart', () => {

@@ -653,7 +653,11 @@ func (q *Queue) Retry(ctx context.Context, jobID id.ID) (Job, error) {
 // will not retry it (V1 review, 5.4). Only a failure: the other jobs finish
 // or go on their own. ErrConflict for a job in another state.
 func (q *Queue) Dismiss(ctx context.Context, jobID id.ID) error {
-	return q.db.WithTx(ctx, func(tx *sql.Tx) error {
+	j, err := q.Get(ctx, jobID)
+	if err != nil {
+		return err
+	}
+	err = q.db.WithTx(ctx, func(tx *sql.Tx) error {
 		n, err := q.q.DismissFailedJob(ctx, tx, jobID.Bytes())
 		if err != nil || n == 1 {
 			return err
@@ -663,6 +667,10 @@ func (q *Queue) Dismiss(ctx context.Context, jobID id.ID) error {
 		}
 		return ErrConflict
 	})
+	if err == nil {
+		q.publishTo(j, "removed", map[string]string{"id": id.Encode(id.Job, j.ID)})
+	}
+	return err
 }
 
 // DismissFailed removes every failed job, of one type if given ("" for all),
@@ -686,6 +694,11 @@ func (q *Queue) DismissFailed(ctx context.Context, typ string) (int, error) {
 		}
 		total += int(n)
 		if n < 500 {
+			if total > 0 && q.bus != nil {
+				// Every open page drops them; a failure on a private space was the owner's to see, and
+				// the owner's page drops it too (V2, administration).
+				q.bus.Publish("jobs", "removed", map[string]string{"state": string(StateFailed), "type": typ}, events.Audience{Everyone: true})
+			}
 			return total, nil
 		}
 	}
@@ -871,7 +884,11 @@ func (q *Queue) PrivateOwner(ctx context.Context, j Job) (*id.ID, error) {
 	return f(ctx, j)
 }
 
-func (q *Queue) publish(j Job) {
+func (q *Queue) publish(j Job) { q.publishTo(j, "updated", ToView(j)) }
+
+// publishTo says something of j to whoever may see it: jobs.updated with its view, jobs.removed with its id
+// once dismissed, so that every page open on the queue drops it (V2, administration).
+func (q *Queue) publishTo(j Job, typ string, data any) {
 	if q.bus == nil {
 		return
 	}
@@ -883,7 +900,7 @@ func (q *Queue) publish(j Job) {
 	case owner != nil:
 		aud = events.Audience{Account: owner}
 	}
-	q.bus.Publish("jobs", "updated", ToView(j), aud)
+	q.bus.Publish("jobs", typ, data, aud)
 }
 
 func (q *Queue) initMetrics(mp metric.MeterProvider) error {

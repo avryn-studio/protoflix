@@ -89,7 +89,7 @@ send "$CHANNEL/apps/$PLATFORM.json" "$CHANNEL/apps/$PLATFORM.json.sig"
 curl -fsS "$SITE_URL/$CHANNEL/apps/$PLATFORM.json" | grep -q "\"version_code\": $CODE," && echo "published: $PLATFORM $NAME ($CODE)"
 
 # The download page: the file beside the others, then apps.json. The site itself is published apart.
-ssh -i "$SSH_KEY" "$HOST" "cat > /tmp/$FILE && sudo install -m 0644 /tmp/$FILE $FILES/$FILE && rm /tmp/$FILE" <"$PUB/site/$CHANNEL/apps/$PLATFORM/$CODE/$FILE"
+ssh -i "$SSH_KEY" "$HOST" "sudo -u protoflix-updates tee $FILES/$FILE.part > /dev/null && sudo -u protoflix-updates mv $FILES/$FILE.part $FILES/$FILE" <"$PUB/site/$CHANNEL/apps/$PLATFORM/$CODE/$FILE"
 node - "$ROOT/site/src/data/apps.json" "$APP" "$FILE" "$NAME" "$PUB/site/$CHANNEL/apps/$PLATFORM.json" <<'EOF'
 const fs = require('fs')
 const [file, id, apk, version, manifest] = process.argv.slice(2)

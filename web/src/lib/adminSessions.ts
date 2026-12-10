@@ -65,6 +65,8 @@ export type ApiAdminSession = {
   tracks?: PlanTrack[]
   encoder?: string | null
   transcode_speed?: number | null
+  /** Several cards at once (ADR 0061): where the conversion runs now. Absent with a single chain. */
+  chain?: { chain: string; label?: string; hybrid?: boolean } | null
   started_at?: string
   last_activity_at?: string
 }
@@ -163,6 +165,7 @@ export function toSessionView(s: ApiAdminSession): AdminSessionView {
     subtitles: sub ? { source: codec(sub.codec) || ts.tracks.textTrack, output: output(sub, s.mode) } : undefined,
     bitrateKbps: 0,
     encoder: s.encoder ?? undefined,
+    card: s.chain ? (s.chain.hybrid ? ts.hybridOn(s.chain.label || s.chain.chain) : s.chain.label || s.chain.chain) : undefined,
     transcodeSpeed: s.transcode_speed ?? undefined,
     slow: s.transcode_speed != null && s.transcode_speed < 1,
     network: s.network ?? 'local',

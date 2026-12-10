@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -88,12 +89,20 @@ func newInstall(t *testing.T) install {
 
 // send signs as an installation does; at shifts the clock it claims.
 func (e *env) send(in install, handle, payload string, at time.Time) int {
+	return e.sendWith(in, handle, payload, at, "")
+}
+
+// sendWith sends the acts of succession too (X-Protoflix-Succession).
+func (e *env) sendWith(in install, handle, payload string, at time.Time, succession string) int {
 	body := `{"handle":"` + handle + `","payload":"` + payload + `"}`
 	stamp := strconv.FormatInt(at.Unix(), 10)
 	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/v1/send", strings.NewReader(body))
 	req.Header.Set("X-Protoflix-Install", base64.StdEncoding.EncodeToString(in.pub))
 	req.Header.Set("X-Protoflix-Time", stamp)
 	req.Header.Set("X-Protoflix-Signature", base64.StdEncoding.EncodeToString(ed25519.Sign(in.priv, SignedBytes(stamp, []byte(body)))))
+	if succession != "" {
+		req.Header.Set("X-Protoflix-Succession", succession)
+	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
@@ -122,7 +131,7 @@ func TestAHandleBelongsToTheFirstInstallationThatWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Bind(h, other.pub, time.Now()); err != ErrNotYours {
+	if _, err := store.Bind(h, other.pub, nil, time.Now()); err != ErrNotYours {
 		t.Fatalf("after a restart: %v", err)
 	}
 }
@@ -285,4 +294,50 @@ func TestSignatureVectorMatchesTheServer(t *testing.T) {
 	if got := hex.EncodeToString(sig); got != "6d1f1561dc0b6874d843be886574c341bb8ffe8ac47b8188c6c0859afe291990e875086d44c40195f0eb14d07cb7282e55f4797d4d32500fa7c706271065f00b" {
 		t.Fatalf("signature vector changed: %s", got)
 	}
+}
+
+// successionHeader: the act by which from gave its place to to, as the
+// server sends it (its installkey package).
+func successionHeader(from install, to ed25519.PublicKey) string {
+	var at [8]byte
+	binary.BigEndian.PutUint64(at[:], 1797000000)
+	sig := ed25519.Sign(from.priv, append(append(append([]byte(successionDomain), from.pub...), to...), at[:]...))
+	b, _ := json.Marshal([]map[string]any{{"from": "ed25519:" + base64.StdEncoding.EncodeToString(from.pub),
+		"to": "ed25519:" + base64.StdEncoding.EncodeToString(to), "at": 1797000000, "sig": base64.StdEncoding.EncodeToString(sig)}})
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// An installation that changed its key keeps its phones: the act of
+// succession, signed by the key the handle is bound to, passes the handle to
+// the new key. Without it, or with an act signed by another key, refused.
+func TestAHandleFollowsTheInstallationsNewKey(t *testing.T) {
+	e := newEnv(t)
+	h := e.register("token-of-a-phone-0009")
+	old, next, thief := newInstall(t), newInstall(t), newInstall(t)
+	if code := e.send(old, h, payloadN(1), time.Now()); code != http.StatusNoContent {
+		t.Fatalf("first send: %d", code)
+	}
+	if code := e.send(next, h, payloadN(2), time.Now()); code != http.StatusForbidden {
+		t.Fatalf("a new key without its act: %d", code)
+	}
+	if code := e.sendWith(thief, h, payloadN(3), time.Now(), successionHeader(next, thief.pub)); code != http.StatusForbidden {
+		t.Fatalf("an act signed by a key the handle is not bound to: %d", code)
+	}
+	if code := e.sendWith(next, h, payloadN(4), time.Now(), successionHeader(old, next.pub)); code != http.StatusNoContent {
+		t.Fatalf("the new key with its act: %d", code)
+	}
+	if code := e.send(old, h, payloadN(5), time.Now()); code != http.StatusForbidden {
+		t.Fatalf("the old key after the handle passed on: %d", code)
+	}
+	store, err := OpenStore(filepath.Join(e.dir, "handles.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Bind(h, next.pub, nil, time.Now()); err != nil {
+		t.Fatalf("kept over a restart: %v", err)
+	}
+}
+
+func payloadN(n int) string {
+	return base64.StdEncoding.EncodeToString([]byte("ciphertext " + strconv.Itoa(n)))
 }

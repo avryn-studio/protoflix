@@ -10,6 +10,7 @@ export function linkError(e: unknown): string {
       peer_unreachable: tx.unreachable,
       peer_local_only: tx.localOnly,
       punch_failed: tx.punchFailed,
+      peer_outdated: tx.outdated,
       meet_off: tx.meetOff,
       invite_unusable: tx.used,
       bad_invitation_code: tx.bad,

@@ -34,6 +34,46 @@ func (a *jobsAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/jobs/{jobId}/cancel", a.authed(a.handleCancel))
 	mux.HandleFunc("DELETE /api/v1/jobs/{jobId}", a.authed(a.handleDismiss))
 	mux.HandleFunc("DELETE /api/v1/jobs", a.authed(a.handleDismissFailed))
+	mux.HandleFunc("GET /api/v1/admin/jobs/settings", a.authed(adminOnly(a.handleJobSettings)))
+	mux.HandleFunc("PUT /api/v1/admin/jobs/settings", a.authed(adminOnly(a.handleSetJobSettings)))
+}
+
+// jobSettings is how long failures are kept (V2, administration).
+type jobSettings struct {
+	KeepFailedDays int `json:"keep_failed_days"`
+}
+
+func (a *jobsAPI) handleJobSettings(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+	days, err := a.q.KeepFailedDays(r.Context())
+	if err != nil {
+		a.writeJobError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"keep_failed_days": days, "default_keep_failed_days": jobs.DefaultKeepFailedDays})
+}
+
+func (a *jobsAPI) handleSetJobSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var body jobSettings
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	n, err := a.q.SetKeepFailedDays(r.Context(), body.KeepFailedDays, p.AccountID)
+	if errors.Is(err, jobs.ErrBadKeepFailed) {
+		pb := apierror.New(http.StatusUnprocessableEntity, "validation_failed", "keep_failed_days: between 1 and 365")
+		pb.Errors = map[string]string{"keep_failed_days": "between 1 and 365"}
+		pb.ErrorCodes = map[string]string{"keep_failed_days": "keep_failed_days_out_of_range"}
+		writeProblem(w, r, pb)
+		return
+	}
+	if err != nil {
+		a.writeJobError(w, r, err)
+		return
+	}
+	if a.log != nil {
+		a.log.InfoContext(r.Context(), "failed jobs: retention changed", slog.String("by", id.Encode(id.Account, p.AccountID)),
+			slog.Int("days", body.KeepFailedDays), slog.Int("removed", n))
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"keep_failed_days": body.KeepFailedDays, "default_keep_failed_days": jobs.DefaultKeepFailedDays, "removed": n})
 }
 
 func (a *jobsAPI) writeJobError(w http.ResponseWriter, r *http.Request, err error) {

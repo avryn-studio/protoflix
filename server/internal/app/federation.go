@@ -3,9 +3,12 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"path/filepath"
+	"protoflix/server/internal/installkey"
+	"protoflix/server/internal/platform/secretbox"
 	"slices"
 	"strconv"
 	"time"
@@ -76,9 +79,29 @@ func newFederation(cfg config.Config, cdb *coordinatorDB, libs *library.Service,
 	if err != nil {
 		return nil, err
 	}
+	acts, err := installkey.LoadHistory(cfg.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	// The secrets of invitations and links are sealed (review of links v2, B4); those kept
+	// clear before 00072 are sealed now.
+	secrets, err := secretbox.LoadOrCreateKey(cfg.DataDir)
+	if err != nil && !errors.Is(err, secretbox.ErrKeyExposed) {
+		return nil, fmt.Errorf("secrets key: %w", err)
+	}
+	box, err := secretbox.New(secrets)
+	if err != nil {
+		return nil, fmt.Errorf("secrets key: %w", err)
+	}
+	fstore := fedsqlstore.New(cdb.db).Sealed(box)
+	if n, l, err := fstore.SealExisting(context.Background()); err != nil {
+		log.Warn("federation: sealing secrets", slog.Any("error", err))
+	} else if n+l > 0 {
+		log.Info("federation: secrets sealed", slog.Int("invitations", n), slog.Int("links", l))
+	}
 	accs := fedAccounts{st: sqlstore.New(cdb.db)}
-	svc := federation.New(fedsqlstore.New(cdb.db), federation.Options{
-		Key: key,
+	svc := federation.New(fstore, federation.Options{
+		Key: key, KeyHistory: acts,
 		// Read at each use: a renamed server says so at the next sync (V1 review, 1.11).
 		Name: func(ctx context.Context) string { return serverName(ctx, cdb) },
 		Addresses: func(context.Context) []string {
@@ -108,6 +131,7 @@ func newFederation(cfg config.Config, cdb *coordinatorDB, libs *library.Service,
 		// Its VPNs' addresses go into the invitations (Tailscale, WireGuard).
 		Interfaces: federation.SystemInterfaces,
 		Port:       listenPort(cfg.HTTPAddr),
+		TLSPublic:  cfg.FederationTLSPublic,
 		Logger:     log.With(slog.String("component", "federation")),
 		Audit: func(ctx context.Context, p identity.Principal, action string, details map[string]any) {
 			if err := ids.RecordSystemAction(ctx, action, "federation_link", withActor(p, details)); err != nil {
@@ -201,6 +225,27 @@ func copyNotifier(notes *notify.Service, log *slog.Logger) func(ctx context.Cont
 		}
 		if err := notes.Add(ctx, n); err != nil {
 			log.WarnContext(ctx, "federation: copy not notified", slog.Any("error", err))
+		}
+	}
+}
+
+// deadLinkNotifier tells a link's account its other server has been silent
+// for days (links v2): the page of the links says it too.
+func deadLinkNotifier(notes *notify.Service, log *slog.Logger) func(ctx context.Context, l federation.Link) {
+	return func(ctx context.Context, l federation.Link) {
+		name := l.Label
+		if name == "" {
+			name = l.PeerName
+		}
+		since := l.CreatedAt
+		if l.LastSeen != nil {
+			since = *l.LastSeen
+		}
+		n := notify.Notification{Account: &l.AccountID, Kind: notify.LinkDead,
+			Params: map[string]string{"name": name, "since": since.UTC().Format(time.RFC3339)},
+			Key:    "federation-dead:" + l.ID.String() + ":" + strconv.FormatInt(since.UnixMilli(), 10)}
+		if err := notes.Add(ctx, n); err != nil {
+			log.WarnContext(ctx, "federation: silent link not notified", slog.Any("error", err))
 		}
 	}
 }

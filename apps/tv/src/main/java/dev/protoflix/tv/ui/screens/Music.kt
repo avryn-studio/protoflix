@@ -2,6 +2,8 @@ package dev.protoflix.tv.ui.screens
 
 
 
+import dev.protoflix.core.api.dailyMixes
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.tween
@@ -207,6 +209,12 @@ fun MusicScreen() {
     val grid = remember { entry.keep("grid") { LazyGridState() } }
     val recent by rememberLoad("music:recent", TITLES_REFRESH_MS) { api.recentAlbums() }
     val lists by rememberLoad("music:playlists", TITLES_REFRESH_MS) { api.playlists() }
+    // The mixes of the day (lot 6), changing at the TV's midnight: minutes east of UTC.
+    val mixLoad by rememberLoad("music:mixes", TITLES_REFRESH_MS) {
+        api.dailyMixes(java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000)
+    }
+    val mixes = (mixLoad as? Load.Ready)?.value.orEmpty()
+    val mixContext = LocalContext.current
     val albums = remember { entry.keep("albums") { mutableStateListOf<Album>() } }
     var cursor by remember { mutableStateOf(entry.memo["cursor"] as? String) }
     var done by remember { mutableStateOf(entry.memo["done"] == true) }
@@ -281,6 +289,29 @@ fun MusicScreen() {
             }
             MusicPlayback.album?.let { playing ->
                 item(key = "now", span = { GridItemSpan(maxLineSpan) }) { NowPlayingRow(playing) }
+            }
+            // Nothing plays here: what the account's other devices play, to take it up on this TV (ADR 0057).
+            if (MusicPlayback.controller == null) item(key = "devices", span = { GridItemSpan(maxLineSpan) }) {
+                MusicDevices(api, here = false) { MusicPlayback.album?.id?.let { nav.push(Screen.MusicPlayer(it, -1)) } }
+            }
+            if (mixes.isNotEmpty()) {
+                item(key = "mixes-title", span = { GridItemSpan(maxLineSpan) }) { T(stringResource(R.string.music_mixes), Type.Title, maxLines = 1) }
+                item(key = "mixes", span = { GridItemSpan(maxLineSpan) }) {
+                    LazyRow(Modifier.bleed(start = 16.dp, end = 64.dp), contentPadding = PaddingValues(start = 16.dp, end = 64.dp, top = Tok.RingRoom, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                        items(mixes, key = { "mix:" + it.artist.id }) { m ->
+                            // The radio « mêmes goûts » of the artist, on the server's queue; the card shows one of their albums.
+                            val shown = m.album.copy(title = stringResource(R.string.music_mix_name, m.n), artist = AlbumArtist(name = stringResource(R.string.music_mix_seed, m.artist.name)))
+                            Box(Modifier.width(232.dp)) {
+                                AlbumCard(shown, "mix:${m.artist.id}") {
+                                    MusicPlayback.startServer(
+                                        mixContext, api, "${session.server}|${session.account?.id}", "radio", m.artist.id,
+                                        onStart = { screen -> nav.push(Screen.MusicPlayer(screen, -1)) }, fallback = {},
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
             if (heard.isNotEmpty()) {
                 item(key = "recent-title", span = { GridItemSpan(maxLineSpan) }) { T(stringResource(R.string.music_recent), Type.Title, maxLines = 1) }
@@ -485,6 +516,8 @@ fun MusicPlayerScreen(args: Screen.MusicPlayer) {
     val focus = remember { FocusRequester() }
     val options = remember { FocusRequester() }
     var inOptions by remember { mutableStateOf(false) }
+    // The queue or the lyrics, over the right of the screen (ADR 0057, lots 3 and 6).
+    var panel by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val t = c.current
     val q = MusicPlayback.server?.takeIf { ofQueue }
@@ -496,6 +529,14 @@ fun MusicPlayerScreen(args: Screen.MusicPlayer) {
                 .focusRequester(focus)
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    // A panel open: its arrows and OK, Back closing it; the media keys still drive the music.
+                    if (panel != null) return@onPreviewKeyEvent when (e.nativeKeyEvent.keyCode) {
+                        NativeKey.KEYCODE_BACK -> { panel = null; runCatching { options.requestFocus() }; true }
+                        NativeKey.KEYCODE_MEDIA_PLAY_PAUSE -> { c.toggle(); true }
+                        NativeKey.KEYCODE_MEDIA_NEXT -> { c.next(); true }
+                        NativeKey.KEYCODE_MEDIA_PREVIOUS -> { c.previous(); true }
+                        else -> false
+                    }
                     // In the row of options, the arrows and OK are theirs; the remote's media keys still drive the music.
                     if (inOptions) return@onPreviewKeyEvent when (e.nativeKeyEvent.keyCode) {
                         NativeKey.KEYCODE_DPAD_UP -> { runCatching { focus.requestFocus() }; true }
@@ -582,11 +623,24 @@ fun MusicPlayerScreen(args: Screen.MusicPlayer) {
             }
             if (q != null) {
                 // Under the cover and the song, across the screen: every option in sight, none cut by the edge.
-                QueueOptions(q, Modifier.padding(top = 48.dp).focusRequester(options).onFocusChanged { inOptions = it.hasFocus }) {
+                QueueOptions(
+                    q, Modifier.padding(top = 48.dp).focusRequester(options).onFocusChanged { inOptions = it.hasFocus },
+                    onQueue = { panel = "queue" },
+                    onLyrics = if (q.current?.let { it.track_id ?: it.video_id } != null) ({ panel = "lyrics" }) else null,
+                ) {
                     MusicPlayback.stop()
                     nav.back()
                 }
             }
+            }
+            val api = session.api
+            if (panel != null && api != null) Box(Modifier.align(Alignment.CenterEnd)) {
+                when (panel) {
+                    "queue" -> QueuePanel(api) { panel = null; runCatching { options.requestFocus() } }
+                    // A song only passing has YouTube Music's lyrics (module 1.0.11).
+                    else -> q?.current?.let { if (it.passing) it.video_id?.let { v -> MusicPlayback.PASSING + v } else it.track_id }
+                        ?.let { LyricsPanel(api, it) } ?: LaunchedEffect(Unit) { panel = null }
+                }
             }
         }
     }
@@ -597,10 +651,23 @@ fun MusicPlayerScreen(args: Screen.MusicPlayer) {
  * stopping. A setting on is drawn filled; each is kept by the server, and becomes the account's (repeat one song aside).
  */
 @Composable
-private fun QueueOptions(q: dev.protoflix.core.api.PlayQueue, modifier: Modifier, onStop: () -> Unit) {
+private fun QueueOptions(q: dev.protoflix.core.api.PlayQueue, modifier: Modifier, onQueue: () -> Unit, onLyrics: (() -> Unit)?, onStop: () -> Unit) {
     val s = q.settings
     val liked = q.current?.liked == true
-    Row(modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The sleep timer (lot 5): each press goes on to the next, off → 15 → 30 → 60 min → end of the song → off.
+    val sleepAt = MusicPlayback.sleepAt
+    val sleepEnd = MusicPlayback.sleepAtEnd
+    var chosen by remember { mutableStateOf(0) }
+    if (sleepAt == null && !sleepEnd) chosen = 0
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis(), sleepAt) {
+        while (true) { value = System.currentTimeMillis(); delay(15_000) }
+    }
+    val sleepLabel = when {
+        sleepEnd -> stringResource(R.string.music_sleep_song_set)
+        sleepAt != null -> stringResource(R.string.music_sleep_left, ((sleepAt - now + 59_999) / 60_000).toInt().coerceAtLeast(1))
+        else -> stringResource(R.string.music_sleep)
+    }
+    Row(modifier.focusGroup().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(stringResource(R.string.music_autoplay), icon = Icons.Infinity, kind = if (s.autoplay) ButtonKind.Contrast else ButtonKind.Glass, key = "mq:autoplay") {
             MusicPlayback.serverSet(autoplay = !s.autoplay)
         }
@@ -616,6 +683,18 @@ private fun QueueOptions(q: dev.protoflix.core.api.PlayQueue, modifier: Modifier
             MusicPlayback.serverLike()
         }
         Button(stringResource(R.string.music_not_this), icon = Icons.ThumbsDown, kind = ButtonKind.Glass, key = "mq:notthis") { MusicPlayback.serverNotThis() }
+        Button(stringResource(R.string.queue_title), icon = Icons.ListMusic, kind = ButtonKind.Glass, key = "mq:queue", onClick = onQueue)
+        if (onLyrics != null) Button(stringResource(R.string.lyrics_title), icon = Icons.MicVocal, kind = ButtonKind.Glass, key = "mq:lyrics", onClick = onLyrics)
+        Button(sleepLabel, icon = Icons.Moon, kind = if (sleepAt != null || sleepEnd) ButtonKind.Contrast else ButtonKind.Glass, key = "mq:sleep") {
+            chosen = (chosen + 1) % 5
+            when (chosen) {
+                1 -> MusicPlayback.setSleep(15)
+                2 -> MusicPlayback.setSleep(30)
+                3 -> MusicPlayback.setSleep(60)
+                4 -> MusicPlayback.setSleep(atEnd = true)
+                else -> MusicPlayback.setSleep()
+            }
+        }
         Button(stringResource(R.string.music_stop), icon = Icons.Square, kind = ButtonKind.Glass, key = "mq:stop", onClick = onStop)
     }
 }

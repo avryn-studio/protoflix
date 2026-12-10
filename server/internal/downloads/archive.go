@@ -140,16 +140,72 @@ func (s *Service) stagingDirs(ctx context.Context, owner id.ID) []string {
 	if all, err := s.o.Libraries.All(ctx); err == nil {
 		for _, l := range all {
 			for _, src := range l.Sources {
-				out = append(out, filepath.Join(src.Root, stagingDir))
+				if realStaging(src.Root) {
+					out = append(out, filepath.Join(src.Root, stagingDir))
+				}
 			}
 		}
 	}
 	if owner != (id.ID{}) {
-		if _, src, ok, err := s.o.Libraries.PrivateOf(ctx, owner); err == nil && ok {
+		if _, src, ok, err := s.o.Libraries.PrivateOf(ctx, owner); err == nil && ok && realStaging(src.Root) {
 			out = append(out, filepath.Join(src.Root, stagingDir))
 		}
 	}
 	return out
+}
+
+// realStaging: the staging folder of a library root is a real folder, not a link. A
+// .protoflix replaced by a link (someone with write access to the share) would otherwise
+// lead the clean-ups to remove *.part files elsewhere (audit V1, 3.5).
+func realStaging(libRoot string) bool {
+	st, err := os.Lstat(filepath.Join(libRoot, stagingDir))
+	return err == nil && st.IsDir()
+}
+
+// removeStaged removes, from a staging folder, the files whose name match keeps. It goes
+// through the library root (os.Root): a .protoflix swapped for a link after the check
+// cannot lead outside the library. The folder itself goes once empty.
+func removeStaged(dir string, match func(name string) bool) {
+	root, err := os.OpenRoot(filepath.Dir(dir))
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	if st, err := root.Lstat(stagingDir); err != nil || !st.IsDir() {
+		return
+	}
+	f, err := root.Open(stagingDir)
+	if err != nil {
+		return
+	}
+	entries, _ := f.ReadDir(-1)
+	f.Close()
+	for _, e := range entries {
+		if e.Type().IsRegular() && match(e.Name()) {
+			_ = root.Remove(filepath.Join(stagingDir, e.Name()))
+		}
+	}
+	_ = root.Remove(stagingDir) // only once empty
+}
+
+// named matches one of names exactly.
+func named(names ...string) func(string) bool {
+	return func(n string) bool {
+		for _, x := range names {
+			if n == x {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// globbed matches a filepath.Match pattern.
+func globbed(pattern string) func(string) bool {
+	return func(n string) bool {
+		ok, _ := filepath.Match(pattern, n)
+		return ok
+	}
 }
 
 // findPart finds a download's partial file wherever an earlier attempt wrote
@@ -171,8 +227,7 @@ func (s *Service) findPart(ctx context.Context, d Download) string {
 func (s *Service) dropParts(ctx context.Context, d Download) {
 	_ = os.Remove(s.partPath(d.ID))
 	for _, dir := range s.stagingDirs(ctx, d.Owner) {
-		_ = os.Remove(filepath.Join(dir, d.ID.String()+".part"))
-		_ = os.Remove(dir) // only once empty
+		removeStaged(dir, named(d.ID.String()+".part"))
 	}
 }
 
@@ -180,18 +235,10 @@ func (s *Service) dropParts(ctx context.Context, d Download) {
 // download owns any more.
 func (s *Service) dropOrphans(ctx context.Context, known map[string]bool) {
 	for _, dir := range s.stagingDirs(ctx, id.ID{}) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			name := e.Name()
+		removeStaged(dir, func(name string) bool {
 			owner, _, _ := strings.Cut(name, ".")
-			if strings.HasSuffix(name, ".part") && e.Type().IsRegular() && !known[owner] {
-				_ = os.Remove(filepath.Join(dir, name))
-			}
-		}
-		_ = os.Remove(dir)
+			return strings.HasSuffix(name, ".part") && !known[owner]
+		})
 	}
 }
 
@@ -207,9 +254,7 @@ func (s *Service) dropExtracted(ctx context.Context, d Download) {
 	_ = os.Remove(s.extractPath(d.ID))
 	removeGlob(stagedGlob(s.o.Incoming, d.ID))
 	for _, dir := range s.stagingDirs(ctx, d.Owner) {
-		_ = os.Remove(filepath.Join(dir, d.ID.String()+".x.part"))
-		removeGlob(stagedGlob(dir, d.ID))
-		_ = os.Remove(dir)
+		removeStaged(dir, globbed(filepath.Base(stagedGlob(dir, d.ID)))) // .x.part and .x*.part
 	}
 }
 
@@ -382,13 +427,17 @@ func (s *Service) unpack(ctx context.Context, d *Download, archive string, prog 
 		name string
 	}
 	var keep []kept
-	var total uint64 // declared by the archive: a hostile one may say anything
+	var subs []archived // subtitles, put beside their video at the end
+	var total uint64    // declared by the archive: a hostile one may say anything
 	for _, e := range a.entries {
 		if !localName(e.name) {
 			return errArchiveUnsafe
 		}
 		name := s.keptName(e)
 		if name == "" {
+			if isArchiveSubtitle(e) && len(subs) < maxArchiveSubtitles {
+				subs = append(subs, e)
+			}
 			continue
 		}
 		if e.encrypted {
@@ -451,6 +500,7 @@ func (s *Service) unpack(ctx context.Context, d *Download, archive string, prog 
 	}
 	s.extracting.Store(d.ID, len(keep))
 	defer s.extracting.Delete(d.ID)
+	var videos []placedVideo // those in this time: a resumed one's earlier ones are not known
 	for i := d.ImportDone; i < len(keep); i++ {
 		began := time.Now()
 		var file string
@@ -478,6 +528,9 @@ func (s *Service) unpack(ctx context.Context, d *Download, archive string, prog 
 			return err
 		}
 		src = placed
+		if natureOf(rels[i]) != natAudio {
+			videos = append(videos, placedVideo{orig: strings.ReplaceAll(keep[i].e.name, `\`, "/"), final: final, src: placed})
+		}
 		// Where the time goes, file by file: what to make faster is read here.
 		s.log.InfoContext(ctx, "archive file in", slog.Int("index", i), slog.Uint64("bytes", keep[i].e.size), slog.Bool("early", early),
 			slog.Int64("extract_ms", extracted.Sub(began).Milliseconds()), slog.Int64("probe_ms", probed.Sub(extracted).Milliseconds()),
@@ -487,6 +540,11 @@ func (s *Service) unpack(ctx context.Context, d *Download, archive string, prog 
 			return err
 		}
 		s.publish(*d)
+	}
+	if len(subs) > 0 && len(videos) > 0 {
+		if err := s.unpackSubtitles(ctx, d, subs, videos); err != nil {
+			return err
+		}
 	}
 	if src == nil { // everything came in before a stop
 		private, err := s.isPrivate(ctx, d.Library)

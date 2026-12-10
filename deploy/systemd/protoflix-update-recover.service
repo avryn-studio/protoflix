@@ -1,0 +1,35 @@
+# Finishes, at boot, an update cut short by a power cut or a kill (audit V1,
+# 8.1): keeps the new version if it is whole and answers, else puts the old one
+# back, through dpkg for a .deb. Runs only when an update left its journal.
+[Unit]
+Description=ProtoFlix: finish an interrupted update
+Documentation=https://protoflix.invalid/docs/operations
+ConditionPathExists=/var/lib/protoflix-update/journal.json
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/protoflix/protoflix.env
+ExecStart=/usr/local/bin/protoflix update-recover
+TimeoutStartSec=30min
+
+ProtectSystem=strict
+ReadWritePaths=/usr /etc /var /run
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

@@ -661,6 +661,40 @@ func (s *Store) DeleteSecondFactor(ctx context.Context, accountID id.ID) error {
 	return err
 }
 
+// PutPasswordReset keeps an administrator's code for an account, in place of its last one (ADR 0056).
+func (s *Store) PutPasswordReset(ctx context.Context, accountID id.ID, codeHash string, expires, now time.Time) error {
+	w := s.w()
+	if _, err := w.ExecContext(ctx, `DELETE FROM password_resets WHERE account_id = ? OR expires_at <= ?`, accountID.Bytes(), ms(now)); err != nil {
+		return err
+	}
+	_, err := w.ExecContext(ctx, `INSERT INTO password_resets (code_hash, account_id, expires_at) VALUES (?, ?, ?)`,
+		codeHash, accountID.Bytes(), ms(expires))
+	return err
+}
+
+// GetPasswordReset finds the account a code opens, while it lasts.
+func (s *Store) GetPasswordReset(ctx context.Context, codeHash string, now time.Time) (id.ID, time.Time, error) {
+	var acc []byte
+	var exp int64
+	err := s.r().QueryRowContext(ctx, `SELECT account_id, expires_at FROM password_resets WHERE code_hash = ? AND expires_at > ?`,
+		codeHash, ms(now)).Scan(&acc, &exp)
+	if err != nil {
+		return id.Nil, time.Time{}, notFound(err)
+	}
+	a, err := id.FromBytes(acc)
+	return a, time.UnixMilli(exp).UTC(), err
+}
+
+// SpendPasswordReset removes a code still valid; false if it was not (used by another, expired).
+func (s *Store) SpendPasswordReset(ctx context.Context, codeHash string, now time.Time) (bool, error) {
+	res, err := s.w().ExecContext(ctx, `DELETE FROM password_resets WHERE code_hash = ? AND expires_at > ?`, codeHash, ms(now))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 func (s *Store) PutQuickCode(ctx context.Context, accountID, deviceID id.ID, hash string, now time.Time) error {
 	return s.q.PutUnlock(ctx, s.w(), dbgen.PutUnlockParams{AccountID: accountID.Bytes(), DeviceID: deviceID.Bytes(),
 		QuickCodeHash: hash, UpdatedAt: ms(now)})

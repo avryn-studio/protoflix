@@ -18,10 +18,10 @@ OUT=${3:?usage: ffmpeg.sh <src> <arch> <out>}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 host() { if pwd -W >/dev/null 2>&1; then (cd "$1" && pwd -W); else (cd "$1" && pwd); fi; }
 
-KEY=$(cd "$SRC/engine/ffmpeg" && find . -type f ! -path './bench/*' ! -path './fuzz/*' ! -name watch.sh ! -name '*.md' | sort | xargs cat | sha256sum | cut -c1-16)
+KEY=$(cd "$SRC/engine/ffmpeg" && find . -type f ! -path './bench/*' ! -path './fuzz/*' ! -name watch.sh ! -name '*.md' | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16)
 CACHE=$ROOT/dist/.ffmpeg-cache
 mkdir -p "$CACHE/download" "$OUT"
-LIBS="libx265-dev libzimg-dev libva-dev libdrm-dev libmp3lame-dev libvorbis-dev libssl-dev zlib1g-dev"
+LIBS="libx265-dev libzimg-dev libva-dev libdrm-dev libmp3lame-dev libvorbis-dev libssl-dev zlib1g-dev libass-dev"
 PLATFORM=$ARCH
 CROSS=""
 MULTIARCH=":"

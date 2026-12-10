@@ -8,7 +8,7 @@ import { Button } from '../../design/primitives/Button'
 import { t } from '../../i18n'
 import { buttonClass } from '../../design/primitives/buttonClass'
 import { useActiveModules } from '../../lib/catalog'
-import { downloadsApi, useDebridAccount, useServerDownloads } from '../../lib/downloads'
+import { downloadsApi, useDebridAccount, useDebridHosters, useServerDownloads } from '../../lib/downloads'
 import { resumeDrop, stopDrop } from '../../lib/drops'
 import { modules, useCurrentMember, useHousehold, useModules } from '../../lib/household'
 import { useServerLibraries } from '../../lib/serverAdmin'
@@ -20,6 +20,8 @@ import { Card, Done } from './Cards'
 import type { CardAction } from './Cards'
 import styles from './Downloads.module.css'
 import { Header } from './Header'
+import { debridHosts } from './inspect'
+import type { Host } from './inspect'
 import { actDemo, advanceDemo, fromServer, moving, pauseAllDemo, resumeAllDemo, seed, seedHistory } from './model'
 import type { Item, State } from './model'
 import { LinkCopies } from '../links/LinkCopies'
@@ -50,6 +52,12 @@ export function DownloadsPage() {
   // On a server, what the page shows comes from it; the demo keeps its own switches.
   // i18n-ignore: module id
   const debridLinked = activeMods.has('debrid.megadebrid') && (!isAdmin || !!debridAcc.account?.connected)
+  // i18n-ignore: module id
+  const hostersList = useDebridHosters(live && activeMods.has('debrid.megadebrid'))
+  // Mega-Debrid's hosts: the server's list, or the demo's sample.
+  const hosts: Host[] | null = live
+    ? (hostersList?.hosters.map((h) => ({ host: h.domains[0] ?? h.name, domains: h.domains, name: h.name, status: h.available ? 'up' : 'down' })) ?? null)
+    : debridHosts
   const mod = live
     ? {
         downloads: activeMods.has('downloads'),
@@ -201,7 +209,7 @@ export function DownloadsPage() {
       <Header
         throughput={curve}
         debridConnected={mod.debrid.connected}
-        demo={!live}
+        hosts={hosts}
         isAdmin={isAdmin}
         scope={scope}
         onScope={setScope}
@@ -226,6 +234,7 @@ export function DownloadsPage() {
         torrents={mod.torrents}
         seeding={mod.seeding}
         debrid={mod.debrid}
+        hosts={hosts}
         destinations={destinations}
         dragging={dragging}
         dropped={dropped}

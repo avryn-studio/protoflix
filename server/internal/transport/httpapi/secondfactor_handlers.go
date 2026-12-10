@@ -10,10 +10,10 @@ import (
 // Double authentication (ADR 0060).
 func (a *authAPI) registerSecondFactor(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/second-factor", a.handleCompleteSecondFactor)
-	mux.HandleFunc("POST /api/v1/me/second-factor", a.authed(a.handleStartSecondFactor))
+	mux.HandleFunc("POST /api/v1/me/second-factor", a.withPassword(a.authed(a.handleStartSecondFactor)))
 	mux.HandleFunc("POST /api/v1/me/second-factor/confirm", a.authed(a.handleConfirmSecondFactor))
-	mux.HandleFunc("POST /api/v1/me/second-factor/recovery-codes", a.authed(a.handleRecoveryCodes))
-	mux.HandleFunc("POST /api/v1/me/second-factor/disable", a.authed(a.handleDisableSecondFactor))
+	mux.HandleFunc("POST /api/v1/me/second-factor/recovery-codes", a.withPassword(a.authed(a.handleRecoveryCodes)))
+	mux.HandleFunc("POST /api/v1/me/second-factor/disable", a.withPassword(a.authed(a.handleDisableSecondFactor)))
 	mux.HandleFunc("DELETE /api/v1/accounts/{accountId}/second-factor", a.authed(a.handleDisableSecondFactorOf))
 }
 

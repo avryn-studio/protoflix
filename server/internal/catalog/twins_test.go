@@ -3,6 +3,7 @@ package catalog
 import (
 	"testing"
 
+	ma "protoflix/server/internal/mediaanalysis"
 	"protoflix/server/internal/platform/id"
 )
 
@@ -93,9 +94,27 @@ func TestGroupTwinsHeldTwiceHere(t *testing.T) {
 	if !set.hidden[via] || set.hidden[hd] {
 		t.Fatalf("received over own: %+v", set.hidden)
 	}
+	// V2: chosen by hand, over the best picture.
+	set = groupTwins([]Twin{{ItemID: hd, Key: "tmdb:2", Picture: 31, Chosen: true}, {ItemID: uhd, Key: "tmdb:2", Picture: 46}})
+	if set.hidden[hd] || !set.hidden[uhd] || !set.chosen[hd] || set.chosen[uhd] {
+		t.Fatalf("the copy chosen by hand is hidden: %+v %+v", set.hidden, set.chosen)
+	}
 	few, many := id.New(), id.New()
 	set = groupTwins([]Twin{{ItemID: few, Key: "tmdb:3", Episodes: 3, Picture: 46}, {ItemID: many, Key: "tmdb:3", Episodes: 20, Picture: 31}})
 	if !set.hidden[few] || set.hidden[many] {
 		t.Fatalf("the series with fewer episodes is shown: %+v", set.hidden)
+	}
+}
+
+// V2: at a same resolution, Dolby Vision before HDR10, HDR10 before SDR.
+func TestRankPrefersDolbyVision(t *testing.T) {
+	rank := func(hdr ma.HDR, w, h int) int {
+		return (&version{video: &ma.Stream{Kind: ma.Video, Width: w, Height: h, HDR: hdr}}).rank()
+	}
+	if !(rank(ma.DolbyVision, 3840, 2160) > rank(ma.HDR10, 3840, 2160) && rank(ma.HDR10, 3840, 2160) > rank(ma.SDR, 3840, 2160)) {
+		t.Fatal("4K: Dolby Vision, HDR10, SDR")
+	}
+	if rank(ma.DolbyVision, 1920, 1080) >= rank(ma.SDR, 3840, 2160) {
+		t.Fatal("resolution first")
 	}
 }

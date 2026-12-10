@@ -26,6 +26,12 @@ import (
 type Options struct {
 	// Hosts the client may call (exact names). Redirects elsewhere fail.
 	Hosts []string
+	// Suffixes extend Hosts to every name under these domains ("googlevideo.com"
+	// for rr1---sn-x.googlevideo.com), never to the domain itself. Such a name is
+	// taken only in plain lower-case ASCII letters, digits and hyphens: no other
+	// spelling (IDN, escapes, a final dot) can be judged one way and reached
+	// another.
+	Suffixes []string
 	// AnyHost lets the client call any public host (user-given URLs, such
 	// as downloads). Private and local addresses stay refused.
 	AnyHost bool
@@ -47,19 +53,25 @@ type Options struct {
 	// MinInterval spaces requests (politeness and provider limits).
 	MinInterval time.Duration
 	UserAgent   string
+	// KeepUserAgent leaves a User-Agent the request already has (a module that
+	// speaks as a service's own client); UserAgent fills it in otherwise.
+	KeepUserAgent bool
 	// NoRedirects hands a redirect back to the caller instead of following it.
 	NoRedirects bool
 	// RoundTripper replaces the network behind the checks on hosts (tests only).
 	RoundTripper http.RoundTripper
+	// Resolver replaces the system's DNS (tests only: a hostile record).
+	Resolver *net.Resolver
 	// MaxHeaderBytes bounds a response's headers; default the standard 10 MiB.
 	MaxHeaderBytes int64
 }
 
 // Client is a restricted HTTP client. It is safe for concurrent use.
 type Client struct {
-	o     Options
-	hosts map[string]bool
-	http  *http.Client
+	o        Options
+	hosts    map[string]bool
+	suffixes []string // each with its leading dot
+	http     *http.Client
 
 	mu   sync.Mutex
 	next time.Time
@@ -87,7 +99,10 @@ func New(o Options) *Client {
 	for _, h := range o.Hosts {
 		c.hosts[strings.ToLower(h)] = true
 	}
-	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: c.control}
+	for _, d := range o.Suffixes {
+		c.suffixes = append(c.suffixes, "."+strings.ToLower(d))
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: c.control, Resolver: o.Resolver}
 	tr := &http.Transport{
 		Proxy:                 nil, // an environment proxy would bypass the address check
 		DialContext:           dialer.DialContext,
@@ -284,13 +299,53 @@ func (c *Client) checkURL(u *url.URL) error {
 		return fmt.Errorf("outbound: scheme %q refused", u.Scheme)
 	}
 	host := strings.ToLower(u.Hostname())
-	if !c.o.AnyHost && !c.hosts[host] && !c.hosts[strings.ToLower(u.Host)] {
+	if !c.o.AnyHost && !c.hosts[host] && !c.hosts[strings.ToLower(u.Host)] && !c.underSuffix(host, u.Port()) {
 		return fmt.Errorf("%w: %s", ErrHostNotAllowed, host)
 	}
 	if u.User != nil {
 		return errors.New("outbound: credentials in URL refused")
 	}
 	return nil
+}
+
+// underSuffix says host is a name under one of the declared domains, on the
+// scheme's own port: a suffix names a service's machines, not their other
+// ports. Only plain labels pass: the name checked is the name dialled and
+// sent, byte for byte (no IDN mapping, no escape, no final dot, no address).
+func (c *Client) underSuffix(host, port string) bool {
+	if len(c.suffixes) == 0 || !PlainName(host) || port != "" && port != "443" {
+		return false
+	}
+	for _, s := range c.suffixes {
+		if len(host) > len(s) && strings.HasSuffix(host, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// PlainName says h is a DNS name in lower-case ASCII letters, digits and hyphens,
+// in labels of 1 to 63 characters that neither start nor end with a hyphen, and
+// not an IPv4 address written as a name.
+func PlainName(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	labels := strings.Split(h, ".")
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(l); i++ {
+			b := l[i]
+			if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '-' {
+				return false
+			}
+		}
+	}
+	// 1.2.3.4, or a last label of digits only (no top-level domain is one).
+	last := labels[len(labels)-1]
+	return strings.Trim(last, "0123456789") != ""
 }
 
 // Response is a fully read response.

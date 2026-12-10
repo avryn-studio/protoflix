@@ -6,7 +6,7 @@ import { buttonClass } from '../../design/primitives/buttonClass'
 import { formatNumber, t } from '../../i18n'
 import { Segmented } from '../admin/ui'
 import styles from './Downloads.module.css'
-import { debridHosts } from './inspect'
+import type { Host } from './inspect'
 import { duration, rate, size } from './model'
 import { Curve } from './visuals'
 
@@ -17,10 +17,10 @@ type Props = {
   throughput: number[]
   debridConnected: boolean
   /**
-   * The demo: Mega-Debrid's hosts and their states are its own sample. A
-   * server does not report them yet, so it shows the link's state only.
+   * Mega-Debrid's hosts and their states (the server's list, or the demo's
+   * sample); null or empty: not known, and the card is not a button.
    */
-  demo: boolean
+  hosts: Host[] | null
   isAdmin: boolean
   scope: 'mine' | 'all'
   onScope: (s: 'mine' | 'all') => void
@@ -30,9 +30,14 @@ type Props = {
 }
 
 /** The page's head: what moves now, and the actions on the whole queue. */
-export function Header({ throughput, debridConnected, demo, isAdmin, scope, onScope, onPauseAll, onResumeAll, stats }: Props) {
+/** Names of unavailable hosts said in the page's head; the rest behind the list. */
+const DOWN_SHOWN = 6
+
+export function Header({ throughput, debridConnected, hosts, isAdmin, scope, onScope, onPauseAll, onResumeAll, stats }: Props) {
   const [hostsOpen, setHostsOpen] = useState(false)
-  const down = demo ? debridHosts.filter((h) => h.status === 'down') : []
+  const all = hosts ?? []
+  const listed = all.length > 0
+  const down = all.filter((h) => h.status === 'down')
   const tx = t.downloads.header
   const state = (
     <>
@@ -64,7 +69,7 @@ export function Header({ throughput, debridConnected, demo, isAdmin, scope, onSc
         <h1 className={styles.title}>{t.downloads.title}</h1>
         <div className={styles.headTools}>
           <div className={styles.debridWrap}>
-            {demo ? (
+            {listed ? (
               <button className={styles.debridCard} data-on={debridConnected || undefined} aria-expanded={hostsOpen} onClick={() => setHostsOpen((o) => !o)}>
                 {state}
                 {debridConnected && down.length > 0 && (
@@ -78,14 +83,14 @@ export function Header({ throughput, debridConnected, demo, isAdmin, scope, onSc
                 {state}
               </span>
             )}
-            {demo && hostsOpen && (
+            {listed && hostsOpen && (
               <div className={styles.hosts} role="dialog" aria-label={tx.hosts}>
                 <p className={styles.hostsHead}>
                   {tx.hosts}
-                  <small>{tx.hostsAvailable(debridHosts.length - down.length, debridHosts.length)}</small>
+                  <small>{tx.hostsAvailable(all.length - down.length, all.length)}</small>
                 </p>
                 <ul className={styles.hostList}>
-                  {[...debridHosts]
+                  {[...all]
                     .sort((a, b) => (a.status === 'up' ? 1 : 0) - (b.status === 'up' ? 1 : 0))
                     .map((h) => (
                       <li key={h.host} data-status={h.status}>
@@ -122,6 +127,30 @@ export function Header({ throughput, debridConnected, demo, isAdmin, scope, onSc
           )}
         </div>
       </div>
+      {/* The hosts Mega-Debrid does not serve now, said where nobody has to look for them. */}
+      {debridConnected && down.length > 0 && (
+        <p className={styles.outageLine} role="status">
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>
+            {tx.downNow(down.length)}{' '}
+            {down.slice(0, DOWN_SHOWN).map((h, i) => (
+              <span key={h.host}>
+                {i > 0 && ', '}
+                <b>{h.name}</b>
+              </span>
+            ))}
+            {down.length > DOWN_SHOWN && (
+              <>
+                {' '}
+                <button type="button" className={styles.outageMore} onClick={() => setHostsOpen(true)}>
+                  {tx.downMore(down.length - DOWN_SHOWN)}
+                </button>
+              </>
+            )}
+            . {tx.downDirect(down.length)}
+          </span>
+        </p>
+      )}
       {/* Pause and resume all: only when there is something to pause or resume. */}
       {stats.active + stats.waiting > 0 && (
         <div className={styles.globals}>

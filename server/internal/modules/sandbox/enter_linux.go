@@ -28,6 +28,10 @@ func enter(p Policy, argv []string) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
+	// First: what follows, and the module, run within its limits (audit V1, 5.2).
+	if err := joinCgroup(p.Cgroup); err != nil {
+		return err
+	}
 	home, err := enterData(&p)
 	if err != nil {
 		return err

@@ -24,6 +24,9 @@ const ArtworkSource = "federation"
 // runner of Runner).
 func (s *Service) SetPlayback(p *playback.Service) { s.o.Playback = p }
 
+// SetLinkDead gives who tells an account its link's other server is silent.
+func (s *Service) SetLinkDead(f func(ctx context.Context, l Link)) { s.o.LinkDead = f }
+
 // SetCopyDone gives who tells an account its copy is over.
 func (s *Service) SetCopyDone(f func(ctx context.Context, c Copy, code string)) { s.o.CopyDone = f }
 

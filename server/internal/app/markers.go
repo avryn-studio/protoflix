@@ -14,7 +14,7 @@ import (
 )
 
 // jobMarkers finds the recaps, openings and credits of a library's seasons.
-const jobMarkers = "media.markers"
+const jobMarkers = catalog.JobMarkers
 
 type markersPayload struct {
 	LibraryID string `json:"library_id"`

@@ -136,18 +136,19 @@ func (e Engine) hardwareChains(ctx context.Context) []transcoding.Chain {
 // softFlags: the processor's filters, as tried at startup.
 type softFlags struct {
 	soft, table, filter, filterHLG, filterDynamic, filterDoVi bool
-	resize                                                    bool
+	resize, styled                                            bool
 }
 
 func (f softFlags) apply(hw *transcoding.Hardware) {
 	hw.SoftToneMap, hw.ToneTable, hw.ToneFilter, hw.ToneFilterHLG, hw.ToneFilterDynamic, hw.ToneFilterDoVi = f.soft, f.table, f.filter, f.filterHLG, f.filterDynamic, f.filterDoVi
-	hw.ResizeInRun = f.resize
+	hw.ResizeInRun, hw.StyledSubtitles = f.resize, f.styled
 }
 
 func (e Engine) softFlags(ctx context.Context) softFlags {
 	var f softFlags
 	together(
 		func() { f.resize = e.resizeWorks(ctx) },
+		func() { f.styled = e.styledWorks(ctx) },
 		func() {
 			// The filters used for playback, on a picture marked HDR10: the
 			// chain stays for HLG even beside ProtoFlix's tone filter.

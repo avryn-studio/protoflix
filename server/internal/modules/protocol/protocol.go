@@ -223,12 +223,24 @@ type FetchRequest struct {
 	Body    []byte              `json:"body,omitempty"`
 }
 
-// FetchResponse is the whole answer.
+// FetchResponse is the whole answer. Its body goes as raw bytes to a module
+// that reads them (Hello.Binary): a track's sound, 4 MiB at a time, in base64
+// cost a scan and a third more.
 type FetchResponse struct {
 	Status  int                 `json:"status"`
 	Headers map[string][]string `json:"headers,omitempty"`
 	Body    []byte              `json:"body,omitempty"`
 }
+
+// Detach sends the body beside the JSON.
+func (r FetchResponse) Detach() (any, []byte) {
+	rest := r
+	rest.Body = nil
+	return rest, r.Body
+}
+
+// Attach receives it.
+func (r *FetchResponse) Attach(data []byte) { r.Body = data }
 
 // Handler answers the other side's calls. Its error goes back as is if it is an
 // *Error; anything else becomes an opaque "unavailable".

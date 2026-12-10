@@ -140,7 +140,10 @@ func loopback(addr string) bool {
 func hostOf(addr string) string {
 	rest, ok := strings.CutPrefix(addr, "http://")
 	if !ok {
-		rest, _ = strings.CutPrefix(addr, "https://")
+		rest, ok = strings.CutPrefix(addr, "https://")
+	}
+	if !ok {
+		rest, _ = strings.CutPrefix(addr, pinScheme)
 	}
 	if i := strings.IndexByte(rest, '/'); i >= 0 {
 		rest = rest[:i]
@@ -169,6 +172,9 @@ func (s *Service) ownAddresses(ctx context.Context, origin string, extra []strin
 		out = append(out, c)
 	}
 	for _, a := range s.addresses(ctx) {
+		add(a)
+	}
+	for _, a := range s.tlsAddresses() {
 		add(a)
 	}
 	for _, a := range extra {

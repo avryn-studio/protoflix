@@ -730,6 +730,9 @@ func (s *Service) BecomeAuthor(ctx context.Context, who *Who, name, terms string
 		return Refuse(400, "terms", "Acceptez les conditions des auteurs.")
 	}
 	a := who.Account
+	if !s.o.AuthorsOpen && !who.Staff() && !a.Author() {
+		return Refuse(403, "authors_closed", "Proposer vos modules ouvrira avec la version 2.0 de ProtoFlix.")
+	}
 	since := a.AuthorSince
 	if since.IsZero() {
 		since = s.o.Now()
@@ -751,10 +754,16 @@ func (s *Service) BecomeAuthor(ctx context.Context, who *Who, name, terms string
 // ----- TOTP -----
 
 // StartTOTP prepares a TOTP secret, active once a first code proves it.
-func (s *Service) StartTOTP(ctx context.Context, who *Who) (secret, uri string, err error) {
+//
+// The password is asked first (audit V1, 9.1): a stolen session alone would otherwise
+// put the thief's phone on the account, and lock its owner out.
+func (s *Service) StartTOTP(ctx context.Context, who *Who, password string) (secret, uri string, err error) {
 	a := who.Account
 	if a.TOTP {
 		return "", "", Refuse(409, "totp_enabled", "La double authentification est déjà active.")
+	}
+	if err := s.checkOwnPassword(ctx, a, password); err != nil {
+		return "", "", err
 	}
 	k := newTOTPSecret()
 	err = s.db.WithTx(ctx, func(tx *sql.Tx) error {

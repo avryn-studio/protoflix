@@ -60,6 +60,16 @@ func (s *Store) autoOnce(ctx context.Context, p AutoPolicy) bool {
 	if !p.Install {
 		return acted
 	}
+	// Without Landlock (a Pixel 6 kernel), a module runs as the server's account:
+	// an official repository taken over would have the server through an update
+	// nobody saw. Updates are then offered, installed in one click (decided by the
+	// owner, 2026-12-10; audit V1, 5.2).
+	if !s.confined() {
+		if due {
+			s.o.Log.InfoContext(ctx, "modules: updates wait for a click: this kernel cannot keep modules in their folders (no Landlock)")
+		}
+		return acted
+	}
 	for _, o := range s.Overview().Offers {
 		if !o.Official || !o.Update || len(o.Added) > 0 || !s.autoAllowed(o) {
 			continue
@@ -130,4 +140,11 @@ func (s *Store) rememberAutoFailure(id string, seq uint64) {
 	if err := s.saveState(); err != nil {
 		s.o.Log.Warn("modules: saving state", slog.Any("error", err))
 	}
+}
+
+func (s *Store) confined() bool {
+	if s.o.Confined != nil {
+		return s.o.Confined()
+	}
+	return confinement().Files
 }

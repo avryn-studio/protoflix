@@ -1,9 +1,24 @@
 package dev.protoflix.mobile
 
+import dev.protoflix.mobile.res.devices_send_address
+import dev.protoflix.mobile.res.devices_send_tv_app
+import dev.protoflix.mobile.res.devices_other_2
+import dev.protoflix.mobile.res.devices_other_1
+import dev.protoflix.mobile.res.devices_computer_2
+import dev.protoflix.mobile.res.devices_computer_1
+import dev.protoflix.mobile.res.devices_tv_3
+import dev.protoflix.mobile.res.devices_tv_2
+import dev.protoflix.mobile.res.devices_tv_1
+import dev.protoflix.mobile.res.devices_other
+import dev.protoflix.mobile.res.devices_computer
+import dev.protoflix.mobile.res.devices_tv
+import dev.protoflix.mobile.res.devices_guide
 import androidx.compose.foundation.layout.offset
 import dev.protoflix.mobile.ui.rememberLoad
 import dev.protoflix.mobile.ui.Load
 import dev.protoflix.mobile.res.account_voice_boost_lead
+import dev.protoflix.mobile.res.account_styled_subtitles
+import dev.protoflix.mobile.res.account_styled_subtitles_lead
 import dev.protoflix.mobile.res.account_voice_boost
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -56,6 +71,7 @@ import dev.protoflix.mobile.res.link_hd
 import dev.protoflix.mobile.res.link_low
 import dev.protoflix.mobile.res.link_result
 import dev.protoflix.mobile.res.link_test
+import dev.protoflix.core.api.Preferences
 import dev.protoflix.core.api.WelcomeSpeed
 import dev.protoflix.core.api.measureLink
 import dev.protoflix.core.api.sendWelcomeSpeed
@@ -141,6 +157,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -197,6 +214,18 @@ private fun Main() {
     LaunchedEffect(session.token, session.retried) {
         val api = session.api
         if (session.token != null && api != null) answer { api.albums(null, limit = 1).items.isNotEmpty() }?.let { session.hasMusic = it }
+    }
+    // The account's music on this device (ADR 0057): what another device sends here plays, even with nothing playing.
+    val musicPlayer = LocalPlatform.current.music
+    LaunchedEffect(session.token, session.account?.id) {
+        val api = session.api
+        val music = musicPlayer
+        val account = session.account?.id
+        if (session.token == null || api == null || music == null || account == null) {
+            dev.protoflix.mobile.music.ServerMusic.stopListening()
+            return@LaunchedEffect
+        }
+        if (dev.protoflix.core.api.ServerQueue.keepsQueues(api, "${session.server}|$account")) dev.protoflix.mobile.music.ServerMusic.standby(api, music)
     }
     // Live TV has its tab only where the server has channels for this account.
     LaunchedEffect(session.token, session.retried) {
@@ -306,6 +335,7 @@ private fun Main() {
                         is Route.Artist -> ArtistScreen(route.id)
                         is Route.Person -> dev.protoflix.mobile.screens.PersonScreen(route.id, route.name)
                         is Route.Saga -> dev.protoflix.mobile.screens.SagaScreen(route.id, route.name)
+                        is Route.Genre -> LibraryScreen(route.kind, route.name)
                         is Route.YouTube -> dev.protoflix.mobile.music.YouTubePage(route.id)
                         is Route.Surface -> SurfacePage(route.module, route.name, route.label, route.params, route.itemId, back = true)
                         is Route.Remote -> dev.protoflix.mobile.remote.RemoteScreen(route.deviceId)
@@ -495,6 +525,7 @@ private fun AccountSheet(panel: AccountPanel) {
                 UpdateOffer()
                 AccountSettings()
                 LinkTest()
+                OtherDevices()
                 val platform = LocalPlatform.current
                 val hasLicenses = remember(platform) { platform.licenses().isNotEmpty() }
                 if (hasLicenses) {
@@ -612,36 +643,48 @@ private fun AccountSettings() {
             )
         }
     }
-    VoiceBoost()
+    ServerPlaybackSwitches()
 }
 
 /**
- * "Voix renforcée", the account's: dialogues 3 dB louder when the server brings 5.1 or 7.1 sound down to stereo (a
- * phone's speakers, earphones). Said at once, sent behind; put back if the server refuses.
+ * The account's switches the server applies when it converts: "Voix renforcée" (dialogues 3 dB louder when 5.1 or 7.1
+ * sound comes down to stereo, for a phone's speakers or earphones) and "Sous-titres stylés" (ASS drawn into the picture,
+ * on unless turned off). Said at once, sent behind; put back if the server refuses.
  */
 @Composable
-private fun VoiceBoost() {
+private fun ServerPlaybackSwitches() {
     val api = LocalSession.current.api ?: return
-    val scope = rememberCoroutineScope()
     val prefs = rememberLoad("me:preferences") { api.preferences() }
     val read = (prefs.state as? Load.Ready)?.value ?: return
-    var on by remember(read) { mutableStateOf(read.voice_boost == true) }
+    PrefSwitch(Res.string.account_voice_boost, Res.string.account_voice_boost_lead, read.voice_boost == true, read, prefs.retry) {
+        read.copy(voice_boost = it)
+    }
+    PrefSwitch(Res.string.account_styled_subtitles, Res.string.account_styled_subtitles_lead, read.burn_styled_subtitles != false, read, prefs.retry) {
+        read.copy(burn_styled_subtitles = it)
+    }
+}
+
+@Composable
+private fun PrefSwitch(label: StringResource, lead: StringResource, value: Boolean, read: Preferences, reload: () -> Unit, change: (Boolean) -> Preferences) {
+    val api = LocalSession.current.api ?: return
+    val scope = rememberCoroutineScope()
+    var on by remember(read) { mutableStateOf(value) }
     Spacer(Modifier.height(Tok.Sp4))
     Row(
-        Modifier.fillMaxWidth().clip(Tok.RLg).clickable(role = Role.Switch, onClickLabel = stringResource(Res.string.account_voice_boost)) {
+        Modifier.fillMaxWidth().clip(Tok.RLg).clickable(role = Role.Switch, onClickLabel = stringResource(label)) {
             val was = on
             on = !was
             scope.launch {
-                val ok = runCatching { api.savePreferences(read.copy(voice_boost = !was)) }.isSuccess
+                val ok = runCatching { api.savePreferences(change(!was)) }.isSuccess
                 if (!ok) on = was
-                prefs.retry()
+                reload()
             }
         }.padding(vertical = Tok.Sp2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            T(stringResource(Res.string.account_voice_boost), Type.Label)
-            T(stringResource(Res.string.account_voice_boost_lead), Type.Caption, Tok.TextMuted)
+            T(stringResource(label), Type.Label)
+            T(stringResource(lead), Type.Caption, Tok.TextMuted)
         }
         Spacer(Modifier.width(Tok.Sp3))
         // A switch drawn as the house's pills: white when on.
@@ -690,6 +733,51 @@ private fun LinkTest() {
         }
     }, Modifier.fillMaxWidth(), icon = Icons.Download, busy = busy)
     said?.let { T(it, Type.Small, Tok.TextSecondary) }
+}
+
+/**
+ * The guide of the welcome (ADR 0040), for the account's other screens: the TV (its app from this server, then its
+ * code entered here), a computer (the browser), the rest. With the server's address, to send.
+ */
+@Composable
+private fun OtherDevices() {
+    val session = LocalSession.current
+    val api = session.api ?: return
+    val platform = LocalPlatform.current
+    var open by remember { mutableStateOf(false) }
+    Spacer(Modifier.height(Tok.Sp2))
+    Button(stringResource(Res.string.devices_guide), { open = true }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = Icons.Tv)
+    if (!open) return
+    var device by remember { mutableStateOf("tv") }
+    val address = session.server.orEmpty()
+    dev.protoflix.mobile.screens.BottomSheet({ open = false }) {
+        T(stringResource(Res.string.devices_guide), Type.Heading)
+        Spacer(Modifier.height(Tok.Sp4))
+        Row(horizontalArrangement = Arrangement.spacedBy(Tok.Sp2)) {
+            for ((d, label) in listOf("tv" to Res.string.devices_tv, "computer" to Res.string.devices_computer, "other" to Res.string.devices_other)) {
+                Button(stringResource(label), { device = d }, Modifier.weight(1f), kind = if (device == d) ButtonKind.Contrast else ButtonKind.Secondary)
+            }
+        }
+        Spacer(Modifier.height(Tok.Sp4))
+        val steps = when (device) {
+            "tv" -> listOf(Res.string.devices_tv_1, Res.string.devices_tv_2, Res.string.devices_tv_3)
+            "computer" -> listOf(Res.string.devices_computer_1, Res.string.devices_computer_2)
+            else -> listOf(Res.string.devices_other_1, Res.string.devices_other_2)
+        }
+        steps.forEachIndexed { i, s ->
+            Row(Modifier.padding(vertical = Tok.Sp1)) {
+                T("${i + 1}.", Type.Body, Tok.TextMuted, Modifier.width(24.dp))
+                T(stringResource(s), Type.Body, Tok.TextSecondary)
+            }
+        }
+        Spacer(Modifier.height(Tok.Sp4))
+        T(stringResource(Res.string.account_server), Type.Caption, Tok.TextDim)
+        T(address, Type.Body, Tok.Text, Modifier.fillMaxWidth().background(Tok.Surface2, Tok.RMd).padding(Tok.Sp3), maxLines = 2)
+        Spacer(Modifier.height(Tok.Sp4))
+        // The TV's app sent to oneself (a mail opened on the TV, a message), else the address alone.
+        val text = if (device == "tv") api.absolute("/api/v1/clients/android-tv/apk") else address
+        Button(stringResource(if (device == "tv") Res.string.devices_send_tv_app else Res.string.devices_send_address), { platform.share(text) }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast)
+    }
 }
 
 /** How often copies on their way are looked at, while the app is on screen. */

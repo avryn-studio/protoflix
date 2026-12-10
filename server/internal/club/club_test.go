@@ -225,7 +225,11 @@ func (w *world) code(secret string) string {
 func (w *world) enableTOTP(c *client) (string, []string) {
 	w.t.Helper()
 	var start struct{ Secret, URI string }
-	c.okay("POST", "/api/account/totp/start", nil, &start)
+	// A session alone does not set up TOTP: the password is asked (audit V1, 9.1).
+	if got := c.do("POST", "/api/account/totp/start", map[string]string{"password": "pas le bon"}, nil); got != 403 {
+		w.t.Fatalf("totp/start with a wrong password: %d", got)
+	}
+	c.okay("POST", "/api/account/totp/start", map[string]string{"password": pw}, &start)
 	if !strings.HasPrefix(start.URI, "otpauth://totp/ProtoFlix:") || !strings.Contains(start.URI, "issuer=ProtoFlix") {
 		w.t.Fatalf("uri %s", start.URI)
 	}
@@ -909,6 +913,9 @@ func TestAuthorAndDeletion(t *testing.T) {
 	w := newWorld(t)
 	c, _ := w.member("au@example.org", "Au")
 	var acc AccountView
+	// Until third-party modules open (2.0), only the team becomes an author.
+	c.fail("POST", "/api/account/author", map[string]string{"name": "Ada", "terms_version": "2026-11-10"}, 403, "authors_closed")
+	w.s.o.AuthorsOpen = true
 	c.fail("POST", "/api/account/author", map[string]string{"name": "Ada"}, 400, "terms")
 	c.okay("POST", "/api/account/author", map[string]string{"name": "Ada", "terms_version": "2026-11-10"}, &acc)
 	if acc.Author == nil || acc.Author.Name != "Ada" || acc.Author.TermsVersion != "2026-11-10" {

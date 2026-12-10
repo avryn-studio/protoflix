@@ -11,7 +11,7 @@
 | SQLite database `protoflix.db` (catalogue, manual corrections, accounts, devices, progress, "My list", history, jobs, audit) | **Yes** | consistent hot copy through `VACUUM INTO` or SQLite's online backup API |
 | Private libraries of accounts (`PRIVATE_DIR`) | **To be decided**: potentially large volume; proposed: excluded by default like media, with an option to include them | separate archive if included |
 | Rest of `DATA_DIR` (encryption key for secrets, original artwork, local configuration, subtitles kept in `subtitles/`), **excluding** `protoflix.db`, `-wal`, `-shm` and `backups/` | **Yes** | file archive |
-| Encryption key `DATA_DIR/protoflix.key` | **Yes, to be copied with the database**: `protoflix backup create` currently copies only the database, so back this file up yourself until the `DATA_DIR` archive exists. Without it, the secrets sealed in the database (Freebox token, debrider tokens) are lost: the Freebox must be paired again and the tokens entered again. | manual copy, permissions 600 |
+| Encryption key `DATA_DIR/protoflix.key` | **Yes, to be copied with the database**: `protoflix backup create` currently copies only the database, so back this file up yourself until the `DATA_DIR` archive exists. Without it, the secrets sealed in the database (Freebox token, debrider tokens, IPTV addresses, second factors, push keys) are lost. The server then refuses to start and says how many secrets are affected: put the key back from its backup, or start once with `PROTOFLIX_NEW_SECRETS_KEY=1` to go on with a new key and enter those secrets again. To change the key (suspected leak): `protoflix secrets rotate`, server stopped (see `docs/en/security/secrets-and-privacy.md` §2). | manual copy, permissions 600 |
 | Configuration file and secrets files | **Yes**, separately and protected | encrypted copy by the administrator |
 | `CACHE_DIR`, `TRANSCODE_DIR` | No | regenerable |
 | **Original media** | **No** | The administrator's responsibility (their volume makes an application-level backup unrealistic). ProtoFlix never claims to back them up. |
@@ -63,7 +63,7 @@ sudo -u protoflix protoflix backup restore /var/backups/protoflix/protoflix-2026
    The command (**implemented**):
    - refuses to run if a server is using the data directory (instance lock);
    - checks the integrity of the backup **before** touching anything;
-   - **keeps** the current database and its `-wal` and `-shm` files, renamed with the suffix `.before-restore-<timestamp>` (nothing is deleted);
+   - **keeps** the current database and its `-wal` and `-shm` files, renamed with the suffix `.before-restore-<timestamp>`. Only the copies of the **last 3** restores stay: each is a whole database, with the data of accounts deleted since (audit V1, 7.1);
    - copies the backup in its place, then checks the result again.
 
 4. Restore the rest of `DATA_DIR` and check owner and permissions (`0750` for the directory, `0600` for `protoflix.db` and the key).
@@ -104,10 +104,17 @@ The "Updates" module (ADR 0027) does all of this in one click in the administrat
 
 ## 6. Provenance of binaries
 
-To be defined before the first release (phase 6):
+**Checking a package downloaded by hand** (from the release after 2026-12-10). Each release folder (`https://updates.protoflix.club/stable/<version>/`) carries `SHA256SUMS` and its signature `SHA256SUMS.sig`, made with the release key. The public key is in this repository: `deploy/package/release-key.pem`. Take it from GitHub, not from the update server:
 
-- SHA-256 checksums published for each archive and image;
-- signing of artefacts (tool to be chosen: detached signatures, Sigstore/cosign or equivalent);
+```bash
+openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+`compose.yaml` is there too, covered by the signature. The image is still pulled by its `:latest` tag at the first install: automatic updating then replaces the container with the digest each release signs, and a pinned compose would bring the old image back at the next `docker compose up` (audit V1, 8.1).
+
+Still to do:
+
 - SBOM including the distributed FFmpeg binary and its build options;
 - reproducible builds to be evaluated (Go makes them easier; FFmpeg and the base image make them harder).
 

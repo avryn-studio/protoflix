@@ -36,3 +36,33 @@ func TestUpdatesThatAskAgain(t *testing.T) {
 		t.Error("the digest does not cover what hosts receive")
 	}
 }
+
+// A suffix is asked for like a host; what it already covers, or direct
+// sockets before it, is not asked again.
+func TestSuffixesInUpdates(t *testing.T) {
+	hosts := func(hs ...string) external.Definition {
+		var d external.Definition
+		for _, h := range hs {
+			d.Capabilities.NetworkHosts = append(d.Capabilities.NetworkHosts, modules.Use{Host: h})
+		}
+		return d
+	}
+	raw := hosts()
+	raw.Capabilities.NetworkRaw = &external.RawUse{Why: "x"}
+	for _, c := range []struct {
+		cur, next external.Definition
+		want      []string
+	}{
+		{hosts("a.example.com"), hosts("*.example.com"), []string{"*.example.com"}},
+		{hosts("*.example.com"), hosts("a.example.com", "*.b.example.com"), nil},
+		{hosts("*.example.com"), hosts("example.com"), []string{"example.com"}},
+		{hosts("*.b.example.com"), hosts("*.example.com"), []string{"*.example.com"}},
+		{hosts("*.example.com"), hosts("a.example.com.evil.org"), []string{"a.example.com.evil.org"}},
+		{raw, hosts("www.youtube.com", "*.googlevideo.com"), nil},
+	} {
+		got := addedCapabilities(c.cur, c.next)
+		if !slices.Equal(got, c.want) && !(len(got) == 0 && len(c.want) == 0) {
+			t.Errorf("%v then %v: asked %v, want %v", c.cur.Capabilities.NetworkHosts, c.next.Capabilities.NetworkHosts, got, c.want)
+		}
+	}
+}

@@ -195,6 +195,13 @@ func cardItem(x any) (Item, bool) {
 		}
 		return it, true
 	}
+	if mix := str(x, "navigationEndpoint", "watchPlaylistEndpoint", "playlistId"); ytmusicwire.IsMix(mix) && title != "" {
+		it := Item{Kind: ytmusicwire.KindPlaylist, ID: "VL" + mix, Title: title, Image: img, Link: listLink(mix)}
+		if len(parts) > 0 {
+			it.Subtitle = parts[len(parts)-1]
+		}
+		return it, true // a Mix: no page, the player lists it
+	}
 	id := str(x, "navigationEndpoint", "browseEndpoint", "browseId")
 	if id == "" || title == "" {
 		return Item{}, false
@@ -311,6 +318,8 @@ func (c *Client) page(ctx context.Context, id string) (ytmusicwire.Page, error) 
 		return p, nil
 	case strings.HasPrefix(id, "UC"):
 		return c.artist(ctx, id)
+	case strings.HasPrefix(id, "VL") && ytmusicwire.IsMix(id):
+		return c.mixPage(ctx, id)
 	case strings.HasPrefix(id, "VL"):
 		return c.playlist(ctx, id)
 	}
@@ -454,6 +463,13 @@ func tvTile(tile any) (Item, bool) {
 		}
 		return it, true
 	}
+	if mix := str(tile, "onSelectCommand", "watchPlaylistEndpoint", "playlistId"); ytmusicwire.IsMix(mix) && title != "" {
+		it := Item{Kind: ytmusicwire.KindPlaylist, ID: "VL" + mix, Title: title, Image: img, Link: listLink(mix)}
+		if len(lines) > 0 {
+			it.Subtitle = french.Replace(lines[len(lines)-1])
+		}
+		return it, true
+	}
 	if id := str(tile, "onSelectCommand", "browseEndpoint", "browseId"); strings.HasPrefix(id, "VL") && title != "" {
 		it := Item{Kind: ytmusicwire.KindPlaylist, ID: id, Title: title, Image: img, Link: listLink(id)}
 		if id == "VLLM" {
@@ -556,12 +572,65 @@ func (c *Client) radio(ctx context.Context, videoID string) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	return panelItems(v, videoID), nil
+}
+
+// mixAfter is what a Mix plays after videoID: YouTube answers the Mix's
+// window around that song; only what comes after it is kept, so that the Mix
+// goes on in its own order.
+func (c *Client) mixAfter(ctx context.Context, mix, videoID string) ([]Item, error) {
+	v, err := c.music(ctx, "next", map[string]any{"videoId": videoID, "playlistId": mix, "isAudioOnly": true})
+	if err != nil {
+		return nil, err
+	}
+	all := panelItems(v, "")
+	for i, it := range all {
+		if it.ID == videoID {
+			return all[i+1:], nil
+		}
+	}
+	return panelItems(v, videoID), nil
+}
+
+// mixPage opens a Mix as a playlist page: its first window of songs. A Mix
+// has no page to browse; the player's panel lists it.
+func (c *Client) mixPage(ctx context.Context, id string) (ytmusicwire.Page, error) {
+	mix := strings.TrimPrefix(id, "VL")
+	body := map[string]any{"playlistId": mix, "isAudioOnly": true}
+	if v := strings.TrimPrefix(mix, "RDAMVM"); v != mix && reVideo.MatchString(v) {
+		body["videoId"] = v
+	}
+	v, err := c.music(ctx, "next", body)
+	if err != nil {
+		return ytmusicwire.Page{}, err
+	}
+	p := ytmusicwire.Page{Item: Item{Kind: ytmusicwire.KindPlaylist, ID: id, Link: listLink(id)}}
+	if ps := all(v, "playlistPanelRenderer"); len(ps) > 0 {
+		if p.Title = str(ps[0], "title"); p.Title == "" {
+			p.Title = runs(at(ps[0], "title"))
+		}
+	}
+	p.Tracks = c.onlyMusic(ctx, panelItems(v, ""))
+	if len(p.Tracks) == 0 {
+		return p, &errRefused{"Mix introuvable"}
+	}
+	if p.Title == "" { // YouTube names a Mix after its first song
+		p.Title = "Mix : " + p.Tracks[0].Title
+	}
+	p.Image = p.Tracks[0].Image
+	return p, nil
+}
+
+// panelItems reads the songs of a player's panel, without skip.
+func panelItems(v any, skip string) []Item {
 	var out []Item
+	seen := map[string]bool{}
 	for _, x := range all(v, "playlistPanelVideoRenderer") {
 		vid := str(x, "videoId")
-		if vid == "" || vid == videoID {
+		if vid == "" || vid == skip || seen[vid] {
 			continue
 		}
+		seen[vid] = true
 		it := Item{Kind: ytmusicwire.KindTrack, ID: vid, Title: runs(at(x, "title")), Link: trackLink(vid),
 			Image: thumb(at(x, "thumbnail", "thumbnails")), Seconds: seconds(runs(at(x, "lengthText")))}
 		if by := splitDots(runs(at(x, "longBylineText"))); len(by) > 0 {
@@ -572,7 +641,7 @@ func (c *Client) radio(ctx context.Context, videoID string) ([]Item, error) {
 		}
 		out = append(out, it)
 	}
-	return out, nil
+	return out
 }
 
 type seed struct {

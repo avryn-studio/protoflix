@@ -41,6 +41,7 @@ data class PlayQueueItem(
     val unavailable: String? = null,
     val ready: Boolean = false,
     val audio_url: String? = null,
+    val replaygain: ReplayGain? = null,
 ) {
     val passing: Boolean get() = source == "youtube"
 }
@@ -141,6 +142,54 @@ suspend fun Api.advancePlayQueue(reports: List<PlayReport>): PlayQueue {
         }
     }
     return call("POST", "/api/v1/music/queue/advance", body.toString(), PlayQueue.serializer())!!
+}
+
+/** The version a change of the queue is made on (If-Match): a queue changed meanwhile is refused with 409. */
+private fun ifMatch(version: Long) = mapOf("If-Match" to "\"q$version\"")
+
+/** Takes a song yet to come out of the queue, as it was at [version]. */
+suspend fun Api.removeFromQueue(itemId: String, version: Long): PlayQueue =
+    call("DELETE", "/api/v1/music/queue/items/${esc(itemId)}", null, PlayQueue.serializer(), extra = ifMatch(version))!!
+
+/** These songs yet to come, in this order, at the head of what comes; the others follow in theirs. */
+suspend fun Api.orderQueue(itemIds: List<String>, version: Long): PlayQueue {
+    val body = buildJsonObject { putJsonArray("item_ids") { itemIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } }
+    return call("PUT", "/api/v1/music/queue/order", body.toString(), PlayQueue.serializer(), extra = ifMatch(version))!!
+}
+
+/** Empties what comes after the song playing. */
+suspend fun Api.clearUpcoming(version: Long): PlayQueue =
+    call("DELETE", "/api/v1/music/queue/upcoming", null, PlayQueue.serializer(), extra = ifMatch(version))!!
+
+/** The music of one device of the account, for « Vos autres appareils ». */
+@Serializable
+data class DeviceQueue(
+    val device_id: String = "",
+    val device_name: String = "",
+    val this_device: Boolean = false,
+    val current: PlayQueueItem? = null,
+    val position_ms: Long = 0,
+    val context: PlayQueueContext = PlayQueueContext(),
+    val version: Long = 0,
+    val updated_at: String? = null,
+)
+
+@Serializable
+private data class DeviceQueues(val items: List<DeviceQueue> = emptyList())
+
+/** The account's queues, the latest first. */
+suspend fun Api.deviceQueues(): List<DeviceQueue> = get("/api/v1/music/queues", DeviceQueues.serializer()).items
+
+/**
+ * « Reprendre ici » ([from] another device: its queue copied here) or « Écouter là-bas » ([to] another device or a
+ * TV the account drives: this one's sent there, the other plays it): the queue that arrived.
+ */
+suspend fun Api.transferQueue(from: String? = null, to: String? = null): PlayQueue {
+    val body = buildJsonObject {
+        from?.let { put("from", it) }
+        to?.let { put("to", it) }
+    }
+    return call("POST", "/api/v1/music/queue/transfer", body.toString(), PlayQueue.serializer())!!
 }
 
 /** Where the song playing is: every 10 s at most while it plays, at a pause, and before leaving. */

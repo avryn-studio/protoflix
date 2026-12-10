@@ -145,8 +145,10 @@ func (s *Store) MusicAlbums(ctx context.Context, q catalog.MusicQuery) ([]catalo
 		args = append(args, likeText(q.Text))
 	}
 	var total int
-	if err := s.db.Reader().QueryRowContext(ctx, `SELECT count(*) `+albumFrom+` WHERE `+where, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("music albums: %w", err)
+	if !q.NoTotal {
+		if err := s.db.Reader().QueryRowContext(ctx, `SELECT count(*) `+albumFrom+` WHERE `+where, args...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("music albums: %w", err)
+		}
 	}
 	order, ok := albumOrder[q.Sort]
 	if !ok {
@@ -202,7 +204,9 @@ func (s *Store) RecentAlbums(ctx context.Context, account id.ID, q catalog.Music
 }
 
 const trackSelect = `SELECT t.id, t.parent_id, v.id, t.title, mt.artist, mt.disc, mt.number, coalesce(an.duration_ms, 0), coalesce(an.bit_rate, 0), f.presence,
-       coalesce(st.codec, ''), coalesce(st.bit_depth, 0), coalesce(st.sample_rate, 0), coalesce(st.channels, 0), coalesce(st.bit_rate, 0)
+       coalesce(st.codec, ''), coalesce(st.bit_depth, 0), coalesce(st.sample_rate, 0), coalesce(st.channels, 0), coalesce(st.bit_rate, 0),
+       coalesce(json_extract(f.tags, '$.replaygain_track_gain'), ''), coalesce(json_extract(f.tags, '$.replaygain_album_gain'), ''),
+       ml.lufs, ml.album_lufs
 FROM media_items t
 JOIN music_tracks mt ON mt.item_id = t.id
 JOIN editions e ON e.item_id = t.id
@@ -210,15 +214,17 @@ JOIN media_versions v ON v.edition_id = e.id
 JOIN media_files f ON f.version_id = v.id AND f.presence NOT IN ('missing', 'deleted')
 LEFT JOIN media_analyses an ON an.file_id = f.id
 LEFT JOIN media_streams st ON st.file_id = f.id AND st.kind = 'audio'
-     AND st.stream_index = (SELECT min(x.stream_index) FROM media_streams x WHERE x.file_id = f.id AND x.kind = 'audio')`
+     AND st.stream_index = (SELECT min(x.stream_index) FROM media_streams x WHERE x.file_id = f.id AND x.kind = 'audio')
+LEFT JOIN music_loudness ml ON ml.file_id = f.id AND ml.size_bytes = f.size_bytes AND ml.mtime = f.mtime`
 
 func scanTrack(sc interface{ Scan(...any) error }, extra ...any) (catalog.TrackRow, error) {
 	var t catalog.TrackRow
 	var itemID, album, version []byte
 	var duration, fileRate, streamRate int64
-	var presence string
+	var presence, trackGain, albumGain string
+	var lufs, albumLUFS sql.NullFloat64
 	dst := append([]any{&itemID, &album, &version, &t.Title, &t.Artist, &t.Disc, &t.Number, &duration, &fileRate, &presence,
-		&t.Codec, &t.BitDepth, &t.SampleRate, &t.Channels, &streamRate}, extra...)
+		&t.Codec, &t.BitDepth, &t.SampleRate, &t.Channels, &streamRate, &trackGain, &albumGain, &lufs, &albumLUFS}, extra...)
 	if err := sc.Scan(dst...); err != nil {
 		return t, err
 	}
@@ -238,6 +244,15 @@ func scanTrack(sc interface{ Scan(...any) error }, extra ...any) (catalog.TrackR
 		t.BitRate = fileRate
 	}
 	t.Available = presence == "present"
+	t.Gain = catalog.ParseReplayGain(trackGain, albumGain)
+	if t.Gain == nil && lufs.Valid {
+		// No tags: the loudness the server measured (music_loudness).
+		var a *float64
+		if albumLUFS.Valid {
+			a = &albumLUFS.Float64
+		}
+		t.Gain = catalog.MeasuredGain(&lufs.Float64, a)
+	}
 	return t, nil
 }
 
@@ -270,7 +285,9 @@ ORDER BY t.parent_id, mt.disc, mt.number = 0, mt.number, t.sort_title, t.id, f.p
 // SearchTracks finds tracks by title.
 func (s *Store) SearchTracks(ctx context.Context, q catalog.MusicQuery) ([]catalog.TrackHit, error) {
 	args := append(rightsArgs(q), likeText(q.Text), int64(q.Limit))
-	rows, err := s.db.Reader().QueryContext(ctx, strings.Replace(trackSelect, "SELECT t.id,", "SELECT DISTINCT t.id,", 1)+`
+	// The album's title comes with each track, by the join (it was one more read per hit).
+	rows, err := s.db.Reader().QueryContext(ctx, strings.Replace(strings.Replace(trackSelect, "SELECT t.id,", "SELECT DISTINCT t.id,", 1),
+		"\nFROM media_items t", ", i.title\nFROM media_items t", 1)+`
 JOIN media_items i ON i.id = t.parent_id
 WHERE `+albumRights+` AND t.kind = 'track' AND t.sort_title LIKE ? ESCAPE '\'
 GROUP BY t.id ORDER BY t.sort_title, t.id LIMIT ?`, args...)
@@ -280,21 +297,14 @@ GROUP BY t.id ORDER BY t.sort_title, t.id LIMIT ?`, args...)
 	defer rows.Close()
 	out := []catalog.TrackHit{}
 	for rows.Next() {
-		t, err := scanTrack(rows)
+		var album string
+		t, err := scanTrack(rows, &album)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, catalog.TrackHit{Track: t})
+		out = append(out, catalog.TrackHit{Track: t, AlbumTitle: album})
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for i := range out {
-		if err := s.db.Reader().QueryRowContext(ctx, `SELECT title FROM media_items WHERE id = ?`, out[i].Track.AlbumID.Bytes()).Scan(&out[i].AlbumTitle); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Store) artistsWhere(q catalog.MusicQuery) (string, []any) {
@@ -334,8 +344,10 @@ func scanArtist(sc interface{ Scan(...any) error }) (catalog.ArtistRow, error) {
 func (s *Store) MusicArtists(ctx context.Context, q catalog.MusicQuery) ([]catalog.ArtistRow, int, error) {
 	where, args := s.artistsWhere(q)
 	var total int
-	if err := s.db.Reader().QueryRowContext(ctx, `SELECT count(DISTINCT a.id) `+albumFrom+` WHERE `+where, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("music artists: %w", err)
+	if !q.NoTotal {
+		if err := s.db.Reader().QueryRowContext(ctx, `SELECT count(DISTINCT a.id) `+albumFrom+` WHERE `+where, args...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("music artists: %w", err)
+		}
 	}
 	rows, err := s.db.Reader().QueryContext(ctx, artistSelect+` WHERE `+where+` GROUP BY a.id ORDER BY a.sort_name, a.id LIMIT ? OFFSET ?`,
 		append(args, int64(q.Limit), int64(q.Offset))...)
@@ -362,6 +374,26 @@ func (s *Store) MusicArtistVisible(ctx context.Context, q catalog.MusicQuery, ar
 		return a, catalog.ErrNotFound
 	}
 	return a, err
+}
+
+// TrackFile finds where a track's present file lies, and its album.
+func (s *Store) TrackFile(ctx context.Context, trackID id.ID) (catalog.TrackFile, error) {
+	var f catalog.TrackFile
+	var album []byte
+	err := s.db.Reader().QueryRowContext(ctx, `SELECT t.parent_id, src.root_path, f.rel_path
+FROM media_items t JOIN music_tracks mt ON mt.item_id = t.id
+JOIN editions e ON e.item_id = t.id JOIN media_versions v ON v.edition_id = e.id
+JOIN media_files f ON f.version_id = v.id AND f.presence = 'present'
+JOIN library_sources src ON src.id = f.source_id
+WHERE t.id = ? AND t.kind = 'track' LIMIT 1`, trackID.Bytes()).Scan(&album, &f.Root, &f.RelPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		return f, catalog.ErrNotFound
+	}
+	if err != nil {
+		return f, err
+	}
+	f.AlbumID, err = id.FromBytes(album)
+	return f, err
 }
 
 // AlbumCoverSource finds a present file of an album and its attached picture.

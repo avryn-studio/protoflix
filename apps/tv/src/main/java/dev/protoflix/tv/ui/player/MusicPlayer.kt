@@ -98,6 +98,18 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
     private var seq = 0L
     private var opening: Job? = null
     private var released = false
+
+    /** The song after this one, its session opened and in the player's list (lot 4): it starts without a blank. */
+    private class Ready(val index: Int?, val track: MusicTrack, val session: PlaybackSession)
+    private var ready: Ready? = null
+    /** The track a next song was asked for: once per track. */
+    private var readyFor: String? = null
+    private var readying: Job? = null
+    /** The volume the song plays at (ReplayGain); a sleep fade comes back to it. */
+    internal var level = 1f
+        private set
+    /** A sleep fade is lowering the volume: a new song keeps it down. */
+    internal var fading = false
     /** Outlives the screen: a session is closed even as the screen goes. */
     private val closer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -111,12 +123,16 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
             }
 
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) movedOn()
                 MusicPlayback.changed()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
                 waiting = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_ENDED) next("ended")
+                if (state == Player.STATE_ENDED) {
+                    // « À la fin du titre » of the sleep timer: nothing more starts.
+                    if (MusicPlayback.sleepsNow()) endHere() else next("ended")
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -131,6 +147,9 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
             while (true) {
                 delay(500)
                 position = player.currentPosition.coerceAtLeast(0)
+                // Some 30 seconds before the end, the next song is made ready.
+                val d = player.duration
+                if (player.isPlaying && d != C.TIME_UNSET && d - position in 1..READY_BEFORE_MS) getReady()
                 if (++beat % 20 == 0 && player.isPlaying) {
                     report("playing")
                     MusicPlayback.serverPosition(position)
@@ -140,9 +159,9 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
     }
 
     /** One song of the server's queue, in place of what played. */
-    fun playSong(track: MusicTrack) {
+    fun playSong(track: MusicTrack, atMs: Long = 0, paused: Boolean = false) {
         tracks = listOf(track)
-        play(0)
+        play(0, atMs, paused)
     }
 
     /** Repeat one song: the player takes it again by itself, the queue does not move. */
@@ -151,9 +170,11 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
     }
 
     /** From this track of the album; tracks the server lost are passed over. */
-    fun play(from: Int) {
+    fun play(from: Int, atMs: Long = 0, paused: Boolean = false) {
         val target = (from until tracks.size).firstOrNull { tracks[it].available } ?: return
+        dropReady()
         index = target
+        setLevel(tracks[target])
         failed = false
         opening?.cancel()
         opening = scope.launch {
@@ -162,9 +183,9 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
             // A song that only passes (ADR 0051) is read as it is, without a session nor a place in the history.
             val passing = tracks[target].id.removePrefix(MusicPlayback.PASSING).takeIf { tracks[target].id.startsWith(MusicPlayback.PASSING) }
             if (passing != null) {
-                player.setMediaItem(MediaItem.Builder().setUri(Uri.parse(api.ytPassingAudio(passing))).setMimeType(MimeTypes.AUDIO_OGG).build())
+                player.setMediaItem(MediaItem.Builder().setUri(Uri.parse(api.ytPassingAudio(passing))).setMimeType(MimeTypes.AUDIO_OGG).build(), atMs)
                 player.prepare()
-                player.playWhenReady = true
+                player.playWhenReady = !paused
                 return@launch
             }
             try {
@@ -178,9 +199,9 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
                 seq = 0
                 val item = MediaItem.Builder().setUri(Uri.parse(api.absolute(s.delivery.url)))
                 if (s.delivery.protocol.startsWith("hls")) item.setMimeType(MimeTypes.APPLICATION_M3U8)
-                player.setMediaItem(item.build())
+                player.setMediaItem(item.build(), atMs)
                 player.prepare()
-                player.playWhenReady = true
+                player.playWhenReady = !paused
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 failed = true
@@ -198,6 +219,7 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
 
     /** Waits for the queue's next song, fetched before it plays. */
     internal fun hold() {
+        dropReady()
         opening?.cancel()
         player.pause()
         waiting = true
@@ -228,6 +250,88 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
         player.seekTo((player.currentPosition + deltaMs).coerceIn(0, end))
     }
 
+    /** Every song as loud as the others, never louder than chosen (ReplayGain, lot 4); within its album, the album's gain. */
+    private fun setLevel(track: MusicTrack) {
+        level = dev.protoflix.core.api.gainFactor(track.replaygain?.db(inAlbum = true))
+        if (!fading) player.volume = level
+    }
+
+    /**
+     * The next song, its session opened now and put after this one in the player's list: the server queue's next song
+     * of the library, or the album's next track. Nothing for chained YouTube songs, a song only passing, the end.
+     */
+    private fun getReady() {
+        val current = current?.id ?: return
+        if (readyFor == current || player.mediaItemCount != 1 || MusicPlayback.sleepAtEnd) return
+        readyFor = current
+        val index: Int?
+        val track: MusicTrack
+        if (MusicPlayback.server != null) {
+            index = null
+            track = MusicPlayback.upcomingTrack() ?: return
+        } else if (MusicPlayback.queue != null) {
+            return
+        } else {
+            index = (this.index + 1 until tracks.size).firstOrNull { tracks[it].available } ?: return
+            track = tracks[index]
+        }
+        if (track.id.startsWith(MusicPlayback.PASSING)) return
+        readying = scope.launch {
+            val s = try {
+                withContext(NonCancellable) { api.startSession(SessionRequest(item_id = track.id, capabilities = caps.declare(TV_PROFILE))) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                return@launch
+            }
+            if (!currentCoroutineContext().isActive || released || this@MusicController.current?.id != current || player.mediaItemCount != 1 || ready != null) {
+                closer.launch { runCatching { api.endSession(s.id) } }
+                return@launch
+            }
+            ready = Ready(index, track, s)
+            val item = MediaItem.Builder().setUri(Uri.parse(api.absolute(s.delivery.url)))
+            if (s.delivery.protocol.startsWith("hls")) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+            player.addMediaItem(item.build())
+        }
+    }
+
+    /** What was made ready no longer follows (a jump, another song, a stop): taken out, its session closed. */
+    internal fun dropReady() {
+        readying?.cancel()
+        readying = null
+        readyFor = null
+        val r = ready ?: return
+        ready = null
+        val at = player.currentMediaItemIndex
+        if (player.mediaItemCount > at + 1) player.removeMediaItems(at + 1, player.mediaItemCount)
+        closer.launch { runCatching { api.endSession(r.session.id) } }
+    }
+
+    /** The player went on by itself to the song made ready: the one before ends its session, told as played whole. */
+    private fun movedOn() {
+        val r = ready ?: return
+        ready = null
+        readyFor = null
+        val before = session
+        val played = current?.duration_ms ?: 0
+        session = r.session
+        seq = 0
+        if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
+        setLevel(r.track)
+        if (before != null) {
+            val last = ProgressReport(played, "paused", seq + 1, Instant.now().toString())
+            closer.launch {
+                runCatching { api.reportProgress(before.id, last) }
+                runCatching { api.endSession(before.id) }
+            }
+        }
+        if (r.index != null) index = r.index
+        else {
+            tracks = listOf(r.track)
+            index = 0
+            MusicPlayback.movedOn(r.track, played)
+        }
+    }
+
     private fun report(state: String) {
         val s = session ?: return
         seq++
@@ -246,6 +350,9 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
     /** Leaving the screen: the session is closed at once, not left for the server to expire. */
     fun release() {
         released = true
+        readying?.cancel()
+        ready?.let { r -> closer.launch { runCatching { api.endSession(r.session.id) } } }
+        ready = null
         val s = session
         session = null
         player.release()
@@ -253,3 +360,6 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
         job.cancel()
     }
 }
+
+/** How long before the end of a song the next one is made ready. */
+private const val READY_BEFORE_MS = 30_000L

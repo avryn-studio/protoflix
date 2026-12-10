@@ -24,10 +24,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/installkey"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/playback"
 )
@@ -92,6 +94,9 @@ var (
 	ErrRateLimited    = newErr(http.StatusTooManyRequests, "rate_limited", "Too many requests on this link")
 	ErrLocalOnly      = newErr(http.StatusBadGateway, "peer_local_only", "The other server gave only addresses of its own network: it can be reached from there, or through a VPN, not from here")
 	ErrNoTranscode    = newErr(http.StatusConflict, "transcode_not_allowed", "The other server only allows playing its files as they are, and this device cannot")
+	// ErrOutdated: the other server, or its code, is of a version before
+	// links v2; it must be brought up to date (audit V1, 6.1).
+	ErrOutdated = newErr(http.StatusUpgradeRequired, "peer_outdated", "The other server must be updated to link with this one")
 )
 
 // Link states.
@@ -119,6 +124,13 @@ type Link struct {
 	SyncError   string
 	LastSeen    *time.Time
 	CreatedAt   time.Time
+	// MeetSeed: drawn by both servers from the invitation's secret, which
+	// never travels after the code; the tokens of the meeting point come from
+	// it (audit V1, 6.2). Empty for a link made before links v2.
+	MeetSeed []byte
+	// DeadNotified: when the account was told the other server no longer
+	// answers; cleared when it answers again.
+	DeadNotified *time.Time
 }
 
 // Invite is an invitation not shown again after its creation.
@@ -130,6 +142,9 @@ type Invite struct {
 	UsedAt    *time.Time
 	LinkID    *id.ID
 	CreatedAt time.Time
+	// SecretHash: the SHA-256 of its secret, all this server keeps of it.
+	// Never shown: the API copies the other fields one by one.
+	SecretHash []byte
 }
 
 // Scopes of a grant.
@@ -194,6 +209,7 @@ type Store interface {
 
 	CreateInvite(ctx context.Context, inv Invite, secretHash []byte) error
 	Invites(ctx context.Context, account *id.ID) ([]Invite, error)
+	Invite(ctx context.Context, inviteID id.ID) (Invite, error)
 	DeleteInvite(ctx context.Context, inviteID id.ID, account *id.ID) (bool, error)
 	// UseInvite checks the secret of an invitation not used and not expired,
 	// creates the link and marks the invitation used, in one transaction.
@@ -207,7 +223,12 @@ type Store interface {
 	// works and files received, copies' records.
 	DeleteLink(ctx context.Context, linkID id.ID) error
 	Seen(ctx context.Context, linkID id.ID, now time.Time) error
+	DeadNotified(ctx context.Context, linkID id.ID, at time.Time) error
 	SetSync(ctx context.Context, linkID id.ID, at time.Time, syncErr string) error
+	// CatalogTag is the tag of the last catalogue read whole from a link, '' before;
+	// SetCatalogTag keeps it, over restarts.
+	CatalogTag(ctx context.Context, linkID id.ID) (string, error)
+	SetCatalogTag(ctx context.Context, linkID id.ID, tag string) error
 	// SetPeerName keeps the name the other server now gives itself.
 	SetPeerName(ctx context.Context, linkID id.ID, name string) error
 
@@ -303,6 +324,11 @@ type Options struct {
 	// of its VPNs (SystemInterfaces); Port is the one this server listens on.
 	Interfaces func() []Interface
 	Port       int
+	// TLSPublic: the name (or address) and port at which this server's own
+	// HTTPS is reached from the Internet, a port open in the box; optional.
+	TLSPublic string
+	// KeyHistory: the acts of succession of the installation key (ADR 0066).
+	KeyHistory []installkey.Act
 	// LocalNetworks: plain HTTP is allowed to these addresses only, and to
 	// private and loopback ones.
 	LocalNetworks []netip.Prefix
@@ -323,6 +349,9 @@ type Options struct {
 	Destination func(ctx context.Context, p identity.Principal, libraryID id.ID) (root string, kind string, ok bool, err error)
 	// CopyDone tells an account its copy arrived, or failed (code set).
 	CopyDone func(ctx context.Context, c Copy, code string)
+	// LinkDead tells a link's account its other server has been silent for
+	// DeadAfter (reportDead), once until it answers again.
+	LinkDead func(ctx context.Context, l Link)
 	// ArtworkFetch serves the image of a local work for a link.
 	ArtworkFetch func(ctx context.Context, p identity.Principal, artID id.ID, width int) (path, contentType string, err error)
 }
@@ -363,12 +392,13 @@ type Service struct {
 	// tunnelHTTP opens the connections this server keeps at linked ones.
 	tunnelOnce sync.Once
 	tunnelHTTP *http.Client
+	// tlsPort: this server's own HTTPS for linked servers, 0 when off (tlsdirect.go).
+	tlsPort atomic.Int32
 	// imported: what a link brings changed (the catalogue's twins).
 	imported func()
-	// exports keeps the last catalogue made for each link (holder side), and
-	// etags the last one read from each link (receiving side).
+	// exports keeps the last catalogue made for each link (holder side). The tag of
+	// the last one read from each link is in the store (CatalogTag).
 	exports map[id.ID]export
-	etags   map[id.ID]string
 	// origins caches Origins.
 	origins   map[id.ID]catalog.Origin
 	originsAt time.Time
@@ -393,7 +423,7 @@ func New(store Store, o Options) *Service {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
 	s := &Service{o: o, store: store, key: o.Key, pub: o.Key.Public().(ed25519.PublicKey), nonces: NewNonceCache(maxNonces).PerOwner(maxLinkNonces), log: o.Logger,
-		sessions: map[id.ID]peerSession{}, rates: map[id.ID]*rate{}, syncing: map[id.ID]bool{}, exports: map[id.ID]export{}, etags: map[id.ID]string{}, wholes: map[id.ID]wholeCatalog{},
+		sessions: map[id.ID]peerSession{}, rates: map[id.ID]*rate{}, syncing: map[id.ID]bool{}, exports: map[id.ID]export{}, wholes: map[id.ID]wholeCatalog{},
 		out: map[id.ID]*tunnelOut{}, tunnelsChanged: make(chan struct{}, 1)}
 	if s.o.HTTP == nil {
 		// An address that leads nowhere (a home network or a VPN the other
@@ -407,7 +437,9 @@ func New(store Store, o Options) *Service {
 		// dialControl (audit V1, 6.1).
 		tr.ResponseHeaderTimeout = time.Minute
 		tr.Proxy = nil
-		s.o.HTTP = &http.Client{Transport: tr}
+		// An https address: the other server's own HTTPS, pinned by its key, or a proxy's (tlsdirect.go).
+		tr.DialTLSContext = s.dialTLS([]string{"h2", "http/1.1"})
+		s.o.HTTP = &http.Client{Transport: pinCheck{tr}}
 	}
 	s.o.HTTP.CheckRedirect = noRedirect
 	s.remote = newRemotePlayer(s)
@@ -698,7 +730,6 @@ func (s *Service) forgetLink(linkID id.ID) {
 	defer s.mu.Unlock()
 	delete(s.exports, linkID)
 	delete(s.wholes, linkID)
-	delete(s.etags, linkID)
 	delete(s.rates, linkID)
 	delete(s.revived, linkID)
 }

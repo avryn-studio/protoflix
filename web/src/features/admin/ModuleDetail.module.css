@@ -326,6 +326,16 @@
   color: var(--warning);
 }
 
+/* A newer version to install: news, in the colour of information. */
+.todo[data-tone='info'] {
+  background: var(--info-soft);
+  box-shadow: none;
+}
+
+.todo[data-tone='info'] > svg {
+  color: var(--info);
+}
+
 .todo > span {
   display: flex;
   flex-direction: column;

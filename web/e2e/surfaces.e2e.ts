@@ -66,7 +66,8 @@ test('une page de module : dans le menu, dessinée bloc par bloc, et son formula
   await expect(page.getByText('Le service de recherche ne répond pas.')).toBeVisible()
   await expect(page.getByRole('button', { name: /Dune/ })).toBeVisible()
 
-  await page.getByLabel('Titre').fill('Dune, deuxième partie')
+  // The field, not the music player's « Pas ce titre » (ADR 0057).
+  await page.getByRole('textbox', { name: 'Titre' }).fill('Dune, deuxième partie')
   await page.getByRole('button', { name: 'Envoyer' }).click()
   const confirm = page.getByRole('dialog', { name: 'Envoyer cette demande ?' })
   await confirm.getByRole('button', { name: 'Confirmer' }).click()

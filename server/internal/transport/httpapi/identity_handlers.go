@@ -15,9 +15,9 @@ func (a *authAPI) register(mux *http.ServeMux) {
 	a.registerSignInLinks(mux)
 	a.registerPasswordResets(mux)
 	a.registerSecondFactor(mux)
-	mux.HandleFunc("POST /api/v1/setup", a.handleSetup)
-	mux.HandleFunc("POST /api/v1/auth/confirm-password", a.authed(a.handleConfirmPassword))
-	mux.HandleFunc("POST /api/v1/auth/login", a.handleLogin)
+	mux.HandleFunc("POST /api/v1/setup", a.handleSetup) // home only, refused from outside by the service
+	mux.HandleFunc("POST /api/v1/auth/confirm-password", a.withPassword(a.authed(a.handleConfirmPassword)))
+	mux.HandleFunc("POST /api/v1/auth/login", a.withPassword(a.handleLogin))
 	mux.HandleFunc("POST /api/v1/auth/logout", a.authed(a.handleLogout))
 
 	mux.HandleFunc("GET /api/v1/devices/current/accounts", a.handleRemembered)
@@ -26,7 +26,7 @@ func (a *authAPI) register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/v1/me", a.authed(a.handleMe))
 	mux.HandleFunc("PATCH /api/v1/me", a.authed(a.handlePatchMe))
-	mux.HandleFunc("PUT /api/v1/me/password", a.authed(a.handlePassword))
+	mux.HandleFunc("PUT /api/v1/me/password", a.withPassword(a.authed(a.handlePassword)))
 	mux.HandleFunc("GET /api/v1/me/preferences", a.authed(a.handleGetPreferences))
 	mux.HandleFunc("PUT /api/v1/me/preferences", a.authed(a.handlePutPreferences))
 	mux.HandleFunc("PUT /api/v1/admin/server/default-locale", a.authed(a.handleDefaultLocale))
@@ -46,7 +46,7 @@ func (a *authAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/invitations", a.authed(a.handleCreateInvitation))
 	mux.HandleFunc("DELETE /api/v1/invitations/{invitationId}", a.authed(a.handleRevokeInvitation))
 	mux.HandleFunc("GET /api/v1/invitations/by-code/{code}", a.handleLookupInvitation)
-	mux.HandleFunc("POST /api/v1/invitations/by-code/{code}/accept", a.handleAcceptInvitation)
+	mux.HandleFunc("POST /api/v1/invitations/by-code/{code}/accept", a.withPassword(a.handleAcceptInvitation))
 }
 
 // ---------- JSON shapes (api/openapi.yaml) ----------
@@ -220,7 +220,6 @@ func (a *authAPI) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta := a.meta(r)
-	a.warnClear(r, meta)
 	g, err := a.svc.Login(r.Context(), in.Email, in.Password, in.Device.info(), a.deviceSecret(r), meta)
 	if err != nil {
 		a.writeError(w, r, err)
@@ -279,6 +278,10 @@ func (a *authAPI) handleUnlock(w http.ResponseWriter, r *http.Request) {
 		SessionMode sessionMode `json:"session_mode"`
 	}
 	if !decodeJSON(w, r, &in) || !a.checkMode(w, r, in.SessionMode) {
+		return
+	}
+	// The quick code has its own rule (home only unless the account allows it); the password, this one.
+	if in.Method == "password" && a.plainPasswordRefused(w, r) {
 		return
 	}
 	g, err := a.svc.Unlock(r.Context(), a.deviceSecret(r), accountID, in.Method, in.Secret, a.meta(r))
@@ -402,12 +405,9 @@ func (a *authAPI) handleServerName(w http.ResponseWriter, r *http.Request, p ide
 }
 
 // shownServerName is the server's name as people see it: the one given, or
-// « ProtoFlix ».
+// « ProtoFlix (machine) », as discovery says it.
 func shownServerName(ctx context.Context, svc *identity.Service) string {
-	if n, err := svc.ServerName(ctx); err == nil && n != "" {
-		return n
-	}
-	return identity.DefaultServerName
+	return svc.ShownServerName(ctx)
 }
 
 func (a *authAPI) handlePassword(w http.ResponseWriter, r *http.Request, p identity.Principal) {

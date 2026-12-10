@@ -7,26 +7,21 @@ import (
 // Downloads is the policy of server/internal/downloads, as a graph: the route a
 // link takes when the person does not choose (the debrid account for file hosts
 // and torrents when the administrator says so, other magnets to a client, the
-// rest direct), and the name it starts with. The rest stays the server's. A
+// rest direct), and the name it starts with. Whether a link is a file host's
+// is the server's to say (ev.hoster). The rest stays the server's. A
 // test compares it with the server's own choice (internal/downloads).
 func Downloads() *build.B {
 	b := build.New()
-	const hosters = `1fichier|uptobox|rapidgator|turbobit|nitroflare|uploaded|mega\.nz|mega\.co|mediafire|katfile|ddownload|fikper|hexupload|filefactory|dailyuploads|send\.cm|doodstream|uploady`
 	b.N("ev", "event.downloads_route", nil, nil)
 	b.N("magnet", "text.equals", nil, M{"a": "←ev.kind", "b": "magnet"})
 	b.N("link", "text.equals", nil, M{"a": "←ev.kind", "b": "url"})
 
-	// A file host, by the name of the link's machine.
-	b.N("host", "text.regex", M{"pattern": `^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?([^/?#:]*)`, "op": "find"}, M{"text": "←ev.source"})
-	b.N("host_lower", "text.transform", M{"op": "lower"}, M{"text": "←host.found"})
-	b.N("hoster", "text.regex", M{"pattern": hosters, "op": "match"}, M{"text": "←host_lower.text"})
-	// Or one of those the debrid provider lists (trbt.cc for turbobit...).
-	b.N("hoster_any", "bool.logic", M{"op": "or"}, M{"a": "←hoster.result", "b": "←ev.hoster"})
-
 	// The route.
 	b.N("t1", "bool.logic", M{"op": "and"}, M{"a": "←magnet.result", "b": "←ev.route_torrents"})
 	b.N("h1", "bool.logic", M{"op": "and"}, M{"a": "←link.result", "b": "←ev.route_hosters"})
-	b.N("h2", "bool.logic", M{"op": "and"}, M{"a": "←h1.result", "b": "←hoster_any.result"})
+	// A file host the debrid provider lists and serves now: the server's answer
+	// (ev.hoster), its fixed list standing in while the provider has given none.
+	b.N("h2", "bool.logic", M{"op": "and"}, M{"a": "←h1.result", "b": "←ev.hoster"})
 	b.N("worth", "bool.logic", M{"op": "or"}, M{"a": "←t1.result", "b": "←h2.result"})
 	b.N("to_debrid", "bool.logic", M{"op": "and"}, M{"a": "←ev.debrid", "b": "←worth.result"})
 	b.N("to_client", "bool.logic", M{"op": "and"}, M{"a": "←magnet.result", "b": "←ev.client"})

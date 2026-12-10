@@ -113,11 +113,11 @@ private class BrowsePlace(val grid: LazyGridState = LazyGridState()) {
 }
 
 @Composable
-fun BrowseScreen(kind: String) {
+fun BrowseScreen(kind: String, genre: String? = null) {
     val session = LocalSession.current
     val nav = LocalNav.current
     val entry = LocalEntry.current
-    val place = remember { entry.keep("browse") { BrowsePlace() } }
+    val place = remember { entry.keep("browse") { BrowsePlace().also { it.genre = genre } } }
     val api = session.api!!
     val facets by rememberLoad("facets:$kind") { api.facets(kind) }
     val filter = "${place.genre}|${place.sort}"
@@ -218,31 +218,6 @@ fun BrowseScreen(kind: String) {
     }
 }
 
-/** What someone is credited on, among what this account can see. */
-@Composable
-fun PersonScreen(args: Screen.Person) {
-    val session = LocalSession.current
-    val nav = LocalNav.current
-    val loaded by rememberLoad("person:${args.id}") { session.api!!.items(person = args.id, sort = "year_desc", limit = 60).items }
-    Column(Modifier.fillMaxSize().background(Tok.Bg).padding(start = Tok.PageStart, top = 56.dp)) {
-        T(args.name, Type.H1, maxLines = 1)
-        when (val l = loaded) {
-            Load.Loading -> Unit
-            is Load.Failed -> ErrorPage(l.error)
-            is Load.Ready -> LazyVerticalGrid(
-                GridCells.Fixed(6),
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(end = 64.dp, top = 32.dp, bottom = 64.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                itemsIndexed(l.value, key = { _, it -> it.id }, contentType = { _, _ -> "poster" }) { i, item ->
-                    PosterCard(item, "item:${item.id}", default = i == 0, onFocus = {}) { nav.push(Screen.Title(item.id)) }
-                }
-            }
-        }
-    }
-}
 
 /** Ma liste, and beside it what was watched to the end: the same page, two tabs. */
 @Composable

@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"protoflix/server/internal/platform/id"
@@ -20,8 +19,9 @@ import (
 /*
  * A way back in after a forgotten password (ADR 0056). There is no email: a code stands for it.
  *
- *   - An administrator asks one for a member, and gives it to them as they like. Kept in memory, one per
- *     account, for a day.
+ *   - An administrator asks one for a member, or another administrator, and gives it to them as they like;
+ *     the owner's account takes one from the owner only. Kept in the database (its hash), one per account,
+ *     for a day: a restart does not lose it (V2, ADR 0056).
  *   - An administrator who forgot their own runs `protoflix account reset-password <email>` on the server:
  *     writing to its data folder proves access to the machine, like the setup code. The command writes the
  *     code's hash to a file there; the server reads it when the code is given. Half an hour.
@@ -40,7 +40,6 @@ const (
 	// ResetPagePath is the web page a code opens. The code goes after "#": a browser never sends it, so
 	// no log keeps it.
 	ResetPagePath   = "/mot-de-passe"
-	maxResetsHeld   = 1024
 	resetCodeGroups = 3
 )
 
@@ -59,27 +58,6 @@ type PasswordResetInfo struct {
 	DisplayName string
 	Color       string
 	ExpiresAt   time.Time
-}
-
-type passwordReset struct {
-	hash    string
-	account id.ID
-	expires time.Time
-}
-
-type passwordResetBook struct {
-	mu        sync.Mutex
-	byHash    map[string]*passwordReset
-	byAccount map[id.ID]*passwordReset
-}
-
-func (b *passwordResetBook) prune(now time.Time) {
-	for h, r := range b.byHash {
-		if !now.Before(r.expires) {
-			delete(b.byHash, h)
-			delete(b.byAccount, r.account)
-		}
-	}
 }
 
 // localReset is the file the command writes. Only the code's hash is in it: it may be read by the
@@ -142,6 +120,23 @@ func WriteLocalReset(dataDir, email string, now time.Time) (PasswordReset, error
 	return PasswordReset{Code: code, ExpiresAt: r.ExpiresAt}, nil
 }
 
+// ownerResetsOwner: any administrator gives a code to another administrator who forgot their password,
+// but the owner's account, the one who created the server, takes a code from the owner alone: through the
+// command on the machine otherwise (decided by the owner, 2026-12-10, loosening ownerOnlyForAdmins for codes).
+func ownerResetsOwner(ctx context.Context, st Store, p Principal, target Account) error {
+	if target.ID == p.AccountID || target.Role != RoleAdmin {
+		return nil
+	}
+	owner, err := st.OwnerAccount(ctx)
+	if err != nil {
+		return err
+	}
+	if target.ID == owner {
+		return ErrOwnerResetOnly
+	}
+	return nil
+}
+
 // CreatePasswordReset gives an administrator a code for a member who forgot their password. A new code
 // replaces the account's last one. The account must be active: a disabled one is enabled first.
 func (s *Service) CreatePasswordReset(ctx context.Context, p Principal, target id.ID) (PasswordReset, error) {
@@ -155,58 +150,45 @@ func (s *Service) CreatePasswordReset(ctx context.Context, p Principal, target i
 	if acc.State != StateActive {
 		return PasswordReset{}, &Error{Code: ErrForbidden.Code, Message: "this account is disabled: enable it first"}
 	}
-	if err := ownerOnlyForAdmins(ctx, s.store, p, acc); err != nil {
+	if err := ownerResetsOwner(ctx, s.store, p, acc); err != nil {
 		return PasswordReset{}, err
 	}
 	now := s.clock()
 	code := NewResetCode()
-	r := &passwordReset{hash: resetHash(code), account: target, expires: now.Add(AdminResetTTL)}
-	b := &s.passwordResets
-	b.mu.Lock()
-	if b.byHash == nil {
-		b.byHash, b.byAccount = map[string]*passwordReset{}, map[id.ID]*passwordReset{}
-	}
-	b.prune(now)
-	if old := b.byAccount[target]; old != nil {
-		delete(b.byHash, old.hash)
-	}
-	if len(b.byHash) >= maxResetsHeld {
-		b.mu.Unlock()
-		return PasswordReset{}, rateLimited(time.Minute)
-	}
-	b.byHash[r.hash], b.byAccount[target] = r, r
-	b.mu.Unlock()
+	expires := now.Add(AdminResetTTL)
 	err = s.store.Atomic(ctx, func(st Store) error {
+		if err := st.PutPasswordReset(ctx, target, resetHash(code), expires, now); err != nil {
+			return err
+		}
 		return st.Audit(ctx, AuditEvent{At: now, Actor: &p.AccountID, Action: "account.password_reset_issued", TargetType: "account", TargetID: &target})
 	})
 	if err != nil {
 		return PasswordReset{}, err
 	}
-	return PasswordReset{Code: code, ExpiresAt: r.expires}, nil
+	return PasswordReset{Code: code, ExpiresAt: expires}, nil
 }
 
 // SetLocalResetFile says where the command writes its code: the data folder's LocalResetFile. Empty:
 // the command's codes are not accepted (tests).
 func (s *Service) SetLocalResetFile(path string) { s.localResetFile = path }
 
-// findReset resolves a code to its account, in memory first, then in the command's file. local tells
-// which: a used local code removes its file.
+// findReset resolves a code to its account, in the database first, then in the command's file. local
+// tells which: a used local code removes its file.
 func (s *Service) findReset(ctx context.Context, code string, now time.Time) (acc Account, expires time.Time, local bool, err error) {
 	if code == "" || len(code) > maxSecretLen {
 		return Account{}, time.Time{}, false, ErrPasswordResetInvalid
 	}
 	h := resetHash(code)
-	b := &s.passwordResets
-	b.mu.Lock()
-	b.prune(now)
-	r := b.byHash[h]
-	b.mu.Unlock()
-	if r != nil {
-		acc, err = s.store.GetAccount(ctx, r.account)
+	target, expires, err := s.store.GetPasswordReset(ctx, h, now)
+	if err == nil {
+		acc, err = s.store.GetAccount(ctx, target)
 		if errors.Is(err, ErrNotFound) {
 			err = ErrPasswordResetInvalid // deleted since
 		}
-		return acc, r.expires, false, err
+		return acc, expires, false, err
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return Account{}, time.Time{}, false, err
 	}
 	if s.localResetFile == "" {
 		return Account{}, time.Time{}, false, ErrPasswordResetInvalid
@@ -298,13 +280,21 @@ func (s *Service) RedeemPasswordReset(ctx context.Context, code, password string
 			return SessionGrant{}, err
 		}
 	}
-	// Spent before the password changes: a second use racing this one must fail.
-	if !s.spendReset(code, local) {
+	// Spent before the password changes: a second use racing this one must fail. The command's file is
+	// renamed away; an administrator's code goes in the same transaction as the new password.
+	if local && !s.spendLocalReset() {
 		return SessionGrant{}, ErrPasswordResetInvalid
 	}
 	var grant SessionGrant
 	err = s.store.Atomic(ctx, func(st Store) error {
 		now := s.clock()
+		if !local {
+			if spent, err := st.SpendPasswordReset(ctx, resetHash(code), now); err != nil {
+				return err
+			} else if !spent {
+				return ErrPasswordResetInvalid
+			}
+		}
 		if err := st.UpdatePassword(ctx, acc.ID, hash, now); err != nil {
 			return err
 		}
@@ -344,26 +334,13 @@ func (s *Service) RedeemPasswordReset(ctx context.Context, code, password string
 	return grant, nil
 }
 
-// spendReset removes a code; false if another use removed it first.
-func (s *Service) spendReset(code string, local bool) bool {
-	if local {
-		// Renamed first: of two uses at once, only one finds the file.
-		taken := s.localResetFile + ".used"
-		if os.Rename(s.localResetFile, taken) != nil {
-			return false
-		}
-		_ = os.Remove(taken)
-		return true
-	}
-	h := resetHash(code)
-	b := &s.passwordResets
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	r := b.byHash[h]
-	if r == nil {
+// spendLocalReset removes the command's code; false if another use removed it first.
+func (s *Service) spendLocalReset() bool {
+	// Renamed first: of two uses at once, only one finds the file.
+	taken := s.localResetFile + ".used"
+	if os.Rename(s.localResetFile, taken) != nil {
 		return false
 	}
-	delete(b.byHash, h)
-	delete(b.byAccount, r.account)
+	_ = os.Remove(taken)
 	return true
 }

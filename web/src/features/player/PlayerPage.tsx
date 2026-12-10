@@ -17,6 +17,7 @@ import { CLIPS, openVersion } from '../../lib/openDemo'
 import { PageLoading } from '../../design/primitives/PageLoading'
 import { NotFoundPage } from '../misc/NotFoundPage'
 import { t as dict } from '../../i18n'
+import { playerClosed, playerOpened } from '../together/together'
 
 /*
  * /lecture/:id — which title and which episode, and what plays it: the
@@ -30,15 +31,16 @@ export function PlayerPage() {
   // This page stays from one episode to the next; leaving it ends the full screen the player
   // asked for (on the whole page, so that it outlives each episode's view), and closes a next
   // episode prepared for nothing.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    playerOpened() // a room this tab is in lasts as long as the player page (ADR 0064)
+    return () => {
+      playerClosed()
       leftPlayerPage()
       dropPrepared()
       carryLimit(null) // the next sitting measures the link again
       if (document.fullscreenElement) void document.exitFullscreen()
-    },
-    [],
-  )
+    }
+  }, [])
   if (isServerId(id)) return <ServerPlayerPage id={id} params={params} />
   return <DemoPlayerPage id={id} params={params} />
 }

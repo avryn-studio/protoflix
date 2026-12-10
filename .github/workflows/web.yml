@@ -5,9 +5,9 @@ name: web
 
 on:
   push:
-    paths: ["web/**", "api/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "api/**", "server/**", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["web/**", "api/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "api/**", "server/**", ".github/workflows/web.yml"]
 
 permissions:
   contents: read
@@ -20,8 +20,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm
@@ -39,3 +39,30 @@ jobs:
         run: npm run lint:i18n
       - name: Unit tests
         run: npm test
+
+  # The audit of 2026-12-10 (docs/design/revue-v1.md, 7.13 to 7.16) at each change:
+  # every management page and the account in English, with no French left and
+  # nothing a screen reader would stumble on. The real server, built from this
+  # commit, on a throwaway data directory; Google Chrome, as for the other e2e tests.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: FFmpeg, for the test films the server scans
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm ci
+      - name: English and accessibility
+        run: npm run e2e:audit

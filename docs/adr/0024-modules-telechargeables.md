@@ -95,7 +95,7 @@ Les conteneurs systemd utilisent le noyau WSL2 de la machine de développement, 
 
 - Landlock en arm64 : le Pixel n'en a pas, et c'est la première cible du projet.
 - Un noyau réel entre 6.2 et 6.11 : seule la règle de signaux de ces versions est simulée.
-- Une attaque réelle par fork bomb ou manque de mémoire : seules les limites sont vérifiées. Rien ne borne encore le disque.
+- Une attaque réelle par fork bomb ou manque de mémoire : seules les limites sont vérifiées. Le disque et le processeur sont bornés depuis le 2026-12-10 (« Bornes du disque et du processeur »).
 - L'accès au GPU depuis un module, et le lancement par le vrai serveur.
 
 **Confinement complet :** Linux 6.2 ou plus récent (Landlock ABI 3, qui contrôle la troncature), avec Landlock activé. En dessous, Landlock n'est pas utilisé et l'avertissement s'affiche.
@@ -120,7 +120,7 @@ Le manifeste de l'ADR 0022 sert de contrat. L'administrateur voit les capacités
 
 | Capacité | Effet | Garde-fou |
 |---|---|---|
-| `network.hosts` | Sorties vers des hôtes déclarés | Passent par un proxy du noyau, fondé sur `platform/outbound` (anti-SSRF, liste des hôtes) |
+| `network.hosts` | Sorties vers des hôtes déclarés, par leur nom ou par un suffixe (`*.googlevideo.com`, voir « Suffixes d'hôtes ») | Passent par un proxy du noyau, fondé sur `platform/outbound` (anti-SSRF, liste des hôtes) |
 | `network.configured` | Sorties vers les seules adresses d'un réglage, réseau local compris | Ajoutée au lot 7. L'administrateur les saisit : pas de valeur par défaut, donc pas d'adresse choisie par le module |
 | `network.raw` | Réseau direct | Pour BitTorrent ou WireGuard. Rien n'est plus contrôlé, réseau local et serveur compris, et l'interface le dit |
 | `listens` | Port entrant | Déclaré, désactivé par défaut |
@@ -186,8 +186,8 @@ flowchart LR
   H -- réussite --> I[Bascule, ancienne version gardée]
 ```
 
-- **Aucun appel sortant par défaut**, conformément à `secrets-and-privacy.md` §7. L'administrateur active la recherche de mises à jour et voit ce qu'elle implique : le dépôt voit l'adresse IP du serveur. La requête ne porte aucun identifiant ni statistique.
-- Politique : elle suit le module « Mises à jour » du serveur, un seul choix pour tout. Éteint, seul l'administrateur lance la recherche. Allumé, le serveur cherche chaque jour. En automatique, aux heures réglées, il installe les versions du dépôt officiel qui ne demandent aucun nouveau droit, et ne retente pas une version qui a échoué. Le reste attend l'accord de l'administrateur.
+- ~~Aucun appel sortant par défaut~~ (changé le 2026-12-10, voir la politique ci-dessous), conformément à `secrets-and-privacy.md` §7. L'écran des mises à jour dit que la recherche tourne et ce qu'elle implique, et la coupe d'un clic : le dépôt voit l'adresse IP du serveur. La requête ne porte aucun identifiant ni statistique.
+- Politique : elle suit le module « Mises à jour » du serveur, un seul choix pour tout. Éteint, seul l'administrateur lance la recherche. Allumé, le serveur cherche chaque jour. *Complété le 2026-12-10, à la demande du propriétaire :* ouvrir l'écran des modules est un geste de l'administrateur, qui relance la recherche quand la dernière date de plus d'une heure. Le tableau de bord avance de même la recherche quotidienne, mais seulement si les mises à jour sont allumées. Une version plus récente s'affiche sur la fiche du module installé, et au tableau de bord. Elle s'y installe en un clic quand elle vient du dépôt officiel et ne demande rien de plus ; sinon, le catalogue montre d'abord ce qui change. En automatique, aux heures réglées, il installe les versions du dépôt officiel qui ne demandent aucun nouveau droit, et ne retente pas une version qui a échoué. Le reste attend l'accord de l'administrateur. *Changé le même jour, décision du propriétaire :* la recherche est allumée par défaut, pour le serveur, les modules et les applications, et l'installation automatique reste éteinte jusqu'à ce que l'administrateur l'allume. Un serveur qui n'avait jamais choisi se met à chercher ; un « éteint » enregistré reste éteint.
 - Une mise à jour attend que le module soit inactif (aucun job ni lecture qui en dépend). Pour l'instant rien n'en dépend : aucune capacité `jobs.run` ou `media.read` n'existe. Cette attente viendra avec elles.
 - La version précédente et une copie de ses données sont conservées jusqu'à la mise à jour suivante. Un échec de santé y revient seul, ce que le noyau n'a pas pour ses propres migrations.
 - Toute installation, mise à jour, panne et tout retour arrière vont dans le journal d'audit.
@@ -334,6 +334,43 @@ Testé : le module confiné et le vrai serveur contre un faux OpenSubtitles en H
 - Le web cherche aussi pour un épisode (2026-11-08), choisi dans la fiche de la série. Sans le module, les sous-titres gardés d'un épisode ne s'y retirent pas : il faudrait lire chaque épisode. L'application Android TV cherche depuis son lecteur.
 - Les refus courants portent une cause (`quota`, `busy`, `login`) que le serveur change en code d'API, et que le web écrit dans sa langue (2026-11-08). Les autres messages du module, comme ceux de l'état du module dans ses réglages, restent en français.
 - Un numéro de sous-titre retiré n'est jamais redonné, pour qu'une lecture en cours ne montre pas un autre fichier sous son nom.
+
+## Suffixes d'hôtes (2026-12-10)
+
+Un service dont les machines se nomment dans ses réponses ne tient pas dans une liste de noms : le son de YouTube vient de `rr1---sn-….googlevideo.com`, un autre à chaque titre. Le module YouTube Music demandait donc `network_raw` et se gardait lui-même (`netguard.go`). Il le rend.
+
+**Décision.** Un hôte de `network_hosts` peut s'écrire `*.` suivi d'un domaine. Pas de nouvelle capacité : c'est un hôte déclaré, avec son `why`, ses traductions sous le même nom, et `net.fetch` le contrôle comme les autres.
+
+```json
+"network_hosts": [{ "host": "*.googlevideo.com", "why": "le son des titres : ses serveurs changent à chaque titre" }]
+```
+
+- **Ce qu'il couvre** : tout nom sous le domaine, à toute profondeur, et pas le domaine lui-même, qui se déclare à part.
+- **Le manifeste est refusé** si le domaine n'est pas en minuscules ASCII (un IDN s'écrit sous sa forme `xn--`), a moins de deux étiquettes, porte un autre `*`, ou est un suffixe public : `*.com`, `*.co.uk`, `*.github.io`, `*.googleapis.com` sont refusés, puisque n'importe qui peut y tenir un nom. La liste est celle de `golang.org/x/net/publicsuffix`, déjà dans les dépendances. Un module décrit (ADR 0038) n'en déclare jamais : son graphe nomme chaque hôte.
+- **À chaque requête**, le serveur n'accepte sous un suffixe qu'un nom écrit en lettres minuscules ASCII, chiffres et tirets, sans point final ni échappement, et qui n'est pas une adresse (`platform/outbound.PlainName`). Le nom jugé est ainsi celui qui est résolu et envoyé, octet pour octet : un `。` idéographique, des lettres pleine chasse ou un `о` cyrillique, qu'IDNA ramènerait à un autre nom, sont refusés. Le reste ne change pas : https sur le port 443 seulement, adresse jugée après la résolution DNS (réseau local, cette machine et adresses réservées refusés), chaque redirection jugée à nouveau.
+- **Consentement** : l'administrateur lit « Contacte tout nom en .googlevideo.com », avec la raison. Une mise à jour ne redemande pas ce qu'un suffixe déjà accordé couvre, ni des hôtes qui remplacent `network_raw` : c'est moins. Un nouveau suffixe, ou un suffixe plus large, est redemandé.
+- **User-Agent** : le serveur garde celui que donne le module, et met `ProtoFlix-module/<id>` sinon. Un module qui parle comme un client d'un service (l'application TV de YouTube) en a besoin ; il pouvait déjà envoyer n'importe quel autre en-tête, et ce champ ne porte rien du foyer.
+- **SDK** : `protocol.FetchTransport` est un `http.RoundTripper` sur `net.fetch`, pour un module en Go qui garde son `http.Client` (cookies, en-têtes, nouvelles tentatives). Il attend la conversation, se limite aux 4 appels que le serveur accepte à la fois et réessaie sur `busy`. Les réponses de `net.fetch` passent en octets bruts quand le module les lit (`Hello.Binary`), comme celles des archives.
+- **Compatibilité** : un serveur plus ancien refuse un manifeste qui contient `*.` (« bad host »), donc ne lance jamais un module qui compterait dessus. Les modules existants ne changent pas.
+
+**Essai** (2026-12-10). Module YouTube Music 1.0.12, sans `network_raw`, sept hôtes dont quatre suffixes. Serveur de cet arbre et module de développement, Docker `debian:13-slim` sur le portable (noyau 7.0, Landlock), `--cpus 2 --memory 3g`, compte d'essai : module actif ; recherche en 0,4 à 0,5 s, paroles en 0,2 s (70 lignes, Musixmatch), son d'un titre de passage (5,9 Mo d'Ogg Opus) en 8 s. Le processus du module tourne sous seccomp (`Seccomp: 2`, `NoNewPrivs: 1`) avec un seul socket, le canal vers le serveur. Sur le PC, les essais réels du module passent par les mêmes contrôles (`serverNet`, tests `YTM_*`) : un titre complet en 20 s, aucun hôte hors du manifeste.
+
+## Bornes du disque et du processeur (2026-12-10)
+
+Audit V1, 5.2 : un module pouvait remplir le disque de la base, ou occuper tous les cœurs (en priorité basse seulement). Approche validée par le propriétaire le 2026-12-10.
+
+**Disque, partout** (avec ou sans Landlock, Docker compris) :
+- **Un fichier** : `RLIMIT_FSIZE` à 1 Gio. Un module d'acquisition (catégorie `acquisition` : torrent, YouTube Music, archives…) écrit légitimement un film : sa limite est 90 % de la place libre à son démarrage, au moins 256 Mio, comme les moteurs.
+- **Surveillance** toutes les 30 s (`external.DiskGuard`) : un module qui n'est pas d'acquisition est arrêté au-delà de 2 Gio de dossier de données. Si la place libre du volume passe sous 2 Gio ou 2 % du disque (le plus grand), le module en marche au plus gros dossier est arrêté, un par tour. Il reste arrêté, avec la raison dans le catalogue, jusqu'à ce que l'administrateur le rallume.
+
+**Processeur, mémoire, tâches**, quand le service les délègue : l'unité porte `Delegate=cpu memory pids` et `ProtectControlGroups=private`. Au démarrage, le serveur se place dans `<unité>/server` et chaque module tourne dans `<unité>/modules/<id>` :
+- `cpu.max` d'un cœur, `cpu.weight` 20 contre 100 pour le serveur ;
+- `memory.max` à sa limite d'écriture plus 512 Mio (le cache disque de ses fichiers compte), `memory.oom.group` : le module part en entier ;
+- `pids.max` 512 ; à l'arrêt, `cgroup.kill` emporte ce qui reste.
+
+Le lanceur rejoint le cgroup lui-même, avant toute autre étape, et refuse de lancer le module s'il n'y arrive pas. Pas de `clone3` avec le descripteur du cgroup : `RestrictNamespaces=` de systemd le fait échouer (`ENOSYS`), constaté sur le portable. Sans délégation (Docker, lancement à la main, systemd sans la ligne), les modules gardent les limites du lanceur, et l'administration le dit (avis `no_limits`). Avec un systemd antérieur à 257, `ProtectControlGroups=private` est ignoré : la hiérarchie reste visible, la délégation tient.
+
+**Essai** (2026-12-10), portable Ubuntu, systemd 259 : test `TestCgroupsUnderSystemd` dans une unité qui reprend tout le durcissement de `protoflix.service` ; le serveur passe dans `/server`, l'enfant rejoint `/modules/probe` avec ses limites, `cgroup.kill` l'emporte. Refusé, comme prévu, sans `Delegate=` et avec `ProtectControlGroups=yes` (lecture seule). Tests `TestModuleCgroupsBoundEachModule`, `TestNoCgroupsWithoutDelegation`, `TestDiskGuardStopsWhatFillsTheDisk`. Pas encore essayé : le vrai serveur sous le nouveau .deb, sur le Pixel (systemd 257).
 
 ## Alternatives
 

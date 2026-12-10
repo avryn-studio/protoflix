@@ -2,7 +2,7 @@ import { AlertTriangle, Check, Clock, Database, Globe, PanelsTopLeft, Search as 
 import type { ModuleOffer } from '../../lib/moduleStore'
 import { t } from '../../i18n'
 import parts from './ModuleParts.module.css'
-import { receivedLabel } from './offerWords'
+import { hostLabel, receivedLabel } from './offerWords'
 
 type Caps = Pick<ModuleOffer, 'network' | 'roles' | 'storage' | 'timer_min' | 'surfaces'>
 
@@ -36,7 +36,7 @@ export function OfferCapabilities({ caps, official }: { caps: Caps; official: bo
             {u.raw ? <AlertTriangle size={15} /> : <Globe size={15} />}
           </span>
           <span>
-            <b>{u.raw ? tc.rawNetwork : tc.contacts(u.host ?? '')}</b>
+            <b>{u.raw ? tc.rawNetwork : tc.contacts(hostLabel(u.host ?? ''))}</b>
             {u.why && <small>{why(u.why)}</small>}
             {!!u.receives?.length && <small className={parts.receives}>{ts.receives(u.receives.map(receivedLabel).join(', '))}</small>}
           </span>

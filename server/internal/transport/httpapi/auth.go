@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"protoflix/server/internal/welcome"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -47,15 +48,18 @@ type principalKey struct{}
 
 // authAPI carries what the identity handlers need.
 type authAPI struct {
-	svc            *identity.Service
-	log            *slog.Logger
-	proxies        []netip.Prefix
-	localNets      []netip.Prefix
-	allowedOrigins map[string]bool
-	warnProxy      sync.Once
-	clearWarnedAt  atomic.Int64 // unix seconds: the last warning of a password sent in clear from outside
-	privateUsage   func(account id.ID) int64
-	welcome        *welcome.Service // nil: no welcome on invitations
+	svc       *identity.Service
+	log       *slog.Logger
+	proxies   []netip.Prefix
+	localNets []netip.Prefix
+	notLocal  []netip.Addr
+	// plainFromOutside: passwords accepted from outside over plain HTTP (withPassword)
+	plainFromOutside bool
+	allowedOrigins   map[string]bool
+	warnProxy        sync.Once
+	clearWarnedAt    atomic.Int64 // unix seconds: the last warning of a password sent in clear from outside
+	privateUsage     func(account id.ID) int64
+	welcome          *welcome.Service // nil: no welcome on invitations
 }
 
 func (a *authAPI) meta(r *http.Request) identity.RequestMeta {
@@ -63,7 +67,7 @@ func (a *authAPI) meta(r *http.Request) identity.RequestMeta {
 	ip, _ := netip.ParseAddr(addr)
 	ip = ip.Unmap()
 	n := identity.NetworkRemote
-	if known && !a.undeclaredProxy(r) {
+	if known && !a.undeclaredProxy(r) && !slices.Contains(a.notLocal, ip) {
 		for _, p := range a.localNets {
 			if p.Contains(ip) {
 				n = identity.NetworkLocal
@@ -90,6 +94,37 @@ func (a *authAPI) undeclaredProxy(r *http.Request) bool {
 			return true
 		}
 	}
+	return false
+}
+
+// withPassword guards a route that receives a password (or another secret
+// typed by a person): from outside the home over plain HTTP, anyone on the way
+// (a hotel Wi-Fi, a 4G operator) would read it. Refused unless the
+// administrator allows it, before the body is read (audit V1, 10.3, the
+// owner's choice of 2026-12-10); allowed, it is said in the log.
+func (a *authAPI) withPassword(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if a.plainPasswordRefused(w, r) {
+			return
+		}
+		h(w, r)
+	}
+}
+
+// plainPasswordRefused answers 403 https_required, and reports true, for a password from outside
+// the home over plain HTTP that the administrator has not allowed. For a route where only some
+// requests carry a password (unlocking a remembered account: password or quick code).
+func (a *authAPI) plainPasswordRefused(w http.ResponseWriter, r *http.Request) bool {
+	meta := a.meta(r)
+	if meta.Network != identity.NetworkRemote || a.isHTTPS(r) {
+		return false
+	}
+	if !a.plainFromOutside {
+		writeProblem(w, r, apierror.New(http.StatusForbidden, apierror.CodeHTTPSRequired,
+			"From outside the home, a password goes only over HTTPS: put the server behind HTTPS, or ask its administrator."))
+		return true
+	}
+	a.warnClear(r, meta)
 	return false
 }
 
@@ -363,7 +398,7 @@ func writeDomainError(w http.ResponseWriter, r *http.Request, log *slog.Logger, 
 			status = http.StatusBadRequest
 		}
 		p := apierror.New(status, apierror.Code(ie.Code), ie.Message)
-		p.Errors = ie.Fields
+		p.Errors, p.ErrorCodes = ie.Fields, ie.FieldCodes
 		if ie.RetryAfter > 0 {
 			w.Header().Set("Retry-After", fmt.Sprint(int(math.Ceil(ie.RetryAfter.Seconds()))))
 		}

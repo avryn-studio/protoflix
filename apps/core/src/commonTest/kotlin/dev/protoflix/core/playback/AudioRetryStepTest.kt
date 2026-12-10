@@ -1,8 +1,8 @@
-package dev.protoflix.tv.ui.player
+package dev.protoflix.core.playback
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.Test
 
 class AudioRetryStepTest {
     @Test

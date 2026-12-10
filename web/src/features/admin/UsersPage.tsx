@@ -63,6 +63,11 @@ function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admi
   const live = server ? undefined : sessions.find((s) => s.user === m.name)
   const libs = server ? server.libraries : libraries
   const tu = t.manage.users
+  const reset = server && m.id !== me.id && !m.disabled && !(locked && m.owner) && (
+    <Block icon={KeyRound} title={tu.reset} hint={tu.resetHint}>
+      <PasswordResetCode key={m.id} accountId={m.id} name={m.name} />
+    </Block>
+  )
 
   return (
     <div className={styles.detail} key={m.id} style={{ '--hue': m.hue } as CSSProperties}>
@@ -153,7 +158,7 @@ function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admi
         </div>
         <div className={styles.row} data-off={!m.remote || undefined}>
           <span>{tu.maxQuality}</span>
-          <select className={styles.select} value={m.remoteQuality} disabled={!m.remote} onChange={(e) => set({ remoteQuality: e.target.value as Member['remoteQuality'] })}>
+          <select className={styles.select} aria-label={tu.maxQuality} value={m.remoteQuality} disabled={!m.remote} onChange={(e) => set({ remoteQuality: e.target.value as Member['remoteQuality'] })}>
             {Object.entries(qualityLabel()).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -166,7 +171,7 @@ function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admi
       <Block icon={FolderLock} title={tu.privateSpace} hint={tu.privateHint}>
         <div className={styles.row}>
           <span>{tu.allowance}</span>
-          <select className={styles.select} value={m.quotaGb} onChange={(e) => set({ quotaGb: Number(e.target.value) })}>
+          <select className={styles.select} aria-label={tu.allowance} value={m.quotaGb} onChange={(e) => set({ quotaGb: Number(e.target.value) })}>
             {/* 0: no private space (the server's default); a value outside the list still shows as itself. */}
             {[...new Set([0, 20, 50, 100, 200, 500, 1000, m.quotaGb])].sort((x, y) => x - y).map((q) => (
               <option key={q} value={q}>
@@ -197,11 +202,7 @@ function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admi
         )}
       </Block>
 
-      {server && m.id !== me.id && !m.disabled && !locked && (
-        <Block icon={KeyRound} title={tu.reset} hint={tu.resetHint}>
-          <PasswordResetCode key={m.id} accountId={m.id} name={m.name} />
-        </Block>
-      )}
+      {!locked && reset}
 
       {server && m.id !== me.id && m.secondFactor !== undefined && !locked && (
         <Block icon={ShieldCheck} title={tu.secondFactor} hint={m.secondFactor ? tu.secondFactorOn : tu.secondFactorOff}>
@@ -291,6 +292,9 @@ function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admi
         </div>
       )}
       </fieldset>
+      {/* A code for another administrator who forgot their password: any administrator gives one, but the
+          owner's account takes one from the owner only (ADR 0056). */}
+      {locked && reset}
     </div>
   )
 }

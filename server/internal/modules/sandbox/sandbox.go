@@ -80,6 +80,9 @@ type Policy struct {
 	// FileMiB caps the size of any file the program writes (RLIMIT_FSIZE), in
 	// MiB; 0 leaves it unlimited. Past it, the kernel stops the program.
 	FileMiB uint64
+	// Cgroup is the module's own (ModuleCgroup): the launcher moves itself into
+	// it before anything else, and fails if it cannot. "" for none.
+	Cgroup string
 }
 
 // Validate refuses a policy that would open more than it says.
@@ -89,6 +92,9 @@ func (p Policy) Validate() error {
 	}
 	if !filepath.IsAbs(p.ExecDir) || (p.DataFD <= 0 && !filepath.IsAbs(p.DataDir)) {
 		return errors.New("exec and data folders must be absolute paths")
+	}
+	if p.Cgroup != "" && !strings.HasPrefix(filepath.Clean(p.Cgroup), cgroupRoot+"/") {
+		return fmt.Errorf("cgroup %q is not under %s", p.Cgroup, cgroupRoot)
 	}
 	all := append([]string{p.ExecDir}, p.ReadOnly...)
 	if p.DataDir != "" {
@@ -138,6 +144,7 @@ func Main(args []string, stderr io.Writer) int {
 	fs.IntVar(&p.LandlockABI, "landlock-abi", 0, "use at most this version of Landlock, to test older kernels (0: the kernel's)")
 	fs.Uint64Var(&p.MemoryMiB, "mem", 0, "memory the program may write to, in MiB (0: no cap)")
 	fs.Uint64Var(&p.FileMiB, "fsize", 0, "largest file the program may write, in MiB (0: no cap)")
+	fs.StringVar(&p.Cgroup, "cgroup", "", "cgroup to run in, under "+cgroupRoot)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

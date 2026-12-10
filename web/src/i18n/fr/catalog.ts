@@ -69,6 +69,11 @@ const catalog = {
     searching: 'Recherche en cours',
     people: 'Personnes',
     personWorks: (n: number) => (n > 1 ? `${n} titres` : n === 1 ? '1 titre' : ''),
+    /** Sagas and genres found by name (V2). */
+    sagas: 'Sagas',
+    genresFound: 'Genres',
+    /** A genre found, when it has both films and series: « Science-Fiction (séries) ». */
+    genreOfKind: (name: string, kind: 'movie' | 'series') => `${name} (${kind === 'movie' ? 'films' : 'séries'})`,
   },
   /** The films and series catalogues (BrowsePage). */
   browse: {
@@ -117,6 +122,12 @@ const catalog = {
     channels: (n: number) => count('fr', n, 'chaîne en direct', 'chaînes en direct'),
     /** The home's last line: what the libraries hold. */
     end: 'Dans vos bibliothèques',
+    /** A small collection, as a wall (features/home/Collection.tsx). */
+    collection: {
+      title: 'Votre collection',
+      lead: (n: number) => `${count('fr', n, 'titre', 'titres')}, et comment chacun sera lu sur ce navigateur`,
+      nextEpisode: 'Prochain épisode :',
+    },
     hero: {
       carousel: 'carrousel',
       featured: 'À la une',
@@ -188,6 +199,20 @@ const catalog = {
     missing: 'Fichier absent',
     loadFailed: 'La musique ne se charge pas.',
     playFailed: 'Cette piste ne se lit pas.',
+    /** The search of the music page: the library first, then YouTube Music. */
+    search: {
+      label: 'Chercher dans la musique',
+      hint: 'Un titre, un album, un artiste…',
+      clear: 'Effacer la recherche',
+      searching: 'Recherche…',
+      failed: 'La recherche n’a pas abouti.',
+      none: (q: string) => `Rien pour « ${q} » dans votre musique.`,
+      artists: 'Artistes',
+      albums: 'Albums',
+      tracks: 'Titres',
+      youtube: 'Sur YouTube Music',
+      playTrack: (title: string, album: string) => `Écouter « ${title} », de l’album « ${album} »`,
+    },
     /** The account's playlists. */
     youtube: {
       tabLibrary: 'Ma musique',
@@ -222,6 +247,14 @@ const catalog = {
       back: 'YouTube Music',
       kinds: { album: 'Album', artist: 'Artiste', playlist: 'Playlist', track: 'Titre' } as Record<string, string>,
       openOnYouTube: 'Ouvrir dans YouTube Music',
+      follow: 'Suivre',
+      following: 'Suivie',
+      followHint: 'Garder cette playlist dans votre musique : ses titres arrivent, puis ses nouveaux, 50 par jour au plus.',
+      unfollowHint: 'Ne plus suivre : ce qui est arrivé reste.',
+      followFailed: 'La playlist n’a pas pu être suivie.',
+      followState: (added: number, waiting: number) =>
+        [`Suivie : ${added} titre${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''}`, waiting > 0 ? `${waiting} de plus demain` : ''].filter(Boolean).join(' · '),
+      followFirst: 'Suivie : les titres arrivent dans votre musique.',
       own: {
         link: 'Lier mon compte YouTube',
         resume: 'Finir de lier mon compte',

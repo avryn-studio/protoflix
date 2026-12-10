@@ -1,0 +1,6 @@
+{
+  "why": "The yt-dlp release the module follows. Update after carrying a release's YouTube fixes over (docs/design/youtube-music/README.md, « Suivre yt-dlp »). reviewed_to: the YouTube commits up to that date were read (carried over or of no use).",
+  "yt_dlp": "2026.12.06",
+  "yt_dlp_ejs": "0.9.0",
+  "reviewed_to": "2026-12-06T23:03:52Z"
+}

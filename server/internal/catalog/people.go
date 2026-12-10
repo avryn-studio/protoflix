@@ -159,9 +159,14 @@ func (s *Service) GetCollection(ctx context.Context, p identity.Principal, colle
 	if err != nil {
 		return CollectionView{}, err
 	}
+	wished, err := s.store.WishedParts(ctx, p.AccountID, collectionID)
+	if err != nil {
+		return CollectionView{}, err
+	}
 	v := collectionView(c)
 	for _, pt := range parts {
-		pv := SagaPartView{Title: pt.Title, PosterURL: partPosterURL(collectionID, pt.ExternalID, pt.PosterPath)}
+		pv := SagaPartView{ID: pt.ExternalID, Title: pt.Title, PosterURL: partPosterURL(collectionID, pt.ExternalID, pt.PosterPath),
+			Wished: pt.ItemID == nil && wished[pt.ExternalID]}
 		if pt.Year > 0 {
 			y := pt.Year
 			pv.Year = &y

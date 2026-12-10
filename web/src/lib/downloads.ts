@@ -57,6 +57,13 @@ export type DebridAccount = {
   last_error: { code: string; message: string } | null
 }
 
+/** The debrid provider's file hosts and their state (GET /downloads/hosters), the unavailable first. */
+export type DebridHosters = {
+  provider: 'megadebrid'
+  checked_at: string | null
+  hosters: { name: string; domains: string[]; available: boolean }[]
+}
+
 export const downloadsApi = {
   list: () => api<ApiDownload[]>('/api/v1/downloads'),
   add: (body: { source: { kind: 'url'; url: string } | { kind: 'magnet'; uri: string }; destination_library_id?: string; destination?: 'auto' | 'private' }) =>
@@ -72,6 +79,7 @@ export const downloadsApi = {
   pauseAll: () => api<void>('/api/v1/downloads/pause-all', { method: 'POST' }),
   resumeAll: () => api<void>('/api/v1/downloads/resume-all', { method: 'POST' }),
   debrid: () => api<DebridAccount>('/api/v1/admin/downloads/debrid'),
+  hosters: () => api<DebridHosters>('/api/v1/downloads/hosters'),
   connect: (login: string, password: string) =>
     api<DebridAccount>('/api/v1/admin/downloads/debrid/connect', { method: 'POST', body: { provider: 'megadebrid', login, password } }),
   routes: (patch: { route_torrents?: boolean; route_hosters?: boolean }) => api<DebridAccount>('/api/v1/admin/downloads/debrid', { method: 'PUT', body: patch }),
@@ -105,6 +113,26 @@ export function useServerDownloads(): ServerDownloads | null {
 }
 
 /** The Mega-Debrid account, for admins on a server; null otherwise. */
+/** How often the page asks again: the server itself asks Mega-Debrid at most hourly. */
+const HOSTERS_EVERY_MS = 10 * 60_000
+
+/** Mega-Debrid's hosts and their state, while the page is open; null until known. */
+export function useDebridHosters(enabled: boolean) {
+  const [hosters, setHosters] = useState<DebridHosters | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    const load = () => downloadsApi.hosters().then((h) => live && setHosters(h), () => {})
+    void load()
+    const id = window.setInterval(load, HOSTERS_EVERY_MS)
+    return () => {
+      live = false
+      window.clearInterval(id)
+    }
+  }, [enabled])
+  return enabled ? hosters : null
+}
+
 export function useDebridAccount(enabled: boolean) {
   const [account, setAccount] = useState<DebridAccount | null>(null)
   const [error, setError] = useState('')

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"protoflix/server/internal/catalog"
@@ -129,5 +130,72 @@ func TestManualCorrections(t *testing.T) {
 		if _, err := e.svc.Correct(e.ctx, e.admin, itemID, bad); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
+	}
+}
+
+// The text filter of GET /items: the same matching as the search, within the
+// list's other filters, sort, pages, count and choices.
+func TestListText(t *testing.T) {
+	e := newEnv(t)
+	e.write("Films", "Dune (2021).mkv", "d")
+	e.write("Films", "Dune Part Two (2024).mkv", "d2")
+	e.write("Films", "Heat (1995).mkv", "h")
+	e.write("Séries", "The Expanse/Season 1/The.Expanse.S01E01.mkv", "e")
+	e.sync("Films")
+	e.sync("Séries")
+	ids := e.byTitle()
+	e.setGenres(ids["Heat"], "Policier")
+
+	list := func(q catalog.Query) ([]string, int, catalog.Facets) {
+		t.Helper()
+		q.Sort = catalog.SortTitle
+		page, err := e.svc.List(e.ctx, e.admin, q)
+		if err != nil {
+			t.Fatalf("list %+v: %v", q, err)
+		}
+		f, err := e.svc.Facets(e.ctx, e.admin, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return titles(page.Items), *page.Total, f
+	}
+	for text, want := range map[string][]string{
+		"dun":      {"Dune", "Dune Part Two"},
+		" DUNE  ":  {"Dune", "Dune Part Two"},
+		"dune two": {"Dune Part Two"},
+		"xpans":    {"The Expanse"}, // fragment
+		"policier": {"Heat"},        // genre
+		"!!":       nil,             // nothing searchable: nothing, not everything
+		"zzz":      nil,
+	} {
+		got, total, f := list(catalog.Query{Text: text})
+		if !slices.Equal(got, want) || total != len(want) || f.Total != len(want) {
+			t.Errorf("q %q = %v (total %d, facets %d), want %v", text, got, total, f.Total, want)
+		}
+	}
+	// With the other filters: kind and year.
+	if got, _, _ := list(catalog.Query{Text: "dune", YearMin: 2022}); !slices.Equal(got, []string{"Dune Part Two"}) {
+		t.Errorf("dune from 2022 = %v", got)
+	}
+	if got, _, _ := list(catalog.Query{Text: "xpans", Kind: catalog.Movie}); got != nil {
+		t.Errorf("xpans among films = %v", got)
+	}
+	// Pages carry the text on.
+	page, err := e.svc.List(e.ctx, e.admin, catalog.Query{Text: "dune", Sort: catalog.SortTitle, Limit: 1})
+	if err != nil || page.NextCursor == nil {
+		t.Fatalf("first page: %v", err)
+	}
+	next, err := e.svc.List(e.ctx, e.admin, catalog.Query{Text: "dune", Sort: catalog.SortTitle, Limit: 1, Cursor: *page.NextCursor})
+	if err != nil || !slices.Equal(titles(next.Items), []string{"Dune Part Two"}) || next.NextCursor != nil {
+		t.Errorf("second page = %v, %v", titles(next.Items), err)
+	}
+	// Rights still apply: a child limited to 10 sees no unrated film.
+	kid := identity.Principal{AccountID: id.New(), Role: identity.RoleChild, Policy: identity.Policy{AllLibraries: true, AgeLimit: identity.Age10}}
+	if page, err := e.svc.List(e.ctx, kid, catalog.Query{Text: "dune"}); err != nil || len(page.Items) != 0 {
+		t.Errorf("kid = %v, %v", titles(page.Items), err)
+	}
+	long := strings.Repeat("a", 201)
+	if _, err := e.svc.List(e.ctx, e.admin, catalog.Query{Text: long}); !errors.Is(err, catalog.ErrBadQuery) {
+		t.Errorf("201 characters: %v", err)
 	}
 }

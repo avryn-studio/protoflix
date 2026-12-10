@@ -12,13 +12,19 @@ import (
 // second program for it. A path that is no file gets index.html: the
 // interface routes in the browser. What belongs to the server (/api/, health)
 // is never answered with a page: its 404 stays structured.
-// webCSP allows what the client uses: its own files, images from the server
-// or over https (programme guides), video from blobs (HLS), and the trailer
-// player, loaded only after the viewer agrees.
+// webCSP allows what the client uses: its own files, images from the server,
+// the covers YouTube Music gives (its image hosts only), video from blobs
+// (HLS), and the trailer player, loaded only after the viewer agrees.
+// Programme guide images come through the server (livetv Image): any other
+// https image is refused (audit V1, 8.5).
 const webCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' data: blob: https:; media-src 'self' blob:; worker-src 'self' blob:; " +
+	"img-src 'self' data: blob: " + ytImageHosts + "; media-src 'self' blob:; worker-src 'self' blob:; " +
 	"frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'"
+
+// ytImageHosts are the hosts of YouTube Music's covers and thumbnails, as the
+// module's network guard knows them (downloads/ytmusicwire imageHosts).
+const ytImageHosts = "https://i.ytimg.com https://*.ytimg.com https://*.ggpht.com https://*.googleusercontent.com"
 
 func withWeb(dir string, api http.Handler) http.Handler {
 	files := http.FileServer(http.Dir(dir))

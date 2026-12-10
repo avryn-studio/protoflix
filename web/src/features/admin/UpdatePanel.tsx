@@ -208,7 +208,7 @@ function Detail({ s, phase }: { s: UpdateStatus; phase: Phase }) {
 }
 
 /** Release notes, folded past a few lines. */
-function Notes({ text }: { text?: string }) {
+export function Notes({ text }: { text?: string }) {
   const [all, setAll] = useState(false)
   const blocks = notesOf(text)
   const tu = t.server.updates
@@ -295,6 +295,7 @@ function Actions({ s, phase }: { s: UpdateStatus; phase: Phase }) {
         {tu.check}
       </Button>
     )
+  else if (phase === 'available' && s.manual_install) buttons = <p className={styles.said}>{tu.manualNote}</p>
   else if (phase === 'available')
     buttons = (
       <Button
@@ -429,6 +430,7 @@ function Settings({ s }: { s: UpdateStatus & { feature: NonNullable<UpdateStatus
           <Field key={x.key} s={x} onSave={(v) => updatesApi.configure({ settings: { [x.key]: v } })} />
         ))}
       </div>
+      <p className={styles.settingsNote} data-tone="info">{t.server.updates.lookingNote}</p>
       {s.feature.state_detail && <p className={styles.settingsNote}>{s.feature.state_detail}</p>}
       {error && (
         <p className={styles.settingsNote} data-tone="down" role="alert">
@@ -450,7 +452,7 @@ function Settings({ s }: { s: UpdateStatus & { feature: NonNullable<UpdateStatus
               .finally(() => setBusy(false))
           }}
         >
-          {tf.turnOff}
+          {t.server.updates.stopLooking}
         </Button>
       </div>
     </div>

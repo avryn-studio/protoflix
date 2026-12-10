@@ -30,6 +30,12 @@ import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -43,6 +49,34 @@ import java.util.concurrent.atomic.AtomicReference
  * file, a growing playlist never taken for a broadcast, the token swapped in the addresses of the next requests.
  * [bufferBytes] caps the buffer in bytes as well as seconds: two gigabytes of RAM is the TV's floor.
  */
+/**
+ * What a TV asks of the player beyond the phone's defaults. Every default is the phone's: nothing changes there.
+ */
+data class Media3Options(
+    /**
+     * Tunnelled where the set can: its own pipeline then times the picture on the sound it really plays. Measured on
+     * the reference TV (flash and beep filmed by a phone, 2026-11-10): the sound came 53 to 64 ms closer to its picture.
+     */
+    val tunneling: Boolean = false,
+    /** The app's own video decoders (ADR 0042); off on the TV: the server converts what the set cannot decode. */
+    val videoExtensions: Boolean = true,
+    /**
+     * A start placed on the keyframe before it, ready in pause first then placed again and played: tunnelled, the TV
+     * otherwise shows every picture from that keyframe at full speed (2026-11-10), and the seek parameters are not
+     * applied to a first position (2026-11-11). Once playing, jumps go to the nearest keyframe.
+     */
+    val keyframeStart: Boolean = false,
+    /** The sound's lag behind the picture, in µs, read on the playback thread (a sound bar's own delay); null: none. */
+    val audioDelayUs: (() -> Long)? = null,
+    /**
+     * A sound the set claimed and failed to play is tried again here before the server converts it: in stereo, then
+     * by FFmpeg ([MediaPlayer.retryAudioHere]). A failing audio output counts as the sound's failure too.
+     */
+    val localAudioRetry: Boolean = false,
+    /** The step of the platform's own jumps (a remote's or a media session's), when set. */
+    val seekIncrementMs: Long? = null,
+)
+
 @OptIn(UnstableApi::class)
 class Media3Player(
     context: Context,
@@ -50,6 +84,7 @@ class Media3Player(
     bufferBytes: Int = 96 * 1024 * 1024,
     /** Where the phone keeps what its own decoder could not keep up with; null on the TV, which does not use it. */
     private val slow: SlowFormats? = null,
+    private val options: Media3Options = Media3Options(),
 ) : MediaPlayer {
     private val token = AtomicReference<String?>(null)
     private val link = LinkMeter()
@@ -76,12 +111,28 @@ class Media3Player(
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .build(),
         ).also { hold = it }
-        val renderers = CarriedRenderers(context)
+        val sink: ((Context, Boolean, Boolean) -> AudioSink)? = if (!options.localAudioRetry && options.audioDelayUs == null) null else { ctx, float, params ->
+            val built = DefaultAudioSink.Builder(ctx)
+                .setEnableFloatOutput(float)
+                .setEnableAudioTrackPlaybackParams(params)
+                // Stereo only once a set refused more channels (retryAudioHere): idle otherwise.
+                .apply { if (options.localAudioRetry) setAudioProcessors(arrayOf(StereoDownmix())) }
+                .build()
+            options.audioDelayUs?.let { DelayedAudioSink(built, it) } ?: built
+        }
+        val renderers = CarriedRenderers(context, options.videoExtensions, sink)
+            // A sound handed to FFmpeg (retryAudioHere) is hidden from the set's decoders, so the track goes to it.
+            .setMediaCodecSelector { mime, secure, tunneling ->
+                if (mime == ffmpegAudio) emptyList() else MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+            }
             .setEnableDecoderFallback(true)
             .setEnableAudioTrackPlaybackParams(false)
             // Decoders the app carries (ADR 0042) only where Android has none: hardware first.
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        exo = ExoPlayer.Builder(context, renderers)
+        val builder = ExoPlayer.Builder(context, renderers)
+        if (options.tunneling) builder.setTrackSelector(DefaultTrackSelector(context).apply { setParameters(buildUponParameters().setTunnelingEnabled(true)) })
+        options.seekIncrementMs?.let { builder.setSeekBackIncrementMs(it).setSeekForwardIncrementMs(it) }
+        exo = builder
             // A file kept on the device (offline copies) is read from the disk; the rest through the server's client.
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, DataSource.Factory { MemoryFirst(resolving.createDataSource()) })))
             .setLoadControl(load)
@@ -93,10 +144,19 @@ class Media3Player(
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) hold.until = 0
+                if (isPlaying && keyframePlay) {
+                    keyframePlay = false
+                    exo.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                }
                 listener?.onPlayingChanged(isPlaying)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && keyframeSeek) {
+                    keyframeSeek = false
+                    if (exo.currentPosition > 1_000) exo.seekTo(exo.currentPosition)
+                    exo.playWhenReady = wanted
+                }
                 listener?.onState(state)
             }
 
@@ -120,11 +180,17 @@ class Media3Player(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val lastDecoder = if (options.localAudioRetry) PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED else PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                val decoder = error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..lastDecoder
+                val output = options.localAudioRetry &&
+                    error.errorCode in PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED..PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED
+                val what = "${error.errorCodeName}: ${error.cause?.message ?: error.message}"
+                if (decoder || output) failedAudio = error to decoder
                 listener?.onFailure(
                     when {
-                        error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+                        decoder || output ->
                             // Which decoder: the sound's failing must not take the picture's format off the declaration.
-                            MediaPlayer.Failure.Decoder(audio = MimeTypes.isAudio((error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType))
+                            MediaPlayer.Failure.Decoder(audio = output || MimeTypes.isAudio((error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType), detail = what)
                         error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
                             error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> MediaPlayer.Failure.Network
                         isStuckPlaylist(error) -> MediaPlayer.Failure.Stuck
@@ -143,6 +209,13 @@ class Media3Player(
     override fun load(url: String, hls: Boolean, growing: Boolean, startMs: Long) {
         tooSlowSent = false
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build()
+        if (options.keyframeStart) {
+            exo.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
+            keyframePlay = true
+            keyframeSeek = true
+            wanted = exo.playWhenReady
+            exo.playWhenReady = false
+        }
         val item = MediaItem.Builder().setUri(url)
         if (hls) {
             item.setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -182,6 +255,9 @@ class Media3Player(
     private var carriedVideo = false
     private var tooSlowSent = false
 
+    override var videoDecoder: String? = null
+        private set
+
     /**
      * Our decoder falling behind: Media3 reports dropped pictures by fifties ([DefaultRenderersFactory]'s threshold),
      * with the time they took to add up. Fifty within half a minute of playing (one picture in fifteen at 25 fps) is
@@ -189,6 +265,7 @@ class Media3Player(
      */
     private val stutter = object : AnalyticsListener {
         override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+            videoDecoder = decoderName
             // Ours, or Android's own software decoders (c2.android, OMX.google): both can fall behind on a phone.
             carriedVideo = decoderName.startsWith(CarriedDecoders.VIDEO_DECODER_NAME) ||
                 decoderName.startsWith("c2.android.") || decoderName.startsWith("OMX.google.")
@@ -213,11 +290,57 @@ class Media3Player(
         exo.addAnalyticsListener(stutter)
     }
 
+    /** A keyframe start waits to be ready in pause; [wanted] is what the player was asked meanwhile. */
+    private var keyframeSeek = false
+    private var keyframePlay = false
+    private var wanted = false
+
     override var playWhenReady: Boolean
-        get() = exo.playWhenReady
+        get() = if (keyframeSeek) wanted else exo.playWhenReady
         set(value) {
-            exo.playWhenReady = value
+            if (keyframeSeek) wanted = value else exo.playWhenReady = value
         }
+
+    /** The last failure of a decoder or of the sound's output, and whether it was a decoder's. */
+    private var failedAudio: Pair<PlaybackException, Boolean>? = null
+
+    /**
+     * The sound format FFmpeg's decoder takes: the set's decoders are hidden from the player for it, so the track goes
+     * to FFmpeg at the next prepare. Disabling the set's audio renderer instead left the film silent: the track stayed
+     * mapped to it (tried 2026-11-24).
+     */
+    @Volatile private var ffmpegAudio: String? = null
+
+    override fun newTitle() {
+        // FFmpeg took one film's sound: the next goes to the set's decoders again.
+        ffmpegAudio = null
+    }
+
+    override fun retryAudioHere(): String? {
+        if (!options.localAudioRetry) return null
+        val (error, decoder) = failedAudio ?: return null
+        val exoError = error as? ExoPlaybackException
+        val format = exoError?.rendererFormat?.takeIf { MimeTypes.isAudio(it.sampleMimeType) } ?: exo.audioFormat
+        val mime = format?.sampleMimeType
+        val step = mime?.let {
+            audioRetryStep(
+                channels = format.channelCount,
+                stereoOn = StereoDownmix.on,
+                ffmpegTried = ffmpegAudio != null,
+                ffmpegDecodes = ffmpegDecodes(it),
+                ffmpegDecoderFailed = decoder && exoError?.rendererName == CarriedRenderers.ISOLATED_NAME,
+            )
+        }
+        when (step) {
+            "stereo" -> StereoDownmix.on = true
+            "ffmpeg" -> ffmpegAudio = mime
+            // The server converts the sound now: the set's decoders take the next one again.
+            else -> { ffmpegAudio = null; return null }
+        }
+        exo.seekTo(exo.currentPosition)
+        exo.prepare()
+        return step
+    }
 
     override val isPlaying get() = exo.isPlaying
 
@@ -231,16 +354,19 @@ class Media3Player(
 
     override fun seekTo(ms: Long) = exo.seekTo(ms)
 
+    override fun setSpeed(speed: Float) = exo.setPlaybackSpeed(speed)
+
     override val positionMs get() = exo.currentPosition
 
     override val knownDurationMs get() = exo.duration.takeIf { it != C.TIME_UNSET }
 
     override val bufferedMs get() = exo.totalBufferedDuration
 
-    override fun selectAudio(index: Int, language: String?) {
+    override fun selectAudio(index: Int, count: Int, language: String?) {
         val groups = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         if (groups.isEmpty()) return
-        val group = groups.getOrNull(index)?.takeIf { index >= 0 }
+        // By its place only when the player lists as many tracks as the server: otherwise by language.
+        val group = groups.takeIf { count <= 0 || it.size == count }?.getOrNull(index)?.takeIf { index >= 0 }
             ?: groups.firstOrNull { sameLanguage(it.getTrackFormat(0).language, language) }
             ?: return
         if (group.isSelected) return
@@ -254,6 +380,25 @@ class Media3Player(
     override fun setToken(token: String?) = this.token.set(token)
 
     override fun release() = exo.release()
+}
+
+/** Whether the app's FFmpeg reads this sound (its library loaded, the decoder built in), found by name as the renderer. */
+private fun ffmpegDecodes(mime: String): Boolean = runCatching {
+    val lib = Class.forName("androidx.media3.decoder.ffmpeg.FfmpegLibrary")
+    lib.getMethod("isAvailable").invoke(null) == true && lib.getMethod("supportsFormat", String::class.java).invoke(null, mime) == true
+}.getOrDefault(false)
+
+/**
+ * The player's clock runs on the sound: told the sound is `delay` behind where it is, the player shows each picture
+ * that much later. A sound bar on the TV's line output adds a delay the TV does not report; this answers it, decoded
+ * or passed through.
+ */
+@OptIn(UnstableApi::class)
+private class DelayedAudioSink(sink: AudioSink, private val delay: () -> Long) : ForwardingAudioSink(sink) {
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val p = super.getCurrentPositionUs(sourceEnded)
+        return if (p == AudioSink.CURRENT_POSITION_NOT_SET) p else p - delay()
+    }
 }
 
 /** Dropped pictures, and within how long, that make our decoder too slow for a picture: see Media3Player.stutter. */

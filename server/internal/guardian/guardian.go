@@ -271,6 +271,10 @@ func (s *Service) VerifyEvery() time.Duration { return s.o.VerifyEvery }
 
 func (s *Service) now() time.Time { return s.o.Now().UTC().Truncate(time.Millisecond) }
 
+// Busy tells whether someone is watching or listening, as SetBusy was told:
+// other background readers of the disks (the music loudness) pause on it too.
+func (s *Service) Busy(ctx context.Context) bool { return s.isBusy(ctx) }
+
 func (s *Service) isBusy(ctx context.Context) bool {
 	s.mu.Lock()
 	f := s.busy

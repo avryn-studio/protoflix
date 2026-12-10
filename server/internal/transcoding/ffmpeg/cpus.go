@@ -42,5 +42,5 @@ func claimCPUs(spec transcoding.Spec) ([]int, func()) {
 // picture being copied, absent, or decoded, scaled and encoded by the hardware.
 func soundOnly(spec transcoding.Spec) bool {
 	e := spec.Encode
-	return e == nil || (e.Hardware != "" && e.HWDecode && !e.SoftToneMap && !e.Deinterlace && e.BurnSubtitle == nil)
+	return e == nil || (e.Hardware != "" && e.HWDecode && !e.SoftToneMap && !e.Deinterlace && (e.BurnSubtitle == nil || cardBurn(*e)))
 }

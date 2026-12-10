@@ -130,15 +130,18 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND i.library_id IN (SELECT unhe
   AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(?4)))
   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = ?5))
   AND (?6 IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = ?6))
-  AND (?7 IS NULL OR i.year >= ?7)
-  AND (?8 IS NULL OR i.year <= ?8)
-  AND (?9 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
+  AND ((?7 IS NULL AND ?8 IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE ?7 IS NOT NULL AND search_words MATCH ?7
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE ?8 IS NOT NULL AND search_trigrams MATCH ?8))
+  AND (?9 IS NULL OR i.year >= ?9)
+  AND (?10 IS NULL OR i.year <= ?10)
+  AND (?11 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id AND f.presence NOT IN ('missing', 'deleted')
               JOIN media_streams s ON s.file_id = f.id AND s.kind = 'video'
                 AND s.stream_index = (SELECT min(m.stream_index) FROM media_streams m WHERE m.file_id = f.id AND m.kind = 'video')
-              WHERE d.root_id = i.id AND ((?9 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
-                OR (?9 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
-  AND (?10 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?10))
+              WHERE d.root_id = i.id AND ((?11 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
+                OR (?11 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
+  AND (?12 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?12))
   AND EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id WHERE d.root_id = i.id AND f.presence NOT IN ('missing', 'deleted'))
 `
@@ -150,6 +153,8 @@ type CountItemsParams struct {
 	Genre      interface{}
 	Person     interface{}
 	Collection interface{}
+	Words      interface{}
+	Tri        interface{}
 	YearMin    interface{}
 	YearMax    interface{}
 	Quality    interface{}
@@ -165,6 +170,8 @@ func (q *Queries) CountItems(ctx context.Context, db DBTX, arg CountItemsParams)
 		arg.Genre,
 		arg.Person,
 		arg.Collection,
+		arg.Words,
+		arg.Tri,
 		arg.YearMin,
 		arg.YearMax,
 		arg.Quality,
@@ -232,7 +239,10 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND i.library_id IN (SELECT unhe
   AND (?3 IS NULL OR i.kind = ?3)
   AND (?4 IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = ?4))
   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = ?5))
-  AND (?6 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?6))
+  AND ((?6 IS NULL AND ?7 IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE ?6 IS NOT NULL AND search_words MATCH ?6
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE ?7 IS NOT NULL AND search_trigrams MATCH ?7))
+  AND (?8 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?8))
 GROUP BY i.id
 `
 
@@ -242,6 +252,8 @@ type FacetItemsParams struct {
 	Kind       interface{}
 	Person     interface{}
 	Collection interface{}
+	Words      interface{}
+	Tri        interface{}
 	AgeLimit   interface{}
 }
 
@@ -262,6 +274,8 @@ func (q *Queries) FacetItems(ctx context.Context, db DBTX, arg FacetItemsParams)
 		arg.Kind,
 		arg.Person,
 		arg.Collection,
+		arg.Words,
+		arg.Tri,
 		arg.AgeLimit,
 	)
 	if err != nil {
@@ -890,20 +904,23 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND +i.library_id IN (SELECT unh
   AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(?4)))
   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = ?5))
   AND (?6 IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = ?6))
-  AND (?7 IS NULL OR i.year >= ?7)
-  AND (?8 IS NULL OR i.year <= ?8)
-  AND (?9 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
+  AND ((?7 IS NULL AND ?8 IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE ?7 IS NOT NULL AND search_words MATCH ?7
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE ?8 IS NOT NULL AND search_trigrams MATCH ?8))
+  AND (?9 IS NULL OR i.year >= ?9)
+  AND (?10 IS NULL OR i.year <= ?10)
+  AND (?11 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id AND f.presence NOT IN ('missing', 'deleted')
               JOIN media_streams s ON s.file_id = f.id AND s.kind = 'video'
                 AND s.stream_index = (SELECT min(m.stream_index) FROM media_streams m WHERE m.file_id = f.id AND m.kind = 'video')
-              WHERE d.root_id = i.id AND ((?9 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
-                OR (?9 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
-  AND (?10 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?10))
-  AND (?11 IS NULL OR i.added_at < ?11
-       OR (i.added_at = ?11 AND i.id < ?12))
+              WHERE d.root_id = i.id AND ((?11 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
+                OR (?11 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
+  AND (?12 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?12))
+  AND (?13 IS NULL OR i.added_at < ?13
+       OR (i.added_at = ?13 AND i.id < ?14))
   AND EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id WHERE d.root_id = i.id AND f.presence NOT IN ('missing', 'deleted'))
-ORDER BY i.added_at DESC, i.id DESC LIMIT ?13
+ORDER BY i.added_at DESC, i.id DESC LIMIT ?15
 `
 
 type ListItemsByAddedParams struct {
@@ -913,6 +930,8 @@ type ListItemsByAddedParams struct {
 	Genre      interface{}
 	Person     interface{}
 	Collection interface{}
+	Words      interface{}
+	Tri        interface{}
 	YearMin    interface{}
 	YearMax    interface{}
 	Quality    interface{}
@@ -938,6 +957,8 @@ func (q *Queries) ListItemsByAdded(ctx context.Context, db DBTX, arg ListItemsBy
 		arg.Genre,
 		arg.Person,
 		arg.Collection,
+		arg.Words,
+		arg.Tri,
 		arg.YearMin,
 		arg.YearMax,
 		arg.Quality,
@@ -995,20 +1016,23 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND +i.library_id IN (SELECT unh
   AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(?4)))
   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = ?5))
   AND (?6 IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = ?6))
-  AND (?7 IS NULL OR i.year >= ?7)
-  AND (?8 IS NULL OR i.year <= ?8)
-  AND (?9 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
+  AND ((?7 IS NULL AND ?8 IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE ?7 IS NOT NULL AND search_words MATCH ?7
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE ?8 IS NOT NULL AND search_trigrams MATCH ?8))
+  AND (?9 IS NULL OR i.year >= ?9)
+  AND (?10 IS NULL OR i.year <= ?10)
+  AND (?11 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id AND f.presence NOT IN ('missing', 'deleted')
               JOIN media_streams s ON s.file_id = f.id AND s.kind = 'video'
                 AND s.stream_index = (SELECT min(m.stream_index) FROM media_streams m WHERE m.file_id = f.id AND m.kind = 'video')
-              WHERE d.root_id = i.id AND ((?9 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
-                OR (?9 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
-  AND (?10 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?10))
-  AND (?11 IS NULL OR i.sort_title > ?11
-       OR (i.sort_title = ?11 AND i.id > ?12))
+              WHERE d.root_id = i.id AND ((?11 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
+                OR (?11 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
+  AND (?12 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?12))
+  AND (?13 IS NULL OR i.sort_title > ?13
+       OR (i.sort_title = ?13 AND i.id > ?14))
   AND EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id WHERE d.root_id = i.id AND f.presence NOT IN ('missing', 'deleted'))
-ORDER BY i.sort_title, i.id LIMIT ?13
+ORDER BY i.sort_title, i.id LIMIT ?15
 `
 
 type ListItemsByTitleParams struct {
@@ -1018,6 +1042,8 @@ type ListItemsByTitleParams struct {
 	Genre      interface{}
 	Person     interface{}
 	Collection interface{}
+	Words      interface{}
+	Tri        interface{}
 	YearMin    interface{}
 	YearMax    interface{}
 	Quality    interface{}
@@ -1035,6 +1061,8 @@ func (q *Queries) ListItemsByTitle(ctx context.Context, db DBTX, arg ListItemsBy
 		arg.Genre,
 		arg.Person,
 		arg.Collection,
+		arg.Words,
+		arg.Tri,
 		arg.YearMin,
 		arg.YearMax,
 		arg.Quality,
@@ -1092,20 +1120,23 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND +i.library_id IN (SELECT unh
   AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(?4)))
   AND (?5 IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = ?5))
   AND (?6 IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = ?6))
-  AND (?7 IS NULL OR i.year >= ?7)
-  AND (?8 IS NULL OR i.year <= ?8)
-  AND (?9 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
+  AND ((?7 IS NULL AND ?8 IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE ?7 IS NOT NULL AND search_words MATCH ?7
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE ?8 IS NOT NULL AND search_trigrams MATCH ?8))
+  AND (?9 IS NULL OR i.year >= ?9)
+  AND (?10 IS NULL OR i.year <= ?10)
+  AND (?11 IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id AND f.presence NOT IN ('missing', 'deleted')
               JOIN media_streams s ON s.file_id = f.id AND s.kind = 'video'
                 AND s.stream_index = (SELECT min(m.stream_index) FROM media_streams m WHERE m.file_id = f.id AND m.kind = 'video')
-              WHERE d.root_id = i.id AND ((?9 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
-                OR (?9 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
-  AND (?10 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?10))
-  AND (?11 IS NULL OR coalesce(i.year, 0) < ?11
-       OR (coalesce(i.year, 0) = ?11 AND i.id < ?12))
+              WHERE d.root_id = i.id AND ((?11 = '2160p' AND (s.width >= 3200 OR s.height >= 1800))
+                OR (?11 = 'hdr' AND s.hdr IN ('hdr10', 'hlg', 'dolby_vision')))))
+  AND (?12 >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= ?12))
+  AND (?13 IS NULL OR coalesce(i.year, 0) < ?13
+       OR (coalesce(i.year, 0) = ?13 AND i.id < ?14))
   AND EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
               JOIN media_files f ON f.version_id = v.id WHERE d.root_id = i.id AND f.presence NOT IN ('missing', 'deleted'))
-ORDER BY coalesce(i.year, 0) DESC, i.id DESC LIMIT ?13
+ORDER BY coalesce(i.year, 0) DESC, i.id DESC LIMIT ?15
 `
 
 type ListItemsByYearParams struct {
@@ -1115,6 +1146,8 @@ type ListItemsByYearParams struct {
 	Genre      interface{}
 	Person     interface{}
 	Collection interface{}
+	Words      interface{}
+	Tri        interface{}
 	YearMin    interface{}
 	YearMax    interface{}
 	Quality    interface{}
@@ -1132,6 +1165,8 @@ func (q *Queries) ListItemsByYear(ctx context.Context, db DBTX, arg ListItemsByY
 		arg.Genre,
 		arg.Person,
 		arg.Collection,
+		arg.Words,
+		arg.Tri,
 		arg.YearMin,
 		arg.YearMax,
 		arg.Quality,

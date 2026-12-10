@@ -75,6 +75,13 @@ func Args(spec transcoding.Spec) []string {
 	var a []string
 	if spec.VideoIndex >= 0 {
 		switch {
+		case spec.Encode != nil && spec.Encode.BurnSubtitle != nil && spec.Encode.BurnStyled != nil:
+			a = append(a, "-filter_complex", styledGraph(spec.VideoIndex, spec.Seek.Seconds(), *spec.Encode), "-map", "[v]")
+			a = append(a, codecArgs(*spec.Encode)...)
+		case spec.Encode != nil && cardBurn(*spec.Encode):
+			v := "[0:" + strconv.Itoa(spec.VideoIndex) + "]"
+			a = append(a, "-filter_complex", cardBurnGraph(v, "[0:"+strconv.Itoa(*spec.Encode.BurnSubtitle)+"]", *spec.Encode), "-map", "[v]")
+			a = append(a, cardBurnCodec(*spec.Encode)...)
 		case spec.Encode != nil && spec.Encode.BurnSubtitle != nil:
 			a = append(a, "-filter_complex", burnGraph(spec.VideoIndex, *spec.Encode), "-map", "[v]")
 			a = append(a, codecArgs(*spec.Encode)...)
@@ -704,11 +711,20 @@ func alignAudio(before, after []string, at time.Duration) ([]string, []string) {
 
 // Start launches ffmpeg in dir. It lives until ctx ends or Stop.
 func (e Engine) Start(ctx context.Context, spec transcoding.Spec, dir string) (transcoding.Run, error) {
+	return e.start(ctx, spec, dir, nil)
+}
+
+// start: Start, with output, when not nil, in place of the conversion's own
+// (the bench's decoding alone, StartDecode).
+func (e Engine) start(ctx context.Context, spec transcoding.Spec, dir string, output []string) (transcoding.Run, error) {
 	if e.Path == "" {
 		return nil, transcoding.ErrStart
 	}
 	start := spec.Seek
 	before, after := prefix(spec), Args(spec)
+	if output != nil {
+		after = output
+	}
 	if !mediaexec.EngineAtLeast(e.Path, 6, 1) {
 		before = withoutReadRate(before)
 	}
@@ -738,6 +754,16 @@ func (e Engine) Start(ctx context.Context, spec transcoding.Spec, dir string) (t
 			return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
 		}
 	}
+	var fonts string
+	if spec.Encode != nil && spec.Encode.BurnStyled != nil {
+		err := copyStyled(dir, *spec.Encode.BurnStyled)
+		if err == nil {
+			fonts, err = fontConfig(dir)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	cmd, closeInput, err := command(ctx, e.Path, spec, before, after)
 	if err != nil {
@@ -753,6 +779,9 @@ func (e Engine) Start(ctx context.Context, spec transcoding.Spec, dir string) (t
 	}
 	cmd.Dir = dir
 	cmd.Env = environment()
+	if fonts != "" {
+		cmd.Env = append(cmd.Env, fonts)
+	}
 	if spec.Encode != nil && spec.Encode.Hardware == hardwareNVIDIA {
 		cmd.Env = append(cmd.Env, seedCUDACache(dir)...)
 	}
@@ -955,6 +984,13 @@ func (t *tail) Write(p []byte) (int, error) {
 }
 
 // last returns the end of stderr: its last 20 lines, at most 2 KiB.
+// all is everything kept.
+func (t *tail) all() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.b.String()
+}
+
 func (t *tail) last() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()

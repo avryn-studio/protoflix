@@ -1,5 +1,5 @@
 import { usePageTitle } from '../../lib/title'
-import { Check, ListPlus, Music, Pause, Play, Plus, Shuffle } from 'lucide-react'
+import { Check, ListPlus, ListStart, Music, Pause, Play, Plus, Shuffle } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -7,6 +7,7 @@ import { AlbumCover } from '../../components/AlbumCover'
 import { Shelf } from '../../components/Shelf'
 import { Button } from '../../design/primitives/Button'
 import { EmptyState } from '../../design/primitives/EmptyState'
+import { toast } from '../../design/primitives/toast'
 import { IconButton } from '../../design/primitives/IconButton'
 import { albumById, albums as demoAlbums } from '../../data/music'
 import type { Album } from '../../data/music'
@@ -103,7 +104,7 @@ function AlbumView({ a, others, similar, listable }: { a: Album; others: Album[]
             >
               {current ? (p.playing ? t.catalog.music.pause : t.catalog.music.resume) : t.catalog.music.listen}
             </Button>
-            <IconButton size="lg" label={t.catalog.music.shuffleLabel} onClick={() => p.play(a, Math.floor(Math.random() * a.tracks.length))}>
+            <IconButton size="lg" label={t.catalog.music.shuffleLabel} onClick={() => p.play(a, Math.floor(Math.random() * a.tracks.length), { shuffle: true })}>
               <Shuffle size={18} aria-hidden="true" />
             </IconButton>
             {!listable && ids.length > 0 && (
@@ -145,6 +146,22 @@ function AlbumView({ a, others, similar, listable }: { a: Album; others: Album[]
                 </button>
                 {tr.id && !missing && (
                   <span className={own.addOne}>
+                    {p.queue && (
+                      // « Lire ensuite » on the server's queue (ADR 0057, lot 3): right after the song playing.
+                      <IconButton
+                        size="sm"
+                        label={t.player.queue.playNext(tr.title)}
+                        tooltip="none" // i18n-ignore: tooltip side
+                        onClick={() =>
+                          void p.queueAdd('next', [{ track_id: tr.id! }]).then(
+                            () => toast(t.player.queue.queued(tr.title)),
+                            () => toast(t.catalog.music.playFailed),
+                          )
+                        }
+                      >
+                        <ListStart size={16} aria-hidden="true" />
+                      </IconButton>
+                    )}
                     {/* i18n-ignore: tooltip side */}
                     <IconButton size="sm" label={t.catalog.music.lists.addTrack(tr.title)} tooltip="none" onClick={() => setAdding({ ids: [tr.id!], what: tr.title })}>
                       <ListPlus size={16} aria-hidden="true" />

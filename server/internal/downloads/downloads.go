@@ -214,10 +214,14 @@ type Service struct {
 	debridOn bool
 	provider debrid.Provider
 	owner    *DebridModule // what provider belongs to
-	// hosters are the domains the provider says it unlocks (hosters.go),
-	// asked at most once a day.
-	hosters   map[string]bool
-	hostersAt time.Time
+	// hosters are the domains the provider lists (hosters.go), true when it
+	// serves them now; nil until it has answered. hosterList is its answer,
+	// for the page. Asked again after hostersMaxAge.
+	hosters    map[string]bool
+	hosterList []debrid.Hoster
+	hostersAt  time.Time // when to count the age from (pushed back after a failure)
+	// hostersCheckedAt: when the provider last answered.
+	hostersCheckedAt time.Time
 	// providerGen counts provider changes: a provider is not comparable
 	// (the module's carries a function).
 	providerGen uint64
@@ -235,6 +239,14 @@ type Service struct {
 	torrents *TorrentModule
 	// ytmusic is the YouTube Music module, nil unless it is active.
 	ytmusic *YTMusicModule
+	// follows are the followed playlists of YouTube Music (ytmusic_follow.go);
+	// followMu runs one sync at a time, so that no song is asked twice.
+	follows        FollowStore
+	followAccounts FollowAccounts
+	followPage     func(ctx context.Context, p identity.Principal, page string) (ytmusicwire.Page, error)
+	followAsk      func(ctx context.Context, p identity.Principal, video string) error
+	followUp       func() bool // the module is there to read the lists
+	followMu       sync.Mutex
 	// passages are the songs YouTube Music's chaining plays without keeping
 	// them (ytmusic_passage.go).
 	passages passageSet
@@ -320,7 +332,7 @@ func (s *Service) clientEvery() time.Duration {
 func (s *Service) setProvider(p debrid.Provider) {
 	s.mu.Lock()
 	s.provider = p
-	s.hosters, s.hostersAt = nil, time.Time{}
+	s.hosters, s.hosterList, s.hostersAt, s.hostersCheckedAt = nil, nil, time.Time{}, time.Time{}
 	s.providerGen++
 	s.mu.Unlock()
 }
@@ -328,7 +340,7 @@ func (s *Service) setProvider(p debrid.Provider) {
 func (s *Service) attachDebrid(owner *DebridModule, p debrid.Provider, on bool) {
 	s.mu.Lock()
 	s.provider, s.owner, s.debridOn = p, owner, on
-	s.hosters, s.hostersAt = nil, time.Time{}
+	s.hosters, s.hosterList, s.hostersAt, s.hostersCheckedAt = nil, nil, time.Time{}, time.Time{}
 	s.providerGen++
 	s.mu.Unlock()
 }
@@ -640,7 +652,8 @@ func routeOn(a Account, kind string) bool {
 
 // hosterLink tells a file-hosting link from a plain direct link: the
 // debrid route is only worth it for hosters. Unknown hosts go direct. This
-// list is the fallback: the provider's own list comes first (hosters.go).
+// list is only the fallback while the provider has never given its own
+// (hosters.go): once it has, its list alone decides.
 func hosterLink(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {

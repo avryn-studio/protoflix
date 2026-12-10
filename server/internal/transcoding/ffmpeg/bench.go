@@ -82,16 +82,17 @@ func benchEncoders(chains []transcoding.Chain, src transcoding.BenchSource) []be
 	var out []benchArgs
 	for _, c := range chains {
 		hw := c.Hardware
+		h264Name, hevcName := nvencNames(hw.NVENC11)
 		switch {
 		case c.Kind == transcoding.ChainProcessor:
 		case hw.Name == hardwareNVIDIA && src.Codec == "hevc" && hw.EncodesHEVC:
-			a := benchArgs{after: []string{"-vf", "format=p010le", "-c:v", "hevc_nvenc", "-profile:v", "main10", "-rc", "cbr", "-b:v", rate}}
+			a := benchArgs{after: []string{"-vf", "format=p010le", "-c:v", hevcName, "-profile:v", "main10", "-rc", "cbr", "-b:v", rate}}
 			if src.HDR10 {
 				a.after = append(a.after, "-bsf:v", "hevc_metadata="+hdr)
 			}
 			out = append(out, a)
 		case hw.Name == hardwareNVIDIA && src.Codec == "h264":
-			out = append(out, benchArgs{after: []string{"-vf", "format=nv12", "-c:v", encoderNVIDIA, "-profile:v", "high", "-rc", "cbr", "-b:v", rate}})
+			out = append(out, benchArgs{after: []string{"-vf", "format=nv12", "-c:v", h264Name, "-profile:v", "high", "-rc", "cbr", "-b:v", rate}})
 		default:
 			dev, ok := vaapiDevice(hw.Name)
 			if !ok {
@@ -124,6 +125,20 @@ func benchEncoders(chains []transcoding.Chain, src transcoding.BenchSource) []be
 		out = append(out, benchArgs{after: []string{"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", rate}})
 	}
 	return out
+}
+
+// StartDecode decodes spec's video as Start would, with the same decoder and
+// its options, and throws the pictures away: what the decoder alone costs
+// (transcoding.Bencher). Its progress is read as a conversion's.
+func (e Engine) StartDecode(ctx context.Context, spec transcoding.Spec, dir string) (transcoding.Run, error) {
+	if spec.Encode == nil || spec.VideoIndex < 0 {
+		return nil, transcoding.ErrStart
+	}
+	return e.start(ctx, spec, dir, decodeOnlyArgs(spec))
+}
+
+func decodeOnlyArgs(spec transcoding.Spec) []string {
+	return []string{"-map", "0:" + strconv.Itoa(spec.VideoIndex), "-an", "-sn", "-dn", "-f", "null", "-"}
 }
 
 // PowerMeter: nvidia-smi for a Nvidia card; the kernel's hwmon for an AMD

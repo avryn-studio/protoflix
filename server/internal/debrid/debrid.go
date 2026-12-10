@@ -43,9 +43,12 @@ type Provider interface {
 
 // Hoster is a file host a provider unlocks, with the machine names its
 // links use: one host often has many (turbobit.net, trbt.cc, turb.to...).
+// Down: the provider says it does not serve this host at the moment; its
+// links then go direct, as if it were not listed.
 type Hoster struct {
 	Name    string
 	Domains []string
+	Down    bool
 }
 
 // HosterLister is a provider that says which file hosts it unlocks, so that

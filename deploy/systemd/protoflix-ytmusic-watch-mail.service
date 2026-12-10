@@ -1,0 +1,18 @@
+# Mails what the yt-dlp watch found (protoflix-ytmusic-watch.service, OnFailure=):
+# YouTube fixes to review, or a source it could not read
+# (server/modules/ytmusic/upstream/watch-mail.sh).
+# The address is in /etc/protoflix-watch/mail.env (WATCH_MAIL_TO=…, root:root
+# 0644), outside the repository. Sent through the machine's own mail system
+# (sendmail), which needs its setgid helper: no NoNewPrivileges here.
+[Unit]
+Description=Mail the yt-dlp watch's findings
+
+[Service]
+Type=oneshot
+User=protoflix-watch
+Group=protoflix-watch
+EnvironmentFile=/etc/protoflix-watch/mail.env
+ExecStart=/bin/sh /srv/protoflix-watch/protoflix/server/modules/ytmusic/upstream/watch-mail.sh /srv/protoflix-watch/state/ytmusic.txt
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full

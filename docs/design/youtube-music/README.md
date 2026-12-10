@@ -253,8 +253,85 @@ Ce qu'il en ressort pour le module :
 - **Connexions bloquées.** Revoir l'échec des titres 9 et 10 s'il revient : les sondes HTTP/2 et le nouvel essai n'ont pas encore servi.
 - **Capacité réseau.** Les adresses audio changent (`rrN---sn-….googlevideo.com`) : soit `network_raw`, soit une capacité nouvelle pour un suffixe d'hôte, par exemple `*.googlevideo.com`, qui garderait les contrôles de `net.fetch`.
 - **Point d'extension.** Un lien music.youtube.com donné aux téléchargements part vers le module, comme un magnet vers BitTorrent (`fetch.add`, `fetch.status`, `fetch.stop`, fichiers rendus dans le dossier de données).
-- **Entretien.** Chaque correction YouTube de yt-dlp se reporte à la main ; les scripts du solveur se recopient tels quels. Les versions de clients (`5.20260707`, `1.20260707.12.00`) et la liste des clients qui marchent changent : elles sont rassemblées en tête de `yt.go`.
+- **Entretien.** Chaque correction YouTube de yt-dlp se reporte à la main ; les scripts du solveur se recopient tels quels. Les versions de clients (`5.20260707`, `1.20260707.12.00`) et la liste des clients qui marchent changent : elles sont rassemblées en tête de `yt.go`. Voir « Suivre yt-dlp » plus bas.
 - **Page « YouTube Music ».** Recherche, titres aimés et playlists, avec un bouton « Ajouter », qui demande que le module puisse créer un téléchargement.
+
+## Suivre yt-dlp
+
+Ajouté le 2026-12-10. `server/modules/ytmusic/upstream.json` dit quelle version de yt-dlp et de yt-dlp-ejs le module suit. Depuis `server/modules/ytmusic`, `go run ./upstream` lit GitHub et PyPI (pages publiques, sans rien télécharger) et dit :
+
+- si yt-dlp ou yt-dlp-ejs ont publié une version plus récente ;
+- les commits de yt-dlp sous `yt_dlp/extractor/youtube` depuis la version suivie, avec une étoile sur ceux qui touchent ce que le module recopie (clients, lecteur, solveur, jetons) ;
+- les versions des clients `tv_samsung` et `web_music` de la dernière version de yt-dlp, comparées à celles en tête de `yt.go`.
+
+Code de sortie : 0 à jour, 1 à revoir, 2 si la vérification a échoué. `-json` donne le même rapport pour un script, et `GITHUB_TOKEN` lève la limite de 60 appels par heure. Après avoir reporté les corrections, mettre `upstream.json` à jour ; `reviewed_to` (date RFC 3339) note jusqu'où les commits postérieurs à la version suivie ont été lus, pour qu'ils ne reviennent plus.
+
+À lancer chaque semaine, avec l'essai `YTM_SOLVE_LIVE` (`solver_glue_test.go`, sans compte, quelques Ko) ou l'essai complet `YTM_LIVE` (`live_test.go`), qui seuls disent si YouTube sert encore le son. Planifiée sur OVH depuis le 2026-12-10 (choix du propriétaire), à côté de la veille FFmpeg et sous son compte `protoflix-watch` : `deploy/systemd/protoflix-ytmusic-watch.{service,timer}` chaque lundi vers 6 h UTC, et `protoflix-ytmusic-watch-mail.service` envoie le rapport par courriel quand l'unité échoue (code 1 ou 2), à l'adresse de `/etc/protoflix-watch/mail.env`. Le programme est construit ici (`GOOS=linux GOARCH=amd64 go build ./upstream`) et copié en `/srv/protoflix-watch/bin/ytmusic-upstream` ; `upstream.json` et `yt.go` sont copiés dans `/srv/protoflix-watch/protoflix/server/modules/ytmusic`, avec `upstream/watch-run.sh` et `watch-mail.sh`. **Après chaque publication du module, recopier `upstream.json` et `yt.go`**, sinon la veille redit ce qui est déjà reporté. Premier passage le 2026-12-10 : « Rien à revoir ».
+
+### Premier relevé, 2026-12-10
+
+yt-dlp 2026.12.06 et yt-dlp-ejs 0.9.0 sont sortis depuis 2026.11.23. Les versions des clients n'ont pas bougé. Ce qui compte pour le module, d'après les diffs :
+
+- **Lecteurs à STS de 8 chiffres** (« Rework player JS handling », #18135). YouTube sert des variantes `tcl` du lecteur (`player-plasma-ias-phone-tcl-en_US.vflset/base.js`, …) dont le `signatureTimestamp` a 8 chiffres. `reSTS` dans `yt.go` n'en lit que 5 : avec un tel lecteur, le module ne trouverait pas le STS. yt-dlp garde `tv` par défaut pour les STS de 5 chiffres et `tcl` pour ceux de 8.
+- **Solveur 0.9.0** (#18193) : `yt.solver.core.js` change beaucoup (+576 −204). À recopier depuis le paquet `yt-dlp-ejs` 0.9.0, sans doute nécessaire pour les lecteurs `tcl`.
+- **Clients par défaut** (#18187) : avec un compte et avec Premium, yt-dlp passe de `tv_samsung` à `tv_downgraded` et `web`. Sans compte, `tv_samsung` reste. Le module se connecte avec `tv_samsung` : à vérifier avec le compte Premium du propriétaire.
+
+### Reporté le 2026-12-10 (module 1.0.10)
+
+- **Solveur 0.9.0** recopié depuis le paquet PyPI `yt-dlp-ejs` 0.9.0 (empreinte SHA-256 du paquet vérifiée contre PyPI). Depuis 0.9.0, le cœur demande ses bibliothèques par `require` et son point d'entrée est `jsc.default` : `yt.go` ajoute le même petit `require` que yt-dlp. Le nom du lecteur préparé en cache porte la version du solveur, pour qu'une préparation de 0.8.0 ne soit pas relue.
+- **STS de 5 à 8 chiffres** dans `reSTS`. Le module lit toujours la variante `phone`, qui reste à 5 chiffres (20794 ce jour-là) ; il ne casse donc plus si YouTube la passe à 8.
+- **Clients avec compte** : pas changés. yt-dlp passe à `tv_downgraded` surtout pour éviter les jetons PO du client `web` ; le module, lui, se connecte par code TV et lit avec `tv_samsung`. À revoir seulement si les titres du compte se mettent à échouer.
+- **Essais** : `TestSolverRuns` (hors ligne, le solveur se charge) et `TestSolverLive` (`YTM_SOLVE_LIVE=<id de vidéo>` : sans compte, résout les défis du lecteur du jour et lit les 4 premiers Ko du son). Le 2026-12-10 : lecteur `98ec7f09`, STS 20794, itag 251, résolu en 11,5 s, réponse 206. Non essayé avec le compte Premium (scellé sur le Pixel).
+
+## Idées de la V2 : étude du 2026-12-10
+
+Ce que demande chaque idée de la feuille de route V2, d'après le code du module (`server/modules/ytmusic`) et du lecteur (`server/internal/musicplayer`). Rien n'est encore fait : toutes touchent le module, donc une publication sur le dépôt officiel, et plusieurs un essai réel contre YouTube. Les deux attendent l'accord du propriétaire.
+
+| Idée | Ce qui existe | Ce qu'il faut | Effort |
+| --- | --- | --- | --- |
+| **Un Mix lu tel quel dans la radio** | La radio YouTube part de `next` avec `playlistId: RDAMVM<titre>` (`catalog.go`) et ne garde que les titres ; une playlist lancée est suivie de la radio. | Quand l'utilisateur lance lui-même un Mix (`RD…`), la file le prend pour contexte (`kind: playlist`), sans radio derrière puisque le Mix est déjà une radio, et le lit page après page par ses continuations. Côté serveur : reconnaître `RD…` dans `resolve.go` comme une liste infinie. | Petit |
+| **Synchro d'une playlist suivie** | Les playlists du compte sont lues (`FEmusic_liked_playlists`, `ownedList`) ; un téléchargement de playlist existe. | Une tâche périodique qui relit une playlist suivie et télécharge les titres nouveaux dans la bibliothèque, avec une limite par jour. Demande une table des playlists suivies et une page pour les choisir. | Moyen |
+| **Recherche YouTube dans la musique** | `search` du module (`catalog.go`) sert déjà l'onglet YouTube Music. | Montrer les résultats YouTube sous ceux de la bibliothèque dans la recherche de la musique, quand le module est actif et que le compte y a droit. Côté site seulement, sans publication du module. | Petit |
+| **Repli sans Premium** | Sans compte, le module attend la fin des publicités (Opus 128 kb/s) ; avec Premium, rien à attendre. | Quand le compte du module perd Premium, le dire dans la gestion et repasser à l'attente des publicités au lieu d'échouer. À vérifier d'abord : ce que répond YouTube à un compte connecté sans Premium (sans doute comme sans compte). | Petit, avec un essai réel |
+| **Capacité réseau `*.googlevideo.com`** | Fait le 2026-12-10 (module 1.0.12, voir plus bas). | — | — |
+| **Mémoire de 490 à 620 Mo** | Fait le 2026-12-10, voir « Mémoire du module » : ce n'était pas le module au repos (17 Mio) mais plusieurs titres qui préparaient le même lecteur à la fois. | — | Fait |
+
+yt-dlp 2026.12.06 et yt-dlp-ejs 0.9.0 sont reportés dans le module 1.0.10 (voir plus haut).
+
+### Fait le 2026-12-10 (module 1.0.11, publié le 2026-12-10)
+
+- **Recherche YouTube dans la musique** (site seul) : la page Musique a une recherche ; la bibliothèque d'abord (artistes, albums, titres, par `GET /music/search`), puis « Sur YouTube Music » quand le compte y a droit.
+- **Un Mix lu tel quel** : `ytmusicwire.IsMix` reconnaît un Mix (`RD…`, sauf les listes éditoriales `RDCLAK…`). Le module ouvre un Mix comme une page (`next` avec `playlistId`, sa première fenêtre, nommée « Mix : <premier titre> » faute de titre chez YouTube) et donne sa suite après un titre (`RadioRequest.Mix`). La file le prend pour contexte (`context.mix`) et, en fin de file, le poursuit dans son ordre (« Suite de « … » ») au lieu de la radio ; la radio ne revient que si le Mix ne donne plus rien. Les tuiles de Mix de l'accueil (`watchPlaylistEndpoint`) deviennent des playlists `VLRD…`. Essai réel sans compte (`YTM_MIX_LIVE=dQw4w9WgXcQ`) : 49 titres, puis 49 après le dernier, dont 17 nouveaux.
+- **Repli sans Premium** : le module attendait déjà les publicités pour tout compte (`adWait` lit la réponse du lecteur). Il compte maintenant les sons du compte connecté venus après des publicités ; à partir de deux de suite, la gestion dit que le compte n'a pas, ou plus, YouTube Premium. Non essayé avec un compte sans Premium.
+- **Paroles de YouTube** : `ytmusic.lyrics` lit l'onglet « Lyrics » du lecteur (`MPLYt…`) ; route `GET /music/youtube/lyrics/{videoId}`, montrées par le panneau des paroles pour un titre de passage, avec leur fournisseur. Essai réel sans compte : 70 lignes, source Musixmatch, en 0,6 s. Non synchronisées : les paroles minutées de YouTube passent par un autre client, pas essayé.
+
+### Sans `network_raw` (module 1.0.12, 2026-12-10, pas encore publié)
+
+Le système de modules accepte des suffixes d'hôtes dans `network_hosts` (ADR 0024, « Suffixes d'hôtes »). Le module déclare `music.youtube.com`, `www.youtube.com`, `oauth2.googleapis.com`, `*.googlevideo.com`, `*.ytimg.com`, `*.googleusercontent.com` et `*.ggpht.com`, et n'a plus de socket : toutes ses requêtes passent par `net.fetch` (`protocol.FetchTransport`). `netguard.go` garde la vérification des noms comme seconde ligne et perd celle des adresses, que fait le serveur. Les essais réels (`YTM_*`) passent par les mêmes contrôles que sur un serveur (`servernet_test.go`).
+
+| Essai | Résultat |
+| --- | --- |
+| PC, `YTM_LYRICS_LIVE` et `YTM_LIVE` (un titre), contrôles de `net.fetch` | 70 lignes en 0,4 s ; « Never Gonna Give You Up » en 20 s, 3 459 672 octets |
+| Portable, Docker `debian:13-slim`, noyau 7.0 avec Landlock, `--cpus 2 --memory 3g`, serveur de l'arbre et module de développement | actif ; recherche 0,4 à 0,5 s ; paroles 0,2 s ; son de passage `fJ9rUzIMcZQ` (5 911 977 octets) en 8 s ; processus sous seccomp, un seul socket (le canal) |
+
+Une mise à jour de 1.0.11 vers 1.0.12 ne redemande pas l'accord de l'administrateur : des hôtes nommés remplacent `network_raw`, c'est moins.
+
+**Publication : avec la prochaine version du serveur** (choix du propriétaire, 2026-12-10). Un serveur 1.1.1 refuse le manifeste de la 1.0.12 (« bad host » sur `*.`), et l'index du dépôt ne garde que la dernière version d'un module : publiée seule, la 1.0.12 ferait disparaître YouTube Music du catalogue de ces serveurs (la 1.0.11 installée continuerait sans mise à jour). Elle se publie donc une fois sortie une version du serveur qui contient 042da941, en séquence 12 ; puis recopier `upstream.json` et `yt.go` pour la veille.
+
+### Mémoire du module (2026-12-10)
+
+Le module ne garde pas QuickJS : chaque titre crée un moteur et le ferme (`solve`, `yt.go`). Ce qui coûte, c'est de préparer un nouveau lecteur YouTube, une fois par version du lecteur (soit quand YouTube en publie un, soit à la mise à jour du solveur, dont la version est dans le nom du cache). Mesures sur le Pixel 6, sous `nobody`, `nice -n 19`, `/proc/<pid>/status` relevé toutes les 0,2 s, lecteur `98ec7f09`, pendant que le propriétaire écoutait de la musique ; programme de test linux/arm64 (`TestSolverLive`, `TestSolverLiveParallel`, sans compte) :
+
+| Essai | Temps | Mémoire au plus haut |
+| --- | --- | --- |
+| Module officiel 1.0.11 au repos, 8 min après son démarrage | — | VmRSS 17 Mio, VmHWM 32 Mio |
+| Un titre, lecteur à préparer (deux fois) | 16,5 s, 16,6 s | VmHWM 159 Mio, VmData 242 et 246 Mio |
+| Quatre titres demandés à la fois, lecteur à préparer, avant | 54 à 57,5 s chacun | VmHWM 561 Mio, VmData 667 Mio |
+| Les mêmes quatre, après : un seul prépare, les autres attendent son cache (deux fois) | 16,6 et 17,1 s le premier, 17,9 à 18,4 s les autres | VmHWM 190 et 200 Mio, VmData 306 et 312 Mio |
+
+Les 490 à 620 Mo vus pendant les essais venaient de là : la radio, une file ou un album demandent plusieurs titres en quelques secondes (quatre passages en 3 s sur le Pixel le 2026-12-10, 12 h 37), et chacun préparait le même lecteur de son côté. Depuis, `Client.preparing` ne laisse préparer qu'un titre à la fois ; les autres attendent (ou abandonnent avec leur contexte), relisent le cache, et rendent la place aussitôt s'il est là. La limite du module (`RLIMIT_DATA` de 1 024 Mio) n'était pas atteinte avec quatre titres, mais l'aurait été vers six ou sept. Dans le module 1.0.12 et après : publié avec lui.
+
+Aussi dans la 1.0.12 (audit 8.4) : les SHA-256 des deux scripts du solveur sont notées (`solverpin.go`), et le module refuse de démarrer si l'un a changé. Ils sont identiques à ceux de yt-dlp 2026.12.06 (SHA3-512 de son `_info.py`, `TestSolverPinned`).
 
 ## Le module
 
@@ -279,4 +356,4 @@ Ce qu'il en ressort pour le module :
 | Clip `music.youtube.com/watch?v=dQw4w9WgXcQ` | module : 6,8 Mo en quelques secondes. Premier essai refusé par le serveur : `rename` entre le dossier du module et les téléchargements, sur deux disques (EXDEV), et l'échec affiché comme « aucun titre lisible ». Corrigé (`claim` recopie le fichier, et réessaie sur ses propres erreurs) ; relancé, rangé `Rick Astley/Never Gonna Give You Up/Never Gonna Give You Up.opus` : Opus 48 kHz stéréo, **256 kb/s** (format Premium), 3 min 33 s. YouTube Music ne rattache ce clip à aucun album : single sans pochette, ni numéro, ni année |
 | Album `MPREb_dcYZhAh5urI` | 10 titres sur 10, 74 Mo, **environ 22 s** du lien collé au dossier rangé (contre 70 s sans compte, dans Docker) ; `Rick Astley/Whenever You Need Somebody/01 … 10` ; 265 à 271 kb/s, étiquettes complètes (titre, artiste, artiste de l'album, album, année 1987, numéro), pochette 1200×1200 en `attached_pic` ; les dix se décodent sans erreur (FFmpeg du Pixel) |
 
-Pas encore essayé avec le module : la publication par `official-modules.sh`.
+Publié sur le dépôt officiel le 2026-12-10 à 12 h 39 (séquence 11, signé par `official-modules.sh`), après un essai avec le compte Premium du propriétaire sur le Pixel : son de YouTube servi (206, 6,7 Mo à la première requête). `upstream.json` et `yt.go` recopiés pour la veille sur OVH le même jour.

@@ -1,6 +1,7 @@
 package sqlstore_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 
 	"protoflix/server/internal/catalog"
 	fedstore "protoflix/server/internal/federation/sqlstore"
+	"protoflix/server/internal/identity"
 	"protoflix/server/internal/library"
 	"protoflix/server/internal/platform/id"
 )
@@ -64,6 +66,72 @@ func TestFilmHeldTwiceHereShowsOnce(t *testing.T) {
 	}
 	if fc, err := e.svc.Facets(e.ctx, e.admin, catalog.Query{}); err != nil || fc.Total != 2 {
 		t.Fatalf("facets: %+v, %v", fc, err)
+	}
+
+	// V2: an administrator chooses the copy the card shows, then gives the
+	// choice back.
+	card := func(itemID string) *catalog.CardChoice {
+		t.Helper()
+		d, err := e.svc.Get(e.ctx, e.admin, decode(t, id.Item, itemID))
+		if err != nil || d.Admin == nil {
+			t.Fatalf("detail: %+v, %v", d, err)
+		}
+		return d.Admin.Card
+	}
+	if c := card(dune.ID); c == nil || !c.Shown || c.Chosen {
+		t.Fatalf("4K, automatic: %+v", c)
+	}
+	if err := e.svc.ChooseCard(e.ctx, e.admin, decode(t, id.Item, other.ID), false); err != nil {
+		t.Fatal(err)
+	}
+	shown := func() string {
+		t.Helper()
+		for _, s := range e.list(e.admin, catalog.Query{Sort: catalog.SortTitle}) {
+			if s.Title == "Dune" {
+				return s.ID
+			}
+		}
+		return ""
+	}
+	if got := shown(); got != other.ID {
+		t.Fatalf("the copy chosen is not the one listed: %s", got)
+	}
+	if c := card(other.ID); c == nil || !c.Shown || !c.Chosen {
+		t.Fatalf("1080p, chosen: %+v", c)
+	}
+	if c := card(dune.ID); c == nil || c.Shown || c.Chosen {
+		t.Fatalf("4K, not chosen: %+v", c)
+	}
+	// Choosing the other one forgets the first choice.
+	if err := e.svc.ChooseCard(e.ctx, e.admin, decode(t, id.Item, dune.ID), false); err != nil {
+		t.Fatal(err)
+	}
+	if c := card(other.ID); c == nil || c.Shown || c.Chosen {
+		t.Fatalf("first choice kept: %+v", c)
+	}
+	if err := e.svc.ChooseCard(e.ctx, e.admin, decode(t, id.Item, other.ID), true); err != nil {
+		t.Fatal(err)
+	}
+	if got := shown(); got != dune.ID {
+		t.Fatalf("automatic again: %s", got)
+	}
+	if c := card(dune.ID); c == nil || !c.Shown || c.Chosen {
+		t.Fatalf("automatic again: %+v", c)
+	}
+	// Only for an administrator, and only for a work held twice.
+	member := e.account(identity.AgeNone)
+	if err := e.svc.ChooseCard(e.ctx, member, decode(t, id.Item, other.ID), false); err == nil {
+		t.Fatal("a member chose")
+	}
+	for _, s := range all {
+		if s.Title == "Tenet" {
+			if err := e.svc.ChooseCard(e.ctx, e.admin, decode(t, id.Item, s.ID), false); !errors.Is(err, catalog.ErrNotTwin) {
+				t.Fatalf("held once: %v", err)
+			}
+			if c := card(s.ID); c != nil {
+				t.Fatalf("held once: %+v", c)
+			}
+		}
 	}
 	// One library: what it holds, all of it.
 	films := e.srcs["Films"].LibraryID

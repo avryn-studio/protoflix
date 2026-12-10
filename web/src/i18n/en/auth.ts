@@ -1,8 +1,10 @@
 import type fr from '../fr/auth'
 import { count } from '../plural'
 
+const hueNames: Record<string, string> = { '#e0645a': 'coral', '#f2a93b': 'orange', '#d9c24a': 'yellow', '#3fbf7f': 'green', '#17b8a6': 'teal', '#4f9dff': 'blue', '#7c6cf0': 'purple', '#d66bc4': 'pink' }
+
 const auth: typeof fr = {
-  color: (hue: string) => `Color ${hue}`,
+  color: (hue: string) => `Color: ${hueNames[hue] ?? hue}`,
   email: 'Email address',
   password: 'Password',
   showPassword: 'Show password',
@@ -50,6 +52,7 @@ const auth: typeof fr = {
     serverNameControl: 'The server’s name cannot contain invisible characters.',
     rateLimited: (minutes: number) => `Too many attempts. Try again in ${minutes} min.`,
     remoteDenied: 'This account can only sign in from the home network.',
+    httpsRequired: 'Away from home, a password does not travel in clear: open this server by its HTTPS address, or join the home network (through a VPN, for instance). Its administrator can also allow plain HTTP, at their own risk.',
     quickCodeNotAllowed: 'The quick code isn’t available here: use the password.',
     passwordShort: 'The password must be at least 8 characters.',
     passwordWeak: 'This password is too common or too easy to guess: choose another one.',

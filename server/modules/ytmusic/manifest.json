@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "id": "downloads.ytmusic",
-  "version": "1.0.9",
+  "version": "1.0.12",
   "name": "YouTube Music",
   "description": "Récupère les titres, albums et playlists de YouTube Music, et le son des vidéos YouTube, dans la bibliothèque musicale : collez leur lien dans les téléchargements. Les titres arrivent en Opus, étiquetés, avec la pochette de leur album. Sans compte, à 128 kb/s, après quelques secondes d'attente par titre ; avec un compte YouTube Premium connecté par code, à 256 kb/s, sans attente. Le module se présente à YouTube comme ses applications pour TV et pour le web, ce que les conditions de YouTube interdisent : YouTube peut le bloquer à tout moment, et la responsabilité de ce que vous récupérez vous revient.",
   "category": "acquisition",
@@ -9,7 +9,15 @@
   "requires": ["downloads"],
   "program": "ytmusic",
   "capabilities": {
-    "network_raw": { "why": "YouTube et Google en https seulement, dont les serveurs de son, autres à chaque titre. Le module refuse lui-même cette machine et le réseau local." }
+    "network_hosts": [
+      { "host": "music.youtube.com", "why": "le catalogue de YouTube Music : recherche, albums, playlists, titres" },
+      { "host": "www.youtube.com", "why": "les vidéos et le lecteur de YouTube, dont le module résout les défis" },
+      { "host": "*.googlevideo.com", "why": "le son des titres : ses serveurs changent à chaque titre" },
+      { "host": "*.ytimg.com", "why": "les vignettes des titres et des vidéos" },
+      { "host": "*.googleusercontent.com", "why": "les pochettes des albums et les images des artistes" },
+      { "host": "*.ggpht.com", "why": "les images des artistes et des chaînes" },
+      { "host": "oauth2.googleapis.com", "why": "la connexion d'un compte YouTube par code, et son renouvellement" }
+    ]
   },
   "settings": [],
   "icons": {

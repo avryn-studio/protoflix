@@ -149,8 +149,10 @@ func (s *Store) dropLocked(handle string) {
 }
 
 // Bind returns the handle's target for install: the first installation to
-// write to a handle owns it, any other is refused.
-func (s *Store) Bind(handle string, install ed25519.PublicKey, now time.Time) (Target, error) {
+// write to a handle owns it, any other is refused, unless the acts of
+// succession lead from the owner's key to install (the installation changed
+// its key, ADR 0066 of the server): the handle passes to the new key.
+func (s *Store) Bind(handle string, install ed25519.PublicKey, acts []act, now time.Time) (Target, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, ok := s.handles[handle]
@@ -164,7 +166,14 @@ func (s *Store) Bind(handle string, install ed25519.PublicKey, now time.Time) (T
 			return Target{}, err
 		}
 	} else if !install.Equal(ed25519.PublicKey(t.Install)) {
-		return Target{}, ErrNotYours
+		if !follows(ed25519.PublicKey(t.Install), install, acts) {
+			return Target{}, ErrNotYours
+		}
+		t.Install = append([]byte(nil), install...)
+		t.Used = now.UTC()
+		if err := s.saveLocked(); err != nil {
+			return Target{}, err
+		}
 	}
 	if now.Sub(t.Used) > time.Hour {
 		t.Used, s.dirty = now.UTC(), true

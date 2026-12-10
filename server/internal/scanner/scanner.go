@@ -67,6 +67,7 @@ type Scanner struct {
 	log   *slog.Logger
 	now   func() time.Time
 	probe func(string) storage.Check
+	admit Admit
 	// BatchSize bounds each write transaction (the writer is shared).
 	BatchSize int
 }
@@ -77,7 +78,13 @@ type Options struct {
 	Logger *slog.Logger
 	Now    func() time.Time
 	Probe  func(string) storage.Check // tests; default storage.Probe
+	// Admit, when set, chooses among the files seen those the scan may index (an account's quota).
+	Admit Admit
 }
+
+// Admit returns the files of seen the scan may index; the others are left as if absent, on the disk,
+// and are asked again at the next scan. known is what the source already indexes.
+type Admit func(ctx context.Context, src SourceInfo, known []Known, seen []Seen) ([]Seen, error)
 
 // New returns a scanner.
 func New(store Store, o Options) *Scanner {
@@ -94,7 +101,7 @@ func New(store Store, o Options) *Scanner {
 	if o.Probe == nil {
 		o.Probe = storage.Probe
 	}
-	return &Scanner{store: store, rules: r, log: o.Logger, now: o.Now, probe: o.Probe, BatchSize: 300}
+	return &Scanner{store: store, rules: r, log: o.Logger, now: o.Now, probe: o.Probe, admit: o.Admit, BatchSize: 300}
 }
 
 // ErrSourceOffline means the source is not online: nothing was scanned.
@@ -137,6 +144,11 @@ func (s *Scanner) Scan(ctx context.Context, src SourceInfo, full, force bool, pr
 	known, err := s.store.LiveFiles(ctx, src.ID)
 	if err != nil {
 		return run, err
+	}
+	if s.admit != nil {
+		if seen, err = s.admit(ctx, src, known, seen); err != nil {
+			return run, err
+		}
 	}
 
 	fp := func(rel string, size int64) ([]byte, error) { return fingerprint(root, rel, size) }

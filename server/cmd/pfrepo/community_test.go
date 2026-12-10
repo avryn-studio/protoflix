@@ -21,7 +21,7 @@ func (m *lastMail) Send(_, _, body string) error { m.body = body; return nil }
 func TestCommunity(t *testing.T) {
 	resolveHosts = false
 	ctx := t.Context()
-	c, err := club.New(ctx, club.Options{Dir: t.TempDir(), SiteURL: "https://protoflix.club", Mailer: &lastMail{}, Key: bytes.Repeat([]byte{3}, 32),
+	c, err := club.New(ctx, club.Options{Dir: t.TempDir(), SiteURL: "https://protoflix.club", Mailer: &lastMail{}, Key: bytes.Repeat([]byte{3}, 32), AuthorsOpen: true,
 		Hasher: identity.NewHasher(identity.Argon2Params{MemoryKiB: 64, Iterations: 1, Parallelism: 1}, 2)})
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestCommunity(t *testing.T) {
 		t.Fatal(err)
 	}
 	who, _ := c.WhoOf(ctx, rev)
-	secret, _, _ := c.StartTOTP(ctx, who)
+	secret, _, _ := c.StartTOTP(ctx, who, "correct horse battery")
 	code, _ := club.TOTPCode(secret, time.Now())
 	if _, err := c.EnableTOTP(ctx, who, code); err != nil {
 		t.Fatal(err)

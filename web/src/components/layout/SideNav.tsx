@@ -14,13 +14,15 @@ import { useRail } from '../../lib/rail'
 import { t } from '../../i18n'
 import { health, jobs, libraries, notifications, sessions } from '../../data/mock'
 import type { Notification } from '../../data/mock'
-import { NotificationsPanel } from './NotificationsPanel'
 import { RailPopover } from './RailPopover'
-import { SearchBubble } from './SearchBubble'
 import { UserMenu } from './UserMenu'
 import styles from './SideNav.module.css'
 
 const ModuleEntries = lazy(() => import('./ModuleEntries').then((m) => ({ default: m.ModuleEntries })))
+// Opened on demand: out of the first load. The search is fetched as soon as its button is near.
+const searchBubble = () => import('./SearchBubble')
+const SearchBubble = lazy(() => searchBubble().then((m) => ({ default: m.SearchBubble })))
+const NotificationsPanel = lazy(() => import('./NotificationsPanel').then((m) => ({ default: m.NotificationsPanel })))
 
 export type Item = {
   to: string
@@ -211,6 +213,8 @@ function RailSearch({ mode }: { mode: Mode }) {
         aria-label={t.shell.rail.search}
         aria-expanded={open}
         aria-haspopup="dialog"
+        onPointerEnter={() => void searchBubble()}
+        onFocus={() => void searchBubble()}
         onClick={() => setOpen(!open || closing)}
       >
         <Search size={22} strokeWidth={1.7} aria-hidden="true" />
@@ -220,11 +224,13 @@ function RailSearch({ mode }: { mode: Mode }) {
         <Tip extra={<kbd className={styles.tipKbd}>/</kbd>}>{mode === 'admin' ? t.shell.rail.searchAdmin : t.common.search}</Tip>
       </button>
       {open && (
-        <SearchBubble mode={mode} closing={closing} onClose={(how) => {
-            if (how === 'escape') button.current?.focus()
-            setOpen(false)
-          }}
-          onClosed={finishClose} />
+        <Suspense fallback={null}>
+          <SearchBubble mode={mode} closing={closing} onClose={(how) => {
+              if (how === 'escape') button.current?.focus()
+              setOpen(false)
+            }}
+            onClosed={finishClose} />
+        </Suspense>
       )}
     </div>
   )
@@ -317,12 +323,14 @@ export function SideNav() {
           tip={<Tip extra={unread > 0 ? <span className={styles.tipCount}>{unread}</span> : undefined}>{t.shell.rail.notifications}</Tip>}
         >
           {(close) => (
-            <NotificationsPanel
-              items={items}
-              close={close}
-              onRead={(id) => setItems((list) => list.map((n) => (n.id === id ? { ...n, unread: false } : n)))}
-              onReadAll={() => setItems((list) => list.map((n) => ({ ...n, unread: false })))}
-            />
+            <Suspense fallback={null}>
+              <NotificationsPanel
+                items={items}
+                close={close}
+                onRead={(id) => setItems((list) => list.map((n) => (n.id === id ? { ...n, unread: false } : n)))}
+                onReadAll={() => setItems((list) => list.map((n) => ({ ...n, unread: false })))}
+              />
+            </Suspense>
           )}
         </RailPopover>
         {mode === 'admin' ? (

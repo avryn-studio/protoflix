@@ -286,12 +286,30 @@ func (s *Service) enqueue(ctx context.Context, c Copy, media catalog.Playable, q
 	spec := ConvertSpec(media, q)
 	owner := c.Account
 	j, _, err := s.o.Jobs.Enqueue(ctx, jobs.EnqueueRequest{Type: JobConvert, Label: "Copie pour un téléphone",
-		LabelKey: JobConvert, Payload: payload{Copy: id.Encode(id.OfflineCopy, c.ID), Spec: spec}, Priority: 20, MaxAttempts: 2,
+		LabelKey: JobConvert, Payload: payload{Copy: id.Encode(id.OfflineCopy, c.ID), Spec: spec}, Priority: s.fairPriority(ctx, c), MaxAttempts: 2,
 		IdempotencyKey: "offline:" + id.Encode(id.OfflineCopy, c.ID), Owner: &owner})
 	if err != nil {
 		return err
 	}
 	return s.o.Store.SetJob(ctx, c.ID, j.ID)
+}
+
+// fairPriority: conversions run one at a time, so an account's copies come after the first
+// ones of the others. Each copy already waiting for the account lowers the next one by one
+// step, from 20 down to 1 (audit V1, 11.5): fifty copies asked at once no longer make every
+// other account wait behind them.
+func (s *Service) fairPriority(ctx context.Context, c Copy) int {
+	copies, err := s.o.Store.List(ctx, c.Account)
+	if err != nil {
+		return 20
+	}
+	waiting := 0
+	for _, o := range copies {
+		if o.ID != c.ID && o.State == Preparing && o.Mode == ModeConverted {
+			waiting++
+		}
+	}
+	return max(1, 20-waiting)
 }
 
 // ConvertSpec chooses what to keep and what to encode for a quality: the

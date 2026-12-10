@@ -40,12 +40,17 @@ func (a *catalogAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/admin/items/{itemId}/artwork/{kind}", a.authed(a.handleResetArtwork))
 	mux.HandleFunc("DELETE /api/v1/admin/catalog/review/{itemId}", a.authed(a.handleDismiss))
 	mux.HandleFunc("PATCH /api/v1/admin/items/{itemId}", a.authed(a.handleCorrect))
+	mux.HandleFunc("PUT /api/v1/admin/items/{itemId}/card", a.authed(a.handleCard(false)))
+	mux.HandleFunc("DELETE /api/v1/admin/items/{itemId}/card", a.authed(a.handleCard(true)))
 	mux.HandleFunc("DELETE /api/v1/admin/items/{itemId}", a.authed(a.handleDelete))
 	mux.HandleFunc("GET /api/v1/search", a.authed(a.handleSearch))
 	mux.HandleFunc("GET /api/v1/me/continue", a.authed(a.handleContinue))
 	mux.HandleFunc("GET /api/v1/me/list", a.authed(a.handleMyList))
 	mux.HandleFunc("PUT /api/v1/me/list/{itemId}", a.authed(a.handleListAdd))
 	mux.HandleFunc("DELETE /api/v1/me/list/{itemId}", a.authed(a.handleListRemove))
+	mux.HandleFunc("GET /api/v1/me/wishes", a.authed(a.handleWishes))
+	mux.HandleFunc("PUT /api/v1/me/wishes", a.authed(a.handleWishAdd))
+	mux.HandleFunc("DELETE /api/v1/me/wishes/{wishId}", a.authed(a.handleWishRemove))
 	mux.HandleFunc("GET /api/v1/me/history", a.authed(a.handleHistory))
 	mux.HandleFunc("DELETE /api/v1/me/history", a.authed(a.handleClearHistory))
 	mux.HandleFunc("DELETE /api/v1/me/history/{entryId}", a.authed(a.handleRemoveFromHistory))
@@ -109,6 +114,44 @@ func (a *catalogAPI) handleListRemove(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	if err := a.svc.RemoveFromList(r.Context(), p, itemID); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *catalogAPI) handleWishes(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	list, err := a.svc.Wishes(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": list})
+}
+
+// handleWishAdd keeps a saga's missing work in the account's wishes.
+func (a *catalogAPI) handleWishAdd(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		CollectionID string `json:"collection_id"`
+		PartID       string `json:"part_id"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	cid, err := id.Decode(id.Collection, in.CollectionID)
+	if err != nil || in.PartID == "" || len(in.PartID) > 32 {
+		writeProblem(w, r, badRequest("collection_id and part_id are required"))
+		return
+	}
+	if err := a.svc.AddWish(r.Context(), p, cid, in.PartID); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *catalogAPI) handleWishRemove(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	if err := a.svc.RemoveWish(r.Context(), p, r.PathValue("wishId")); err != nil {
 		a.writeError(w, r, err)
 		return
 	}
@@ -182,6 +225,22 @@ func (a *catalogAPI) handleCorrect(w http.ResponseWriter, r *http.Request, p ide
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+// handleCard makes a work held twice the one its card shows, or goes back
+// to the automatic choice (admin, V2).
+func (a *catalogAPI) handleCard(auto bool) func(http.ResponseWriter, *http.Request, identity.Principal) {
+	return func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+		itemID, ok := pathID(w, r, "itemId", id.Item)
+		if !ok {
+			return
+		}
+		if err := a.svc.ChooseCard(r.Context(), p, itemID, auto); err != nil {
+			a.writeError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // handleDelete removes a film from the disk (admin), confirmed by
@@ -365,7 +424,7 @@ func (a *catalogAPI) handleMatch(w http.ResponseWriter, r *http.Request, p ident
 // listFilters reads what narrows a list; ok is false once it has answered.
 func listFilters(w http.ResponseWriter, r *http.Request) (q catalog.Query, ok bool) {
 	v := r.URL.Query()
-	q = catalog.Query{Kind: catalog.Kind(v.Get("kind")), Genre: v.Get("genre"), Quality: v.Get("quality")}
+	q = catalog.Query{Kind: catalog.Kind(v.Get("kind")), Genre: v.Get("genre"), Quality: v.Get("quality"), Text: v.Get("q")}
 	for name, year := range map[string]*int{"year_min": &q.YearMin, "year_max": &q.YearMax} {
 		if s := v.Get(name); s != "" {
 			n, err := strconv.Atoi(s)

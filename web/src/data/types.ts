@@ -128,6 +128,8 @@ export type PlaybackSession = {
   subtitles?: { source: string; output: string }
   bitrateKbps: number
   encoder?: string
+  /** Several cards at once (ADR 0061): the card doing this conversion now, as people name it. */
+  card?: string
   transcodeSpeed?: number
   network: 'local' | 'remote'
 }

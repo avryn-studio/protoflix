@@ -36,7 +36,23 @@ const (
 	// suggestions only, sees it, or unlinks it (ADR 0059). A module that
 	// does not know it has none to link.
 	MethodLink = "ytmusic.link"
+
+	// MethodLyrics: the words YouTube Music shows for a song (module
+	// 1.0.11). Refused (CodeRefused) when it has none.
+	MethodLyrics = "ytmusic.lyrics"
 )
+
+// LyricsRequest names a song of YouTube.
+type LyricsRequest struct {
+	Video string `json:"video"`
+}
+
+// Lyrics are a song's words as YouTube Music shows them: plain lines, a blank
+// one between verses, and who provides them (« LyricFind »).
+type Lyrics struct {
+	Lines  []string `json:"lines"`
+	Source string   `json:"source,omitempty"`
+}
 
 // LinkRequest's actions.
 const (
@@ -208,6 +224,17 @@ type RadioRequest struct {
 	Seconds int    `json:"seconds,omitempty"`
 	// Guest: without the YouTube account (HomeRequest).
 	Guest bool `json:"guest,omitempty"`
+	// Mix: a Mix of YouTube Music (RD…, without VL) to go on with after
+	// Video, in its own order, instead of the track's radio (module 1.0.11).
+	Mix string `json:"mix,omitempty"`
+}
+
+// IsMix tells a Mix of YouTube Music, as a page id (VLRD…) or bare (RD…): an
+// endless list drawn for the listener. The editorial RDCLAK lists are plain
+// playlists.
+func IsMix(id string) bool {
+	id = strings.TrimPrefix(id, "VL")
+	return strings.HasPrefix(id, "RD") && !strings.HasPrefix(id, "RDCLAK")
 }
 
 // Radio is what plays after Video (the one asked, or the one found), in

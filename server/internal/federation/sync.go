@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"protoflix/server/internal/identity"
@@ -18,12 +19,24 @@ func (s *Service) Sync(ctx context.Context, l Link) error {
 	if l.State != StateActive {
 		return ErrSuspended
 	}
+	if s.needsSeed(l) {
+		if err := s.agreeSeed(ctx, l); err != nil {
+			s.log.DebugContext(ctx, "federation: no seed agreed yet", slog.Any("error", err))
+		}
+	}
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Minute) // a large library comes in many pages
 	defer cancel()
 	var cat Catalog
-	s.mu.Lock()
-	etag := s.etags[l.ID]
-	s.mu.Unlock()
+	// The tag of the last whole reading, kept in the base: a restart no longer reads and
+	// writes again all that the link brings (audit V1 13.1). It carries this server's
+	// import version, so a newer server that writes more reads everything once.
+	etag := ""
+	if kept, err := s.store.CatalogTag(cctx, l.ID); err == nil {
+		etag, _ = strings.CutPrefix(kept, importVersion+":")
+		if etag == kept {
+			etag = "" // another version wrote it
+		}
+	}
 	got, err := s.read(cctx, l, "/api/v1/federation/peer/catalog?page=0", etag, &cat)
 	switch {
 	case err == nil && got == "":
@@ -38,9 +51,7 @@ func (s *Service) Sync(ctx context.Context, l Link) error {
 			}
 		}
 		if err == nil {
-			s.mu.Lock()
-			s.etags[l.ID] = got
-			s.mu.Unlock()
+			err = s.store.SetCatalogTag(context.WithoutCancel(ctx), l.ID, importVersion+":"+got)
 		}
 		s.forgetOrigins()
 		if s.imported != nil {
@@ -48,6 +59,10 @@ func (s *Service) Sync(ctx context.Context, l Link) error {
 		}
 	}
 	msg := ""
+	if err == nil {
+		// It answered, signed: alive (a dead link is one silent both ways).
+		_ = s.store.Seen(context.WithoutCancel(ctx), l.ID, s.now())
+	}
 	if err != nil {
 		msg = err.Error()
 		var fe *Error
@@ -74,6 +89,11 @@ func (s *Service) renamed(ctx context.Context, l Link, name string) {
 		s.log.InfoContext(ctx, "federation: new name not kept", slog.String("peer", Fingerprint(l.PeerKey)), slog.Any("error", err))
 	}
 }
+
+// importVersion is how this server writes what a link brings. Raise it when the import
+// keeps more (a new field): the tags kept by the older one no longer count, and every
+// link is read whole once.
+const importVersion = "1"
 
 // Bounds of what a link brings: 300 000 works, seasons and episodes, in pages
 // of 2 000 at most (a server sends 500).
@@ -219,6 +239,39 @@ func (s *Service) endInterrupted(ctx context.Context) {
 }
 
 // Run reads every link's shares every SyncEvery, until ctx ends.
+// DeadAfter: a link whose other server neither answered nor called for this
+// long is reported to its account, once, until it answers again (links v2:
+// "lien mort signalé"). A home server off for a weekend stays quiet.
+const DeadAfter = 3 * 24 * time.Hour
+
+// Dead says whether the link's other server has been silent past DeadAfter.
+func (l Link) Dead(now time.Time) bool {
+	last := l.CreatedAt
+	if l.LastSeen != nil && l.LastSeen.After(last) {
+		last = *l.LastSeen
+	}
+	return l.State == StateActive && now.Sub(last) > DeadAfter
+}
+
+// reportDead tells each link's account, once, that its other server is silent.
+func (s *Service) reportDead(ctx context.Context) {
+	links, err := s.store.Links(ctx, nil)
+	if err != nil {
+		return
+	}
+	now := s.now()
+	for _, l := range links {
+		if !l.Dead(now) || l.DeadNotified != nil {
+			continue
+		}
+		s.log.InfoContext(ctx, "federation: the other server has been silent for days", slog.String("peer", Fingerprint(l.PeerKey)), slog.String("link", id.Encode(id.Link, l.ID)))
+		if s.o.LinkDead != nil {
+			s.o.LinkDead(ctx, l)
+		}
+		_ = s.store.DeadNotified(ctx, l.ID, now)
+	}
+}
+
 func (s *Service) Run(ctx context.Context) {
 	go s.watchRights(ctx)
 	s.endInterrupted(ctx)
@@ -240,6 +293,7 @@ func (s *Service) Run(ctx context.Context) {
 					s.revive(ctx, l)
 				}
 			}
+			s.reportDead(ctx)
 		}
 		t.Reset(SyncEvery)
 	}

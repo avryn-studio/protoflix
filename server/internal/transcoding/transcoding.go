@@ -145,10 +145,17 @@ type VideoEncode struct {
 	// card (Hardware.EncodeCost).
 	SourceFrameRate float64
 	SourceBitDepth  int
-	Bitrate         int64
-	Deinterlace     bool
-	// BurnSubtitle is a bitmap subtitle stream drawn into the picture.
+	// SourceBitrate: the source video's bits a second, 0 when unknown: what
+	// its decoding costs the card (CostModel).
+	SourceBitrate int64
+	Bitrate       int64
+	Deinterlace   bool
+	// BurnSubtitle is a subtitle stream drawn into the picture: a bitmap one,
+	// or a styled text one (BurnStyled).
 	BurnSubtitle *int
+	// BurnStyled: that stream is ASS/SSA, drawn by libass from its script
+	// and the file's own fonts, taken out beforehand (SubtitleCache.Styled).
+	BurnStyled *StyledSubtitle
 	// ToneMap turns HDR into SDR; HWDecode decodes on the hardware. Both need
 	// a Hardware chain.
 	ToneMap, HWDecode bool
@@ -166,6 +173,13 @@ type VideoEncode struct {
 	// mastering display, light levels), for a client that shows HDR. Decoded,
 	// scaled and encoded on the card: needs Hardware.KeepsHDR10 and HWDecode.
 	KeepHDR bool
+	// SDR10: the client plays HEVC Main 10 in SDR. Where the card maps the
+	// tones with ProtoFlix's filter and it can give them in 10 bits
+	// (CardTonesP010), the SDR picture goes out as HEVC Main 10, never
+	// rounded to 8 bits: four times less banding in gradients, +3.3 dB of
+	// luma at 5 % less bitrate (engine/ffmpeg/README.md, Q-10). Set by the
+	// playback decision; the encoder decides whether it applies.
+	SDR10 bool
 	// TonePeakNits: those tones come from a table made for this peak, not from
 	// filters computing each pixel (0). HDR10 only.
 	TonePeakNits float64
@@ -189,6 +203,13 @@ type VideoEncode struct {
 	// (Hardware.ToneFilterCUDA, Hardware.ToneFilterVulkan,
 	// Hardware.ToneFilterVulkanVAAPI). Set by the Manager.
 	CardTones bool
+	// CardTonesP010: those tones come out in 10 bits for HEVC Main 10
+	// (Hardware.ToneFilterP010). Set by the Manager.
+	CardTonesP010 bool
+	// NVENC11: the Nvidia driver is older than the 13.0 API (570): the
+	// encoders built on the 11.1 one, h264_nvenc11 and hevc_nvenc11
+	// (Hardware.NVENC11). Set by the Manager.
+	NVENC11 bool
 	// CardTonesVAAPI: and through Vulkan between VAAPI's decoder and encoder
 	// (Hardware.ToneFilterVulkanVAAPI), not Vulkan from end to end. Set by
 	// the Manager.
@@ -199,6 +220,9 @@ type VideoEncode struct {
 	// QSV: the H.264 encoder is Intel's QSV, after a chain all on the card
 	// (Hardware.EncoderQSV). Set by the Manager.
 	QSV bool
+	// CardOverlay: the card draws a bitmap subtitle itself (Hardware.OverlayCard).
+	// Set by the Manager.
+	CardOverlay bool
 	// CardDeinterlace: VAAPI deinterlaces on the card (Hardware.DeinterlaceCard).
 	// Set by the Manager.
 	CardDeinterlace bool
@@ -249,6 +273,12 @@ type Hardware struct {
 	// filter (tonemap_protoflix_cuda), the picture never leaving it. Dolby
 	// Vision profile 5 too, where CardToneDoVi says so.
 	ToneFilterCUDA bool
+	// ToneFilterP010: that filter gives SDR in 10 bits (p010=1), which the
+	// card encodes as HEVC Main 10 (VideoEncode.SDR10).
+	ToneFilterP010 bool
+	// NVENC11: the driver refuses the encoders of the 13.0 API (older than
+	// 570), and those built on the 11.1 API work (engine/ffmpeg patch 0100).
+	NVENC11 bool
 	// ToneFilterVulkan: on a VAAPI chain, the same card decodes, scales, maps
 	// HDR10 and HLG with ProtoFlix's own filter (tonemap_protoflix_vulkan) and
 	// encodes, through Vulkan: VAAPI's frames cannot be handed to Vulkan there
@@ -287,6 +317,9 @@ type Hardware struct {
 	ToneFilterDynamic bool
 	// ToneFilterDoVi: and reshapes Dolby Vision profile 5 (same build).
 	ToneFilterDoVi bool
+	// StyledSubtitles: the engine draws ASS/SSA with libass (its ass filter
+	// passed a self-test): styled text subtitles can be burned in.
+	StyledSubtitles bool
 	// EncodesHEVC: the card encodes HEVC Main, and decodes what it made.
 	EncodesHEVC bool
 	// EncoderHEVC names that encoder (hevc_vaapi, hevc_v4l2m2m).
@@ -346,6 +379,10 @@ type Hardware struct {
 	// engine/ffmpeg/README.md). On Nvidia, one 4K copy less out of NVDEC:
 	// 24 MB, the same stream and speed (2026-12-05).
 	FrameQueue1 bool
+	// OverlayCard: the card draws bitmap subtitles (PGS, VobSub) on the
+	// picture itself (overlay_cuda, overlay_vaapi): it never leaves the card,
+	// only the subtitle is sent there.
+	OverlayCard bool
 	// DeinterlaceCard: VAAPI deinterlaces on the card (deinterlace_vaapi), so
 	// an interlaced film (TV in 1080i, DVD, Blu-ray in 1080i) is decoded,
 	// deinterlaced, scaled and encoded there, rather than all on the

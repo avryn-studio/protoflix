@@ -165,6 +165,18 @@ func (r *Runner) Run(ctx context.Context) error {
 	}
 }
 
+// Busy reports a job in flight: a remote worker updates itself between jobs.
+func (r *Runner) Busy() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range r.running {
+		if n > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Runner) types() []string {
 	out := make([]string, 0, len(r.specs))
 	for t := range r.specs {

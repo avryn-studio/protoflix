@@ -64,10 +64,17 @@ func TestErrorReportsReceivedAndRead(t *testing.T) {
 	owner.okay("POST", "/api/admin/error-reports/"+it.Fingerprint+"/"+it.Version, map[string]string{"state": "fixed"}, nil)
 	owner.fail("POST", "/api/admin/error-reports/"+it.Fingerprint+"/"+it.Version, map[string]string{"state": "lost"}, 400, "bad_request")
 	owner.fail("POST", "/api/admin/error-reports/0000000000000000/0.9.3", map[string]string{"state": "known"}, 404, "not_found")
+	// The same day, a report does not reopen it: anyone may send them (audit V1, 9.1).
 	server.do("POST", "/api/error-reports", rep, nil)
 	owner.okay("GET", "/api/admin/error-reports?state=new", nil, &list)
-	if list.Total != 1 {
-		t.Fatalf("a fixed error that comes back is new again: %+v", list)
+	if list.Total != 0 {
+		t.Fatalf("a stream of reports reopened a fixed line: %+v", list)
+	}
+	// After a day without it, it is new again.
+	w.clock.add(25 * time.Hour)
+	server.do("POST", "/api/error-reports", rep, nil)
+	if _, total, err := w.s.ErrorReports(t.Context(), "new", 1); err != nil || total != 1 {
+		t.Fatalf("a fixed error that comes back is new again: %d %v", total, err)
 	}
 
 	// Forgotten after 90 days without news.

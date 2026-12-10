@@ -44,8 +44,11 @@ func applyHardware(enc *VideoEncode, hw Hardware) {
 	enc.CardTonesVAAPIDirect = enc.CardTonesVAAPI && hw.ToneFilterVulkanVAAPIDirect
 	enc.LowPower, enc.LowPowerHEVC = hw.LowPower, hw.LowPowerHEVC
 	enc.CardDeinterlace = hw.DeinterlaceCard
+	enc.CardOverlay = hw.OverlayCard
 	enc.QSV = hw.EncoderQSV
 	enc.CardTonesDoVi = hw.CardToneDoVi
+	enc.CardTonesP010 = hw.ToneFilterP010
+	enc.NVENC11 = hw.NVENC11
 	enc.FrameQueue1 = hw.FrameQueue1
 	if hw.HEVCHeight16 && (enc.HEVC || enc.KeepHDR) {
 		enc.Height -= enc.Height % 16 // Hardware.HEVCHeight16
@@ -90,6 +93,9 @@ func (m *Manager) maxRuns() int {
 		return n
 	}
 	n = max(n, m.o.MaxEncodes+m.hybridMax()+2)
+	if m.costModel("") != nil {
+		n = max(n, m.singleMost()+m.hybridMax()+2)
+	}
 	if m.place.AllCards {
 		all := processorShare() + 2
 		for _, c := range m.chains {
@@ -141,7 +147,10 @@ func (m *Manager) roomFor(spec Spec, self, prev *entry) (ok bool, why string) {
 	if !m.enabled(spec.Chain) || (spec.Chain == ChainProcessor && !m.place.Processor) || (spec.Hybrid && !m.hybrid.Load()) {
 		return false, "not_allowed"
 	}
-	var load float64
+	if !spec.Hybrid && m.chainSlow(spec.Chain) {
+		return false, "slow" // short of time now (pace.go)
+	}
+	var load, cost float64
 	var mem, coming int64
 	runs, proc := 0, 0
 	for _, e := range m.sessions {
@@ -151,6 +160,7 @@ func (m *Manager) roomFor(spec Spec, self, prev *entry) (ok bool, why string) {
 		if e.chain == spec.Chain {
 			runs++
 			load += e.load
+			cost += e.ccost
 			mem += e.mem
 		}
 		if !e.shown && time.Since(e.started) < settling {
@@ -175,11 +185,30 @@ func (m *Manager) roomFor(spec Spec, self, prev *entry) (ok bool, why string) {
 	if c == nil || (spec.Hybrid && !c.Hardware.HybridDecode) {
 		return false, "no_such_chain"
 	}
-	if runs >= m.runsOf(c) {
+	if spec.Hybrid {
+		if most, ok := m.benchHybrid(spec.Chain); ok && m.hybridOn(spec.Chain, self) >= most {
+			return false, "hybrid_measured"
+		}
+	}
+	share := 1.0
+	if m.place.MaxEncodes[c.Hardware.Name] <= 0 {
+		share = m.share() // the mode's budget of the chain (Policy.Budget)
+	}
+	if runs >= scaled(m.runsOf(c), share) {
 		return false, "conversions"
 	}
 	// A hybrid one leaves the card's decoder alone: only its memory counts.
-	if !spec.Hybrid && load+spec.Load > m.roomOf(c)+1e-9 {
+	full := load+spec.Load > m.roomOf(c)*share+1e-9
+	if c.Hardware.EncodeCost != nil && m.place.MaxEncodes[c.Hardware.Name] == 0 {
+		// A card that says what each conversion costs it (the N100) is full
+		// by those costs, as with one card (Manager.start), its own count at
+		// most: by loads, max took 9 there, every viewer then waiting
+		// (2026-12-10).
+		full = runs >= scaled(max(c.Hardware.MaxEncodes, 1), share) || cost+m.chainCost(spec) > share+costSlack
+	}
+	if !spec.Hybrid && full && !m.measuredRoom(spec, self, runs, c.Kind == "nvidia") {
+		// Beyond the detection's room, and the bench's model (CostModel)
+		// measured none either.
 		return false, "load"
 	}
 	if c.MemoryBudget > 0 && mem+spec.Memory > c.MemoryBudget {
@@ -266,7 +295,7 @@ func (m *Manager) StartFirst(ctx context.Context, sessionID id.ID, specs []Spec)
 			}
 		}
 	}
-	return -1, ErrBusy
+	return -1, m.refused(ctx, "every_chain_full", slog.Int("specs", len(specs)))
 }
 
 // Placement is the administrator's choice in force.
@@ -372,6 +401,9 @@ func (m *Manager) Chains() []ChainState {
 			st.FreeSystem = free
 		}
 		st.MaxPlaces = m.bench.MaxPlaces(c.Hardware.Name)
+		if cb, ok := benchOf(m.bench, c.Hardware.Name); ok {
+			st.Sharing, st.SharingViewers = cb.Sharing, cb.SharingViewers
+		}
 		m.usage(&st)
 		out = append(out, st)
 	}
@@ -393,7 +425,7 @@ func (m *Manager) usage(st *ChainState) {
 		name = ChainProcessor
 	}
 	for _, e := range m.sessions {
-		if !e.encode || e.chain != name || e.released || e.ended() {
+		if !e.encode || m.chainOf(e) != name || e.released || e.ended() {
 			continue
 		}
 		st.Runs++
@@ -407,11 +439,25 @@ func (m *Manager) usage(st *ChainState) {
 	if name == ChainProcessor {
 		// Hybrid conversions take the processor's share too.
 		for _, e := range m.sessions {
-			if e.hybrid && e.chain != ChainProcessor {
+			if e.hybrid && !e.released && !e.ended() && m.chainOf(e) != ChainProcessor {
 				st.Hybrid++
 			}
 		}
 	}
+}
+
+// chainOf: the chain a conversion runs on. Not placed (one card, e.chain
+// ""), the card in use, or the processor when it went there; before, the
+// administration showed 0 conversions while 8 ran (N100, 2026-12-10).
+// Called under mu.
+func (m *Manager) chainOf(e *entry) string {
+	switch {
+	case e.chain != "":
+		return e.chain
+	case e.cpu || (e.soft && !e.hybrid):
+		return ChainProcessor
+	}
+	return m.hardware.Name
 }
 
 // WakeChain wakes one chain ahead of a playback planned for it (ADR 0061

@@ -57,6 +57,8 @@ import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.ApiError
 import dev.protoflix.core.api.DeviceAccount
 import dev.protoflix.core.api.DeviceInfo
+import dev.protoflix.core.api.redeemPasswordReset
+import dev.protoflix.core.api.lookupPasswordReset
 import dev.protoflix.core.api.Unreachable
 import dev.protoflix.core.api.addressCandidates
 import dev.protoflix.core.api.firstAnswering
@@ -286,6 +288,8 @@ fun LoginScreen() {
     var challenge by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
     var backup by remember { mutableStateOf(false) }
+    // A forgotten password (ADR 0056): the code an administrator gave, then the new password.
+    var forgot by remember { mutableStateOf(false) }
     val device = DeviceInfo(name = "${Build.MANUFACTURER} ${Build.MODEL}".trim(), client = "androidtv", client_version = BuildConfig.VERSION_NAME)
 
     val submit: () -> Unit = {
@@ -339,6 +343,12 @@ fun LoginScreen() {
     val first = remember { FocusRequester() }
     val action = remember { FocusRequester() }
     when {
+        forgot && challenge == null -> ResetPane(
+            api, device,
+            onSigned = { reply -> Replies.clear(); nav.reset(); session.signedIn(reply) },
+            onSecondFactor = { c -> forgot = false; challenge = c; code = ""; backup = false; error = null },
+            onBack = { forgot = false; error = null },
+        )
         challenge != null -> {
             LaunchedEffect(challenge, backup) { runCatching { first.requestFocus() } }
             SignInFrame(stringResource(R.string.totp_title), stringResource(R.string.totp_detail)) {
@@ -372,6 +382,7 @@ fun LoginScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Button(stringResource(R.string.login_action), Modifier.focusRequester(action), kind = ButtonKind.Contrast, onClick = submit)
                     Button(stringResource(R.string.login_other)) { chosen = null; secret = ""; error = null }
+                    Button(stringResource(R.string.reset_forgot)) { forgot = true; secret = ""; error = null }
                 }
                 error?.let { Spacer(Modifier.height(24.dp)); T(errorText(it), Type.Label, Tok.Danger) }
             }
@@ -400,10 +411,105 @@ fun LoginScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Button(stringResource(if (busy) R.string.login_busy else R.string.login_action), Modifier.focusRequester(action), kind = ButtonKind.Contrast, onClick = submit)
                     Button(stringResource(R.string.pair_use_code)) { byCode = true; error = null }
+                    Button(stringResource(R.string.reset_forgot)) { forgot = true; secret = ""; error = null }
                     Button(stringResource(R.string.login_change_server)) { session.forgetServer() }
                 }
                 error?.let { Spacer(Modifier.height(24.dp)); T(errorText(it), Type.Label, Tok.Danger) }
             }
+        }
+    }
+}
+
+/**
+ * A forgotten password (ADR 0056), as the web's /mot-de-passe: who gives a code, the code (dashes, spaces and case do not
+ * matter), whose account it opens, then the new password, which signs this TV in.
+ */
+@Composable
+private fun ResetPane(
+    api: dev.protoflix.core.api.Api,
+    device: DeviceInfo,
+    onSigned: (dev.protoflix.core.api.LoginResponse) -> Unit,
+    onSecondFactor: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var info by remember { mutableStateOf<dev.protoflix.core.api.PasswordResetInfo?>(null) }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    // What went wrong: the server's refusal, or the two passwords that differ (null for the refusal).
+    var error by remember { mutableStateOf<Throwable?>(null) }
+    var mismatch by remember { mutableStateOf(false) }
+    val say: @Composable (Throwable) -> String = { e ->
+        if ((e as? ApiError)?.code == "password_reset_invalid") stringResource(R.string.reset_invalid) else errorText(e)
+    }
+    val first = remember { FocusRequester() }
+    val action = remember { FocusRequester() }
+    val found = info
+    LaunchedEffect(found == null) { runCatching { first.requestFocus() } }
+    if (found == null) {
+        val check: () -> Unit = check@{
+            if (busy || dev.protoflix.core.api.normalizeResetCode(code).length != dev.protoflix.core.api.RESET_CODE_LENGTH) return@check
+            busy = true; error = null
+            scope.launch {
+                try {
+                    info = api.lookupPasswordReset(code)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e
+                }
+                busy = false
+            }
+        }
+        SignInFrame(stringResource(R.string.reset_title), stringResource(R.string.reset_lead), width = 1100.dp) {
+            T(stringResource(R.string.reset_member), Type.Label, Tok.TextSecondary, maxLines = 3)
+            Spacer(Modifier.height(12.dp))
+            T(stringResource(R.string.reset_admin), Type.Label, Tok.TextSecondary, maxLines = 3)
+            T("sudo protoflix account reset-password …", Type.Small, Tok.TextMuted, maxLines = 1)
+            Spacer(Modifier.height(28.dp))
+            Field(code, { code = it.take(40); error = null }, stringResource(R.string.reset_code), Modifier.focusRequester(first), done = true, onDone = check, down = action)
+            Spacer(Modifier.height(28.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Button(stringResource(if (busy) R.string.login_busy else R.string.reset_check), Modifier.focusRequester(action), kind = ButtonKind.Contrast, onClick = check)
+                Button(stringResource(R.string.reset_back), onClick = onBack)
+            }
+            error?.let { Spacer(Modifier.height(24.dp)); T(say(it), Type.Label, Tok.Danger) }
+        }
+    } else {
+        val save: () -> Unit = save@{
+            if (busy || password.length < 8) return@save
+            if (password != confirm) { mismatch = true; return@save }
+            busy = true; error = null
+            scope.launch {
+                try {
+                    onSigned(api.redeemPasswordReset(code, password, device))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: ApiError) {
+                    when {
+                        e.code == "second_factor_required" && e.challenge != null -> onSecondFactor(e.challenge!!)
+                        e.code == "password_reset_invalid" -> { info = null; error = e }
+                        else -> error = e
+                    }
+                } catch (e: Exception) {
+                    error = e
+                }
+                busy = false
+            }
+        }
+        SignInFrame(stringResource(R.string.reset_for, found.display_name.ifBlank { found.email }), stringResource(R.string.reset_lead_new), width = 1100.dp) {
+            Field(password, { password = it; error = null; mismatch = false }, stringResource(R.string.reset_password), Modifier.focusRequester(first), secret = true, keyboard = KeyboardType.Password)
+            Spacer(Modifier.height(20.dp))
+            Field(confirm, { confirm = it; error = null; mismatch = false }, stringResource(R.string.reset_confirm), secret = true, keyboard = KeyboardType.Password, done = true, onDone = save, down = action)
+            Spacer(Modifier.height(28.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Button(stringResource(if (busy) R.string.login_busy else R.string.reset_save), Modifier.focusRequester(action), kind = ButtonKind.Contrast, onClick = save)
+                Button(stringResource(R.string.reset_back), onClick = onBack)
+            }
+            if (mismatch) { Spacer(Modifier.height(24.dp)); T(stringResource(R.string.reset_mismatch), Type.Label, Tok.Danger) }
+            error?.let { Spacer(Modifier.height(24.dp)); T(say(it), Type.Label, Tok.Danger) }
         }
     }
 }

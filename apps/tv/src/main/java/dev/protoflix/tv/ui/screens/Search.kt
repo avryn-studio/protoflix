@@ -1,5 +1,9 @@
 package dev.protoflix.tv.ui.screens
 
+import dev.protoflix.tv.ui.design.Choice
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.res.pluralStringResource
+import dev.protoflix.core.api.SearchResults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,15 +75,19 @@ fun SearchScreen() {
     var failed by remember { mutableStateOf<Throwable?>(null) }
     var searched by remember { mutableStateOf(false) }
     var music by remember { mutableStateOf(entry.keep<MusicSearch?>("music") { null }) }
+    var finds by remember { mutableStateOf(entry.keep("found") { SearchResults() }) }
     val recent by rememberLoad("search:recent") { session.api!!.items(sort = "added_desc", limit = 20).items.filter { it.kind == "movie" || it.kind == "series" } }
 
     LaunchedEffect(query) {
         entry.memo["query"] = query
-        if (query.length < 2) { results = emptyList(); music = null; searched = false; return@LaunchedEffect }
+        if (query.length < 2) { results = emptyList(); music = null; finds = SearchResults(); searched = false; return@LaunchedEffect }
         delay(260)
         try {
-            results = session.api!!.search(query).items.filter { it.kind == "movie" || it.kind == "series" || it.kind == "personal_video" }
+            val page = session.api!!.search(query)
+            results = page.items.filter { it.kind == "movie" || it.kind == "series" || it.kind == "personal_video" }
+            finds = page.copy(items = emptyList())
             entry.memo["results"] = results
+            entry.memo["found"] = finds
             // The music too, on a server that has some for this account; asked the same way as the rail asks.
             val api = session.api!!
             val hasMusic = runCatching { Presence.of("music") { api.albums(null, limit = 1).total > 0 } }.getOrDefault(false)
@@ -112,7 +120,7 @@ fun SearchScreen() {
             val recentGrid = rememberLazyGridState()
             when {
                 error != null -> ErrorPage(error)
-                results.isNotEmpty() || music != null -> LazyVerticalGrid(
+                results.isNotEmpty() || music != null || finds.people.isNotEmpty() || finds.sagas.isNotEmpty() || finds.genres.isNotEmpty() -> LazyVerticalGrid(
                     GridCells.Fixed(5),
                     Modifier.fadeEdges(top = 40.dp, showTop = { found.canScrollBackward }),
                     state = found,
@@ -120,6 +128,7 @@ fun SearchScreen() {
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
+                    catalogFinds(finds, onOpen = { nav.push(it) })
                     itemsIndexed(results, key = { _, it -> it.id }) { _, item ->
                         PosterCard(item, "item:${item.id}", onFocus = {}) { nav.push(Screen.Title(item.id)) }
                     }
@@ -165,6 +174,74 @@ internal fun RemoteKeyboard(query: String, onChange: (String) -> Unit) {
             WideKey(stringResource(R.string.search_delete), 186.dp, "key:del") { onChange(query.dropLast(1)) }
             WideKey(stringResource(R.string.search_clear), 112.dp, "key:clear") { onChange("") }
         }
+    }
+}
+
+/**
+ * Above the titles: the genres found (a chip each for its films and its series, as on the web), the people by name and
+ * the sagas. Each row only when something was found.
+ */
+private fun LazyGridScope.catalogFinds(found: SearchResults, onOpen: (Screen) -> Unit) {
+    if (found.genres.isNotEmpty()) {
+        item(key = "c:genres", span = { GridItemSpan(maxLineSpan) }) {
+            LazyRow(Modifier.liftFocus(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (g in found.genres) {
+                    if (g.movies > 0) item(key = "g:m:${g.name}") {
+                        Choice(false, stringResource(R.string.search_genre_movies, g.name), key = "genre:m:${g.name}") { onOpen(Screen.Browse("movie", g.name)) }
+                    }
+                    if (g.series > 0) item(key = "g:s:${g.name}") {
+                        Choice(false, stringResource(R.string.search_genre_series, g.name), key = "genre:s:${g.name}") { onOpen(Screen.Browse("series", g.name)) }
+                    }
+                }
+            }
+        }
+    }
+    if (found.people.isNotEmpty()) {
+        item(key = "c:people:title", span = { GridItemSpan(maxLineSpan) }) { MusicHeading(R.string.search_people) }
+        item(key = "c:people", span = { GridItemSpan(maxLineSpan) }) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                items(found.people, key = { it.id }) { p ->
+                    Column(Modifier.width(160.dp).liftFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier
+                                .tvPress("person:${p.id}", radius = 80.dp) { onOpen(Screen.Person(p.id, p.name)) }
+                                .size(160.dp)
+                                .clip(CircleShape)
+                                .background(Tok.Surface2),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (p.photo_url != null) Artwork(p.photo_url, p.id, ArtWidth.Large, Modifier.fillMaxSize())
+                            else Icon(Icons.User, 52.dp, Tok.TextMuted)
+                        }
+                        T(p.name, Type.Label, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+    if (found.sagas.isNotEmpty()) {
+        item(key = "c:sagas:title", span = { GridItemSpan(maxLineSpan) }) { MusicHeading(R.string.search_sagas) }
+        item(key = "c:sagas", span = { GridItemSpan(maxLineSpan) }) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                items(found.sagas, key = { it.id }) { c ->
+                    Column(Modifier.width(180.dp).liftFocus(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier
+                                .tvPress("saga:${c.id}", radius = 14.dp) { onOpen(Screen.Saga(c.id, c.name)) }
+                                .fillMaxWidth()
+                                .aspectRatio(2f / 3f)
+                                .clip(Tok.RMd)
+                                .background(Tok.Surface2),
+                        ) { Artwork(c.poster_url, c.id, ArtWidth.Large, Modifier.fillMaxSize()) }
+                        T(c.name, Type.Label, maxLines = 1)
+                        T(pluralStringResource(R.plurals.saga_count, c.item_count, c.item_count), Type.Small, Tok.TextMuted, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+    if (found.genres.isNotEmpty() || found.people.isNotEmpty() || found.sagas.isNotEmpty()) {
+        item(key = "c:titles", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.height(8.dp)) }
     }
 }
 

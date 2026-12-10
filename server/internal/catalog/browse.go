@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"protoflix/server/internal/catalog/naming"
 	"protoflix/server/internal/identity"
@@ -48,6 +49,9 @@ type Query struct {
 	Quality   string // Quality2160p, QualityHDR, "": any
 	Person    *id.ID // credited on the work
 	Saga      *id.ID // the work belongs to it
+	// Text: words of the title, original title, genres or credits, the
+	// last one as a prefix, or a fragment of a title (as GET /search).
+	Text string
 	// Origin: "" any; OriginMine, OriginShared, or a link's public id (ADR 0050).
 	Origin string
 	// Hidden: works left out, held twice (twins.go).
@@ -101,6 +105,26 @@ type ReadStore interface {
 	VisiblePerson(ctx context.Context, personID id.ID, q Query) (Person, error)
 	// SearchPeople finds people by name credited on a work within q's rights, Works counted.
 	SearchPeople(ctx context.Context, q Query, text string, limit int) ([]Person, error)
+	// SearchGenres lists the kind and genres of works within q's rights whose
+	// genres hold every word of text (the last one a prefix).
+	SearchGenres(ctx context.Context, q Query, text string) ([]GenreRow, error)
+	// AddWish keeps a wish of an account's (once).
+	AddWish(ctx context.Context, account id.ID, w Wish) error
+	// RemoveWish forgets one.
+	RemoveWish(ctx context.Context, account id.ID, provider, externalID string) error
+	// CountWishes counts an account's wishes.
+	CountWishes(ctx context.Context, account id.ID) (int, error)
+	// WishesOf lists an account's wishes, the latest first, with the work
+	// answering each within q's rights.
+	WishesOf(ctx context.Context, account id.ID, q Query) ([]Wish, error)
+	// WishedParts names the parts of a saga an account wished for.
+	WishedParts(ctx context.Context, account, collectionID id.ID) (map[string]bool, error)
+	// ChosenCards names, among items, those chosen by hand to make their card.
+	ChosenCards(ctx context.Context, items []id.ID) (map[id.ID]bool, error)
+	// ChooseCard makes item its group's card, forgetting its twins' choice.
+	ChooseCard(ctx context.Context, item id.ID, twins []id.ID) error
+	// ClearCard forgets the choice of these items.
+	ClearCard(ctx context.Context, items []id.ID) error
 	// PersonCredits lists what a person did on each work within q's rights.
 	PersonCredits(ctx context.Context, personID id.ID, q Query) ([]PersonCredit, error)
 	// SetPersonDetails keeps what the provider says of a person (nil: nothing).
@@ -187,6 +211,7 @@ type Service struct {
 	origins   func(ctx context.Context) (map[id.ID]Origin, error)
 	twinsOf   func(ctx context.Context, libs []id.ID) ([]Twin, error)
 	twinCache twinCache
+	totals    totalCache
 	music     *MusicOptions
 	store     ReadStore
 	visible   func(ctx context.Context, p identity.Principal) ([]id.ID, error)
@@ -230,6 +255,9 @@ type Page struct {
 	Total *int `json:"total,omitempty"`
 	// People: on the first page of a search, the people found by name.
 	People []PersonView `json:"people,omitempty"`
+	// Sagas and Genres: on the first page of a search, those found by name.
+	Sagas  []CollectionView `json:"sagas,omitempty"`
+	Genres []GenreHit       `json:"genres,omitempty"`
 }
 
 // Badge values: only properties proven by the analysis.
@@ -344,6 +372,10 @@ func (s *Service) scoped(ctx context.Context, p identity.Principal, q Query) (Qu
 	if q.YearMin > 0 && q.YearMax > 0 && q.YearMin > q.YearMax {
 		return q, fmt.Errorf("%w: year_min after year_max", ErrBadQuery)
 	}
+	q.Text = strings.TrimSpace(q.Text)
+	if utf8.RuneCountInString(q.Text) > 200 {
+		return q, fmt.Errorf("%w: q holds 200 characters at most", ErrBadQuery)
+	}
 	q.Libraries, q.AgeLimit = libs, AgeLimitValue(string(p.Policy.AgeLimit))
 	return q, nil
 }
@@ -398,7 +430,7 @@ func (s *Service) List(ctx context.Context, p identity.Principal, q Query) (Page
 		page.NextCursor = &next
 	}
 	if first {
-		total, err := s.store.CountTop(ctx, q)
+		total, err := s.total(ctx, q)
 		if err != nil {
 			return Page{}, err
 		}
@@ -673,7 +705,10 @@ func (v *version) rank() int {
 		return 0
 	}
 	r := resolutionClass(v.video.Width, v.video.Height) * 10
-	if v.video.HDR != "" && v.video.HDR != ma.SDR {
+	switch {
+	case v.video.HDR == ma.DolbyVision: // V2: Dolby Vision before HDR10, at a same resolution
+		r += 6
+	case v.video.HDR != "" && v.video.HDR != ma.SDR:
 		r += 5
 	}
 	return r
@@ -744,4 +779,37 @@ func (v *version) badges() []string {
 		out = append(out, BadgeSurround51)
 	}
 	return out
+}
+
+// Place says where a playable item sits, for what p sees: its title (the series of an episode), and an
+// episode's season and number. Synced playback (ADR 0064) names the room's media with it.
+type Place struct {
+	Kind            Kind
+	Title           string
+	RootID          id.ID
+	Season, Episode int
+}
+
+// PlaceOf finds itemID's place; ErrNotFound when p does not see it, or nothing of it is left on disk.
+func (s *Service) PlaceOf(ctx context.Context, p identity.Principal, itemID id.ID) (Place, error) {
+	d, err := s.Get(ctx, p, itemID) // the same checks as the title page: visibility, age, files present
+	if err != nil {
+		return Place{}, err
+	}
+	it, _, err := s.visibleRoot(ctx, p, itemID)
+	if err != nil {
+		return Place{}, err
+	}
+	pl := Place{Kind: it.Kind, Title: d.Title, RootID: it.RootID}
+	if it.Kind == Episode {
+		if it.Index != nil {
+			pl.Episode = *it.Index
+		}
+		if it.ParentID != nil {
+			if season, err := s.store.Item(ctx, *it.ParentID); err == nil && season.Index != nil {
+				pl.Season = *season.Index
+			}
+		}
+	}
+	return pl, nil
 }

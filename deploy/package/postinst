@@ -8,13 +8,33 @@ getent passwd protoflix >/dev/null || adduser --system --quiet --ingroup protofl
 for g in video render; do
 	getent group "$g" >/dev/null && adduser --quiet protoflix "$g" >/dev/null || true
 done
-chown root:protoflix /etc/protoflix/protoflix.env
-chmod 640 /etc/protoflix/protoflix.env
+for f in protoflix.env worker.env; do
+	[ -f "/etc/protoflix/$f" ] || continue
+	chown root:protoflix "/etc/protoflix/$f"
+	chmod 640 "/etc/protoflix/$f"
+done
+
+# A machine that only works for another server (ADR 0020): its worker is
+# enabled and the server is not. An update leaves the server off there.
+WORKER_ONLY=
+if [ -d /run/systemd/system ] && systemctl is-enabled --quiet protoflix-worker.service 2>/dev/null &&
+	! systemctl is-enabled --quiet protoflix.service 2>/dev/null; then
+	WORKER_ONLY=1
+fi
 
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload
-	systemctl enable protoflix.service >/dev/null 2>&1 || true
+	[ -n "$WORKER_ONLY" ] || systemctl enable protoflix.service >/dev/null 2>&1 || true
 	systemctl enable --now protoflix-update.path >/dev/null 2>&1 || true
+	# At boot, finishes an update cut short (audit V1, 8.1). Not started here:
+	# this very installation may be what it would finish.
+	systemctl enable protoflix-update-recover.service >/dev/null 2>&1 || true
+	if systemctl is-enabled --quiet protoflix-worker.service 2>/dev/null; then
+		systemctl restart protoflix-worker.service || echo "Le worker n'a pas démarré : journalctl -u protoflix-worker -n 50" >&2
+	fi
+	if [ -n "$WORKER_ONLY" ]; then
+		exit 0
+	fi
 	START=$(date "+%Y-%m-%d %H:%M:%S")
 	systemctl restart protoflix.service || {
 		echo "ProtoFlix n'a pas démarré : journalctl -u protoflix -n 50" >&2

@@ -105,9 +105,10 @@ func (s *Service) Reach(ctx context.Context, origin string) Reach {
 
 // answersHere: this server's hello comes back from the address.
 func (s *Service) answersHere(ctx context.Context, addr string) bool {
-	cctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	cctx, cancel := context.WithTimeout(withPin(ctx, s.pub, nil), 4*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(cctx, http.MethodGet, addr+"/api/v1/federation/peer/hello", nil)
+	tctx, u := target(cctx, addr)
+	req, err := http.NewRequestWithContext(tctx, http.MethodGet, u+"/api/v1/federation/peer/hello", nil)
 	if err != nil {
 		return false
 	}

@@ -1,0 +1,28 @@
+/* The music search: a song of the library is a button, an artist a link. */
+.song {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.song:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.song:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--r-sm);
+}
+
+.chipLink {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

@@ -45,6 +45,24 @@ An unknown field gets the module refused: the server never ignores a capability 
 | `program` | A file name in `bin/`, without a path |
 | `settings[].type` | `bool`, `int`, `text`, `choice`, `secret` |
 | `surfaces` | Optional: its places in the clients, see "Surfaces" |
+| `text` | Optional: its words in other languages, see "Languages" |
+
+### Languages
+
+French is the manifest's reference language. `text` gives the same words in other languages, by a two- or three-letter code (`en`); the administrator reads them when their account is in that language. Whatever is left out stays in French.
+
+```json
+"text": {
+  "en": {
+    "name": "Example",
+    "description": "What it does, for the administrator.",
+    "settings": { "api_key": { "label": "API key", "help": "…", "choices": { "valeur": "Label" } } },
+    "network": { "api.example.org": { "why": "its API" }, "network_public": { "why": "…" } }
+  }
+}
+```
+
+Every word belongs to something declared: a setting by its key, a choice by its value, a host as written in `network_hosts`, or `network_raw`, `network_configured`, `network_public`. The length limits are those of the French. Host names and the data folder stay the server's, which says them in English itself.
 
 ## Capabilities
 
@@ -52,7 +70,7 @@ They are shown to the administrator before activation, and checked by the server
 
 | Capability | Effect |
 | --- | --- |
-| `network_hosts` | `net.fetch` to these exact names, over HTTPS, private addresses refused, redirects checked |
+| `network_hosts` | `net.fetch` to these exact names, over HTTPS, private addresses refused, redirects checked. A host `*.example.com` covers any name under `example.com` (not `example.com` itself): the domain must belong to someone, never a public suffix (`*.com`, `*.co.uk`, `*.github.io` are refused), and a name passes under it only in lower-case ASCII, without a final dot (ADR 0024, "Suffixes d'hôtes") |
 | `network_configured` | `net.fetch` only to the addresses in a setting, separated by spaces, over HTTP or HTTPS, local network included. This setting is a mandatory text, with no default value: the administrator is the one who chooses |
 | `network_raw` | Direct Internet sockets. Nothing is checked any more, local network and server included, and the interface says so |
 
@@ -119,7 +137,9 @@ The engine of a described module (see "Described modules") does not know the mod
 
 Response: `{ "status": 200, "headers": { }, "body": "base64" }`.
 
-Body of 1 MiB at most when sending, 8 MiB at most when receiving, 30 s at most, port 443 only (except for an address from `network_configured`, on its port), 4 calls in progress at most (`busy` beyond that). Methods: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`. `Host`, `Content-Length`, `Connection` and proxy headers are refused. The server sets the `User-Agent`.
+Body of 1 MiB at most when sending, 8 MiB at most when receiving, 30 s at most, port 443 only (except for an address from `network_configured`, on its port), 4 calls in progress at most (`busy` beyond that). Methods: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`. `Host`, `Content-Length`, `Connection` and proxy headers are refused. The server keeps the module's `User-Agent`, and sets `ProtoFlix-module/<id>` when it gives none. The response body comes as raw bytes if the module reads them (`binary`).
+
+In Go, `protocol.FetchTransport` makes `net.fetch` the transport of an `http.Client`: `client := &http.Client{Transport: t}`, then `t.Use(peer)` once `protocol.Serve` has returned. Requests made before wait.
 
 ### `log.write`
 

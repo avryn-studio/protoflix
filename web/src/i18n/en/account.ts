@@ -57,6 +57,8 @@ const account: typeof fr = {
     pick: 'Add a language…',
     voice: 'Clearer dialogue',
     voiceHint: 'When the server folds 5.1 or 7.1 sound down to stereo, dialogue comes out 3 dB louder than the rest. No effect on sound sent as it is to an amplifier or a soundbar.',
+    styled: 'Styled subtitles',
+    styledHint: 'Subtitles that come with their own fonts, often in anime, are drawn into the picture: translated signs, karaoke and placement kept. Off, they show as plain text at the bottom and the video is left as it is.',
   },
   prefs: {
     audio: { original: 'Original version', fr: 'French', en: 'English' },
@@ -155,6 +157,23 @@ const account: typeof fr = {
     fileHeader: 'ProtoFlix: recovery codes for two-step sign-in. Each works once.',
     noted: 'I’ve stored them somewhere safe',
   },
+  dataExport: {
+    title: 'Your data',
+    hint: 'A ZIP archive of what the server keeps on your account (profile, history, lists, settings) and of the files in your private space. It is kept 7 days; a new request replaces the previous one.',
+    ask: 'Download my data',
+    again: 'Prepare a new archive',
+    askPassword: 'Your password, to prepare the archive.',
+    prepare: 'Prepare the archive',
+    checking: 'Checking…',
+    passwordWrong: 'Wrong password.',
+    busy: 'An archive is already being prepared.',
+    preparing: 'Preparing the archive… You can leave this page: it will be ready when you come back.',
+    ready: (size: string) => `Archive ready · ${size}`,
+    expires: (when: string) => `Available until ${when}`,
+    download: 'Download',
+    failed: 'The archive could not be prepared. Try again; if it happens again, tell the administrator.',
+    failedRoom: 'The archive could not be prepared: the server is short of space. Tell the administrator.',
+  },
   quickCode: {
     notAllowed: 'Not allowed',
     newCode: 'New 4-digit code',
@@ -201,6 +220,14 @@ const account: typeof fr = {
     demoClearQuestion: 'Clear everything? Resume points will be lost.',
     demoEmptyText: 'What you watch will show up here, with where you stopped.',
   },
+  wishes: {
+    title: 'My wishes',
+    sub: 'Films of a collection you don’t have yet. Those arrived since lead to their page.',
+    arrived: 'Arrived',
+    waiting: 'Not here yet',
+    remove: (title: string) => `Remove “${title}” from my wishes`,
+    removed: (title: string) => `“${title}” removed from your wishes`,
+  },
   list: {
     title: 'My list',
     count: (n: number) => `${count('en', n, 'title', 'titles')} to watch`,
@@ -242,6 +269,7 @@ const account: typeof fr = {
       switch: 'Meet through protoflix.club',
       privacy: 'Sends meeting tokens every 25 seconds, which say neither who this server is nor whom it is linked to.',
       seen: (address: string) => `protoflix.club sees this server at ${address}.`,
+      and: ' and ',
     },
     allowed: {
       title: 'Who can make links',
@@ -254,6 +282,15 @@ const account: typeof fr = {
     also: {
       here: 'Also on this server',
       shared: (peer: string, level: string) => (level ? `Also shared by ${peer} (${level.toLowerCase()})` : `Also shared by ${peer}`),
+      card: {
+        shownAuto: 'This copy shows in the lists (best picture)',
+        shownChosen: 'This copy shows in the lists (chosen by hand)',
+        hidden: 'The lists show the other copy',
+        choose: 'Show this one',
+        auto: 'Back to the automatic choice',
+        chosenDone: 'The lists now show this copy',
+        autoDone: 'The lists show the best picture again',
+      },
     },
     route: {
       direct: (address: string, when: string) => `Reached at ${address} ${when}`,
@@ -261,6 +298,7 @@ const account: typeof fr = {
       punched: (when: string) => `Reached ${when}, through both your boxes, by the meeting point`,
       back: 'Your server keeps a connection open at theirs',
       down: (when: string) => `Not answering since ${when}: it may be off, or its address changed.`,
+      dead: (when: string) => `No word from this server since ${when}, either way. It may be off, or its address changed: ask the person, or undo the link.`,
     },
     browse: {
       origin: 'Where titles come from',
@@ -390,6 +428,7 @@ const account: typeof fr = {
       unreachable: 'The other server does not answer. If it cannot be reached from outside, turn it round: create an invitation here and send it; their server will connect to yours.',
       localOnly: 'The other server can only be reached at home. Turn it round: create an invitation here and send it; accepting it, their server will connect to yours and the link will work both ways. If yours cannot be reached either, turn on “Meeting point protoflix.club” on both sides, further down this page.',
       punchFailed: 'The two servers found each other through protoflix.club, but their boxes did not let the connection through (some change ports for every destination, as some mobile operators do). A shared VPN, such as Tailscale, will work.',
+      outdated: 'The other server is out of date: since version 1.2, an invitation no longer sends its secret. Have the server that is behind updated, then make a new invitation.',
       meetOff: 'No address of the other server answers. Turn on “Meeting point protoflix.club” on this server and on theirs, then try again.',
       used: 'This code has expired, was withdrawn or has already served.',
       bad: 'This is not a ProtoFlix invitation code.',

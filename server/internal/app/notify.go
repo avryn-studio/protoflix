@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"protoflix/server/internal/installkey"
 
 	"protoflix/server/internal/events"
 	"protoflix/server/internal/guardian"
@@ -34,6 +35,9 @@ func newNotify(cfg config.Config, db *sqlitedb.DB, bus *events.Bus, guard *guard
 		}
 		o.Targets = nstore.NewTargets(db, box)
 		o.Pusher = notify.NewPusher(cfg.PushRelay, install, o.Targets, log)
+		if acts, err := installkey.LoadHistory(cfg.DataDir); err == nil {
+			o.Pusher.SetSuccession(installkey.Header(acts))
+		}
 		log.Info("push through the relay", slog.String("relay", cfg.PushRelay))
 	}
 	if guard != nil {

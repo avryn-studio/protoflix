@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/id"
 )
 
@@ -29,6 +30,9 @@ type Twin struct {
 	// (resolution, then HDR), plus one; 0 for nothing to play. It chooses
 	// the copy shown.
 	Picture int
+	// Chosen: this server's own work an administrator chose to make the
+	// card, over the best picture (V2).
+	Chosen bool
 }
 
 // Also is another place a work is found: its id here, and where it comes from
@@ -45,6 +49,8 @@ func (s *Service) SetTwins(f func(ctx context.Context, libs []id.ID) ([]Twin, er
 type twinSet struct {
 	hidden map[id.ID]bool
 	others map[id.ID][]Twin
+	// chosen: the works chosen by hand among those held twice.
+	chosen map[id.ID]bool
 }
 
 type twinCache struct {
@@ -176,6 +182,10 @@ func (s *Service) withPicture(ctx context.Context, all []Twin) []Twin {
 	if err != nil {
 		return all
 	}
+	chosen, err := s.store.ChosenCards(ctx, roots)
+	if err != nil {
+		return all
+	}
 	byRoot := map[id.ID][]FileInfo{}
 	for _, f := range files {
 		if availability([]FileInfo{f}) == AvailAvailable {
@@ -184,9 +194,13 @@ func (s *Service) withPicture(ctx context.Context, all []Twin) []Twin {
 	}
 	out := slices.Clone(all)
 	for i := range out {
+		if out[i].Level != "" {
+			continue
+		}
 		if vs := versions(byRoot[out[i].ItemID]); len(vs) > 0 {
 			out[i].Picture = vs[0].rank() + 1
 		}
+		out[i].Chosen = chosen[out[i].ItemID]
 	}
 	return out
 }
@@ -249,7 +263,7 @@ func groupTwins(all []Twin) twinSet {
 		r := find(item)
 		groups[r] = append(groups[r], t)
 	}
-	set := twinSet{hidden: map[id.ID]bool{}, others: map[id.ID][]Twin{}}
+	set := twinSet{hidden: map[id.ID]bool{}, others: map[id.ID][]Twin{}, chosen: map[id.ID]bool{}}
 	for _, g := range groups {
 		if len(g) < 2 {
 			continue
@@ -261,6 +275,9 @@ func groupTwins(all []Twin) twinSet {
 			}
 		}
 		for _, t := range g {
+			if t.Chosen {
+				set.chosen[t.ItemID] = true
+			}
 			if t.ItemID != top.ItemID && top.Episodes >= t.Episodes {
 				set.hidden[t.ItemID] = true
 			}
@@ -275,8 +292,9 @@ func groupTwins(all []Twin) twinSet {
 }
 
 // betterTwin says whether a is shown rather than b: this server's own first,
-// with the most episodes, then the best picture; a received one, the one that
-// allows the most; then the oldest (ids are made in time order).
+// with the most episodes, then the one chosen by hand, then the best picture
+// (Dolby Vision before HDR10); a received one, the one that allows the most;
+// then the oldest (ids are made in time order).
 func betterTwin(a, b Twin) bool {
 	if r, br := twinRank(a), twinRank(b); r != br {
 		return r < br
@@ -284,6 +302,9 @@ func betterTwin(a, b Twin) bool {
 	if a.Level == "" {
 		if a.Episodes != b.Episodes {
 			return a.Episodes > b.Episodes
+		}
+		if a.Chosen != b.Chosen {
+			return a.Chosen
 		}
 		if a.Picture != b.Picture {
 			return a.Picture > b.Picture
@@ -335,4 +356,70 @@ func (s *Service) alsoOf(ctx context.Context, visible []id.ID, itemID id.ID) []A
 		return strings.Compare(a.ID, b.ID)
 	})
 	return out
+}
+
+// CardChoice says, on the page of a work this server holds twice, whether
+// it makes the card in the lists and whether that was chosen by hand (V2).
+type CardChoice struct {
+	Shown  bool `json:"shown"`
+	Chosen bool `json:"chosen"`
+}
+
+// ownTwins are the other works of this server's own held with itemID.
+func (s *Service) ownTwins(set twinSet, itemID id.ID) []id.ID {
+	var out []id.ID
+	for _, o := range set.others[itemID] {
+		if o.Level == "" {
+			out = append(out, o.ItemID)
+		}
+	}
+	return out
+}
+
+// cardOf is CardChoice for an administrator; nil for a work held once.
+func (s *Service) cardOf(ctx context.Context, libs []id.ID, itemID id.ID) *CardChoice {
+	set := s.twins(ctx, libs)
+	if len(s.ownTwins(set, itemID)) == 0 {
+		return nil
+	}
+	return &CardChoice{Shown: !set.hidden[itemID], Chosen: set.chosen[itemID]}
+}
+
+// ChooseCard makes a work held twice the one its card shows (admin);
+// auto true goes back to the automatic choice for its copies.
+func (s *Service) ChooseCard(ctx context.Context, p identity.Principal, itemID id.ID, auto bool) error {
+	if !p.IsAdmin() {
+		return errForbidden
+	}
+	if _, err := s.adminItem(ctx, p, itemID); err != nil {
+		return err
+	}
+	libs, err := s.visible(ctx, p)
+	if err != nil {
+		return err
+	}
+	twins := s.ownTwins(s.twins(ctx, libs), itemID)
+	if len(twins) == 0 {
+		return ErrNotTwin
+	}
+	if auto {
+		err = s.store.ClearCard(ctx, append(twins, itemID))
+	} else {
+		err = s.store.ChooseCard(ctx, itemID, twins)
+	}
+	if err != nil {
+		return err
+	}
+	s.dropTwins()
+	return nil
+}
+
+// ErrNotTwin refuses a choice for a work held once.
+var ErrNotTwin = &Error{"validation_failed", 422, "this work is held once: there is no copy to choose"}
+
+// dropTwins forgets the sets at once: the next list waits for the new one.
+func (s *Service) dropTwins() {
+	s.twinCache.mu.Lock()
+	s.twinCache.m = nil
+	s.twinCache.mu.Unlock()
 }

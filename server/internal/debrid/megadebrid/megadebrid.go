@@ -183,8 +183,9 @@ func (c *Client) Unlock(ctx context.Context, token, link string) (string, error)
 var _ debrid.HosterLister = (*Client)(nil)
 
 // Hosters lists the file hosts Mega-Debrid unlocks (getHostersList, no
-// account needed), with their domains. Streaming sites are left out: the
-// route they would take is the hosters'.
+// account needed), with their domains and state. Streaming sites are left
+// out: the route they would take is the hosters'. A state other than "up"
+// (none: an older answer) is a host Mega-Debrid does not serve now.
 func (c *Client) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 	status, body, err := c.call(ctx, c.url("getHostersList", nil), nil)
 	if err != nil {
@@ -193,8 +194,10 @@ func (c *Client) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 	var out struct {
 		Hosters []struct {
 			Name    string   `json:"name"`
+			Label   string   `json:"url"` // despite its key, the name shown ("1Fichier")
 			Type    string   `json:"type"`
 			Domains []string `json:"domains"`
+			Status  string   `json:"status"`
 		} `json:"hosters"`
 	}
 	if err := c.decode(status, body, &out); err != nil {
@@ -205,7 +208,12 @@ func (c *Client) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 		if h.Type != "" && h.Type != "hoster" {
 			continue
 		}
-		hs = append(hs, debrid.Hoster{Name: h.Name, Domains: h.Domains})
+		st := strings.ToLower(strings.TrimSpace(h.Status))
+		name := strings.TrimSpace(h.Label)
+		if name == "" || strings.Contains(name, "://") {
+			name = h.Name
+		}
+		hs = append(hs, debrid.Hoster{Name: name, Domains: h.Domains, Down: st != "" && st != "up"})
 	}
 	return hs, nil
 }

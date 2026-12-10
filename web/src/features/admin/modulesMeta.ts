@@ -1,7 +1,8 @@
-import { ArrowDownToLine, Cpu, Database, Globe, HardDrive, HeartHandshake, Music, Package, Plug, Radio, Router, Stethoscope, Zap } from 'lucide-react'
+import { ArrowDownToLine, Cpu, Database, Globe, HardDrive, HeartHandshake, Music, Package, Plug, Radio, Router, Stethoscope, Users, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { t } from '../../i18n'
+import { hostLabel } from './offerWords'
 import type { Module, ModuleCategory, ModuleState } from '../../lib/catalog'
 
 export const categoryLabel = (c: ModuleCategory): { title: string; hint: string } => t.server.modules.categories[c]
@@ -14,6 +15,7 @@ const look: Record<string, { icon: LucideIcon; hue: string }> = {
   'livetv.iptv': { icon: Radio, hue: 'var(--hue-iptv)' },
   music: { icon: Music, hue: 'var(--hue-music)' },
   'playback.doctor': { icon: Stethoscope, hue: 'var(--hue-system)' },
+  'playback.together': { icon: Users, hue: 'var(--hue-personal)' },
   welcome: { icon: HeartHandshake, hue: 'var(--hue-personal)' },
 }
 
@@ -40,7 +42,7 @@ export function capabilityRows(m: Pick<Module, 'capabilities'>) {
   const c = m.capabilities ?? {}
   const tc = t.server.modules.capabilities
   return [
-    ...(c.network ?? []).map((n) => ({ icon: Globe, text: tc.contacts(n.host), why: n.why })),
+    ...(c.network ?? []).map((n) => ({ icon: Globe, text: tc.contacts(hostLabel(n.host)), why: n.why })),
     ...(c.listens ?? []).map((l) => ({ icon: Plug, text: tc.opens(l.port), why: l.why })),
     ...(c.processes ?? []).map((p) => ({ icon: Cpu, text: tc.runs(p), why: '' })),
     ...(c.storage ?? []).map((s) => ({ icon: HardDrive, text: tc.writes(s), why: '' })),
@@ -82,6 +84,7 @@ const nextTo: Record<string, string> = {
   'debrid.megadebrid': '/telechargements',
   'livetv.freebox': '/tv',
   'playback.doctor': '/admin/sessions',
+  'playback.together': '/ensemble',
   welcome: '/admin/utilisateurs',
 }
 

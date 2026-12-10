@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { browseQuery, browseResource, facetsResource, searchPage, searchResource } from '../../api/resources/catalog'
-import type { PersonHit } from '../../api/resources/catalog'
+import type { Collection, GenreHit, PersonHit } from '../../api/resources/catalog'
 import { Photo } from '../../components/Photo'
-import { initials } from '../credits/paths'
+import { initials, sagaPath } from '../credits/paths'
 import { Sentinel } from '../../components/Sentinel'
 import { errorText } from '../../api/errors'
 import { put, useResourceIf } from '../../api/store'
@@ -119,8 +119,8 @@ function ServerResults({ q, kind, setKind }: ResultsProps) {
     setMore('busy')
     try {
       const next = await searchPage(q, page.next_cursor)
-      // The people come with the first page only: kept as they were.
-      put(searchResource, [q], { items: [...page.items, ...next.items], next_cursor: next.next_cursor, people: page.people })
+      // The people, sagas and genres come with the first page only: kept as they were.
+      put(searchResource, [q], { ...page, items: [...page.items, ...next.items], next_cursor: next.next_cursor })
       setMore('idle')
     } catch (e) {
       setMore(errorText(e, 'general'))
@@ -138,6 +138,8 @@ function ServerResults({ q, kind, setKind }: ResultsProps) {
       setKind={setKind}
       results={results}
       people={page?.people ?? []}
+      sagas={page?.sagas ?? []}
+      genres={page?.genres ?? []}
       partial={!!page?.next_cursor}
       footer={
         page?.next_cursor && (
@@ -166,7 +168,17 @@ function DemoResults({ q, kind, setKind }: ResultsProps) {
   return <Results q={q} kind={kind} setKind={setKind} results={results} partial={false} />
 }
 
-function Results({ q, kind, setKind, results, people = [], partial, footer }: ResultsProps & { results: Result[]; people?: PersonHit[]; partial: boolean; footer?: ReactNode }) {
+function Results({
+  q,
+  kind,
+  setKind,
+  results,
+  people = [],
+  sagas = [],
+  genres = [],
+  partial,
+  footer,
+}: ResultsProps & { results: Result[]; people?: PersonHit[]; sagas?: Collection[]; genres?: GenreHit[]; partial: boolean; footer?: ReactNode }) {
   const counts = { movie: 0, series: 0, personal_video: 0 }
   for (const r of results) counts[r.kind]++
   // The kinds filter only when it narrows something: two kinds or more among the results.
@@ -174,7 +186,7 @@ function Results({ q, kind, setKind, results, people = [], partial, footer }: Re
   const shown = kind === 'all' ? results : results.filter((r) => r.kind === kind)
   const n = results.length
 
-  if (n === 0 && people.length === 0) {
+  if (n === 0 && people.length === 0 && sagas.length === 0 && genres.length === 0) {
     return (
       <EmptyState
         icon={SearchX}
@@ -191,6 +203,8 @@ function Results({ q, kind, setKind, results, people = [], partial, footer }: Re
   return (
     <>
       {people.length > 0 && <People people={people} />}
+      {sagas.length > 0 && <Sagas sagas={sagas} />}
+      {genres.length > 0 && <Genres genres={genres} />}
       {n > 0 && (
         <div className={styles.bar}>
           <p className={styles.count} aria-live="polite">
@@ -292,6 +306,67 @@ function Idle() {
         </section>
       )}
     </>
+  )
+}
+
+/** The sagas a search found by name: their poster and name, a door to their page. */
+function Sagas({ sagas }: { sagas: Collection[] }) {
+  const ts = t.catalog.searchPage
+  return (
+    <section className={styles.people} aria-labelledby="search-sagas">
+      <h2 id="search-sagas" className={styles.peopleTitle}>
+        {ts.sagas}
+      </h2>
+      <ul className={styles.peopleList}>
+        {sagas.map((s, i) => (
+          <li key={s.id} style={{ '--i': i } as CSSProperties}>
+            <Link to={sagaPath(s.id)} viewTransition className={styles.person}>
+              <span className={styles.face}>
+                <Photo name={s.poster_url ?? undefined} kind="poster" sizes="96px" fallback={artFor(s.id)} tint={tintFor(s.id)} absent="veil" className={styles.faceImg} />
+                {!s.poster_url && (
+                  <span className={styles.faceInitials} aria-hidden="true">
+                    {initials(s.name)}
+                  </span>
+                )}
+              </span>
+              <span className={styles.personName}>{s.name}</span>
+              {s.item_count ? <span className={styles.personWorks}>{ts.personWorks(s.item_count)}</span> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** The genres a search found by name: a door to the films or series of each. */
+function Genres({ genres }: { genres: GenreHit[] }) {
+  const ts = t.catalog.searchPage
+  const links = genres.flatMap((g) => {
+    const both = g.movies > 0 && g.series > 0
+    return [
+      ...(g.movies > 0 ? [{ key: `${g.name}|movie`, name: both ? ts.genreOfKind(g.name, 'movie') : g.name, count: g.movies, to: `/films?genre=${encodeURIComponent(g.name)}` }] : []),
+      ...(g.series > 0 ? [{ key: `${g.name}|series`, name: both ? ts.genreOfKind(g.name, 'series') : g.name, count: g.series, to: `/series?genre=${encodeURIComponent(g.name)}` }] : []),
+    ]
+  })
+  return (
+    <section className={styles.block} aria-labelledby="search-found-genres">
+      <h2 id="search-found-genres" className={styles.peopleTitle}>
+        {ts.genresFound}
+      </h2>
+      <ul className={styles.genres}>
+        {links.map((g) => (
+          <li key={g.key}>
+            <Link to={g.to} viewTransition className={styles.genre} aria-label={ts.genre(g.name, g.count)}>
+              {g.name}
+              <span className={`${styles.genreCount} tabular`} aria-hidden="true">
+                {g.count}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

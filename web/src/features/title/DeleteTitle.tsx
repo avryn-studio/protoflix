@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { catalogResource } from '../../api/resources/catalog'
+import { browseResource } from '../../api/resources/catalog'
 import { errorText } from '../../api/errors'
 import { invalidate } from '../../api/store'
 import { Button } from '../../design/primitives/Button'
@@ -26,7 +26,7 @@ export function DeleteTitle({ id, name, onClose }: { id: string; name: string; o
     try {
       await api(`/api/v1/admin/items/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'X-Confirm-Delete': 'item' } }) // i18n-ignore: confirmation word
       invalidate(titleResource)
-      invalidate(catalogResource)
+      invalidate(browseResource)
       toast(t.title.remove.removed(name))
       navigate('/films', { replace: true })
     } catch (e) {

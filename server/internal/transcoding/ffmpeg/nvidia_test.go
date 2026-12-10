@@ -49,6 +49,29 @@ func TestNvidiaArgsKeepThePictureOnTheCardWhenTheyCan(t *testing.T) {
 	if strings.Contains(p, "hwaccel_output_format") || strings.Contains(a, "scale_cuda") || !strings.Contains(a, "overlay") {
 		t.Errorf("subtitles:\n%s\n%s", p, a)
 	}
+	// Drawn by the card where it can: the picture stays there, the subtitle
+	// is sent to it.
+	p, a = args(transcoding.VideoEncode{HWDecode: true, BurnSubtitle: &sub, CardOverlay: true})
+	if !strings.Contains(p, "-init_hw_device cuda=cu -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda") ||
+		!strings.Contains(a, "[0:0]scale_cuda=1920:1080:format=yuv420p:interp_algo=lanczos[base];[0:3]scale=") ||
+		!strings.Contains(a, "format=yuva420p,hwupload[sub];[base][sub]overlay_cuda=") || !strings.Contains(a, "-c:v h264_nvenc") {
+		t.Errorf("subtitles on the card:\n%s\n%s", p, a)
+	}
+	// Not with the HDR kept (10 bits), nor deinterlaced: in memory as before.
+	for _, e := range []transcoding.VideoEncode{
+		{HWDecode: true, BurnSubtitle: &sub, CardOverlay: true, HEVC: true, KeepHDR: true},
+		{HWDecode: true, BurnSubtitle: &sub, CardOverlay: true, Deinterlace: true},
+	} {
+		if p, a = args(e); strings.Contains(a, "overlay_cuda") || strings.Contains(p, "hwaccel_output_format") {
+			t.Errorf("%+v:\n%s\n%s", e, p, a)
+		}
+	}
+	// Tones on the card, then the subtitle.
+	p, a = args(transcoding.VideoEncode{HWDecode: true, BurnSubtitle: &sub, CardOverlay: true, ToneMap: true, SoftToneMap: true,
+		ToneFilter: true, CardTones: true})
+	if !strings.Contains(a, "tonemap_protoflix_cuda") || !strings.Contains(a, "overlay_cuda") || strings.Contains(a, "hwdownload") || !strings.Contains(a, "scale_cuda=format=yuv420p[base]") {
+		t.Errorf("tones and subtitles on the card:\n%s\n%s", p, a)
+	}
 }
 
 // Only runs with a card: docker run --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all.
@@ -131,6 +154,27 @@ func TestNvidiaCardTones(t *testing.T) {
 	if _, a = args(transcoding.VideoEncode{CardTones: true, ToneHLG: true}); !strings.Contains(a, "tonemap_protoflix_cuda=trc=hlg") {
 		t.Errorf("HLG:\n%s", a)
 	}
+	// HEVC Main 10 SDR (Q-10): the tones in 10 bits, for a client that plays
+	// it, where the filter can; else Main in 8 bits as before.
+	if _, a = args(transcoding.VideoEncode{CardTones: true, CardTonesP010: true, HEVC: true, SDR10: true, ToneDynamic: true, TonePeakNits: 1000}); !strings.Contains(a,
+		"tonemap_protoflix_cuda=peak=1000:dynamic=1:p010=1 -c:v hevc_nvenc -profile:v main10") {
+		t.Errorf("SDR10:\n%s", a)
+	}
+	if _, a = args(transcoding.VideoEncode{CardTones: true, CardTonesP010: true, HEVC: true, SDR10: true, ToneHLG: true}); !strings.Contains(a,
+		"tonemap_protoflix_cuda=trc=hlg:p010=1 -c:v hevc_nvenc -profile:v main10") {
+		t.Errorf("SDR10 HLG:\n%s", a)
+	}
+	sub10 := 2
+	for name, e := range map[string]transcoding.VideoEncode{
+		"no p010":  {CardTones: true, HEVC: true, SDR10: true},
+		"client":   {CardTones: true, CardTonesP010: true, HEVC: true},
+		"h264":     {CardTones: true, CardTonesP010: true, SDR10: true},
+		"subtitle": {CardTones: true, CardTonesP010: true, HEVC: true, SDR10: true, BurnSubtitle: &sub10},
+	} {
+		if _, a := args(e); strings.Contains(a, "p010=1") || strings.Contains(a, "main10") {
+			t.Errorf("%s: 10 bits where it should not:\n%s", name, a)
+		}
+	}
 	if _, a = args(transcoding.VideoEncode{CardTones: true, CardTonesDoVi: true, ToneDoVi: true, ToneDynamic: true}); !strings.Contains(a, "tonemap_protoflix_cuda=trc=dovi:dynamic=1 -c:v h264_nvenc") ||
 		strings.Contains(a, "hwdownload") {
 		t.Errorf("Dolby Vision 5 on the card:\n%s", a)
@@ -210,6 +254,26 @@ func TestNvidiaDecodePlacesFor(t *testing.T) {
 	}{{6.1, 8, 6}, {6.1, 6, 0}, {8.6, 8, 0}, {0, 8, 0}} {
 		if got := nvidiaDecodePlacesFor(c.cc, c.encodes); got != c.want {
 			t.Errorf("compute %v, %d places: %d, want %d", c.cc, c.encodes, got, c.want)
+		}
+	}
+}
+
+// A driver older than 570 refuses the encoders of the 13.0 API: the server
+// takes those built on the 11.1 one (patch 0100), with the same settings.
+func TestNvidiaCodecOnTheOldAPI(t *testing.T) {
+	for _, c := range []struct {
+		e        transcoding.VideoEncode
+		now, old string
+	}{
+		{transcoding.VideoEncode{Bitrate: 4e6}, "-c:v h264_nvenc ", "-c:v h264_nvenc11 "},
+		{transcoding.VideoEncode{Bitrate: 4e6, HEVC: true}, "-c:v hevc_nvenc ", "-c:v hevc_nvenc11 "},
+		{transcoding.VideoEncode{Bitrate: 4e6, KeepHDR: true}, "-c:v hevc_nvenc ", "-c:v hevc_nvenc11 "},
+	} {
+		now := strings.Join(nvidiaCodec(c.e), " ") + " "
+		c.e.NVENC11 = true
+		old := strings.Join(nvidiaCodec(c.e), " ") + " "
+		if !strings.Contains(now, c.now) || !strings.Contains(old, c.old) || strings.Replace(old, c.old, c.now, 1) != now {
+			t.Errorf("%+v:\n%s\n%s", c.e, now, old)
 		}
 	}
 }

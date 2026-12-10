@@ -6,7 +6,7 @@
 > - **HDR**: an HDR film that the client cannot display is refused (`hdr_tonemap_unavailable`): no tone mapping until it has been validated (phase 5, §6).
 > - The profiles are in Go (`internal/playback/profiles.go`), not yet in a declarative format.
 > - **All their rules are `experimental`**, because the compatibility bench does not exist. They decide by default (`PROTOFLIX_PLAYBACK_EXPERIMENTAL=true`), otherwise nothing would be playable. The plan says so (`support: experimental`).
-> - **Text subtitles** (2026-11-06): embedded in the file, served as WebVTT separately from the picture (`sidecar_webvtt`), with all tracks available without a new session. The picture and the sound do not change. Bitmap, formats that FFmpeg does not convert, or a server without FFmpeg: `subtitle_not_yet_supported` (new code), playback unchanged. Files placed next to the film: same tracks, converted by the server without FFmpeg, action `convert` (`naming.md` §8). **Burn-in** (2026-11-06): a chosen bitmap track (PGS, VobSub, DVB) forces the video to be re-encoded (`burn_in`, `subtitle_burn_in_required`), only if it is requested. With no encoder, or on an HDR video (no tone mapping): playback without it, reason `subtitle_burn_in_unavailable`, parameter `cause` (`no_encoder`, `hdr_video`, `no_video`). ASS: conversion with loss of styling, no burn-in for now.
+> - **Text subtitles** (2026-11-06): embedded in the file, served as WebVTT separately from the picture (`sidecar_webvtt`), with all tracks available without a new session. The picture and the sound do not change. Bitmap, formats that FFmpeg does not convert, or a server without FFmpeg: `subtitle_not_yet_supported` (new code), playback unchanged. Files placed next to the film: same tracks, converted by the server without FFmpeg, action `convert` (`naming.md` §8). **Burn-in** (2026-11-06): a chosen bitmap track (PGS, VobSub, DVB) forces the video to be re-encoded (`burn_in`, `subtitle_burn_in_required`), only if it is requested. With no encoder, or on an HDR video (no tone mapping): playback without it, reason `subtitle_burn_in_unavailable`, parameter `cause` (`no_encoder`, `hdr_video`, `no_video`). ASS: conversion with loss of styling. **Since 2026-12-10**, an ASS/SSA track of the file that comes with its fonts (attachments) is burned in by libass, styles and fonts included (`burn_in`, `subtitle_burn_in_required` with `format: ass`, fonts in `tracks[].fonts`), when the server's FFmpeg has libass; otherwise styling is lost as before.
 > - The `webm` container is not distinguished from `matroska` by the analysis: a WebM file is therefore remuxed.
 > - Deciding by frame rate remains to be done. The server capabilities come down to two flags: `CanConvert` (FFmpeg found), `CanEncodeVideo` (libx264 passed its start-up test). Resources are managed at run time: `resources_exhausted`, with no automatic degradation.
 
@@ -123,7 +123,7 @@ Order of preference:
 2. extraction or conversion without touching the video;
 3. burn-in only as a last resort.
 
-Burn-in is always visible in the diagnostics as a cause of transcoding. For ASS, the choice between loss of styling and burn-in is a **user preference** (proposed default: conversion with loss of styling, to preserve the video). To be validated with the player design.
+Burn-in is always visible in the diagnostics as a cause of transcoding. For ASS, the current rule (2026-12-10): burn-in when the file attaches fonts (a typeset release: signs, karaoke, positions), loss of styling otherwise. The account can change it: the **Styled subtitles** preference (`burn_styled_subtitles`, on by default, approved by the owner on 2026-12-10), on the account page of the web and the phone. Off, ASS goes as WebVTT and the picture is left as it is.
 
 The web renders WebVTT through `<track>` or through the player's rendering engine; rendering ASS or PGS in the browser (third-party JavaScript libraries) is a future option, not planned for V1.
 
@@ -175,6 +175,7 @@ The codes are a contract: added, never renamed. The readable text is produced by
 | `user_requested_quality` | Lower quality explicitly requested | `quality` |
 | `client_profile_fallback` | Unknown or invalid client profile: cautious profile | `requested_profile` |
 | `server_capability_degraded` | Degradation due to server resources | `resource` |
+| `video_refused_by_device` | This device already took this picture and never showed it (ADR 0065): it is converted | `codec`, `bit_depth` |
 | `video_interlaced` | Interlaced picture: copying causes random decoding errors in Chromium, deinterlacing required | — |
 | `audio_track_selection` | Audio track other than the default one: a player given the file plays the default track, so the server must select it | `stream` |
 | `hdr_tone_mapped` | HDR converted to SDR by the hardware pipeline | `hdr_format` |

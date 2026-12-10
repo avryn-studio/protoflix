@@ -35,6 +35,7 @@ The **Invite a server** page says what your server knows about how it can be rea
 - An invitation carries the public address set in the **Welcoming friends and family** module, the server's VPN addresses (Tailscale, WireGuard…) and the address through which you open ProtoFlix.
 - Outside your network and your VPN, the other server must be reached over **HTTPS**. On the home network or through a VPN, plain HTTP is accepted.
 - **Under Docker**, the container does not know the addresses of the machine that runs it. In **Invite a server**, choose **Add an address (VPN, Docker…)** and give the machine's address, on the local network or the VPN, with the published port (for example `192.168.1.20:8097` or `100.101.102.103:8097`). Without it, the code works for no one. Simpler still: have yourself invited, and accept from the server under Docker. The page remembers it for next time. With `network_mode: host`, or Tailscale in a neighbouring container, ProtoFlix finds the address on its own.
+- **HTTPS without a domain name** (links v2, since 1.2): with `PROTOFLIX_FEDERATION_TLS_ADDR=:8443`, the server opens a second port, for linked servers only, whose certificate is made of its installation key. The other server checks that key itself (the one whose fingerprint the code carries, then the link's): no authority, no domain, no proxy. The invitation then carries `https://` and the machine's public IPv6 addresses (not the temporary ones, which change every day). The box only has to let that port in, over IPv6 or through an IPv4 port forward; in the latter case, give the address seen from the Internet with `PROTOFLIX_FEDERATION_TLS_PUBLIC=name-or-ip:8443`. A browser cannot open this port: it serves servers only.
 - Behind **nginx**, the reverse connection needs HTTP upgrades to be passed through, as for a WebSocket: see the `location /api/v1/federation/peer/tunnel` block in the [installation guide](deployment.md). Caddy and Traefik need nothing.
 - A link address cannot be this machine itself (`localhost`) or a reserved address. To try two servers on the same computer, start them with `PROTOFLIX_FEDERATION_LOOPBACK=true`.
 
@@ -82,3 +83,15 @@ The link's card says which way your server reached the other one last time, and 
 ## Large libraries
 
 The shared catalogue is sent in pages, and a re-read writes only what has changed. For 10,000 films and 3,000 episodes, the first read takes about 12 seconds on a desktop PC, and the following ones less than a second. The figures and their conditions are in `docs/design/federation/README.md`.
+
+## Changing the server's key
+
+The installation key (`push-install.key`, in the data folder) is the server's identity: linked servers, the TV and the phone pin it. To change it as a precaution, for example after a copy of the data folder went around:
+
+1. stop the server;
+2. run `protoflix key rotate` (under Docker: `docker compose stop server`, then `docker compose run --rm server key rotate`);
+3. start it again.
+
+The old key signs the new one. Linked servers that are up to date follow it within a minute of the restart, and an up-to-date TV and phone follow it at their next connection, without signing out. The notification relay follows too. Invitations not used yet are withdrawn: make new ones. The old key is kept in `push-install.key.retired-<date>` (unless `-forget-old`): delete it once everything works.
+
+If the key was stolen, a rotation is not enough, since the thief can sign a false succession too. Then a new installation is needed, with links and devices redone by hand (ADR 0066).

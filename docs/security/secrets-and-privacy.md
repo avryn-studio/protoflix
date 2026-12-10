@@ -1,6 +1,6 @@
 # Secrets et confidentialité
 
-> Statut (2026-11-10) : **en grande partie implémenté**. Faits : le chiffrement des secrets saisis (AES-256-GCM, clé `DATA_DIR/protoflix.key`), la confidentialité entre comptes et la bibliothèque privée, l'absence de télémétrie, les services extérieurs désactivés par défaut, la configuration affichée masquée. **Planifiés** et marqués comme tels plus bas : les variables `*_FILE` pour chaque secret, `protoflix secrets rotate`, l'export des données d'un compte.
+> Statut (2026-11-10) : **en grande partie implémenté**. Faits : le chiffrement des secrets saisis (AES-256-GCM, clé `DATA_DIR/protoflix.key`), la confidentialité entre comptes et la bibliothèque privée, l'absence de télémétrie, les services extérieurs désactivés par défaut, la configuration affichée masquée. **Planifiés** et marqués comme tels plus bas : les variables `*_FILE` pour chaque secret. `protoflix secrets rotate` et l'export des données d'un compte sont faits (2026-12-10).
 
 ## 1. Configuration et secrets séparés
 
@@ -22,7 +22,7 @@ Règles :
 |---|---|
 | Jeton de worker distant | Révocation dans l'administration, puis `protoflix worker enroll` pour un nouveau jeton, déposé dans le fichier `PROTOFLIX_WORKER_TOKEN_FILE` du worker ; aucun redémarrage du coordinateur |
 | Clés API fournisseurs | Remplaçables à chaud depuis l'admin |
-| Clé de chiffrement des secrets | Rotation par commande `protoflix secrets rotate` (planifiée) : rechiffrement en transaction, ancienne clé conservée jusqu'à la fin |
+| Clé de chiffrement des secrets | `protoflix secrets rotate`, serveur arrêté (fait le 2026-12-10) : copie de la base, nouvelle clé écrite d'abord dans `protoflix.key.new`, toutes les valeurs scellées rouvertes et rescellées en une transaction (avec `secure_delete`), puis la nouvelle clé prend la place de l'ancienne. L'ancienne est gardée dans `protoflix.key.retired-<date>` pour les sauvegardes d'avant, sauf `-forget-old`. Une rotation coupée empêche le serveur de démarrer ; relancer la commande la termine. Les secrets que les modules gardent eux-mêmes (un compte connecté) sont à refaire. Une clé perdue : voir `docs/operations/backup-restore-upgrade.md` §1. |
 | Jetons de session | Pas de clé de signature (sessions opaques) ; révocation globale possible par admin |
 
 ## 3. Redaction des journaux
@@ -59,7 +59,7 @@ Principe : collecte minimale. Pas de géolocalisation, pas d'empreinte d'apparei
 
 ## 5. Export et suppression
 
-- **Export** (planifié) : un compte peut exporter ses données (préférences, progression, « Ma liste », historique, appareils) au format JSON, et récupérer les fichiers de sa bibliothèque privée.
+- **Export** (fait, 2026-12-10) : `POST /api/v1/me/export`, avec le mot de passe, prépare en tâche de fond une archive ZIP : `data.json` (tout ce que la base garde sur le compte, en suivant le schéma, sans empreinte de mot de passe, jeton, clé ni secret scellé ; les titres que ses lignes désignent sont nommés) et `files/` (son espace privé). Elle est gardée 7 jours, pour ce compte seul (`GET /api/v1/me/export/archive`), et part avec le compte. Une archive ne se fait que si elle laisse 10 Gio libres.
 - **Suppression du compte** par l'admin : supprime préférences, progression, « Ma liste », historique, sessions, appareils, codes rapides **et la bibliothèque privée** (fichiers compris, après confirmation indiquant le volume concerné, sans en montrer le contenu) ; les entrées d'audit sont conservées avec le compte pseudonymisé jusqu'à la fin de leur rétention.
 - **Effacement de l'historique** par le compte : immédiat, lectures vues par l'administrateur comprises, sans affecter les corrections de catalogue (qui ne sont pas des données personnelles du spectateur).
 
@@ -71,10 +71,10 @@ Principe : collecte minimale. Pas de géolocalisation, pas d'empreinte d'apparei
 
 ## 7. Aucune télémétrie externe
 
-- Le serveur n'envoie **aucune** donnée à ses auteurs ni à un tiers par défaut : pas de statistiques d'usage, pas de rapport de plantage, pas de vérification de mise à jour silencieuse.
-- Seules connexions sortantes par défaut : les fournisseurs de métadonnées configurés par l'admin (ADR 0016). Le module Téléchargements (désactivé par défaut) ajoute, une fois activé, les connexions vers les sources demandées et, pour BitTorrent, vers les pairs, qui voient alors l'adresse IP publique de l'hôte.
-- Les modules externes (ADR 0024) : aucun dépôt n'est contacté tant que l'administrateur ne lance pas une recherche ou une installation. La requête ne porte aucun identifiant ni statistique, et le dépôt voit l'adresse IP du serveur. Une fois activé, un module contacte les hôtes qu'il a déclarés.
-- Les mises à jour (ADR 0027) sont **désactivées par défaut**. Activées, elles cherchent une version une fois par jour : la source voit la version installée et l'adresse IP de la machine. La source officielle (`updates.protoflix.club`) n'écrit pas l'adresse. Elle garde seulement, par jour, le nombre de vérifications de chaque version (`docs/operations/club.md`, « Compteurs de téléchargements »).
+- Le serveur n'envoie **aucune** donnée à ses auteurs ni à un tiers par défaut : pas de statistiques d'usage, pas de rapport de plantage. Seule exception, décidée par le propriétaire le 2026-12-10 : la recherche des mises à jour (ci-dessous), dite à l'écran et qu'on coupe d'un clic.
+- Seules connexions sortantes par défaut : les fournisseurs de métadonnées configurés par l'admin (ADR 0016), et la recherche quotidienne des mises à jour. Le module Téléchargements (désactivé par défaut) ajoute, une fois activé, les connexions vers les sources demandées et, pour BitTorrent, vers les pairs, qui voient alors l'adresse IP publique de l'hôte.
+- Les modules externes (ADR 0024) : les dépôts sont lus par la recherche quotidienne des mises à jour, ou quand l'administrateur ouvre l'écran des modules ; rien ne s'installe sans lui, sauf s'il a mis l'installation en automatique. La requête ne porte aucun identifiant ni statistique, et le dépôt voit l'adresse IP du serveur. Une fois activé, un module contacte les hôtes qu'il a déclarés.
+- La **recherche** des mises à jour (ADR 0027) est **allumée par défaut** depuis le 2026-12-10, à la demande du propriétaire ; l'**installation automatique** reste **éteinte par défaut**. Une fois par jour, le serveur cherche une version de lui, de ses modules et de ses applications : la source voit la version installée et l'adresse IP de la machine. Un administrateur qui coupe la recherche la retrouve coupée, mise à jour du serveur comprise. La source officielle (`updates.protoflix.club`) n'écrit pas l'adresse. Elle garde seulement, par jour, le nombre de vérifications de chaque version (`docs/operations/club.md`, « Compteurs de téléchargements »).
 - Le relais de notifications (ADR 0034) est **désactivé par défaut** (`PROTOFLIX_PUSH_RELAY` vide). Activé, il ne reçoit que des messages chiffrés de bout en bout : il ne voit qu'une poignée, une clé publique, une taille et une heure.
 - Les rapports d'erreur (ADR 0053) ne partent **jamais sans l'administrateur**.
   - L'envoi est un interrupteur des paramètres du serveur, **désactivé par défaut**. Tant qu'il est éteint, les rapports se copient seulement, et le serveur ne contacte rien.

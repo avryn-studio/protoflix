@@ -7,6 +7,9 @@
 package httpapi
 
 import (
+	"protoflix/server/internal/accountexport"
+	"protoflix/server/internal/installkey"
+
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -51,8 +54,10 @@ import (
 	"protoflix/server/internal/subtitles"
 	"protoflix/server/internal/surfaces"
 	"protoflix/server/internal/system"
+	"protoflix/server/internal/together"
 	"protoflix/server/internal/updates"
 	"protoflix/server/internal/welcome"
+	"protoflix/server/internal/workerapi"
 )
 
 // Check is a readiness check. Name is public; the error is logged, not returned.
@@ -67,7 +72,9 @@ type Options struct {
 	// ServerKey is the installation key (notify.LoadOrCreateInstallKey): /server/info gives its
 	// public half and signs a client's nonce with it, so that phones and TVs pin this server
 	// (audit V1, 6.6). Nil: neither.
-	ServerKey      ed25519.PrivateKey
+	ServerKey ed25519.PrivateKey
+	// KeyHistory: the acts of succession of ServerKey, oldest first (ADR 0066).
+	KeyHistory     []installkey.Act
 	Build          buildinfo.Info
 	Roles          []string
 	ReadyChecks    []Check
@@ -84,6 +91,14 @@ type Options struct {
 	Identity *identity.Service
 	// LocalNetworks classify clients as local or remote (rights, quick code).
 	LocalNetworks []netip.Prefix
+	// NotLocal are addresses counted as remote even inside LocalNetworks: a
+	// container's gateway, through which visitors may all arrive (audit V1, 10.3).
+	NotLocal []netip.Addr
+	// PlainPasswordFromOutside accepts a password from outside the home over
+	// plain HTTP; refused otherwise (audit V1, 10.3).
+	PlainPasswordFromOutside bool
+	// AccountExport gives an account a copy of its data (audit V1, 7.6).
+	AccountExport *accountexport.Service
 	// AllowedOrigins are extra browser origins accepted for cookie requests.
 	AllowedOrigins []string
 	// Jobs and Events enable /api/v1/jobs and /api/v1/events (need Identity).
@@ -101,6 +116,12 @@ type Options struct {
 	Artwork *catalog.ArtworkCache
 	// Updates enables /api/v1/admin/updates (ADR 0027).
 	Updates *updates.Service
+	// Workers enables /api/v1/admin/workers, the remote workers (ADR 0020);
+	// WorkerPin is the installation key's hash their tokens carry, and
+	// InternalAPI says whether their API listens.
+	Workers     workerapi.Store
+	WorkerPin   []byte
+	InternalAPI bool
 	// Modules enables /api/v1/modules and /api/v1/admin/modules.
 	Modules *modules.Service
 	// MetadataSources are the functions of the server set under
@@ -136,7 +157,9 @@ type Options struct {
 	// queues a checksum pass now.
 	Guardian *guardian.Service
 	// Welcome enables the welcome of friends and family (ADR 0040).
-	Welcome        *welcome.Service
+	Welcome *welcome.Service
+	// Together enables synced playback (ADR 0064).
+	Together       *together.Service
 	GuardianVerify func(ctx context.Context) (string, error)
 	// Notify enables /api/v1/me/notifications (ADR 0034).
 	Notify *notify.Service
@@ -173,7 +196,7 @@ func NewHandler(o Options) http.Handler {
 
 	var auth *authAPI
 	if o.Identity != nil {
-		auth = &authAPI{svc: o.Identity, log: o.Logger, proxies: o.TrustedProxies, localNets: o.LocalNetworks,
+		auth = &authAPI{svc: o.Identity, log: o.Logger, proxies: o.TrustedProxies, localNets: o.LocalNetworks, notLocal: o.NotLocal, plainFromOutside: o.PlainPasswordFromOutside,
 			allowedOrigins: map[string]bool{}}
 		for _, origin := range o.AllowedOrigins {
 			auth.allowedOrigins[origin] = true
@@ -203,6 +226,9 @@ func NewHandler(o Options) http.Handler {
 		}
 		if o.Updates != nil {
 			(&updatesAPI{authAPI: auth, svc: o.Updates, mods: o.Modules}).register(mux)
+		}
+		if o.Workers != nil {
+			(&workersAPI{authAPI: auth, store: o.Workers, pin: o.WorkerPin, open: o.InternalAPI}).register(mux)
 		}
 		if o.Modules != nil {
 			mods := &modulesAPI{authAPI: auth, svc: o.Modules}
@@ -240,11 +266,17 @@ func NewHandler(o Options) http.Handler {
 		}
 		// The apps' own errors, kept with the server's (ADR 0053 § 5).
 		(&clientErrorsAPI{authAPI: auth}).register(mux)
+		if o.AccountExport != nil {
+			(&exportAPI{authAPI: auth, svc: o.AccountExport}).register(mux)
+		}
 		if o.RecentErrors != nil {
 			(&errorsAPI{authAPI: auth, recent: o.RecentErrors, level: o.LogLevel}).register(mux)
 			if o.ErrorReports != nil {
 				(&reportsAPI{authAPI: auth, recent: o.RecentErrors, reports: o.ErrorReports}).register(mux)
 			}
+		}
+		if o.Together != nil {
+			(&togetherAPI{authAPI: auth, svc: o.Together}).register(mux)
 		}
 		if o.Welcome != nil {
 			auth.welcome = o.Welcome
@@ -416,6 +448,9 @@ type serverInfo struct {
 	Key         string `json:"key,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Proof       string `json:"proof,omitempty"`
+	// KeyHistory: how the key came to be the one above, oldest first (ADR 0066). A client
+	// that pinned an older key follows it and pins Key instead.
+	KeyHistory []installkey.Act `json:"key_history,omitempty"`
 }
 
 func (o Options) handleInfo(w http.ResponseWriter, r *http.Request) {
@@ -439,6 +474,7 @@ func (o Options) handleInfo(w http.ResponseWriter, r *http.Request) {
 		pub := o.ServerKey.Public().(ed25519.PublicKey)
 		info.Key = "ed25519:" + base64.StdEncoding.EncodeToString(pub)
 		info.Fingerprint = discovery.Fingerprint(pub)
+		info.KeyHistory = installkey.Last(o.KeyHistory, installkey.MaxServed)
 		if raw := r.URL.Query().Get("nonce"); raw != "" {
 			nonce, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(raw, "="))
 			if err != nil || len(nonce) < 16 || len(nonce) > 64 {

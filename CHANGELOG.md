@@ -2,7 +2,65 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions SemVer à partir de la première version distribuée.
 
-## [Non publié]
+## [1.2.0] — 2026-12-10
+
+Liens entre serveurs v2, machines de calcul séparées, regarder ensemble, HDR en HEVC 10 bits, sous-titres stylés, recherche plus riche, applications 1.0.
+
+### Ajouté — 2026-12-10 (workers distants, ADR 0020 : unité et mises à jour)
+
+- **Le worker s'installe avec le paquet et se met à jour seul** : `protoflix-worker.service` et `/etc/protoflix/worker.env` arrivent avec le paquet (et `install.sh`), sans être activés. Le worker suit la version de son coordinateur et l'installe entre deux tâches, comme le serveur. Une mise à jour laisse le serveur éteint sur une machine qui n'est que worker.
+
+### Ajouté — 2026-12-10 (workers distants, ADR 0020, étape 3c)
+
+- **Une autre machine peut faire les aperçus, les génériques et le volume sonore** : `protoflix worker` avec FFmpeg prend aussi ces tâches. Le serveur vérifie chaque résultat avant de le garder (planches JPEG à la mise en page attendue, marqueurs dans le fichier, mesures plausibles). `PROTOFLIX_REMOTE_JOBS` accepte `media.previews`, `media.markers` et `music.loudness`.
+
+### Ajouté — 2026-12-10 (workers distants, ADR 0020, étape 3b)
+
+- **Une autre machine peut analyser les fichiers** : `protoflix worker` avec ffprobe prend l'analyse des bibliothèques dont il voit les dossiers, et renvoie chaque résultat au serveur, qui l'enregistre. Le serveur n'accepte que les fichiers qu'il a confiés, et refuse une analyse faite par une autre version. `PROTOFLIX_REMOTE_JOBS` (`offline.convert`, `media.analyze`) laisse ces tâches aux workers : le serveur ne les fait plus lui-même.
+
+### Ajouté — 2026-12-10 (workers distants, ADR 0020, étape 3a)
+
+- **Une autre machine peut convertir les copies hors-ligne** : `protoflix worker` sur une machine qui voit les mêmes fichiers, enrôlée dans l'administration (`/api/v1/admin/workers`, jeton montré une fois, révocable). Le serveur ouvre son API interne avec `PROTOFLIX_INTERNAL_ADDR`, toujours en TLS avec un certificat fait de sa clé d'installation, que le worker épingle. Le worker n'ouvre jamais la base : il renvoie le fichier, et le serveur l'enregistre. Migration 00073.
+
+### Sécurité et ajouté — 2026-12-10 (liens entre serveurs v2, ADR 0050 et 0052)
+
+- **Le secret d'une invitation ne voyage plus** : celui qui accepte envoie une preuve liée à sa clé et à son lien (audit V1, 6.1). **Rupture** : un serveur 1.1.x ne peut plus accepter une invitation d'un serveur 1.2, ni l'inverse (`peer_outdated`, « l'autre serveur doit être mis à jour »). Les liens déjà faits continuent de marcher.
+- **Jetons du rendez-vous tournant chaque heure**, tirés pour les nouveaux liens d'une graine que seuls les deux serveurs ont (audit V1, 6.2). Les deux serveurs doivent être à jour pour se retrouver par protoflix.club.
+- **Rendez-vous en IPv6** : un seul socket pour les deux familles, une annonce par famille, et la page montre l'adresse vue en IPv6.
+- **HTTPS propre au serveur pour les liens** (`PROTOFLIX_FEDERATION_TLS_ADDR`, `PROTOFLIX_FEDERATION_TLS_PUBLIC`) : un certificat fait de la clé d'installation, que l'autre serveur épingle. Le lien direct en HTTPS se fait sans domaine ni mandataire, par un port ouvert ou par l'IPv6.
+- **Lien mort signalé** : un lien silencieux depuis trois jours, dans les deux sens, le dit sur sa page, et son compte reçoit une seule notification (`federation.link_dead`).
+- **Relecture de sécurité des liens v2** : la graine des jetons mêle une clé X25519 de la poignée de main (le code seul ne la donne plus) ; le HTTPS propre d'un serveur (`https+pin://`) et les adresses IP n'acceptent que la clé épinglée, jamais un certificat d'autorité ; chaque réponse est vérifiée, même sur une connexion réutilisée. Un serveur de juste avant (sans `meet_key`) doit être mis à jour.
+- **Chemin percé mort vu en 20 s** au lieu de 2 min.
+- **Rendez-vous : nonce renvoyé dans « seen »** : un « seen » forgé sous l'adresse du point de rendez-vous est ignoré. `pfmeet` doit être mis à jour avant les serveurs.
+- **Deux voies percées ouvertes en même temps entre deux serveurs** : les deux côtés gardent la même (classées par le TLS de la connexion), une voie ouverte pour un lien sert l'invitation en attente vers la même clé, et la poignée de main se refait une fois si sa voie vient d'être remplacée. Corrige `TestMeetingPointInvitation`, qui échouait une fois sur six.
+- **Secrets des liens scellés en base** : l'empreinte du secret d'une invitation et la graine des liens passent sous la clé des secrets ; une copie de la base ne suffit plus à accepter une invitation.
+- **Fuzzing des liens entre serveurs** : catalogue d'un serveur lié lu jusqu'en base, code d'invitation, signatures, paquets du rendez-vous, succession de clé ; aucune entrée qui casse.
+- **Un code collé ne dit plus si une adresse de la maison répond** : une réponse qui ne vient pas du serveur invitant vaut une adresse injoignable, et l'acceptation tente le point de rendez-vous.
+- **Réponses en flux signées entre serveurs liés** (fichiers, HLS, copies, images) : une adresse qui a changé de main ne peut plus répondre à la place du serveur lié.
+- **Liens d'avant la v2 : graine convenue** à la première synchronisation (X25519 sur une requête signée) ; leurs jetons de rendez-vous ne se calculent plus depuis les en-têtes en clair.
+- **Rotation de la clé d'installation** (`protoflix key rotate`, ADR 0066) : l'ancienne clé signe la nouvelle ; les serveurs liés et le relais des notifications la suivent, et `/server/info` donne la chaîne (`key_history`) pour la TV et le téléphone (leur part est à venir).
+- **Rendez-vous plus stable** : un chemin percé en IPv6 n'est plus remplacé toutes les 25 s par un chemin IPv4, et une seconde invitation entre deux serveurs déjà reliés passe par le chemin déjà ouvert (essai chez un autre foyer, 2026-12-10).
+
+### Amélioré — 2026-12-10 (lecture)
+
+- **Ce que les appareils ne montrent pas** : un appareil qui reçoit une image et n'en montre rien (le son seul sous le rideau) le dit au serveur, qui ne la lui envoie plus. Il passe par une autre carte, un autre format ou une conversion. Cas d'origine : la TV de référence et le HEVC de la carte AMD. L'attente avant de le dire passe de 12 s à 4 s une fois le film en main. Visible et effaçable dans la page du serveur (ADR 0065, migration 00068).
+### Amélioré — 2026-12-10 (Mega-Debrid)
+
+- **Seuls les liens que Mega-Debrid sert passent par lui** : un lien est débridé seulement si son hébergeur figure dans la liste de Mega-Debrid et y est disponible ; sinon, c'est un téléchargement normal. Avant, la liste fixe du serveur envoyait aussi au débrideur des hébergeurs qu'il ne prend pas (Uptobox, Nitroflare) ou qui étaient en panne chez lui. La liste et les états sont relus toutes les heures.
+- **La page Téléchargements montre les hébergeurs indisponibles** chez Mega-Debrid en ce moment, en haut de la page, et le formulaire prévient quand le lien collé en vise un (`GET /downloads/hosters`).
+- **Le module Mega-Debrid n'est plus expérimental** (1.2.0). Il marche avec les serveurs 1.1.1, qui ne lisent simplement pas l'état des hébergeurs.
+
+### Ajouté — 2026-12-10 (lecture synchronisée, ADR 0064)
+
+- **Regarder ensemble, chacun sur son appareil** (module `playback.together`, éteint par défaut) : depuis Infos dans le lecteur web, « Ouvrir un salon » donne un code et un lien `/ensemble/CODE` ; les proches le rejoignent depuis leur compte. Pause, saut, reprise et épisode suivant valent pour tous ; le salon attend celui qui charge et repart 0,8 s après. Chaque lecteur se cale sur l'horloge du serveur : écart mesuré autour de 30 ms en local. Rien n'est gardé : les salons vivent en mémoire, 16 appareils au plus. Aussi sur la TV et le téléphone : panneau « Ensemble » dans le lecteur, code à entrer dans Réglages › Lecture (TV) ou Compte (téléphone).
+
+### Amélioré — 2026-12-10 (catalogue)
+
+- **Recherche dans Films et Séries** : le serveur cherche lui-même (`GET /items?q=`, aussi sur `/items/facets`), avec les mêmes règles que la recherche générale et en gardant les filtres, le tri et les pages. Le site ne lit plus tout le catalogue par pages de 200 pour trouver un titre.
+- **Recherche plus riche** : un fragment du nom trouve une personne (« ohans » trouve Johansson) ; la recherche montre aussi les sagas et les genres trouvés par leur nom, avec le nombre de films et de séries de chaque genre (migration 00062).
+- **Sagas : les films absents** : sur la page d'une saga, un film qu'on n'a pas se garde dans « Mes envies » (sous Ma liste, privées au compte, `GET/PUT/DELETE /me/wishes`) ; un film arrivé depuis y mène à sa page. Pour qui peut télécharger, un bouton lance la recherche de téléchargement sur son titre et son année (migration 00063).
+- **Choix du dossier : les disques** : à l'ajout d'une bibliothèque, l'explorateur part des disques et partages montés, avec leur nom et leur taille (« Films HD · 1,2 To libres sur 4 To ») ; sous Linux, lus dans `/proc/self/mountinfo`, et /mnt ou /media ne sont plus proposés quand un disque y est monté ; sous Windows, les lecteurs avec leur nom.
+- **Films en double : la copie de la carte** : un film qu'on a dans deux bibliothèques se montre par sa meilleure image, et à définition égale Dolby Vision passe désormais avant HDR10 (aussi dans l'ordre des versions d'un titre). Un administrateur peut choisir à la main la copie que montrent les listes, depuis la page du film (« Afficher celle-ci »), puis revenir au choix automatique (`PUT/DELETE /admin/items/{id}/card`, migration 00064).
 
 ## [1.1.1] — 2026-12-10
 

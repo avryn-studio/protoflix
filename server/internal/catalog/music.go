@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"hash/crc32"
+	"math"
 	"path"
 	"regexp"
 	"slices"
@@ -202,6 +203,7 @@ type MusicStore interface {
 	RecentAlbums(ctx context.Context, account id.ID, q MusicQuery) ([]AlbumRow, error)
 	SearchTracks(ctx context.Context, q MusicQuery) ([]TrackHit, error)
 	AlbumCoverSource(ctx context.Context, albumID id.ID) (CoverSource, error)
+	TrackFile(ctx context.Context, trackID id.ID) (TrackFile, error)
 }
 
 // MusicOptions switch music on.
@@ -229,6 +231,9 @@ type MusicQuery struct {
 	Text     string
 	Offset   int
 	Limit    int
+	// NoTotal: the caller has the total, or does not need it; the store does not count
+	// (audit V1 13.1: a count went with every page and every search).
+	NoTotal bool
 }
 
 // AlbumRow, TrackRow and ArtistRow are the store's rows.
@@ -254,6 +259,7 @@ type TrackRow struct {
 	Channels               int
 	BitRate                int64
 	Available              bool
+	Gain                   *ReplayGain
 }
 
 // ArtistRow is an artist with what is visible of it.
@@ -286,6 +292,37 @@ type AudioFormat struct {
 	BitRate    int64  `json:"bit_rate,omitempty"`
 	Lossless   bool   `json:"lossless"`
 	HiRes      bool   `json:"hi_res"`
+}
+
+// ReplayGain is the gain the file's tags give, in dB (lot 4 of the player,
+// ADR 0057): what brings the track, or its whole album, to the same loudness.
+// Absent when the tags say nothing; the player then plays it as it is.
+type ReplayGain struct {
+	TrackDB *float64 `json:"track_db,omitempty"`
+	AlbumDB *float64 `json:"album_db,omitempty"`
+}
+
+// ParseReplayGain reads "-6.54 dB" tags; nil when neither is usable.
+func ParseReplayGain(track, album string) *ReplayGain {
+	g := ReplayGain{TrackDB: parseGain(track), AlbumDB: parseGain(album)}
+	if g.TrackDB == nil && g.AlbumDB == nil {
+		return nil
+	}
+	return &g
+}
+
+func parseGain(v string) *float64 {
+	v = strings.TrimSpace(v)
+	if len(v) >= 2 && strings.EqualFold(v[len(v)-2:], "db") {
+		v = strings.TrimSpace(v[:len(v)-2])
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	// Beyond ±40 dB is a broken tag, not a gain.
+	if err != nil || f != f || f < -40 || f > 40 {
+		return nil
+	}
+	f = math.Round(f*100) / 100
+	return &f
 }
 
 // ArtistRef names an artist.
@@ -322,6 +359,7 @@ type TrackView struct {
 	Number     int          `json:"number"`
 	DurationMs int64        `json:"duration_ms"`
 	Format     *AudioFormat `json:"format,omitempty"`
+	Gain       *ReplayGain  `json:"replaygain,omitempty"`
 	Available  bool         `json:"available"`
 }
 
@@ -436,9 +474,17 @@ func (s *Service) Albums(ctx context.Context, p identity.Principal, q MusicQuery
 		return AlbumPage{}, err
 	}
 	q.Limit = clampLimit(q.Limit, 60)
+	key := musicTotalKey("albums", q)
+	kept, gen, ok := s.totals.get(key)
+	q.NoTotal = ok
 	rows, total, err := s.music.Store.MusicAlbums(ctx, q)
 	if err != nil {
 		return AlbumPage{}, err
+	}
+	if ok {
+		total = kept
+	} else if key != "" {
+		s.totals.put(key, total, gen)
 	}
 	items, err := s.albumSummaries(ctx, rows)
 	if err != nil {
@@ -513,7 +559,7 @@ func audioFormat(t TrackRow) *AudioFormat {
 
 func trackView(t TrackRow) TrackView {
 	v := TrackView{ID: id.Encode(id.Item, t.ID), AlbumID: id.Encode(id.Item, t.AlbumID), Title: t.Title, Artist: t.Artist, Disc: t.Disc,
-		Number: t.Number, DurationMs: t.Duration.Milliseconds(), Available: t.Available}
+		Number: t.Number, DurationMs: t.Duration.Milliseconds(), Gain: t.Gain, Available: t.Available}
 	if t.Codec != "" {
 		v.Format = audioFormat(t)
 	}
@@ -577,9 +623,17 @@ func (s *Service) Artists(ctx context.Context, p identity.Principal, q MusicQuer
 		return ArtistPage{}, err
 	}
 	q.Limit = clampLimit(q.Limit, 60)
+	key := musicTotalKey("artists", q)
+	kept, gen, ok := s.totals.get(key)
+	q.NoTotal = ok
 	rows, total, err := s.music.Store.MusicArtists(ctx, q)
 	if err != nil {
 		return ArtistPage{}, err
+	}
+	if ok {
+		total = kept
+	} else if key != "" {
+		s.totals.put(key, total, gen)
 	}
 	items := make([]ArtistView, len(rows))
 	for i, a := range rows {
@@ -599,7 +653,7 @@ func (s *Service) ArtistOf(ctx context.Context, p identity.Principal, artistID i
 	if err != nil {
 		return ArtistDetail{}, err
 	}
-	q.Artist, q.Sort, q.Limit = &artistID, "year", 200
+	q.Artist, q.Sort, q.Limit, q.NoTotal = &artistID, "year", 200, true
 	rows, _, err := s.music.Store.MusicAlbums(ctx, q)
 	if err != nil {
 		return ArtistDetail{}, err
@@ -618,7 +672,7 @@ func (s *Service) SearchMusic(ctx context.Context, p identity.Principal, text st
 		return MusicSearch{}, err
 	}
 	out := MusicSearch{Artists: []ArtistView{}, Albums: []AlbumSummary{}, Tracks: []TrackResult{}}
-	q.Text = naming.Key(text)
+	q.Text, q.NoTotal = naming.Key(text), true
 	if q.Text == "" {
 		return out, nil
 	}

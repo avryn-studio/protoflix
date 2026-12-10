@@ -6,6 +6,10 @@
 package app
 
 import (
+	"protoflix/server/internal/accountexport"
+	"protoflix/server/internal/installkey"
+	"protoflix/server/internal/sqlitedb"
+
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -17,6 +21,7 @@ import (
 	"path/filepath"
 	"protoflix/server/internal/migration"
 	migsqlstore "protoflix/server/internal/migration/sqlstore"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,6 +41,8 @@ import (
 	"protoflix/server/internal/mediaanalysis"
 	"protoflix/server/internal/mediaanalysis/ffprobe"
 	masqlstore "protoflix/server/internal/mediaanalysis/sqlstore"
+	"protoflix/server/internal/modules/external"
+	"protoflix/server/internal/modules/sandbox"
 	modstore "protoflix/server/internal/modules/store"
 	"protoflix/server/internal/musicplayer"
 	mpsqlstore "protoflix/server/internal/musicplayer/sqlstore"
@@ -62,6 +69,8 @@ import (
 	"protoflix/server/internal/transcoding/ffmpeg"
 	"protoflix/server/internal/transport/httpapi"
 	"protoflix/server/internal/updates"
+	"protoflix/server/internal/workerapi"
+	workerstore "protoflix/server/internal/workerapi/sqlstore"
 )
 
 // Options holds what tests or the command line can inject.
@@ -96,6 +105,19 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		roles[i] = string(r)
 	}
 	log.InfoContext(ctx, "protoflix starting", slog.Any("roles", roles), slog.String("version", buildinfo.Get().Version))
+	// Before any child: a cgroup that divides holds no process (audit V1, 5.2).
+	if sandbox.Supported {
+		if why := sandbox.SetupCgroups(); why != "" {
+			log.InfoContext(ctx, "modules: no cgroup of their own, the launcher's limits only", slog.String("reason", why))
+		} else {
+			log.InfoContext(ctx, "modules: each in its own cgroup")
+		}
+		// A module that fills the disk of the database stops (audit V1, 5.2).
+		start("modules-disk", func(ctx context.Context) error {
+			external.DiskGuard{DataDir: cfg.DataDir, Log: log}.Run(ctx)
+			return nil
+		})
+	}
 
 	tel, err := telemetry.Setup(ctx, telemetry.Options{
 		Version: buildinfo.Get().Version, Roles: roles, OTLPEndpoint: cfg.OTLPEndpoint,
@@ -172,7 +194,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		}
 		libs = library.NewService(libsqlstore.New(cdb.db), libOpts)
 		guard = newGuardian(cfg, cdb.db, libs, bus, log)
-		scan = scanner.New(scansqlstore.New(cdb.db), scanner.Options{Logger: log.With(slog.String("component", "scanner"))})
+		scan = scanner.New(scansqlstore.New(cdb.db), scanner.Options{Logger: log.With(slog.String("component", "scanner")),
+			Admit: privateQuota(libs, sqlstore.New(cdb.db).GetPolicy, log.With(slog.String("component", "private")))})
 		anDB = masqlstore.New(cdb.db)
 		catDB = catsqlstore.New(cdb.db)
 		if _, err := catDB.RefreshSortKeys(ctx); err != nil {
@@ -208,6 +231,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		if err := ensureGuardianJobs(ctx, queue, guard); err != nil {
 			return fmt.Errorf("job queue: %w", err)
 		}
+		if err := ensureLoudnessJob(ctx, queue, cfg.FFmpegPath); err != nil {
+			return fmt.Errorf("job queue: %w", err)
+		}
+		if meta.downloads != nil {
+			if err := queue.EnsureRecurring(ctx, downloads.JobFollows, "Playlists YouTube Music suivies", downloads.FollowsEvery); err != nil {
+				return fmt.Errorf("job queue: %w", err)
+			}
+		}
 		start("livetv", tv.svc.Run)
 		start("api", func(ctx context.Context) error {
 			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard, bench)
@@ -224,6 +255,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			specs = append(specs, analysisHandlers(libs, an, anDB, queue, previews != nil)...)
 			specs = append(specs, previewHandlers(libs, catDB, previews)...)
 			specs = append(specs, guardianHandlers(guard)...)
+			specs = append(specs, loudnessHandlers(cfg.FFmpegPath, catDB, guard)...)
 			specs = append(specs, offlineHandlers(cfg, cdb.db)...)
 			specs = append(specs, bench.handlers()...)
 			if previews != nil {
@@ -239,11 +271,15 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			if tv != nil {
 				specs = append(specs, tv.svc.JobHandlers()...)
 			}
+			// What the administrator leaves to remote workers is not run here.
+			specs = slices.DeleteFunc(specs, func(s jobs.HandlerSpec) bool { return slices.Contains(cfg.RemoteJobs, s.Type) })
+			if len(cfg.RemoteJobs) > 0 {
+				log.InfoContext(ctx, "jobs left to remote workers", slog.Any("types", cfg.RemoteJobs))
+			}
 			start("worker", func(ctx context.Context) error { return runLocalWorker(ctx, queue, specs, log) })
 		} else {
-			// A worker without the api role would be a remote worker: it needs
-			// the internal API of ADR 0020, not implemented yet.
-			log.WarnContext(ctx, "worker role without the api role: remote workers are not implemented yet (ADR 0020); idling")
+			// A remote worker is another command, with its own settings (ADR 0020).
+			log.WarnContext(ctx, "worker role without the api role: a remote worker runs `protoflix worker` instead; idling")
 			start("worker", func(ctx context.Context) error { return idleRole(ctx, log, config.RoleWorker) })
 		}
 	}
@@ -293,6 +329,9 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if err != nil {
 		return fmt.Errorf("identity: %w", err)
 	}
+	// One name everywhere (decided by the owner, 2026-12-10): the sign-in screen, invitations and
+	// /server/info say « ProtoFlix (machine) » like discovery, until the administrator names it.
+	ids.SetDefaultServerName(machineServerName)
 	// `protoflix account reset-password` writes there (ADR 0056).
 	ids.SetLocalResetFile(filepath.Join(cfg.DataDir, identity.LocalResetFile))
 	if meta != nil && meta.store != nil {
@@ -321,6 +360,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		}
 	}
 	cat := catalog.NewService(catDB, libs.VisibleIDs)
+	meta.together.SetTitles(togetherTitles{cat})
 	cat.SetPrivate(func(ctx context.Context, p identity.Principal) (id.ID, bool) {
 		l, _, ok, err := libs.PrivateOf(ctx, p.AccountID)
 		return l.ID, err == nil && ok
@@ -369,6 +409,10 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 			prefs, err := ids.Preferences(ctx, p)
 			return err == nil && prefs.VoiceBoost != nil && *prefs.VoiceBoost
 		},
+		StyledAsText: func(ctx context.Context, p identity.Principal) bool {
+			prefs, err := ids.Preferences(ctx, p)
+			return err == nil && prefs.BurnStyledSubtitles != nil && !*prefs.BurnStyledSubtitles
+		},
 		// A film watched while it downloads (ADR 0048).
 		Arrival: catDB.Arrival}
 	if cfg.FFmpegPath == "" {
@@ -406,6 +450,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	popts.Remote = fed.Remote()
 	popts.Runner = fed.Runner(popts.Runner) // the conversions of linked servers too
 	cat.SetOnChange(libs.CatalogChanged)
+	libs.OnCatalogChange(func(id.ID) { cat.ForgetTotals() })
 	if previews != nil {
 		cat.SetPreviews(previewLayouts{store: previews, fed: fed})
 		fed.SetPreviews(fedPreviews{previews}) // seek bar images go across links
@@ -433,6 +478,14 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		meta.meet.attach(fed)
 	}
 	go fed.RunMeet(ctx) // through two boxes, when the meeting point is on (ADR 0052)
+	if cfg.FederationTLSAddr != "" {
+		// Its own HTTPS for linked servers, pinned by its key (links v2).
+		go func() {
+			if err := fed.ServeTLS(ctx, cfg.FederationTLSAddr); err != nil {
+				log.ErrorContext(ctx, "federation: own HTTPS not open", slog.String("address", cfg.FederationTLSAddr), slog.Any("error", err))
+			}
+		}()
+	}
 	if err := play.LoadPlacement(ctx); err != nil {
 		log.WarnContext(ctx, "transcoding: the placement chosen in the administration could not be read: the defaults stand", slog.Any("error", err))
 	}
@@ -461,6 +514,17 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if err != nil {
 		return err
 	}
+	// A copy of an account's data, for itself (audit V1, 7.6).
+	exports, err := accountexport.New(accountexport.Options{Dir: filepath.Join(cfg.DataDir, "exports"),
+		Rows: func(ctx context.Context, account id.ID) (map[string][]map[string]any, error) {
+			return sqlitedb.AccountRows(ctx, cdb.db.Reader(), account.Bytes())
+		},
+		Files:   spaces.AccountDir,
+		Version: buildinfo.Get().Version,
+		Log:     log.With(slog.String("component", "export"))})
+	if err != nil {
+		return err
+	}
 	// New rights end the account's playbacks, which start again under them (audit V1, 11.1).
 	ids.SetPolicyChanged(func(ctx context.Context, account id.ID) {
 		if err := play.RightsChanged(context.WithoutCancel(ctx), account); err != nil {
@@ -484,6 +548,9 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		}
 		// Its links and what they brought (audit V1, 7.6).
 		if err := fed.ForgetAccount(ctx, account); err != nil {
+			return err
+		}
+		if err := exports.Remove(account); err != nil {
 			return err
 		}
 		return spaces.RemoveAccount(ctx, account)
@@ -540,6 +607,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	}
 	go notes.Run(ctx)
 	fed.SetCopyDone(copyNotifier(notes, log))
+	fed.SetLinkDead(deadLinkNotifier(notes, log))
 	copies := newOffline(cfg, cdb.db, queue, offline.Options{Media: cat.Playable, Plan: play.Preview,
 		// A title a link shares goes to a phone only if it may be copied (ADR 0050).
 		Linked: func(ctx context.Context, f id.ID) (bool, string, error) {
@@ -564,49 +632,72 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if err != nil {
 		return err
 	}
+	keyHistory, err := installkey.LoadHistory(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	workers := workerstore.New(cdb.db)
+	if cfg.InternalAddr != "" {
+		// The internal API of the remote workers, in TLS with the installation key (ADR 0020).
+		api := workerapi.NewServer(workerapi.Options{Version: buildinfo.Version, Queue: queue, Store: workers, Kinds: remoteKinds(remoteParts{cfg: cfg, db: cdb.db, libs: libs, queue: queue, catDB: catDB, previews: previews, guard: guard}), Key: serverKey,
+			Dir: filepath.Join(cfg.CacheDir, "worker-uploads"), Logger: log.With(slog.String("component", "workerapi"))})
+		go func() {
+			if err := api.Serve(ctx, cfg.InternalAddr); err != nil {
+				log.ErrorContext(ctx, "internal API for remote workers not open", slog.String("address", cfg.InternalAddr), slog.Any("error", err))
+			}
+		}()
+	}
 	handler := httpapi.NewHandler(httpapi.Options{
-		Logger:          log,
-		ServerKey:       serverKey,
-		RecentErrors:    logging.RecentOf(log),
-		LogLevel:        logging.LevelOf(log),
-		ErrorReports:    errorReports(cfg, log, bus, sys),
-		Build:           buildinfo.Get(),
-		Roles:           roles,
-		TrustedProxies:  cfg.TrustedProxies,
-		ReadyChecks:     []httpapi.Check{{Name: "database", Func: cdb.db.Ping}},
-		Identity:        ids,
-		WebDir:          cfg.WebDir,
-		ClientsDir:      cfg.ClientsDir,
-		TakenClientsDir: updates.TakenClientsDir(cfg.DataDir),
-		LocalNetworks:   cfg.LocalNetworks,
-		AllowedOrigins:  cfg.AllowedOrigins,
-		Jobs:            queue,
-		Events:          bus,
-		LiveTV:          tv,
-		Libraries:       libs,
-		Catalog:         cat,
-		Artwork:         meta.cache,
-		Modules:         meta.mods,
-		MetadataSources: metadataSourceIDs,
-		Surfaces:        newSurfaces(meta, ids, cat),
-		Updates:         meta.updates,
-		ModuleStore:     meta.store,
-		Studio:          studio.New(cfg.DataDir),
-		Playback:        play,
-		Private:         spaces,
-		Downloads:       meta.downloads,
-		Subtitles:       meta.subtitles,
-		Guardian:        guard,
-		Welcome:         meta.welcome,
-		GuardianVerify:  guardianRequester(queue),
-		Notify:          notes,
-		Offline:         copies,
-		Screensaver:     meta.screensaver,
-		Federation:      fed,
-		Remote:          tvs,
-		MusicPlayer:     player,
-		Migration:       migration.NewService(migsqlstore.New(cdb.db), migration.Options{}),
-		System:          sys,
+		Logger:                   log,
+		ServerKey:                serverKey,
+		KeyHistory:               keyHistory,
+		RecentErrors:             logging.RecentOf(log),
+		LogLevel:                 logging.LevelOf(log),
+		ErrorReports:             errorReports(cfg, log, bus, sys),
+		Build:                    buildinfo.Get(),
+		Roles:                    roles,
+		TrustedProxies:           cfg.TrustedProxies,
+		ReadyChecks:              []httpapi.Check{{Name: "database", Func: cdb.db.Ping}},
+		Identity:                 ids,
+		WebDir:                   cfg.WebDir,
+		ClientsDir:               cfg.ClientsDir,
+		TakenClientsDir:          updates.TakenClientsDir(cfg.DataDir),
+		LocalNetworks:            cfg.LocalNetworks,
+		NotLocal:                 containerGateways(cfg, log),
+		PlainPasswordFromOutside: cfg.PlainPasswordFromOutside,
+		AccountExport:            exports,
+		AllowedOrigins:           cfg.AllowedOrigins,
+		Jobs:                     queue,
+		Events:                   bus,
+		LiveTV:                   tv,
+		Libraries:                libs,
+		Catalog:                  cat,
+		Artwork:                  meta.cache,
+		Modules:                  meta.mods,
+		MetadataSources:          metadataSourceIDs,
+		Surfaces:                 newSurfaces(meta, ids, cat),
+		Updates:                  meta.updates,
+		Workers:                  workers,
+		WorkerPin:                workerapi.Pin(serverKey.Public().(ed25519.PublicKey)),
+		InternalAPI:              cfg.InternalAddr != "",
+		ModuleStore:              meta.store,
+		Studio:                   studio.New(cfg.DataDir),
+		Playback:                 play,
+		Private:                  spaces,
+		Downloads:                meta.downloads,
+		Subtitles:                meta.subtitles,
+		Guardian:                 guard,
+		Welcome:                  meta.welcome,
+		Together:                 meta.together,
+		GuardianVerify:           guardianRequester(queue),
+		Notify:                   notes,
+		Offline:                  copies,
+		Screensaver:              meta.screensaver,
+		Federation:               fed,
+		Remote:                   tvs,
+		MusicPlayer:              player,
+		Migration:                migration.NewService(migsqlstore.New(cdb.db), migration.Options{}),
+		System:                   sys,
 	})
 	srv := httpapi.NewServer(cfg.HTTPAddr, handler, log)
 
@@ -624,6 +715,9 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		if addr, ok := ln.Addr().(*net.TCPAddr); ok {
 			rec := discoveryRecords(serverName(ctx, cdb), addr.Port)
 			rec.Fingerprint = discovery.Fingerprint(serverKey.Public().(ed25519.PublicKey))
+			// A name given in the settings is announced at once, without a restart (V2, administration).
+			rec.Live = discovery.NewName(rec.Instance)
+			ids.SetServerRenamed(func(name string) { rec.Live.Set(dnsLabel(name)) })
 			go discovery.Run(ctx, rec, log.With(slog.String("component", "discovery")))
 		}
 	}

@@ -14,8 +14,9 @@ android {
         applicationId = "dev.protoflix.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.3.15"
+        versionCode = 19
+        versionName = "1.0.0"
+        buildConfigField("String", "COMMIT", "\"${rootProject.extra["buildCommit"]}\"")
     }
 
     // The release key lives outside the repository, like the TV's (~/.protoflix/mobile by default).
@@ -104,6 +105,8 @@ dependencies {
     // Signing in by the web's QR code: Google's scanner, run by Play services. No camera permission, no viewfinder to
     // keep, downloaded on first use; a phone without Play services signs in by password or code.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The invitation's QR code, drawn on the phone (ADR 0040): the encoder the TV already carries for its sign-in code.
+    implementation("com.google.zxing:core:3.5.4")
     // Instant notifications (ADR 0034): FCM is reached only through Google's library, on phones with Play services.
     // The app's notifications are encrypted for it by its server; the relay and Google see ciphertext.
     implementation("com.google.firebase:firebase-messaging:26.0.1")

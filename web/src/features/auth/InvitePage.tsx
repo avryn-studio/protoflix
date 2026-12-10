@@ -112,11 +112,11 @@ export function InvitePage() {
 /** A short word at the door, in a card: an invitation that cannot be used here. */
 function Door({ children }: { children: ReactNode }) {
   return (
-    <div className={styles.page}>
+    <main className={styles.page}>
       <div className={styles.brand}>
         <Logo />
       </div>
       <div className={own.card}>{children}</div>
-    </div>
+    </main>
   )
 }

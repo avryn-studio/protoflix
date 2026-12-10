@@ -1,4 +1,4 @@
-package dev.protoflix.tv.ui.player
+package dev.protoflix.core.playback
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor.AudioFormat

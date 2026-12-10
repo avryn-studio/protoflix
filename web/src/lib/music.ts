@@ -3,6 +3,7 @@ import type { components } from '../api/schema'
 import type { Album } from '../data/music'
 import { api } from './api'
 import { formatNumber, t } from '../i18n'
+import { gainOf } from './musicQueue'
 
 /*
  * The server's music (ADR 0025): albums, artists and tracks as the library
@@ -53,7 +54,8 @@ export function toAlbum(a: ApiAlbum | ApiAlbumDetail): Album {
     hiRes: !!a.format?.hi_res,
     palette: ['#141416', '#f5f5f6', accent],
     motif: 'orb',
-    tracks: tracks.map((x) => ({ n: x.number, disc: x.disc, title: x.title, duration: x.duration_ms / 1000, id: x.id, artist: x.artist, available: x.available })),
+    // Within its album a song keeps the album's loudness: a quiet intro stays quiet (ReplayGain, lot 4).
+    tracks: tracks.map((x) => ({ n: x.number, disc: x.disc, title: x.title, duration: x.duration_ms / 1000, id: x.id, artist: x.artist, available: x.available, gain: gainOf(x)?.album_db ?? gainOf(x)?.track_db })),
     addedDaysAgo: Math.max(0, Math.floor((Date.now() - Date.parse(a.added_at)) / 86_400_000)),
     cover: a.cover_url,
     server: { trackCount: a.track_count, durationMs: a.duration_ms },
@@ -101,6 +103,19 @@ export const musicAlbumResource = resource<[string], ApiAlbumDetail>({
   name: 'music.album',
   fetch: ([id], signal) => api(`/api/v1/music/albums/${encodeURIComponent(id)}`, { signal }),
   fresh: 300_000,
+})
+
+export type MusicSearch = {
+  artists: ApiArtist[]
+  albums: ApiAlbum[]
+  tracks: (S['MusicTrack'] & { album_title: string; cover_url: string })[]
+}
+
+/** Artists, albums and songs of the library whose name holds q. */
+export const musicSearchResource = resource<[string], MusicSearch>({
+  name: 'music.search',
+  fetch: ([q], signal) => api<MusicSearch>(`/api/v1/music/search?q=${encodeURIComponent(q)}&limit=12`, { signal }), // i18n-ignore: API path
+  fresh: 60_000,
 })
 
 /** Whether this server has any music for this account: the music entry shows only then. */

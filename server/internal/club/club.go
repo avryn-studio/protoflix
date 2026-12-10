@@ -95,6 +95,10 @@ type Options struct {
 	// accounts made on the server (pfclub account), until the legal texts are
 	// reviewed (ADR 0045).
 	SignupClosed bool
+	// AuthorsOpen lets any checked account become an author. Off, only the
+	// team (and the authors already made) may: third-party modules open with
+	// ProtoFlix 2.0, and the site only offers it to the team until then.
+	AuthorsOpen bool
 	// CountsLogs are Caddy's logs without addresses that the download and
 	// install counters read (counts.go); none turns the counters off.
 	CountsLogs []string
@@ -102,6 +106,12 @@ type Options struct {
 	// holds them ("/stable/" → "/srv/protoflix-updates/stable/"): a download
 	// counts only when every byte of the file left. None: not checked.
 	CountsFiles map[string]string
+	// CountsImage is the registry's folder of index manifests, one file per
+	// tag ("/srv/protoflix-updates/v2/protoflix/manifests/index"), the
+	// machines' manifests beside it in ../image: an image download counts
+	// under its version and architecture, a first installation by its base
+	// layer. None: images are not counted.
+	CountsImage string
 }
 
 // Service is safe for concurrent use.
@@ -118,10 +128,16 @@ type Service struct {
 
 	mu       sync.Mutex
 	onDelete []func(ctx context.Context, accountID string)
+	// manifestWarned: when the owners last heard of the release manifest (poll.go)
+	manifestWarned time.Time
 	// catalog: the official module index, verified by Watch (catalog.go)
 	catalog atomic.Pointer[Catalog]
 	// counts: how the last reading of the counting logs went (counts.go)
 	counts countsState
+	images struct {
+		mu sync.Mutex
+		m  images // what the registry's files say (imageMap)
+	}
 }
 
 // Error is a refusal the site shows: a code for the page, a message in French.

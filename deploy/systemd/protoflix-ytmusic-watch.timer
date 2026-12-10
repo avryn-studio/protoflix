@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch yt-dlp for the YouTube Music module every week
+
+[Timer]
+# Every Monday: yt-dlp releases about every two weeks, and YouTube's breaking
+# changes are usually fixed there within days. At boot too, if a week was
+# missed (Persistent, with OnCalendar).
+OnCalendar=Mon *-*-* 06:00:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

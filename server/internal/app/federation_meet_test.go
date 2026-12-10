@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/federation/meet"
+	"protoflix/server/internal/platform/config"
 	"protoflix/server/internal/sqlitedb"
 
 	_ "modernc.org/sqlite"
@@ -140,9 +141,18 @@ func TestMeetingPoint(t *testing.T) {
 // start it again on the same data (its address changes).
 func startRestartable(t *testing.T, name string) (*e2eServer, func()) {
 	t.Helper()
+	return startRestartableWith(t, name, nil)
+}
+
+// startRestartableWith is startRestartable with settings of its own.
+func startRestartableWith(t *testing.T, name string, set func(*config.Config)) (*e2eServer, func()) {
+	t.Helper()
 	cfg := testConfig(t)
 	cfg.SetupToken = "setup-" + name
 	cfg.FederationLoopback = true
+	if set != nil {
+		set(&cfg)
+	}
 	base, stop := startRun(t, cfg)
 	s := &e2eServer{t: t, base: base, dir: cfg.DataDir}
 	t.Cleanup(func() { _ = stop() })
@@ -207,5 +217,41 @@ func TestMeetingPointInvitation(t *testing.T) {
 	a.get("/api/v1/federation/links", &alinks)
 	if len(alinks) != 1 || alinks[0].State != "active" {
 		t.Fatalf("A's links %+v", alinks)
+	}
+
+	// A second invitation between the same two servers, while the way of
+	// the first link is open: that way serves it (essai N100, 2026-12-10,
+	// where it waited for a dial the open way made busy, then failed).
+	b.do("POST", "/api/v1/federation/links/"+blink.ID+"/sync", nil, 0)
+	var inv2 struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(a.do("POST", "/api/v1/federation/invites", map[string]any{"label": "Bruno, encore"}, 201), &inv2)
+	restartA()
+	for _, s := range []*e2eServer{a} {
+		s.do("PATCH", "/api/v1/federation/meet", map[string]any{"enabled": true, "settings": map[string]any{"address": meetAddr}}, 200)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var l struct {
+			Route struct {
+				Via string `json:"via"`
+			} `json:"route"`
+		}
+		_ = json.Unmarshal(b.do("POST", "/api/v1/federation/links/"+blink.ID+"/sync", nil, 0), &l)
+		if l.Route.Via == "punched" || l.Route.Via == "reverse" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the first link's way did not open again: %+v", l)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	var blink2 struct {
+		State string `json:"state"`
+	}
+	_ = json.Unmarshal(b.do("POST", "/api/v1/federation/links", map[string]any{"code": inv2.Code}, 201), &blink2)
+	if blink2.State != "active" {
+		t.Fatalf("second link %+v", blink2)
 	}
 }

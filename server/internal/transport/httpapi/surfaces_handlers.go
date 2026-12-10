@@ -78,23 +78,7 @@ func (a *surfacesAPI) locale(r *http.Request, p identity.Principal) string {
 	if v, ok := a.langs.Load(p.AccountID); ok && time.Since(v.(lang).at) < time.Minute {
 		return v.(lang).value
 	}
-	l := ""
-	if acc, _, _, err := a.authAPI.svc.Me(r.Context(), p); err == nil {
-		l = acc.Locale
-	}
-	if l == "" {
-		l, _ = a.authAPI.svc.DefaultLocale(r.Context())
-	}
-	if l == "" {
-		l = r.Header.Get("Accept-Language")
-		if i := strings.IndexAny(l, ",;"); i >= 0 {
-			l = l[:i]
-		}
-		l = strings.TrimSpace(l)
-	}
-	if l == "" || len(l) > 16 {
-		l = "fr"
-	}
+	l := a.textLocale(r, p)
 	a.langs.Store(p.AccountID, lang{l, time.Now()})
 	return l
 }

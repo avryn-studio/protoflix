@@ -171,6 +171,8 @@ type Service struct {
 	changeEvery   time.Duration
 	changeLast    map[id.ID]time.Time
 	changePending map[id.ID]bool
+	// changeHeard: told at once of every change, before the event (catalogue totals).
+	changeHeard func(libraryID id.ID)
 }
 
 // Options configures a Service.

@@ -30,8 +30,14 @@ class ApiError(
     /** With `second_factor_required` (ADR 0060): what the second step of the sign-in answers to, for 5 minutes. */
     val challenge: String? = null,
 ) : Exception("$status $code") {
-    /** For a server error (5xx): the short reference a viewer gives their admin, who finds the line with it; else null. */
-    val reference: String? get() = if (status >= 500 && correlationId.isNotEmpty()) correlationId.take(12) else null
+    /**
+     * For a server error (5xx): the short reference a viewer gives their admin, who finds the line with it; else null.
+     * Not for a full server ([full]): nothing went wrong, there is nothing to look up.
+     */
+    val reference: String? get() = if (status >= 500 && !full && correlationId.isNotEmpty()) correlationId.take(12) else null
+
+    /** The server has no room for another conversion now (503 `resources_exhausted`): try again later. */
+    val full: Boolean get() = code == "resources_exhausted"
 }
 
 /** The server could not be reached at all. */
@@ -222,6 +228,16 @@ class Api(
         return r
     }
 
+    /** A file the server sends (the account's archive), read as it comes; refused ones thrown as [ApiError]. */
+    internal suspend fun download(path: String): HttpResponse {
+        val r = open("GET", path, auth = true, extra = mapOf("Accept" to "*/*"))
+        if (r.status !in 200..299) {
+            val text = r.use { it.readText() }
+            throw refusal(r, text)
+        }
+        return r
+    }
+
     /* Server and account */
 
     /** Public. With a [nonce] (base64url), the server signs it with its key: ServerIdentity.check (audit V1, 6.6). */
@@ -358,7 +374,8 @@ class Api(
     /** A saga; its titles come from [items] with `collection`. */
     suspend fun collection(id: String) = get("/api/v1/collections/${esc(id)}", Collection.serializer())
     suspend fun children(id: String) = get("/api/v1/items/${esc(id)}/children", Page.serializer(Item.serializer()))
-    suspend fun search(q: String, limit: Int = 40) = get("/api/v1/search?q=${esc(q)}&limit=$limit", Page.serializer(Item.serializer()))
+    /** Titles, and on the first page the people, sagas and genres found (each absent when none). */
+    suspend fun search(q: String, limit: Int = 40) = get("/api/v1/search?q=${esc(q)}&limit=$limit", SearchResults.serializer())
 
     suspend fun resume(limit: Int = 20): List<ResumeEntry> =
         get("/api/v1/me/continue?limit=$limit", ListSerializer(ResumeEntry.serializer()))

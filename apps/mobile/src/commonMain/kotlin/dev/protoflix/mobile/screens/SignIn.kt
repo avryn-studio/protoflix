@@ -328,6 +328,11 @@ private fun KnownAccounts(server: String, known: List<DeviceAccount>, onOther: (
     var secret by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Throwable?>(null) }
+    var forgot by remember { mutableStateOf(false) }
+    if (forgot) {
+        PasswordResetStep(onBack = { forgot = false })
+        return
+    }
     T(stringResource(Res.string.sign_in_title), Type.Hero)
     Spacer(Modifier.height(Tok.Sp2))
     T(stringResource(Res.string.sign_in_lead, server), Type.Body, Tok.TextSecondary)
@@ -396,6 +401,8 @@ private fun KnownAccounts(server: String, known: List<DeviceAccount>, onOther: (
         Spacer(Modifier.height(Tok.Sp2))
         Button(stringResource(Res.string.sign_in_use_password), { byPassword = true; secret = ""; failure = null }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost)
     }
+    // Also from the quick code's view: a forgotten password is no reason to go through the password first (ADR 0056).
+    ForgotButton { forgot = true; failure = null }
     ScanSignIn()
     Spacer(Modifier.height(Tok.Sp2))
     Button(stringResource(Res.string.back), { who = null }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost)
@@ -418,9 +425,14 @@ private fun PasswordStep(server: String, onCode: () -> Unit) {
     var failure by remember { mutableStateOf<Throwable?>(null) }
     // The account asks for its authenticator's code too (ADR 0060): the challenge the server gave.
     var challenge by remember { mutableStateOf<String?>(null) }
+    var forgot by remember { mutableStateOf(false) }
 
     challenge?.let { c ->
         SecondFactorStep(c, onExpired = { e -> challenge = null; failure = e }, onBack = { challenge = null })
+        return
+    }
+    if (forgot) {
+        PasswordResetStep(onBack = { forgot = false })
         return
     }
 
@@ -462,6 +474,7 @@ private fun PasswordStep(server: String, onCode: () -> Unit) {
         stringResource(Res.string.sign_in_action), submit, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast,
         enabled = email.isNotBlank() && password.isNotEmpty(), busy = busy,
     )
+    ForgotButton { forgot = true; failure = null }
     ScanSignIn()
     Spacer(Modifier.height(Tok.Sp2))
     Button(stringResource(Res.string.sign_in_use_code), onCode, Modifier.fillMaxWidth())

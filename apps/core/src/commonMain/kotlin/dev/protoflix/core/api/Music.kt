@@ -1,5 +1,6 @@
 package dev.protoflix.core.api
 
+import kotlin.math.pow
 import kotlinx.serialization.Serializable
 
 /** What a music file really is, as the server analysed it. */
@@ -58,7 +59,25 @@ data class MusicTrack(
     val album_title: String? = null,
     /** Given by the search: the cover of the track's album. */
     val cover_url: String? = null,
+    val replaygain: ReplayGain? = null,
 )
+
+/**
+ * The gain that brings a song (or all its album) to the loudness of the others, in dB (ADR 0057, lot 4): from the
+ * file's tags, else measured by the server. Within its album a player takes [album_db] (a quiet intro stays quiet),
+ * elsewhere [track_db]; absent, the song plays as it is.
+ */
+@Serializable
+data class ReplayGain(val track_db: Double? = null, val album_db: Double? = null) {
+    /** The gain for a song heard [inAlbum] (its album played in order) or on its own; null when none is known. */
+    fun db(inAlbum: Boolean): Double? = if (inAlbum) album_db ?: track_db else track_db ?: album_db
+}
+
+/** What the chosen volume is multiplied by for a gain of [db]: never above 1, so never louder than chosen. */
+fun gainFactor(db: Double?): Float {
+    if (db == null || db.isNaN()) return 1f
+    return minOf(1.0, 10.0.pow(db / 20)).toFloat()
+}
 
 @Serializable
 data class MusicArtist(val id: String, val name: String = "", val album_count: Int = 0, val cover_url: String? = null, val albums: List<Album> = emptyList())

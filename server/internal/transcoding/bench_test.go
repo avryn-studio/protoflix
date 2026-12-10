@@ -1,8 +1,10 @@
 package transcoding
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,8 +26,12 @@ type benchFake struct {
 	// tput: by hardware name ("" for the processor), then source height.
 	tput        map[string]map[int]float64
 	hybridSpeed float64
-	cpus        float64 // logical processors, for CPUTimes
-	cpuPer      float64 // what one conversion takes of them
+	// cost, when set: what one conversion (decode: its decoding alone)
+	// takes of its chain's time per second of source; those on one chain
+	// then go at one speed, the chain's time shared by their costs.
+	cost   func(s Spec, decode bool) float64
+	cpus   float64 // logical processors, for CPUTimes
+	cpuPer float64 // what one conversion takes of them
 
 	mu       sync.Mutex
 	runs     []*fakeRun
@@ -42,6 +48,7 @@ type fakeRun struct {
 	e      *benchFake
 	spec   Spec
 	bench  bool
+	decode bool
 	pos    float64 // seconds
 	speed  float64
 	done   chan struct{}
@@ -82,9 +89,13 @@ func (e *benchFake) integrate() {
 // share sets each running conversion's speed, under mu.
 func (e *benchFake) share() {
 	n := map[string]int{}
+	sum := map[string]float64{}
 	for _, r := range e.runs {
 		if !r.stopped() && !r.spec.Encode.Hybrid {
 			n[r.spec.Encode.Hardware]++
+			if e.cost != nil {
+				sum[r.spec.Encode.Hardware] += e.cost(r.spec, r.decode)
+			}
 		}
 	}
 	for _, r := range e.runs {
@@ -96,15 +107,30 @@ func (e *benchFake) share() {
 			continue
 		}
 		hw := r.spec.Encode.Hardware
+		if e.cost != nil {
+			r.speed = 1 / sum[hw]
+			continue
+		}
 		r.speed = e.tput[hw][r.spec.Encode.SourceHeight] / float64(n[hw])
+		if r.decode {
+			r.speed *= 3
+		}
 	}
 }
 
-func (e *benchFake) Start(_ context.Context, s Spec, dir string) (Run, error) {
+func (e *benchFake) Start(ctx context.Context, s Spec, dir string) (Run, error) {
+	return e.start(s, dir, false)
+}
+
+func (e *benchFake) StartDecode(_ context.Context, s Spec, dir string) (Run, error) {
+	return e.start(s, dir, true)
+}
+
+func (e *benchFake) start(s Spec, dir string, decode bool) (Run, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	bench := strings.HasPrefix(filepath.Base(dir), "r") // the bench's steps: r1, r2…
-	r := &fakeRun{e: e, spec: s, bench: bench, done: make(chan struct{})}
+	r := &fakeRun{e: e, spec: s, bench: bench, decode: decode, done: make(chan struct{})}
 	if !bench {
 		if e.playback != nil {
 			select {
@@ -286,6 +312,11 @@ func TestBenchCounts(t *testing.T) {
 	if amd.Viewers4K != 2 || amd.Viewers1080 != 4 || amd.Hybrid4K != processorShare() || !slices.Equal(amd.Limits, []string{LimitDecoder}) || amd.WattsMeasured {
 		t.Fatalf("amd: %+v", amd)
 	}
+	// The GTX holds its 8 sessions well ahead: sharing adds viewers; the
+	// AMD card's decoder runs out first: it adds none.
+	if gtx.Sharing != SharingHelps || gtx.SharingViewers != 2 || amd.Sharing != SharingNoGain || proc.Sharing != "" {
+		t.Fatalf("sharing: gtx %q %d, amd %q, processor %q", gtx.Sharing, gtx.SharingViewers, amd.Sharing, proc.Sharing)
+	}
 	if amd.HybridCPUShare <= amd.CPUShare || amd.CPUShare <= 0 {
 		t.Fatalf("amd, processor share: %+v", amd)
 	}
@@ -333,6 +364,8 @@ func TestBenchStopsForAPlayback(t *testing.T) {
 	e := &benchFake{chains: []Chain{gtxChain}, hybridSpeed: 1.5, cpus: 16, cpuPer: 1, playback: make(chan struct{}),
 		tput: map[string]map[int]float64{"gtx": {2160: 10.9, 1080: 40}, "": {2160: 0.8, 1080: 6}, "slow": {1: 1}}}
 	m := benchManager(t, e)
+	var logged syncBuffer
+	m.o.Logger = slog.New(slog.NewTextHandler(&logged, nil))
 	type result struct {
 		b   *Bench
 		err error
@@ -372,6 +405,30 @@ func TestBenchStopsForAPlayback(t *testing.T) {
 	if r.err != nil || r.b.Chains["gtx"].Viewers4K != 8 {
 		t.Fatalf("bench: %+v %v", r.b, r.err)
 	}
+	// The journal says it waited, and when it went on.
+	for _, want := range []string{"bench waits for no one to watch", "bench goes on"} {
+		if !strings.Contains(logged.String(), want) {
+			t.Fatalf("not in the journal: %q in %s", want, logged.String())
+		}
+	}
+}
+
+// syncBuffer: a log written from several goroutines.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
 // A bench stopped by its caller says so, and leaves nothing running.

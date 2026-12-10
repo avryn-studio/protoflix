@@ -1,5 +1,6 @@
 package dev.protoflix.tv.ui
 
+import dev.protoflix.tv.ui.player.MusicPlayback
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -213,6 +214,16 @@ private fun Signed() {
         }
     }
     LaunchedEffect(session.token) { context.app.syncWatchNext() }
+    // The account's music on this TV (ADR 0057): what another device sends here plays, even with nothing playing.
+    LaunchedEffect(session.token, session.account?.id) {
+        val api = session.api
+        val account = session.account?.id
+        if (session.token == null || api == null || account == null) {
+            MusicPlayback.stopListening()
+            return@LaunchedEffect
+        }
+        if (dev.protoflix.core.api.ServerQueue.keepsQueues(api, "${session.server}|$account")) MusicPlayback.standby(context, api)
+    }
     // Whether the server carries a newer app: at start, then twice a day while the app is in front (audit V1, zone 13).
     LaunchedEffect(session.token) {
         val api = session.api ?: return@LaunchedEffect
@@ -322,16 +333,18 @@ private fun Signed() {
             CompositionLocalProvider(LocalEntry provides current, LocalFocusMemory provides current.focus, LocalRailOpen provides railOpen, LocalRailFocus provides railFocus) {
                 when (val s = current.screen) {
                     Screen.Home -> HomeScreen()
-                    is Screen.Browse -> BrowseScreen(s.kind)
+                    is Screen.Browse -> BrowseScreen(s.kind, s.genre)
                     Screen.Search -> SearchScreen()
                     Screen.MyList -> MyListScreen()
                     Screen.Live -> LiveScreen()
                     Screen.Settings -> SettingsScreen()
+                    Screen.JoinTogether -> dev.protoflix.tv.ui.player.JoinTogetherScreen()
                     is Screen.Title -> TitleScreen(s.id)
                     is Screen.Player -> PlayerScreen(s)
                     is Screen.LivePlayer -> LivePlayerScreen(s)
                     is Screen.Clip -> ClipPlayerScreen(s)
                     is Screen.Person -> PersonScreen(s)
+                    is Screen.Saga -> dev.protoflix.tv.ui.screens.SagaScreen(s)
                     is Screen.Surface -> SurfacePageScreen(s)
                     Screen.MyLibrary -> MyLibraryScreen()
                     Screen.Music -> MusicScreen()

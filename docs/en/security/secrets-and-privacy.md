@@ -2,7 +2,7 @@
 
 # Secrets and privacy
 
-> Status (2026-11-10): **largely implemented**. Done: encryption of secrets entered by hand (AES-256-GCM, key `DATA_DIR/protoflix.key`), privacy between accounts and the private library, no telemetry, external services turned off by default, displayed configuration masked. **Planned**, and marked as such below: `*_FILE` variables for each secret, `protoflix secrets rotate`, export of an account's data.
+> Status (2026-11-10): **largely implemented**. Done: encryption of secrets entered by hand (AES-256-GCM, key `DATA_DIR/protoflix.key`), privacy between accounts and the private library, no telemetry, external services turned off by default, displayed configuration masked. **Planned**, and marked as such below: `*_FILE` variables for each secret, `protoflix secrets rotate` and the export of an account's data are done (2026-12-10).
 
 ## 1. Configuration and secrets kept apart
 
@@ -24,7 +24,7 @@ Rules:
 |---|---|
 | Remote worker token | Revocation in the administration, then `protoflix worker enroll` for a new token, placed in the worker's `PROTOFLIX_WORKER_TOKEN_FILE` file; no restart of the coordinator |
 | Provider API keys | Replaceable live from the admin |
-| Secrets encryption key | Rotation with the `protoflix secrets rotate` command (planned): re-encryption in a transaction, old key kept until the end |
+| Secrets encryption key | `protoflix secrets rotate`, server stopped (done 2026-12-10): a copy of the database, the new key written first to `protoflix.key.new`, every sealed value opened and sealed again in one transaction (with `secure_delete`), then the new key takes the old one's place. The old key is kept in `protoflix.key.retired-<date>` for the backups made before, unless `-forget-old`. An interrupted rotation stops the server from starting; running the command again finishes it. Secrets that modules keep themselves (a signed-in account) must be redone. A lost key: see `docs/en/operations/backup-restore-upgrade.md` §1. |
 | Session tokens | No signing key (opaque sessions); global revocation possible by an admin |
 
 ## 3. Log redaction
@@ -61,7 +61,7 @@ Principle: minimal collection. No geolocation, no device fingerprinting, no beha
 
 ## 5. Export and deletion
 
-- **Export** (planned): an account can export its data (preferences, progress, "My list", history, devices) in JSON format, and retrieve the files of its private library.
+- **Export** (done, 2026-12-10): `POST /api/v1/me/export`, with the password, prepares a ZIP archive in the background: `data.json` (everything the database keeps on the account, following the schema, without password hash, token, key or sealed secret; the titles its rows point to are named) and `files/` (its private space). It is kept 7 days, for that account alone (`GET /api/v1/me/export/archive`), and goes with the account. An archive is made only if it leaves 10 GiB free.
 - **Account deletion** by the admin: deletes preferences, progress, "My list", history, sessions, devices, quick codes **and the private library** (files included, after a confirmation that states the volume concerned without showing its content); audit entries are kept, with the account pseudonymised, until the end of their retention.
 - **History erasure** by the account: immediate, including the plays seen by the administrator, without affecting catalogue corrections (which are not the viewer's personal data).
 
@@ -73,10 +73,10 @@ Principle: minimal collection. No geolocation, no device fingerprinting, no beha
 
 ## 7. No external telemetry
 
-- By default, the server sends **no** data to its authors or to any third party: no usage statistics, no crash reports, no silent update check.
-- The only outgoing connections by default: the metadata providers configured by the admin (ADR 0016). The Downloads module (turned off by default), once turned on, adds connections to the requested sources and, for BitTorrent, to peers, who then see the host's public IP address.
-- External modules (ADR 0024): no repository is contacted until the administrator starts a search or an installation. The request carries no identifier and no statistics, and the repository sees the server's IP address. Once turned on, a module contacts the hosts it has declared.
-- Updates (ADR 0027) are **turned off by default**. When turned on, they check for a version once a day: the source sees the installed version and the machine's IP address. The official source (`updates.protoflix.club`) does not write the address down. It keeps only, per day, the number of checks from each version (`docs/operations/club.md`, « Compteurs de téléchargements »).
+- By default, the server sends **no** data to its authors or to any third party: no usage statistics, no crash reports. One exception, decided by the owner on 2026-12-10: looking for updates (below), said on screen and turned off in one click.
+- The only outgoing connections by default: the metadata providers configured by the admin (ADR 0016), and the daily look for updates. The Downloads module (turned off by default), once turned on, adds connections to the requested sources and, for BitTorrent, to peers, who then see the host's public IP address.
+- External modules (ADR 0024): repositories are read by the daily look for updates, or when the administrator opens the modules screen; nothing installs without them, unless they set installing to automatic. The request carries no identifier and no statistics, and the repository sees the server's IP address. Once turned on, a module contacts the hosts it has declared.
+- **Looking** for updates (ADR 0027) is **on by default** since 2026-12-10, at the owner's request; **installing automatically** stays **off by default**. Once a day, the server looks for a version of itself, its modules and its apps: the source sees the installed version and the machine's IP address. An administrator who turns looking off finds it off, server update included. The official source (`updates.protoflix.club`) does not write the address down. It keeps only, per day, the number of checks from each version (`docs/operations/club.md`, « Compteurs de téléchargements »).
 - The notification relay (ADR 0034) is **turned off by default** (`PROTOFLIX_PUSH_RELAY` empty). When turned on, it only receives end-to-end encrypted messages: it only sees a handle, a public key, a size and a time.
 - Error reports (ADR 0053) **never leave without the administrator**.
   - Sending is a switch in the server's settings, **turned off by default**. While it is off, reports can only be copied, and the server contacts nothing.

@@ -163,7 +163,12 @@ var (
 			// or DivX come out with wrong times (the sound drifted from the
 			// picture on the TV, and its Realtek decoder failed on another such
 			// file, 2026-12-08). Remuxed, FFmpeg restores their times.
-			{Codec: "mpeg4", MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}, Containers: []string{"matroska", "mp4"}, Support: ex},
+			// Simple Profile only: with the right times, the reference TV's
+			// Realtek decoder throws the B-frames of an Advanced Simple Profile
+			// away ("OMX_VDEC: frame dropped", two pictures in three: Lost S03
+			// at about 8 frames a second, 2026-12-10). An XviD or DivX is
+			// converted for the TV; the phone decodes it in its own FFmpeg.
+			{Codec: "mpeg4", Profiles: []string{"simple profile"}, MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}, Containers: []string{"matroska", "mp4"}, Support: ex},
 			// Media3 reads VC-1 from Matroska only, not from a Blu-ray's transport stream.
 			{Codec: "vc1", MaxWidth: 1920, MaxHeight: 1088, BitDepths: []int{8}, Containers: []string{"matroska"}, Support: ex},
 		},
@@ -199,6 +204,10 @@ var (
 			if r.Codec == "h264" {
 				r.Profiles = append(slices.Clone(h264Profiles), "high 10")
 				r.BitDepths = []int{8, 10}
+				p.Video[i] = r
+			}
+			if r.Codec == "mpeg4" {
+				r.Profiles = nil // its FFmpeg decodes the B-frames of an XviD
 				p.Video[i] = r
 			}
 		}

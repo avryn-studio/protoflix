@@ -3,6 +3,7 @@ package transcoding
 import (
 	"context"
 	"errors"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -268,7 +269,8 @@ func TestHybridPoolFull(t *testing.T) {
 	})
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	most := int(parkedShare * float64(processorShare()))
+	// The rule is n >= 1.5 × share: with 12 threads (share 3) that is 4.5, so 5.
+	most := int(math.Ceil(parkedShare * float64(processorShare())))
 	for range most - 1 {
 		m.sessions[id.New()] = &entry{encode: true, hybrid: true, chain: "gtx", released: true, parked: true}
 	}

@@ -29,10 +29,20 @@ const fieldText = (): Record<string, string> => ({
   'must not contain control characters': t.auth.errors.serverNameControl,
 })
 
-/** A refused server name (setup, or its change in the console), said for a person. */
+/** The server name's stable refusal codes (error_codes), said in the language shown. */
+const serverNameCodes = (): Record<string, string> => ({
+  server_name_empty: t.auth.errors.serverNameEmpty,
+  server_name_too_long: t.auth.errors.serverNameLong,
+  server_name_control_characters: t.auth.errors.serverNameControl,
+})
+
+/** A refused server name (setup, or its change in the console), said for a person: by its code, else by the
+ *  English of an older server. */
 export function serverNameError(e: unknown) {
-  if (e instanceof ApiError && e.code === 'validation_failed' && e.fields.server_name) return fieldText()[e.fields.server_name] ?? e.fields.server_name
-  return null
+  if (!(e instanceof ApiError) || e.code !== 'validation_failed' || !e.fields.server_name) return null
+  const codes = e.body.error_codes as Record<string, string> | undefined
+  const byCode = codes?.server_name ? serverNameCodes()[codes.server_name] : undefined
+  return byCode ?? fieldText()[e.fields.server_name] ?? e.fields.server_name
 }
 
 /** A refusal said for a person at the door; anything else as the app says it elsewhere. */
@@ -50,6 +60,8 @@ export function why(e: unknown) {
       return te.rateLimited(Math.max(1, Math.ceil(e.retryAfter / 60)))
     case 'remote_access_denied':
       return te.remoteDenied
+    case 'https_required':
+      return te.httpsRequired
     case 'quick_code_not_allowed':
       return te.quickCodeNotAllowed
     case 'validation_failed': {

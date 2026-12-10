@@ -40,6 +40,10 @@ ReadWritePaths=/var/lib/protoflix
 # Hardening
 # A hostile file must not exhaust the machine's processes.
 TasksMax=4096
+# The server divides its cgroup: itself in <unit>/server, each module in
+# <unit>/modules/<id> with one processor, its memory and 512 tasks at most
+# (audit V1, 5.2). Without it, modules keep the launcher's limits only.
+Delegate=cpu memory pids
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
@@ -51,7 +55,10 @@ DeviceAllow=char-drm rw
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
-ProtectControlGroups=yes
+# private: its own cgroup namespace, where only the delegated cgroup is seen
+# and can be written (systemd 257). Older systemd ignores the line and leaves
+# the hierarchy visible; the delegation still holds.
+ProtectControlGroups=private
 ProtectClock=yes
 ProtectHostname=yes
 PrivateIPC=yes

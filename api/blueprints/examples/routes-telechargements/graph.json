@@ -32,11 +32,10 @@
       ]
     },
     {
-      "id": "host",
-      "card": "text.regex",
+      "id": "t1",
+      "card": "bool.logic",
       "config": {
-        "op": "find",
-        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?([^/?#:]*)"
+        "op": "and"
       },
       "at": [
         120,
@@ -44,10 +43,10 @@
       ]
     },
     {
-      "id": "host_lower",
-      "card": "text.transform",
+      "id": "h1",
+      "card": "bool.logic",
       "config": {
-        "op": "lower"
+        "op": "and"
       },
       "at": [
         160,
@@ -55,11 +54,10 @@
       ]
     },
     {
-      "id": "hoster",
-      "card": "text.regex",
+      "id": "h2",
+      "card": "bool.logic",
       "config": {
-        "op": "match",
-        "pattern": "1fichier|uptobox|rapidgator|turbobit|nitroflare|uploaded|mega\\.nz|mega\\.co|mediafire|katfile|ddownload|fikper|hexupload|filefactory|dailyuploads|send\\.cm|doodstream|uploady"
+        "op": "and"
       },
       "at": [
         200,
@@ -67,7 +65,7 @@
       ]
     },
     {
-      "id": "hoster_any",
+      "id": "worth",
       "card": "bool.logic",
       "config": {
         "op": "or"
@@ -78,7 +76,7 @@
       ]
     },
     {
-      "id": "t1",
+      "id": "to_debrid",
       "card": "bool.logic",
       "config": {
         "op": "and"
@@ -89,7 +87,7 @@
       ]
     },
     {
-      "id": "h1",
+      "id": "to_client",
       "card": "bool.logic",
       "config": {
         "op": "and"
@@ -97,50 +95,6 @@
       "at": [
         320,
         960
-      ]
-    },
-    {
-      "id": "h2",
-      "card": "bool.logic",
-      "config": {
-        "op": "and"
-      },
-      "at": [
-        360,
-        1080
-      ]
-    },
-    {
-      "id": "worth",
-      "card": "bool.logic",
-      "config": {
-        "op": "or"
-      },
-      "at": [
-        400,
-        1200
-      ]
-    },
-    {
-      "id": "to_debrid",
-      "card": "bool.logic",
-      "config": {
-        "op": "and"
-      },
-      "at": [
-        440,
-        1320
-      ]
-    },
-    {
-      "id": "to_client",
-      "card": "bool.logic",
-      "config": {
-        "op": "and"
-      },
-      "at": [
-        480,
-        0
       ]
     },
     {
@@ -154,8 +108,8 @@
         "if_true": "client"
       },
       "at": [
-        520,
-        120
+        360,
+        1080
       ]
     },
     {
@@ -168,8 +122,8 @@
         "if_true": "debrid"
       },
       "at": [
-        560,
-        240
+        400,
+        1200
       ]
     },
     {
@@ -180,8 +134,8 @@
         "pattern": "[?\u0026]dn=([^\u0026#]*)"
       },
       "at": [
-        600,
-        360
+        440,
+        1320
       ]
     },
     {
@@ -191,8 +145,8 @@
         "op": "unescape_query"
       },
       "at": [
-        640,
-        480
+        480,
+        0
       ]
     },
     {
@@ -202,8 +156,8 @@
         "op": "trim"
       },
       "at": [
-        680,
-        600
+        520,
+        120
       ]
     },
     {
@@ -214,8 +168,8 @@
         "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*([^?#]*)"
       },
       "at": [
-        720,
-        720
+        560,
+        240
       ]
     },
     {
@@ -225,8 +179,8 @@
         "op": "unescape_path"
       },
       "at": [
-        760,
-        840
+        600,
+        360
       ]
     },
     {
@@ -237,8 +191,8 @@
         "pattern": "([^/]*)/*$"
       },
       "at": [
-        800,
-        960
+        640,
+        480
       ]
     },
     {
@@ -248,8 +202,8 @@
         "op": "unescape_path"
       },
       "at": [
-        840,
-        1080
+        680,
+        600
       ]
     },
     {
@@ -259,16 +213,16 @@
         "type": "text"
       },
       "at": [
-        880,
-        1200
+        720,
+        720
       ]
     },
     {
       "id": "ret",
       "card": "return.downloads_route",
       "at": [
-        920,
-        1320
+        760,
+        840
       ]
     }
   ],
@@ -280,26 +234,6 @@
     {
       "from": "ev.kind",
       "to": "link.a"
-    },
-    {
-      "from": "ev.source",
-      "to": "host.text"
-    },
-    {
-      "from": "host.found",
-      "to": "host_lower.text"
-    },
-    {
-      "from": "host_lower.text",
-      "to": "hoster.text"
-    },
-    {
-      "from": "hoster.result",
-      "to": "hoster_any.a"
-    },
-    {
-      "from": "ev.hoster",
-      "to": "hoster_any.b"
     },
     {
       "from": "magnet.result",
@@ -322,7 +256,7 @@
       "to": "h2.a"
     },
     {
-      "from": "hoster_any.result",
+      "from": "ev.hoster",
       "to": "h2.b"
     },
     {

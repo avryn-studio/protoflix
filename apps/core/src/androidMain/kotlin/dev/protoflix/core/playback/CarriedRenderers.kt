@@ -8,6 +8,7 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /**
  * The renderers with the decoders the app carries (ADR 0042), the sound apart (audit V1, zone 12): what Android does
@@ -16,7 +17,25 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
  * left out. Video keeps the extension mode the caller sets: the phone's FFmpeg video decoder stays in the app.
  */
 @UnstableApi
-open class CarriedRenderers(context: Context) : DefaultRenderersFactory(context) {
+open class CarriedRenderers(
+    context: Context,
+    /** The app's own video decoders (the phone's FFmpeg); the TV takes none: the server converts what the set cannot. */
+    private val videoExtensions: Boolean = true,
+    /** The sound's sink, when the caller makes its own (the TV's: stereo on demand, a delay for its sound bar). */
+    private val sink: ((Context, Boolean, Boolean) -> AudioSink)? = null,
+) : DefaultRenderersFactory(context) {
+    override fun buildVideoRenderers(
+        context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
+        eventHandler: Handler, eventListener: VideoRendererEventListener, allowedVideoJoiningTimeMs: Long, out: ArrayList<Renderer>,
+    ) = super.buildVideoRenderers(
+        context, if (videoExtensions) extensionRendererMode else EXTENSION_RENDERER_MODE_OFF, mediaCodecSelector,
+        enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out,
+    )
+
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
+        sink?.invoke(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+            ?: super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+
     override fun buildAudioRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
         audioSink: AudioSink, eventHandler: Handler, eventListener: AudioRendererEventListener, out: ArrayList<Renderer>,
@@ -28,7 +47,9 @@ open class CarriedRenderers(context: Context) : DefaultRenderersFactory(context)
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** The name the isolated FFmpeg renderer gives itself. */
+        const val ISOLATED_NAME = "IsolatedFfmpegAudioRenderer"
         const val ISOLATED = "androidx.media3.decoder.ffmpeg.IsolatedFfmpegAudioRenderer"
 
         /** Found by name, as the other carried decoders: an app built without them has none. */

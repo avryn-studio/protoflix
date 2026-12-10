@@ -57,6 +57,8 @@ export type FolderEntry = {
   media_hint?: number
   /** media_hint is a floor: "500+". */
   hint_capped?: boolean
+  /** A starting point that is a mounted disk or share, with its name and size (V2). */
+  disk?: { label: string; total_bytes: number; free_bytes: number; network?: boolean; system?: boolean }
 }
 
 export type FolderListing = {

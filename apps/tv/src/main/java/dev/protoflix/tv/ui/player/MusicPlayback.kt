@@ -1,5 +1,9 @@
 package dev.protoflix.tv.ui.player
 
+import dev.protoflix.core.api.transferQueue
+import dev.protoflix.core.api.events
+import dev.protoflix.core.api.QueueChange
+import dev.protoflix.core.api.ServerQueue
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,17 +23,11 @@ import dev.protoflix.tv.MainActivity
 import dev.protoflix.core.api.AlbumArtist
 import dev.protoflix.core.api.MusicTrack
 import dev.protoflix.core.api.YtItem
-import dev.protoflix.core.api.ApiError
 import dev.protoflix.core.api.PlayQueue
 import dev.protoflix.core.api.PlayQueueItem
-import dev.protoflix.core.api.PlayReport
 import dev.protoflix.core.api.PlaySong
-import dev.protoflix.core.api.advancePlayQueue
-import dev.protoflix.core.api.musicFeedback
 import dev.protoflix.core.api.playQueue
 import dev.protoflix.core.api.playQueuePosition
-import dev.protoflix.core.api.setPlayQueue
-import dev.protoflix.core.api.startPlayQueue
 import java.time.Instant
 import dev.protoflix.core.api.ytPass
 import dev.protoflix.core.api.ytPassing
@@ -148,8 +146,7 @@ object MusicPlayback {
     fun play(context: Context, api: Api, a: Album, index: Int, playlist: Boolean, fromQueue: YtQueue? = null) {
         app = context.applicationContext
         this.api = api
-        server = null
-        playingItem = null
+        leaveServer()
         // An album played for itself leaves the queue; the player opened on the song the queue plays keeps it.
         if (fromQueue != null) queue = fromQueue else if (album?.id != a.id) queue = null
         val c = controller
@@ -171,9 +168,10 @@ object MusicPlayback {
         private set
 
     fun stop() {
-        serverPosition(controller?.player?.currentPosition ?: 0)
-        server = null
-        playingItem = null
+        sleeping?.cancel()
+        sleepAt = null
+        sleepAtEnd = false
+        leaveServer(controller?.player?.currentPosition ?: 0)
         queue = null
         idle?.cancel()
         controller?.release()
@@ -187,8 +185,12 @@ object MusicPlayback {
         app?.let { MusicService.show(it) }
     }
 
-    /* The server's queue (ADR 0057): what follows is the server's to say, the radio « mêmes goûts » after an album or a
-     * song, nothing after the account's own playlist. The TV plays one song at a time and tells what it played. */
+    /* The server's queue (ADR 0057), driven by core's ServerQueue as on the phone: what follows is the server's to say,
+     * the radio « mêmes goûts » after an album or a song, nothing after the account's own playlist. The TV plays one
+     * song at a time, tells what it played, and hears the account's other devices (`music.queue`). */
+
+    /** How long the music fades out when the sleep timer ends. */
+    private const val SLEEP_FADE_MS = 8_000L
 
     /** The screen of what the server's queue plays: [QUEUE] and the song's place in the queue. */
     const val QUEUE = "queue:"
@@ -197,29 +199,12 @@ object MusicPlayback {
     var server by mutableStateOf<PlayQueue?>(null)
         private set
     /** The song of the queue that plays now. */
-    private var playingItem: String? = null
+    private var playingItem: PlayQueueItem? = null
     private var starting: Job? = null
-    /** Only the answer to the last report counts: songs passed quickly get their answers in any order. */
-    private var reports = 0
-    /** Whether the server keeps queues, asked once for each server and account. */
-    private var keeps: Pair<String, Boolean>? = null
-
-    private suspend fun keepsQueues(api: Api, key: String): Boolean {
-        keeps?.takeIf { it.first == key }?.let { return it.second }
-        val yes = try {
-            api.playQueue(1)
-            true
-        } catch (e: ApiError) {
-            // A server from before ADR 0057 has no such route; a child account has no music player of its own.
-            if (e.status in 400..499) false else return false
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return false
-        }
-        keeps = key to yes
-        return yes
-    }
+    private var sq: ServerQueue? = null
+    private var mirroring: Job? = null
+    private var listening: Job? = null
+    private var listeningTo: Api? = null
 
     /**
      * Starts [kind] [id] on the server's queue, from [start] (a track or a video of it); [onStart] is told once it
@@ -233,34 +218,106 @@ object MusicPlayback {
         this.api = api
         starting?.cancel()
         starting = scope.launch {
-            if (!keepsQueues(api, key)) { fallback(); return@launch }
-            val q = try {
-                api.startPlayQueue(kind, id, start, song)
+            if (!ServerQueue.keepsQueues(api, key)) { fallback(); return@launch }
+            val q = ServerQueue(api, scope) { Instant.now().toString() }
+            val first = try {
+                q.start(kind, id, start, song)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                fallback()
-                return@launch
-            }
-            val first = q.current?.takeIf { it.unavailable == null } ?: q.next ?: run { fallback(); return@launch }
-            queue = null
-            server = q
-            reports++
+                null
+            } ?: run { fallback(); return@launch }
+            drive(q)
+            standby(context, api)
             playItem(first)
             onStart(QUEUE + first.id)
         }
     }
 
+    /** [q] becomes what plays: the songs it says, its state shown. */
+    private fun drive(q: ServerQueue) {
+        leaveServer()
+        queue = null
+        sq = q
+        q.onPlay = { item -> if (sq === q) playItem(item) }
+        mirroring = scope.launch { q.queue.collect { if (sq === q) server = it } }
+    }
+
+    /** The music is no longer the server's queue: another album plays, or it stopped. */
+    private fun leaveServer(positionMs: Long? = null) {
+        sq?.leave(positionMs)
+        sq = null
+        mirroring?.cancel()
+        server = null
+        playingItem = null
+    }
+
+    /**
+     * Listens to the account's music on this TV for as long as [api] is the session's: another device's change of the
+     * queue playing here, the music sent elsewhere (it stops), or sent here (« Écouter sur… » of a phone or the web),
+     * which plays from its song and position even when nothing played. At the first call, what the TV was listening to
+     * waits in pause where it was (lot 5).
+     */
+    fun standby(context: Context, api: Api) {
+        app = context.applicationContext
+        if (listeningTo === api && listening?.isActive == true) return
+        listening?.cancel()
+        listeningTo = api
+        listening = scope.launch {
+            if (sq == null && controller == null) runCatching { takeOver(api, paused = true) }
+            var last: String? = null
+            while (listeningTo === api) {
+                try {
+                    last = api.events(listOf("music.queue"), last) { e ->
+                        val q = sq
+                        if (q == null) {
+                            if (ServerQueue.transferHere(e)) takeOver(api)
+                            return@events
+                        }
+                        when (q.heard(e)) {
+                            QueueChange.MovedAway -> if (sq === q) stop()
+                            QueueChange.Newer -> api.playQueue()?.let { if (sq === q) q.adopt(it) }
+                            QueueChange.Transferred -> if (sq === q) takeOver(api)
+                            QueueChange.None -> Unit
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    delay(5_000)
+                }
+            }
+        }
+    }
+
+    /** The session ended: nothing more is listened to. */
+    fun stopListening() {
+        listening?.cancel()
+        listening = null
+        listeningTo = null
+    }
+
+    /** This TV's queue, read again: played from its song and its position ([paused]: waiting there for a key). */
+    private suspend fun takeOver(api: Api, paused: Boolean = false) {
+        this.api = api
+        val fresh = api.playQueue() ?: return
+        if (paused && (sq != null || controller != null)) return
+        val q = ServerQueue(api, scope) { Instant.now().toString() }
+        val first = q.resume(fresh) ?: return
+        drive(q)
+        playItem(first, fresh.position_ms, paused)
+    }
+
     /** A song of the queue, in the player: from the library through a session, or one that passes once ready. */
-    private fun playItem(item: PlayQueueItem) {
+    private fun playItem(item: PlayQueueItem, atMs: Long = 0, paused: Boolean = false) {
         val context = app ?: return
         val api = api ?: return
         val video = item.video_id
         val trackId = if (item.passing) video?.let { PASSING + it } else item.track_id
         if (trackId == null) { serverStep("skipped", from = item); return }
-        val track = MusicTrack(id = trackId, album_id = item.album_id.orEmpty(), title = item.title, artist = item.artist, number = 1,
-            duration_ms = item.duration_ms, format = item.format, album_title = item.album, cover_url = item.cover_url)
-        playingItem = item.id
+        val track = (if (item.passing) null else trackOf(item)) ?: MusicTrack(id = trackId, album_id = item.album_id.orEmpty(), title = item.title,
+            artist = item.artist, number = 1, duration_ms = item.duration_ms, format = item.format, album_title = item.album, cover_url = item.cover_url)
+        playingItem = item
         album = Album(id = QUEUE + item.id, title = item.album ?: item.title, artist = AlbumArtist(name = item.artist),
             cover_url = item.cover_url, track_count = 1, tracks = listOf(track))
         fromPlaylist = false
@@ -272,15 +329,15 @@ object MusicPlayback {
             scope.launch {
                 try {
                     api.ytPass(video)
-                    if (playingItem == item.id) c.playSong(track)
+                    if (playingItem === item) c.playSong(track, atMs, paused)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    if (playingItem == item.id) serverStep("skipped", from = item)
+                    if (playingItem === item) serverStep("skipped", from = item)
                 }
             }
         } else {
-            c.playSong(track)
+            c.playSong(track, atMs, paused)
         }
         MusicService.show(context)
         watchIdle()
@@ -288,83 +345,171 @@ object MusicPlayback {
 
     /** The song after: played at once from what the TV holds, then told to the server, whose answer prevails. */
     fun serverStep(reason: String, from: PlayQueueItem? = null) {
-        val q = server ?: return
-        val cur = from ?: q.current
-        val played = controller?.player?.currentPosition ?: 0
-        val upcoming = q.upcoming.dropWhile { it.id == cur?.id }
-        val next = upcoming.firstOrNull { it.unavailable == null }
-        if (next != null) {
-            server = q.copy(previous = cur, current = next, upcoming = upcoming.dropWhile { it.id != next.id }.drop(1))
-            playItem(next)
-        } else {
-            // Nothing held: the music waits at the end; the server's answer may still bring the radio.
-            controller?.endHere()
-        }
-        if (cur != null) report(PlayReport(cur.id, reason, played, Instant.now().toString(), next?.id))
+        val q = sq ?: return
+        val next = q.step(reason, controller?.player?.currentPosition ?: 0, from)
+        // Nothing held: the music waits at the end; the server's answer may still bring the radio.
+        if (next != null) playItem(next) else controller?.endHere()
     }
 
     /** The song before, within the first seconds of this one; false when there is none. */
     fun serverPrevious(): Boolean {
-        val q = server ?: return false
-        val prev = q.previous ?: return false
-        val cur = q.current
-        val played = controller?.player?.currentPosition ?: 0
-        server = q.copy(previous = null, current = prev, upcoming = listOfNotNull(cur) + q.upcoming)
+        val q = sq ?: return false
+        val prev = q.previous(controller?.player?.currentPosition ?: 0) ?: return false
         playItem(prev)
-        if (cur != null) report(PlayReport(cur.id, "previous", played, Instant.now().toString(), prev.id))
         return true
-    }
-
-    private fun report(r: PlayReport) {
-        val api = api ?: return
-        val n = ++reports
-        scope.launch {
-            val q = runCatching { api.advancePlayQueue(listOf(r)) }.getOrNull() ?: return@launch
-            if (n != reports || server == null) return@launch
-            server = q
-            val now = q.current
-            if (!q.ended && now != null && now.unavailable == null && now.id != playingItem) playItem(now)
-        }
     }
 
     /** Where the song is, every ten seconds while it plays and at a pause: another device resumes there. */
     fun serverPosition(ms: Long) {
-        val api = api ?: return
-        val item = playingItem ?: return
-        if (server == null) return
-        scope.launch { runCatching { api.playQueuePosition(item, ms) } }
+        sq?.position(ms)
     }
 
     /** Autoplay, shuffle or repeat (`off`, `all`, `one`), shown at once and kept by the server. */
     fun serverSet(autoplay: Boolean? = null, shuffle: Boolean? = null, repeat: String? = null) {
-        val q = server ?: return
-        val api = api ?: return
-        server = q.copy(settings = q.settings.copy(autoplay = autoplay ?: q.settings.autoplay, shuffle = shuffle ?: q.settings.shuffle, repeat = repeat ?: q.settings.repeat))
+        sq?.set(autoplay, shuffle, repeat)
         repeat?.let { controller?.repeatOne(it == "one") }
-        val n = ++reports
-        scope.launch {
-            val next = runCatching { api.setPlayQueue(autoplay, shuffle, repeat) }.getOrNull() ?: return@launch
-            if (n == reports && server != null && next.current?.id == playingItem) server = next
-        }
     }
 
     /** « J'aime » on the song playing, or taking it back. */
     fun serverLike() {
-        val q = server ?: return
-        val api = api ?: return
-        val cur = q.current ?: return
-        val liked = !cur.liked
-        server = q.copy(current = cur.copy(liked = liked))
-        scope.launch { runCatching { api.musicFeedback(if (liked) "like" else "unlike", cur) } }
+        sq?.like()
     }
 
     /** « Pas ce titre »: never again in this account's radio, and the next song at once. */
     fun serverNotThis() {
-        val q = server ?: return
-        val api = api ?: return
-        val cur = q.current ?: return
-        scope.launch { runCatching { api.musicFeedback("not_this", cur) } }
-        serverStep("skipped")
+        val q = sq ?: return
+        val next = q.notThis(controller?.player?.currentPosition ?: 0)
+        if (next != null) playItem(next) else controller?.endHere()
+    }
+
+    /** The queue's next song of the library, to have ready before this one ends; null when none is sure. */
+    internal fun upcomingTrack(): MusicTrack? {
+        val q = server ?: return null
+        if (q.settings.repeat == "one") return null
+        val n = q.next ?: return null
+        if (n.passing) return null
+        return trackOf(n)
+    }
+
+    /** The player went on by itself to [track], the song [upcomingTrack] gave: told to the queue as ended. */
+    internal fun movedOn(track: MusicTrack, playedMs: Long) {
+        val q = sq ?: return
+        val next = q.step("ended", playedMs)
+        if (next != null && next.track_id == track.id) {
+            playingItem = next
+            album = Album(id = QUEUE + next.id, title = next.album ?: next.title, artist = AlbumArtist(name = next.artist),
+                cover_url = next.cover_url, track_count = 1, tracks = listOf(track))
+            changed()
+            return
+        }
+        // The server changed what comes (another device, a song gone): its song plays instead.
+        if (next != null) playItem(next) else controller?.endHere()
+    }
+
+    /** A song of the library in the queue, as the player takes it, with the gain it is heard at. */
+    private fun trackOf(item: PlayQueueItem): MusicTrack? {
+        val trackId = item.track_id ?: return null
+        val inAlbum = item.part == "context" && server?.context?.kind == "album"
+        val gain = item.replaygain?.db(inAlbum)?.let { dev.protoflix.core.api.ReplayGain(it, it) }
+        return MusicTrack(id = trackId, album_id = item.album_id.orEmpty(), title = item.title, artist = item.artist, number = 1,
+            duration_ms = item.duration_ms, format = item.format, album_title = item.album, cover_url = item.cover_url, replaygain = gain)
+    }
+
+    /* The sleep timer (lot 5): at its time the music fades out over 8 seconds and pauses, the volume coming back for
+     * next time; « À la fin du titre » lets the song end and nothing more starts. */
+
+    /** When the music fades out, ms since the epoch; null when not set. */
+    var sleepAt by mutableStateOf<Long?>(null)
+        private set
+    /** Whether the music stops at the end of the song. */
+    var sleepAtEnd by mutableStateOf(false)
+        private set
+    private var sleeping: Job? = null
+
+    /** [minutes] from now, or [atEnd] of the song, or off (neither). */
+    fun setSleep(minutes: Int? = null, atEnd: Boolean = false) {
+        sleeping?.cancel()
+        controller?.let { it.fading = false; it.player.volume = it.level }
+        sleepAtEnd = atEnd
+        sleepAt = minutes?.let { System.currentTimeMillis() + it * 60_000L }
+        if (atEnd) controller?.dropReady()
+        val at = sleepAt ?: return
+        sleeping = scope.launch {
+            delay((at - System.currentTimeMillis() - SLEEP_FADE_MS).coerceAtLeast(0))
+            val t0 = System.currentTimeMillis()
+            controller?.fading = true
+            while (true) {
+                val c = controller ?: break
+                val k = (1f - (System.currentTimeMillis() - t0).toFloat() / SLEEP_FADE_MS).coerceAtLeast(0f)
+                c.player.volume = c.level * k
+                if (k <= 0f) {
+                    c.player.pause()
+                    c.fading = false
+                    c.player.volume = c.level
+                    break
+                }
+                delay(100)
+            }
+            sleepAt = null
+        }
+    }
+
+    /** The song is at its end and the timer says to stop there: true once, then the timer is off. */
+    internal fun sleepsNow(): Boolean {
+        if (!sleepAtEnd) return false
+        sleepAtEnd = false
+        return true
+    }
+
+    /** Takes a song yet to come out of the queue (lot 3). */
+    fun serverRemove(itemId: String) = sq?.remove(itemId)
+
+    /** Moves a song yet to come one place up (-1) or down (1). */
+    fun serverMove(itemId: String, by: Int) = sq?.move(itemId, by)
+
+    /** Empties what comes after the song playing. */
+    fun serverClear() = sq?.clear()
+
+    /** « Écouter là-bas »: this TV's music sent to [deviceId] from where the song is now, and stopped here. */
+    fun sendTo(api: Api, deviceId: String, done: (Boolean) -> Unit) {
+        scope.launch {
+            val ok = try {
+                val item = sq?.playing
+                if (item != null) runCatching { api.playQueuePosition(item, controller?.player?.currentPosition ?: 0) }
+                api.transferQueue(to = deviceId)
+                stop()
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            done(ok)
+        }
+    }
+
+    /** « Reprendre ici »: [deviceId]'s music copied to this TV, played from its song and position. */
+    fun resumeFrom(context: Context, api: Api, deviceId: String, done: (Boolean) -> Unit) {
+        app = context.applicationContext
+        this.api = api
+        scope.launch {
+            val ok = try {
+                val fresh = api.transferQueue(from = deviceId)
+                val q = ServerQueue(api, scope) { Instant.now().toString() }
+                val first = q.resume(fresh)
+                if (first != null) {
+                    drive(q)
+                    standby(context, api)
+                    playItem(first, fresh.position_ms)
+                }
+                first != null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            done(ok)
+        }
     }
 
     private fun watchIdle() {

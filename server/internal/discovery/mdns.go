@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -27,11 +28,50 @@ const (
 
 var group = &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}
 
+// Name is the server's name as announced: the administrator can change it while the server runs.
+type Name struct {
+	mu      sync.Mutex
+	s       string
+	changed chan struct{}
+}
+
+// NewName holds a name to announce.
+func NewName(s string) *Name { return &Name{s: s, changed: make(chan struct{})} }
+
+// Get returns the name now.
+func (n *Name) Get() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.s
+}
+
+// Set changes the name; whoever waits on Changed hears it. The same name changes nothing.
+func (n *Name) Set(s string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if s == n.s {
+		return
+	}
+	n.s = s
+	close(n.changed)
+	n.changed = make(chan struct{})
+}
+
+// Changed is closed at the next Set.
+func (n *Name) Changed() <-chan struct{} {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.changed
+}
+
 // Records is what the server says about itself.
 type Records struct {
 	Instance string // the human name, "ProtoFlix (salon)"
-	Host     string // the host name to resolve, without ".local."
-	Port     uint16
+	// Live, when set, gives the name instead of Instance: a new name is announced at once, and the old
+	// one said goodbye to, without a restart (V2, administration).
+	Live *Name
+	Host string // the host name to resolve, without ".local."
+	Port uint16
 	// Fingerprint of the installation key (Fingerprint), announced as "fp=…": a client that
 	// pinned this server knows at once that another one now holds the address (audit V1, 6.6).
 	Fingerprint string
@@ -44,8 +84,35 @@ func (r Records) txt() []string {
 	return []string{"api=v1", "fp=" + r.Fingerprint}
 }
 
-func (r Records) instanceName() string {
-	return strings.ReplaceAll(r.Instance, ".", "-") + "." + ServiceType
+func (r Records) instance() string {
+	if r.Live != nil {
+		return r.Live.Get()
+	}
+	return r.Instance
+}
+
+func (r Records) instanceName() string { return instanceName(r.instance()) }
+
+func instanceName(s string) string { return strings.ReplaceAll(s, ".", "-") + "." + ServiceType }
+
+// goodbye says that a name is no longer this server's: its pointer with a TTL of 0 (RFC 6762 §10.1).
+func goodbye(old string) ([]byte, error) {
+	service, err := dnsmessage.NewName(ServiceType)
+	if err != nil {
+		return nil, err
+	}
+	instance, err := dnsmessage.NewName(instanceName(old))
+	if err != nil {
+		return nil, err
+	}
+	msg := dnsmessage.Message{
+		Header: dnsmessage.Header{Response: true, Authoritative: true},
+		Answers: []dnsmessage.Resource{{
+			Header: dnsmessage.ResourceHeader{Name: service, Type: dnsmessage.TypePTR, Class: dnsmessage.ClassINET, TTL: 0},
+			Body:   &dnsmessage.PTRResource{PTR: instance},
+		}},
+	}
+	return msg.Pack()
 }
 func (r Records) hostName() string { return r.Host + ".local." }
 
@@ -187,14 +254,36 @@ func serve(ctx context.Context, conn *net.UDPConn, ifi net.Interface, local *net
 	_ = out.SetMulticastTTL(255) // RFC 6762: other values are refused by receivers
 
 	go func() {
-		for range announceRuns {
-			if packet, err := r.announcement(ip); err == nil {
-				_, _ = conn.WriteToUDP(packet, group)
+		announce := func() bool {
+			for range announceRuns {
+				if packet, err := r.announcement(ip); err == nil {
+					_, _ = conn.WriteToUDP(packet, group)
+				}
+				select {
+				case <-ctx.Done():
+					return false
+				case <-time.After(announceGap):
+				}
+			}
+			return true
+		}
+		if r.Live == nil {
+			announce()
+			return
+		}
+		for {
+			said, changed := r.Live.Get(), r.Live.Changed()
+			if !announce() {
+				return
 			}
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(announceGap):
+			case <-changed:
+			}
+			// Renamed: the old name goes from the clients' lists, then the new one is said.
+			if packet, err := goodbye(said); err == nil {
+				_, _ = conn.WriteToUDP(packet, group)
 			}
 		}
 	}()

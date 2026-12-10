@@ -14,3 +14,24 @@ EnvironmentFile=/etc/protoflix/protoflix.env
 ExecStart=/usr/local/bin/protoflix update-apply
 # Download checked, copies made, migrations run, then 5 minutes for the health check.
 TimeoutStartSec=30min
+
+# Confined as far as apt and dpkg allow (audit V1, 10.1): they write in /usr, /etc
+# and /var, and talk to systemd in /run. Everything else is read-only: the media
+# libraries (/srv, /mnt, /media), /opt, /boot, the homes. A data folder outside
+# /var needs its path added by a drop-in, as for protoflix.service.
+ProtectSystem=strict
+ReadWritePaths=/usr /etc /var /run
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

@@ -37,6 +37,10 @@ const (
 	// LayoutDocker: the image's two containers (docker.go), fed by the
 	// archive of the tar layout.
 	LayoutDocker = "docker"
+	// LayoutManual: files its administrator replaces by hand (a test bench, an
+	// unusual service). It looks and announces, like any installation, and
+	// never installs: no root service is there to do it (PROTOFLIX_SELF_UPDATE=check).
+	LayoutManual = "manual"
 )
 
 // Policies.
@@ -77,6 +81,7 @@ func (e *Error) HTTPStatus() int   { return e.Status }
 var (
 	ErrDisabled   = &Error{"update_disabled", 409, "the updates module is disabled"}
 	ErrNothing    = &Error{"update_none", 409, "no newer release is known"}
+	ErrManual     = &Error{"update_manual", 409, "this installation is updated by hand"}
 	ErrInProgress = &Error{"update_in_progress", 409, "an update is already in progress"}
 	ErrNoArtifact = &Error{"update_no_artifact", 409, "this release has nothing for this machine"}
 	// ErrNeedsSocket: under Docker, a release that comes as an image only, while
@@ -138,6 +143,8 @@ type Status struct {
 	LastCheck  *time.Time `json:"last_check"`
 	LastError  string     `json:"last_error,omitempty"`
 	LastResult *Result    `json:"last_result"`
+	// ManualInstall: it looks and announces, its administrator installs by hand (LayoutManual).
+	ManualInstall bool `json:"manual_install"`
 	// Apps are the native apps this server hands out, and their channel (ADR 0063).
 	Apps []AppStatus `json:"apps"`
 }
@@ -171,6 +178,7 @@ type Service struct {
 	asked     time.Time // when the root service was asked
 	wanted    bool      // clicked: apply as soon as it may
 	force     bool      // clicked, and playback may be cut
+	said      bool      // why it does not update itself, written once
 	apps      map[string]*appState
 }
 
@@ -200,12 +208,48 @@ func (s *Service) Configure(c Settings) {
 }
 
 // ModulePolicy applies the administrator's choice to modules (ADR 0024): the daily
-// search follows the same switch, and installing the same policy and hours.
+// search follows the same switch, on by default, and installing the same policy
+// and hours, off by default.
 func (s *Service) ModulePolicy() (check, install bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.settings
 	return c.Enabled, c.Enabled && c.Policy == PolicyAuto && inWindow(s.o.Now().Hour(), c.WindowStart, c.WindowEnd)
+}
+
+// sayOnce writes, once after the start, why this server does not update itself,
+// when it does not: the searches that never run would otherwise leave no trace.
+func (s *Service) sayOnce(ctx context.Context, c Settings) {
+	s.mu.Lock()
+	said := s.said
+	s.said = true
+	s.mu.Unlock()
+	if said {
+		return
+	}
+	reason := ""
+	switch {
+	case !c.Enabled:
+		reason = "looking is turned off by the administrator"
+	case !s.trust().Usable():
+		reason = "this build has no release keys"
+	case s.o.Layout == "":
+		reason = "this installation is managed elsewhere (Docker without its update agent, or started by hand)"
+	case c.URL == "":
+		reason = "no update source is set"
+	}
+	if reason == "" && s.o.Layout == LayoutManual {
+		s.o.Log.InfoContext(ctx, "updates: looking, installed by hand", slog.String("source", c.URL), slog.String("version", s.o.Version))
+		return
+	}
+	if reason == "" {
+		return
+	}
+	apps := "the apps are not looked for either"
+	if c.Enabled && c.URL != "" && s.appsUsable() {
+		apps = "the apps are still looked for"
+	}
+	s.o.Log.InfoContext(ctx, "updates: this server does not update itself", slog.String("reason", reason), slog.String("apps", apps))
 }
 
 // Unavailable explains why this installation cannot update itself.
@@ -230,7 +274,7 @@ func (s *Service) nudge() {
 func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Current: s.o.Version, Managed: s.Unavailable() == "", Enabled: s.settings.Enabled, Policy: s.settings.Policy,
+	st := Status{Current: s.o.Version, Managed: s.Unavailable() == "", ManualInstall: s.o.Layout == LayoutManual, Enabled: s.settings.Enabled, Policy: s.settings.Policy,
 		State: s.state, Progress: s.progress, LastError: s.lastErr}
 	if s.latest != nil {
 		st.Latest = &Release{Version: s.latest.Version, ReleasedAt: s.latest.ReleasedAt, Notes: s.latest.Notes}
@@ -262,9 +306,10 @@ func ReadResult(dir string) (Result, error) {
 func (s *Service) artifactName() string { return ArtifactKind(s.o.Layout) + "-" + s.o.Arch }
 
 // ArtifactKind is the kind of release file a layout installs: a container
-// takes the server and the interface from the archive.
+// takes the server and the interface from the archive; an installation by
+// hand is offered the archive too.
 func ArtifactKind(layout string) string {
-	if layout == LayoutDocker {
+	if layout == LayoutDocker || layout == LayoutManual {
 		return LayoutTar
 	}
 	return layout
@@ -324,6 +369,7 @@ func (s *Service) check(ctx context.Context) error {
 	}
 	s.lastErr = ""
 	if !Newer(m.Version, s.o.Version) {
+		s.o.Log.InfoContext(ctx, "updates: checked, nothing new", slog.String("source", c.URL), slog.String("version", s.o.Version))
 		s.latest, s.raw, s.sig, s.list = nil, nil, nil, nil
 		if s.state == StateAvailable {
 			s.state = StateIdle
@@ -339,6 +385,7 @@ func (s *Service) check(ctx context.Context) error {
 		s.lastErr = err.Msg
 		return err
 	}
+	s.o.Log.InfoContext(ctx, "updates: checked, new version", slog.String("source", c.URL), slog.String("version", s.o.Version), slog.String("found", m.Version))
 	s.latest, s.raw, s.sig, s.list = &m, raw, sig, list
 	if s.state == StateIdle {
 		s.state = StateAvailable
@@ -414,6 +461,9 @@ func (s *Service) resolveKeys(ctx context.Context, hc *outbound.Client, url stri
 // highest list, which only moved when an update was installed (audit V1, 8.1). A request already waiting
 // is left as it is: it carries the list too.
 func (s *Service) passKeys(ctx context.Context, list []byte) {
+	if s.o.Layout == LayoutManual {
+		return // installed by hand: no root service reads it
+	}
 	path := filepath.Join(s.o.Dir, requestFile)
 	if _, err := os.Lstat(path); err == nil {
 		return
@@ -444,6 +494,9 @@ func (s *Service) Apply(force bool) (Status, error) {
 	case !s.settings.Enabled || s.Unavailable() != "":
 		s.mu.Unlock()
 		return s.Status(), ErrDisabled
+	case s.o.Layout == LayoutManual:
+		s.mu.Unlock()
+		return s.Status(), ErrManual
 	case s.latest == nil:
 		s.mu.Unlock()
 		return s.Status(), ErrNothing
@@ -459,6 +512,11 @@ func (s *Service) Apply(force bool) (Status, error) {
 
 // Run does the work until ctx ends.
 func (s *Service) Run(ctx context.Context) {
+	// Said at once, not at the first tick: a search started by the module may hold the lock then.
+	s.mu.Lock()
+	c := s.settings
+	s.mu.Unlock()
+	s.sayOnce(ctx, c)
 	t := time.NewTicker(tickEvery)
 	defer t.Stop()
 	for {
@@ -496,7 +554,7 @@ func (s *Service) tick(ctx context.Context) {
 		s.checkApps(ctx)
 	}
 	s.takeApps(ctx)
-	if s.Unavailable() != "" {
+	if s.Unavailable() != "" || s.o.Layout == LayoutManual {
 		return
 	}
 	s.mu.Lock()

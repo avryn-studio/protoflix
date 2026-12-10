@@ -266,7 +266,13 @@ func (s *Service) bringFiles(ctx context.Context, c attachedClient, d *Download,
 	defer root.Close()
 	sizes := map[string]int64{}
 	var names []string
+	var subs []subtitleFile
 	for _, f := range st.Files {
+		if f.Size >= 0 && isSubtitleFile(f.Path, uint64(f.Size)) && !slices.ContainsFunc(subs, func(x subtitleFile) bool { return x.path == f.Path }) {
+			subs = append(subs, subtitleFile{path: f.Path, size: uint64(f.Size), take: func(ctx context.Context) (string, error) {
+				return s.copyFromClient(ctx, root, d, f.Path, f.Size)
+			}})
+		}
 		if _, seen := sizes[f.Path]; !seen && (s.o.IsMedia == nil || s.o.IsMedia(path.Base(f.Path))) {
 			names = append(names, f.Path)
 			sizes[f.Path] = f.Size
@@ -294,6 +300,7 @@ func (s *Service) bringFiles(ctx context.Context, c attachedClient, d *Download,
 			d.BytesDone += sizes[name]
 		}
 	}
+	var videos []placedVideo // those in this time: a resumed one's earlier ones are not known
 	for i := d.ImportDone; i < len(names); i++ {
 		file, err := s.copyFromClient(ctx, root, d, names[i], sizes[names[i]])
 		if err != nil {
@@ -313,11 +320,19 @@ func (s *Service) bringFiles(ctx context.Context, c attachedClient, d *Download,
 			return err
 		}
 		src = placed
+		if natureOf(names[i]) != natAudio {
+			videos = append(videos, placedVideo{orig: names[i], final: final, src: placed})
+		}
 		d.ImportDone, d.ImportedAs, d.UpdatedAt = i+1, final, s.now()
 		if err := s.o.Store.Update(context.WithoutCancel(ctx), *d); err != nil {
 			return err
 		}
 		s.publish(*d)
+	}
+	if len(videos) > 0 {
+		if err := s.placeSubtitles(ctx, subs, videos); err != nil {
+			return err
+		}
 	}
 	if src == nil { // everything came in before a stop
 		private, err := s.isPrivate(ctx, d.Library)

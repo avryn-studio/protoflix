@@ -173,3 +173,23 @@ func TestOwnFFmpegBesideTheServer(t *testing.T) {
 		t.Errorf("none: %q", got)
 	}
 }
+
+// The jobs left to remote workers are only those they can take, and only
+// with the internal API open (ADR 0020).
+func TestRemoteJobs(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"PROTOFLIX_INTERNAL_ADDR": "0.0.0.0:7846", "PROTOFLIX_REMOTE_JOBS": " media.analyze,offline.convert,media.analyze,music.loudness "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(cfg.RemoteJobs, ",") != "media.analyze,offline.convert,music.loudness" {
+		t.Fatalf("remote jobs %v", cfg.RemoteJobs)
+	}
+	for _, bad := range []map[string]string{
+		{"PROTOFLIX_INTERNAL_ADDR": "0.0.0.0:7846", "PROTOFLIX_REMOTE_JOBS": "library.scan"},
+		{"PROTOFLIX_REMOTE_JOBS": "media.analyze"},
+	} {
+		if _, err := Load(env(bad)); err == nil || !strings.Contains(err.Error(), "REMOTE_JOBS") {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+}

@@ -17,6 +17,9 @@ const radioMax = 50 // a page of YouTube's radio
 
 var reVideo = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
+// reMix: a Mix id, without VL.
+var reMix = regexp.MustCompile(`^RD[A-Za-z0-9_-]{2,80}$`)
+
 // radioOf answers ytmusic.radio. A refusal or a search that finds nothing
 // gives an empty radio: the server falls back on its library.
 func (c *Client) radioOf(ctx context.Context, in ytmusicwire.RadioRequest) (ytmusicwire.Radio, error) {
@@ -32,7 +35,16 @@ func (c *Client) radioOf(ctx context.Context, in ytmusicwire.RadioRequest) (ytmu
 			return ytmusicwire.Radio{Items: []Item{}}, nil
 		}
 	}
-	items, err := c.radio(ctx, video) // without video itself
+	var items []Item
+	var err error
+	if in.Mix != "" {
+		if !reMix.MatchString(in.Mix) || !ytmusicwire.IsMix(in.Mix) || video == "" {
+			return ytmusicwire.Radio{}, errBadLink
+		}
+		items, err = c.mixAfter(ctx, in.Mix, video)
+	} else {
+		items, err = c.radio(ctx, video) // without video itself
+	}
 	if err != nil {
 		return ytmusicwire.Radio{Video: video, Items: []Item{}}, nil
 	}

@@ -6,7 +6,7 @@ import type { Member } from '../../lib/household'
 
 const member = (id: string, role: Member['role'], owner: boolean): Member => ({
   id,
-  name: id === 'acc_owner' ? 'Camille' : id === 'acc_me' ? 'Alex' : 'Sam',
+  name: id === 'acc_owner' ? 'Camille' : id === 'acc_me' ? 'Alex' : id === 'acc_other' ? 'Dominique' : 'Sam',
   email: `${id}@example.test`,
   hue: 'gray',
   role,
@@ -24,7 +24,7 @@ const member = (id: string, role: Member['role'], owner: boolean): Member => ({
   secondFactor: true,
 })
 
-const members = [member('acc_owner', 'admin', true), member('acc_me', 'admin', false), member('acc_kid', 'child', false)]
+const members = [member('acc_owner', 'admin', true), member('acc_me', 'admin', false), member('acc_other', 'admin', false), member('acc_kid', 'child', false)]
 const server = { members, invites: [], libraries: [], error: '', links: {}, update: vi.fn(), setDisabled: vi.fn(), invite: vi.fn(), revoke: vi.fn(), removeSecondFactor: vi.fn() }
 
 vi.mock('../../lib/accounts', async (real) => ({ ...(await real<object>()), useAdminAccounts: () => server }))
@@ -60,6 +60,16 @@ describe('Utilisateurs, for an administrator who is not the owner (audit V1 § 1
     expect(screen.queryByText(tu.disableAsk)).toBeNull()
     expect(screen.queryByText(tu.secondFactorRemove)).toBeNull()
     // Role and rights: there, switched off.
+    for (const radio of screen.getAllByRole('radio')) expect(radio.matches(':disabled')).toBe(true)
+  })
+
+  it('gives a code to another administrator, and nothing else (ADR 0056)', () => {
+    open('acc_other')
+    const tu = t.manage.users
+    expect(screen.getByText(tu.ownerOnly)).toBeTruthy()
+    expect(screen.getByText(tu.reset)).toBeTruthy()
+    expect(screen.getByRole('button', { name: tu.resetCreate }).matches(':disabled')).toBe(false)
+    expect(screen.queryByText(tu.disableAsk)).toBeNull()
     for (const radio of screen.getAllByRole('radio')) expect(radio.matches(':disabled')).toBe(true)
   })
 

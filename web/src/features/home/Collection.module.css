@@ -1,0 +1,271 @@
+/*
+ * The collection wall: a small library laid out as a composition, not as
+ * half-empty rows. The newest title leads (two columns, two rows); the
+ * others share the width. Each tile is lit by its own colour (--tint).
+ */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.head h2 {
+  font-size: var(--fs-lg);
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+
+.head p {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.wall {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-auto-flow: dense;
+  gap: 16px;
+}
+
+/* Two or three titles: they share the width evenly, nobody leads. */
+.wall[data-few] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
+.tile {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-xl);
+  /* The tile's own light beneath it, a hint of the picture's colour. */
+  box-shadow: 0 22px 44px -26px color-mix(in oklab, var(--tint, var(--bg)) 70%, black);
+  animation: rise 700ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 45ms);
+}
+
+/* Four columns on a wide screen: the lead on two columns and two rows, the last tiles widened to close the wall. */
+@media (min-width: 1100px) {
+  .wall:not([data-few]) {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .tile[data-lead] {
+    grid-column: span 2;
+    grid-row: span 2;
+    aspect-ratio: auto;
+  }
+
+  /* Two columns and their gap: about the height of the row's other tiles, even when it is alone on its row. */
+  .tile[data-span='wide'] {
+    grid-column: span 2;
+    aspect-ratio: 33 / 9;
+  }
+
+  .tile[data-span='full'] {
+    grid-column: 1 / -1;
+    aspect-ratio: 48 / 9;
+  }
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  overflow: hidden;
+  isolation: isolate;
+  transform: translateZ(0);
+  background: color-mix(in oklab, var(--tint, var(--surface-1)) 55%, var(--bg));
+}
+
+.frame:focus-visible {
+  outline-offset: 4px;
+}
+
+.frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  pointer-events: none;
+  transition: box-shadow var(--dur);
+}
+
+.tile:hover .frame::after,
+.tile:focus-within .frame::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+.media {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 1100ms var(--ease-cine),
+    filter 400ms;
+}
+
+.tile:hover .media,
+.tile:focus-within .media {
+  transform: scale(1.035);
+  filter: brightness(0.82);
+}
+
+.art {
+  width: 100%;
+  height: 100%;
+}
+
+/* The picture's own colour rises from the bottom edge, so the words sit on it rather than on grey. */
+.shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, color-mix(in oklab, var(--tint, var(--bg)) 45%, rgb(10 10 11 / 0.94)) 0%, color-mix(in oklab, var(--tint, var(--bg)) 25%, rgb(10 10 11 / 0.5)) 36%, transparent 64%),
+    linear-gradient(90deg, rgb(10 10 11 / 0.4) 0%, transparent 55%);
+}
+
+.info {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 18px;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.logo {
+  max-width: 56%;
+  max-height: 56px;
+  width: auto;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 4px 16px rgb(0 0 0 / 0.6));
+}
+
+/* A title without a logo is composed in the title voice (Big Shoulders), never in generic capitals. */
+.name {
+  font-family: var(--font-title);
+  font-size: clamp(1.5rem, 1.1rem + 1vw, 2rem);
+  font-weight: 750;
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  text-shadow: 0 2px 18px rgb(0 0 0 / 0.5);
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+/* The lead's larger words, only where it really spans two columns: narrower, it is a tile like the others. */
+@media (min-width: 1100px) {
+  .tile[data-lead] .info {
+    left: 28px;
+    bottom: 26px;
+    gap: 10px;
+  }
+
+  .tile[data-lead] .logo {
+    max-height: 104px;
+    max-width: 48%;
+  }
+
+  .tile[data-lead] .name {
+    font-size: clamp(2.2rem, 1.4rem + 2.4vw, 3.6rem);
+  }
+}
+
+.meta {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* How it will play in this browser: the title page's line, at the scale of a tile. */
+.forecast {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  max-width: 100%;
+  padding: 4px 10px 4px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: rgb(10 10 11 / 0.62);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  backdrop-filter: blur(8px);
+  animation: fade 400ms ease both;
+}
+
+.forecast b {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.what {
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+
+.forecast[data-kept] .dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .info {
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .forecast {
+    animation: none;
+  }
+
+  .media {
+    transition: none;
+  }
+
+  .tile:hover .media,
+  .tile:focus-within .media {
+    transform: none;
+  }
+}

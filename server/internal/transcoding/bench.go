@@ -47,7 +47,25 @@ type BenchSource struct {
 var (
 	Bench4K   = BenchSource{Name: "4k_hdr10_hevc", Codec: "hevc", Profile: "Main 10", PixFmt: "yuv420p10le", BitDepth: 10, Width: 3840, Height: 2160, FPS: 24, HDR10: true, BitRate: 40e6}
 	Bench1080 = BenchSource{Name: "1080p_h264", Codec: "h264", Profile: "High", PixFmt: "yuv420p", BitDepth: 8, Width: 1920, Height: 1080, FPS: 24, BitRate: 20e6}
+	// The same at a film's lighter bitrate: what the bitrate changes in the
+	// decoder's time (CostModel).
+	Bench4KLight   = lighter(Bench4K, 12e6)
+	Bench1080Light = lighter(Bench1080, 6e6)
 )
+
+func lighter(s BenchSource, rate int64) BenchSource {
+	s.Name += "_light"
+	s.BitRate = rate
+	return s
+}
+
+// light: the source's lighter twin.
+func (s BenchSource) light() BenchSource {
+	if s.Codec == Bench4K.Codec {
+		return Bench4KLight
+	}
+	return Bench1080Light
+}
 
 // Source is the source as the chains' Decodes asks it.
 func (s BenchSource) Source() Source {
@@ -72,6 +90,9 @@ type Bencher interface {
 	CPUTimes() (busy, total float64, ok bool)
 	// BenchInfo: what the fingerprint is made of, beside the chains' names.
 	BenchInfo(ctx context.Context, chains []Chain) BenchInfo
+	// StartDecode decodes spec's video as Start would, and throws the
+	// pictures away: what the decoder alone costs.
+	StartDecode(ctx context.Context, spec Spec, dir string) (Run, error)
 }
 
 // PowerMeter reads a chain's power.
@@ -224,7 +245,7 @@ func (m *Manager) RunBench(ctx context.Context) (*Bench, error) {
 	if err := m.waitIdle(ctx); err != nil {
 		return nil, err
 	}
-	sources := []BenchSource{Bench4K, Bench1080}
+	sources := []BenchSource{Bench4K, Bench1080, Bench4KLight, Bench1080Light}
 	dir := filepath.Join(root, "samples")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("transcoding: %w", err)
@@ -255,8 +276,10 @@ func (m *Manager) RunBench(ctx context.Context) (*Bench, error) {
 
 // waitIdle returns once no session has been there for benchQuiet: at once
 // on a server nobody has watched.
+// It says in the journal when it had to wait, and when the bench goes on.
 func (m *Manager) waitIdle(ctx context.Context) error {
 	var quietSince time.Time
+	waited := false
 	t := time.NewTicker(min(m.o.WatchEvery, time.Second))
 	defer t.Stop()
 	for {
@@ -265,7 +288,14 @@ func (m *Manager) waitIdle(ctx context.Context) error {
 		} else if at := time.Unix(0, m.playAt.Load()); at.After(quietSince) {
 			quietSince = at
 		} else if time.Since(quietSince) >= benchQuiet {
+			if waited {
+				m.o.Logger.Info("transcoding: bench goes on, the server is idle")
+			}
 			return nil
+		}
+		if !waited && !quietSince.IsZero() && time.Since(quietSince) < benchQuiet {
+			waited = true
+			m.o.Logger.Info("transcoding: bench waits for no one to watch", slog.Duration("quiet", benchQuiet))
 		}
 		select {
 		case <-ctx.Done():
@@ -316,17 +346,19 @@ type stepResult struct {
 	n        int
 	speeds   []float64 // each one's, in times real time
 	failed   bool      // one could not start, or ended on its own
+	why      string    // what failed, for the log
 	cpu      float64   // the processors' busy share, 0 to 1; -1: unknown
 	watts    float64
 	measured bool
 }
 
-func (s stepResult) ok() bool {
+// ok: each one kept keep times real time.
+func (s stepResult) ok(keep float64) bool {
 	if s.failed || len(s.speeds) < s.n {
 		return false
 	}
 	for _, v := range s.speeds {
-		if v < benchKeep {
+		if v < keep {
 			return false
 		}
 	}
@@ -360,15 +392,25 @@ func (r *benchRun) chain(ctx context.Context, c Chain) (ChainBench, error) {
 	}
 	limits := map[string]bool{}
 	var best4K stepResult
+	keep := benchKeep
+	if c.Kind != ChainProcessor {
+		keep = r.m.keepFor(c.Hardware.Name)
+	}
+	var cm CostModel
 	for _, src := range []BenchSource{Bench4K, Bench1080} {
 		spec, ok := r.plan(c, src)
 		if !ok {
 			continue
 		}
 		most, why := r.most(c, src, spec)
-		n, good, bad, err := r.count(ctx, c, spec, most, meter)
+		n, good, bad, err := r.count(ctx, c, spec, most, meter, keep)
 		if err != nil {
 			return cb, err
+		}
+		if c.Kind != ChainProcessor {
+			if err := r.cost(ctx, c, src, spec, most, n, good, bad, meter, &cm); err != nil {
+				return cb, err
+			}
 		}
 		switch {
 		case n >= most:
@@ -383,10 +425,13 @@ func (r *benchRun) chain(ctx context.Context, c Chain) (ChainBench, error) {
 				limits[LimitDecoder] = true
 			}
 		}
+		if v, gain := sharingOf(n, most, good.slowest(), c.Hardware.EncodeCost != nil); c.Kind != ChainProcessor && (cb.Sharing == "" || src == Bench4K && v != "") {
+			cb.Sharing, cb.SharingViewers = v, gain
+		}
 		if src == Bench4K {
-			cb.Viewers4K, cb.Speed4K, best4K = n, good.slowest(), good
+			cb.Viewers4K, cb.Speed4K, best4K, cb.Most4K = n, good.slowest(), good, most
 		} else {
-			cb.Viewers1080, cb.Speed1080 = n, good.slowest()
+			cb.Viewers1080, cb.Speed1080, cb.Most1080 = n, good.slowest(), most
 		}
 		if n > 0 && good.measured && good.watts > cb.WattsBusy {
 			cb.WattsBusy = good.watts
@@ -395,9 +440,12 @@ func (r *benchRun) chain(ctx context.Context, c Chain) (ChainBench, error) {
 	if best4K.cpu >= 0 {
 		cb.CPUShare = best4K.cpu
 	}
-	if h, step, err := r.hybrid(ctx, c, cb.Viewers4K, meter); err != nil {
+	if len(cm.Decode) > 0 {
+		cb.Cost = &cm
+	}
+	if h, step, measured, err := r.hybrid(ctx, c, cb.Viewers4K, meter, keep); err != nil {
 		return cb, err
-	} else if h > 0 {
+	} else if cb.HybridMeasured = measured; h > 0 {
 		cb.Hybrid4K = h
 		if step.cpu >= 0 {
 			cb.HybridCPUShare = math.Round(step.cpu*100) / 100
@@ -413,7 +461,7 @@ func (r *benchRun) chain(ctx context.Context, c Chain) (ChainBench, error) {
 		cb.Limits = append(cb.Limits, l)
 	}
 	slices.Sort(cb.Limits)
-	cb.MaxPlaces = cb.maxPlaces(c.Kind)
+	cb.MaxPlaces = cb.maxPlaces(c.Kind, c.Hardware.MaxEncodes)
 	cb.CPUShare = math.Round(cb.CPUShare*100) / 100
 	cb.Speed4K = math.Round(cb.Speed4K*100) / 100
 	cb.Speed1080 = math.Round(cb.Speed1080*100) / 100
@@ -438,16 +486,15 @@ func (r *benchRun) plan(c Chain, src BenchSource) (Spec, bool) {
 	if !ok || spec.Encode == nil {
 		return Spec{}, false
 	}
+	enc := *spec.Encode
+	enc.SourceBitrate = src.BitRate
 	if c.Kind == ChainProcessor {
 		// All on the processor, whatever the plan made for a card.
-		enc := *spec.Encode
 		enc.Hardware, enc.HWDecode, enc.Hybrid = "", false, false
-		spec.Encode = &enc
 	} else {
-		enc := *spec.Encode
 		applyHardware(&enc, c.Hardware)
-		spec.Encode = &enc
 	}
+	spec.Encode = &enc
 	spec.Chain, spec.Hybrid, spec.KeepUp, spec.Part, spec.Seek = "", false, nil, nil, 0
 	return spec, true
 }
@@ -503,9 +550,10 @@ func (r *benchRun) most(c Chain, src BenchSource, spec Spec) (int, string) {
 	return n, why
 }
 
-// count finds how many conversions of spec keep benchKeep together on c, at
-// most most: the last step that did, and the first above it that did not.
-func (r *benchRun) count(ctx context.Context, c Chain, spec Spec, most int, meter PowerMeter) (int, stepResult, stepResult, error) {
+// count finds how many conversions of spec keep keep times real time
+// together on c, at most most: the last step that did, and the first above
+// it that did not.
+func (r *benchRun) count(ctx context.Context, c Chain, spec Spec, most int, meter PowerMeter, keep float64) (int, stepResult, stepResult, error) {
 	lo, hi := 0, most+1
 	var good, bad stepResult
 	bad.cpu = -1
@@ -519,17 +567,17 @@ func (r *benchRun) count(ctx context.Context, c Chain, spec Spec, most int, mete
 	}
 	next := min(max(int(room/Load(spec.Encode.SourceWidth, spec.Encode.SourceHeight, spec.Encode.SourceFrameRate)), 1), most)
 	for steps := 0; hi-lo > 1 && steps < benchSteps && next > lo && next < hi; steps++ {
-		res, err := r.measure(ctx, []benchGroup{{spec, next}}, meter)
+		res, err := r.measure(ctx, []benchGroup{{spec: spec, n: next}}, meter)
 		if err != nil {
 			return 0, good, bad, err
 		}
-		if res.ok() {
+		if res.ok(keep) {
 			lo, good = next, res
 		} else {
 			hi, bad = next, res
 		}
 		// Where the total speed of this step says the count is.
-		guess := int(res.total() / benchKeep)
+		guess := int(res.total() / keep)
 		if res.failed {
 			guess = next - 1
 		}
@@ -538,24 +586,26 @@ func (r *benchRun) count(ctx context.Context, c Chain, spec Spec, most int, mete
 	return lo, good, bad, nil
 }
 
-// benchGroup: n conversions of spec in a step.
+// benchGroup: n conversions of spec in a step; decode: its decoding alone
+// (Bencher.StartDecode).
 type benchGroup struct {
-	spec Spec
-	n    int
+	spec   Spec
+	n      int
+	decode bool
 }
 
 // hybrid: with n4 decoded on the card, how many more 4K ones decoded on the
-// processor keep up beside them, where the card takes them (as
-// playback.place: a card of its own), within its sessions and the
-// processor's share.
-func (r *benchRun) hybrid(ctx context.Context, c Chain, n4 int, meter PowerMeter) (int, stepResult, error) {
-	var best stepResult
-	if c.Kind == ChainProcessor || c.Integrated || !c.Hardware.HybridDecode {
-		return 0, best, nil
+// processor keep up beside them, the card full of its own, within its
+// sessions and the processor's share. An iGPU too: with one card, the
+// server sends it hybrid ones. measured: it was tried; its count then
+// bounds them, 0 included (ChainBench.HybridMeasured).
+func (r *benchRun) hybrid(ctx context.Context, c Chain, n4 int, meter PowerMeter, keep float64) (n int, best stepResult, measured bool, err error) {
+	if c.Kind == ChainProcessor || !c.Hardware.HybridDecode {
+		return 0, best, false, nil
 	}
 	card, ok := r.plan(c, Bench4K)
 	if !ok || !card.Encode.HWDecode {
-		return 0, best, nil
+		return 0, best, false, nil
 	}
 	h := hybridSpec(card)
 	most := processorShare()
@@ -565,18 +615,98 @@ func (r *benchRun) hybrid(ctx context.Context, c Chain, n4 int, meter PowerMeter
 	if lim := c.Hardware.HybridMax; lim > 0 {
 		most = min(most, lim)
 	}
-	n := 0
 	for k := 1; k <= most; k++ {
-		res, err := r.measure(ctx, []benchGroup{{h, k}, {card, n4}}, meter)
+		res, err := r.measure(ctx, []benchGroup{{spec: h, n: k}, {spec: card, n: n4}}, meter)
 		if err != nil {
-			return 0, best, err
+			return 0, best, false, err
 		}
-		if !res.ok() {
+		if !res.ok(keep) {
 			break
 		}
 		n, best = k, res
 	}
-	return n, best, nil
+	return n, best, true, nil
+}
+
+// cost measures what src costs c (CostModel), into cm: its whole conversion
+// at the lighter bitrate, then its decoding alone at both, each with enough
+// at once to saturate the chain; at the heavier bitrate, the count's own
+// steps give the whole conversion's. n held together of spec, good the step
+// that kept up with them and bad the one above. A step that failed leaves
+// src out of the model: its conversions are then counted as the detection
+// counts them.
+func (r *benchRun) cost(ctx context.Context, c Chain, src BenchSource, spec Spec, most, n int, good, bad stepResult, meter PowerMeter, cm *CostModel) error {
+	fullHi := max(saturated(good), saturated(bad))
+	if fullHi <= 0 {
+		return nil
+	}
+	// The same conversion of the lighter sample: planned as itself, the
+	// 1080p one at 6 Mb/s would be copied for a client held to 6 Mb/s.
+	rel, ok := r.samples[src.light().Name]
+	if !ok {
+		return nil
+	}
+	lspec := spec
+	lspec.RelPath = rel
+	lenc := *spec.Encode
+	lenc.SourceBitrate = src.light().BitRate
+	lspec.Encode = &lenc
+	full := min(most, n+1)
+	dec := min(most, 2*(n+1))
+	fullLo, err := r.measure(ctx, []benchGroup{{spec: lspec, n: full}}, meter)
+	if err != nil {
+		return err
+	}
+	decHi, err := r.measure(ctx, []benchGroup{{spec: spec, n: dec, decode: true}}, meter)
+	if err != nil {
+		return err
+	}
+	decLo, err := r.measure(ctx, []benchGroup{{spec: lspec, n: dec, decode: true}}, meter)
+	if err != nil {
+		return err
+	}
+	tLo, dHi, dLo := saturated(fullLo), saturated(decHi), saturated(decLo)
+	if tLo <= 0 || dHi <= 0 || dLo <= 0 {
+		return nil
+	}
+	// The chain's seconds per second of source, for each.
+	cfHi, cfLo, cdHi, cdLo := 1/fullHi, 1/tLo, 1/dHi, 1/dLo
+	// The encoding: what the whole conversion takes beyond the decoding, at
+	// whichever bitrate leaves more; never under a twentieth of the whole.
+	ce := max(cfHi-cdHi, cfLo-cdLo, cfHi/20)
+	fps := src.FPS
+	srcMpx := float64(src.Width*src.Height) / 1e6
+	e := spec.Encode
+	out := srcMpx
+	if e.Width > 0 && e.Height > 0 {
+		out = float64(e.Width*e.Height) / 1e6
+	}
+	ms := func(cost, mpx float64) float64 { return math.Round(cost*1000/(fps*mpx)*1e4) / 1e4 }
+	bits := func(rate int64) float64 { return math.Round(float64(rate)/(fps*srcMpx*1e6)*1e4) / 1e4 }
+	cm.Decode = append(cm.Decode, DecodeCost{Codec: src.Codec, HW: e.HWDecode,
+		LoBits: bits(Bench4KLight.BitRate), Lo: ms(cdLo, srcMpx), HiBits: bits(src.BitRate), Hi: ms(cdHi, srcMpx)})
+	if src.Codec != Bench4K.Codec {
+		cm.Decode[len(cm.Decode)-1].LoBits = bits(Bench1080Light.BitRate)
+	}
+	enc := ms(ce, max(out, srcMpx/4))
+	if e.ToneMap {
+		cm.EncodeTone, cm.ToneSoft = enc, e.SoftToneMap
+	} else {
+		cm.Encode = enc
+	}
+	r.m.o.Logger.Info("transcoding: chain cost measured", slog.String("chain", c.Hardware.Name), slog.String("source", src.Name),
+		slog.Float64("full_hi", fullHi), slog.Float64("full_lo", tLo), slog.Float64("decode_hi", dHi), slog.Float64("decode_lo", dLo),
+		slog.Int("full_n", full), slog.Int("decode_n", dec))
+	return nil
+}
+
+// saturated: a step's total speed, its chain's whole throughput when it
+// was saturated; 0 for one that failed or was not run.
+func saturated(s stepResult) float64 {
+	if s.failed || s.n == 0 || len(s.speeds) < s.n {
+		return 0
+	}
+	return s.total()
 }
 
 // measure runs one step, again from the start if a playback interrupts it.
@@ -589,6 +719,12 @@ func (r *benchRun) measure(ctx context.Context, specs []benchGroup, meter PowerM
 		if errors.Is(err, errInterrupted) {
 			r.m.o.Logger.Info("transcoding: bench stopped for a playback, it goes on once the server is idle")
 			continue
+		}
+		if err == nil && res.failed {
+			// What bounds a chain shows here, not in its count alone.
+			r.m.o.Logger.Info("transcoding: bench step failed", slog.String("chain", specs[0].spec.Encode.Hardware),
+				slog.Int("conversions", res.n), slog.Int("source_height", specs[0].spec.Encode.SourceHeight),
+				slog.Bool("decode_only", specs[0].decode), slog.String("why", res.why))
 		}
 		return res, err
 	}
@@ -633,12 +769,18 @@ func (r *benchRun) stepOnce(ctx context.Context, groups []benchGroup, meter Powe
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return res, fmt.Errorf("transcoding: %w", err)
 			}
-			run, err := r.m.engine.Start(step, s, dir)
+			var run Run
+			var err error
+			if g.decode {
+				run, err = r.b.StartDecode(step, s, dir)
+			} else {
+				run, err = r.m.engine.Start(step, s, dir)
+			}
 			if err != nil {
 				if step.Err() != nil {
 					return res, r.why(ctx)
 				}
-				res.failed = true
+				res.failed, res.why = true, fmt.Sprintf("conversion %d did not start: %v", len(runs)+1, err)
 				return res, nil
 			}
 			runs = append(runs, run)
@@ -651,7 +793,7 @@ func (r *benchRun) stepOnce(ctx context.Context, groups []benchGroup, meter Powe
 		for _, run := range runs {
 			select {
 			case <-run.Done():
-				res.failed = true
+				res.failed, res.why = true, "one ended before its first output: "+errText(run)
 				return res, nil
 			default:
 			}
@@ -663,7 +805,7 @@ func (r *benchRun) stepOnce(ctx context.Context, groups []benchGroup, meter Powe
 			break
 		}
 		if time.Now().After(deadline) {
-			res.failed = true
+			res.failed, res.why = true, fmt.Sprintf("no first output within %s", benchFirst)
 			return res, nil
 		}
 		if err := sleepCtx(step, 50*time.Millisecond); err != nil {
@@ -694,7 +836,7 @@ func (r *benchRun) stepOnce(ctx context.Context, groups []benchGroup, meter Powe
 		for _, run := range runs {
 			select {
 			case <-run.Done():
-				res.failed = true
+				res.failed, res.why = true, "one ended while timed: "+errText(run)
 				return res, nil
 			default:
 			}
@@ -711,6 +853,14 @@ func (r *benchRun) stepOnce(ctx context.Context, groups []benchGroup, meter Powe
 		res.watts, res.measured = mean(watts), true
 	}
 	return res, nil
+}
+
+// errText: why a run ended, "" when it said nothing.
+func errText(run Run) string {
+	if err := run.Err(); err != nil {
+		return err.Error()
+	}
+	return "no error"
 }
 
 // why: the step ended early, for ctx or for a playback.

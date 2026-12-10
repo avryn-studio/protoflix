@@ -923,6 +923,10 @@ func (s *Service) fill(ctx context.Context, p identity.Principal, q *Queue) {
 	if !q.radioWanted() {
 		return
 	}
+	if q.Context.Mix && s.goOnMix(ctx, p, q) {
+		q.settle()
+		return
+	}
 	var seeds []Song
 	tried := map[string]bool{}
 	addSeed := func(sg Song) {
@@ -954,6 +958,45 @@ func (s *Service) fill(ctx context.Context, p identity.Principal, q *Queue) {
 		}
 	}
 	q.settle()
+}
+
+// goOnMix adds what a Mix of YouTube Music plays after its last song here,
+// in the Mix's order; false when the module gives nothing (the radio then
+// follows, as after any playlist).
+func (s *Service) goOnMix(ctx context.Context, p identity.Principal, q *Queue) bool {
+	yt := s.youtube(p)
+	if yt == nil {
+		return false
+	}
+	last := ""
+	for i := len(q.Items) - 1; i >= 0 && last == ""; i-- {
+		last = q.Items[i].Song.VideoID
+	}
+	if last == "" {
+		return false
+	}
+	radio, err := yt.Radio(ctx, ytmusicwire.RadioRequest{Video: last, Mix: strings.TrimPrefix(q.Context.ID, "VL")})
+	if err != nil || len(radio.Items) == 0 {
+		return false
+	}
+	seen := q.seen()
+	why := Reason{ReasonYouTubeRadio, "Suite du Mix"}
+	if q.Context.Title != "" {
+		why.Text = "Suite de « " + q.Context.Title + " »"
+	}
+	added := 0
+	for _, sg := range s.recogniseEach(ctx, p, radio.Items) {
+		if sg.Source == "" || seen[sg.Key()] {
+			continue
+		}
+		seen[sg.Key()] = true
+		r := why
+		q.Items = append(q.Items, q.newItem(PartAuto, sg, &r))
+		if added++; added >= radioPack {
+			break
+		}
+	}
+	return added > 0
 }
 
 // ---------- the radio ----------

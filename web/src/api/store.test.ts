@@ -159,6 +159,15 @@ describe('events', () => {
     offB()
   })
 
+  it('takes a dotted topic whole (music.queue / changed, ADR 0057)', async () => {
+    const r = resource<[], number>({ name: uniq('queue'), fetch: async () => 1, events: { 'music.queue.changed': 'signal' } })
+    const off = watch(r, [], () => {})
+    vi.advanceTimersByTime(1)
+    expect(FakeSource.last?.url).toContain('music.queue')
+    expect(FakeSource.last?.url).not.toMatch(/topics=([^&]*,)?music(,|$)/)
+    off()
+  })
+
   it('applies a complete payload in place, without reading again', async () => {
     const fetch = vi.fn(async () => [{ id: 'j1', state: 'queued', label: 'Scan' }])
     const r = resource<[], Job[]>({ name: uniq('jobs'), fetch: () => fetch(), events: { 'jobs.updated': upsertById<Job>() } })

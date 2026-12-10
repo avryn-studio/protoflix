@@ -12,7 +12,7 @@ Le revers est apparu le 2026-12-07. La correction de la rangée « Continuer à 
 Ce qui existe déjà et sert ici :
 
 - `updates.protoflix.club/stable/` : manifeste signé par la clé de versions, elle-même certifiée par la racine dans `keys.json` ; date d'expiration du manifeste, renouvelée chaque mois (ADR 0027, audit V1 8.1) ;
-- le module `system.updates` : éteint par défaut, puis « me prévenir » ou « automatique » ;
+- le module `system.updates` : allumé par défaut en « me prévenir » depuis le 2026-12-10 (il était éteint), « automatique » sur choix de l'administrateur ;
 - le dépôt officiel des modules, qui suit le même réglage.
 
 ## Décision
@@ -44,8 +44,8 @@ Pour chaque application, un manifeste signé : `stable/apps/<application>.json` 
 
 L'application continue de ne parler qu'à son serveur, et ne change pas. C'est le serveur qui regarde le canal, en même temps que ses propres versions, avec le même module et le même réglage :
 
-- **éteint** (par défaut) : rien ne change, l'application suit le paquet du serveur ;
-- **me prévenir** : l'administration montre la nouvelle build ; un clic la prend ;
+- **éteint** (sur choix de l'administrateur) : rien ne change, l'application suit le paquet du serveur ;
+- **me prévenir** (par défaut depuis le 2026-12-10) : l'administration montre la nouvelle build ; un clic la prend ;
 - **automatique** : elle est prise dès qu'elle est vue. Pas d'heures d'installation : rien ne s'arrête, et chaque appareil demande encore sa confirmation à l'écran.
 
 Un serveur qui ne peut pas remplacer ses propres fichiers (image Docker sans son agent, lancement à la main) prend quand même les applications : il n'a besoin pour cela que de ses clés et de son dossier de données.

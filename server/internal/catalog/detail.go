@@ -129,6 +129,11 @@ func (s *Service) Get(ctx context.Context, p identity.Principal, itemID id.ID) (
 		if err != nil {
 			return Detail{}, err
 		}
+		if it.ID == root.ID {
+			if libs, err := s.visible(ctx, p); err == nil {
+				a.Card = s.cardOf(ctx, libs, it.ID)
+			}
+		}
 		d.Admin = a
 	}
 	wakeItem := it.ID // the file most likely played next

@@ -2,6 +2,7 @@ package dev.protoflix.core.discovery
 
 import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.ApiError
+import dev.protoflix.core.api.KeySuccession
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -16,6 +17,9 @@ import java.util.Base64
  * first sign-in, then asks for a fresh proof before it sends a token or a password to that address again: a device
  * that took the address (a DHCP change, a fake on the Wi-Fi) cannot make one.
  *
+ * The key may change on purpose (ADR 0066): the old key signs its successor, and `/server/info` serves those acts as
+ * `key_history`. A key the chain leads to from the pinned one is [Check.Succeeded]: the app pins it and carries on.
+ *
  * Limit: over plain HTTP, a man in the middle relaying to the real server passes the check. HTTPS stays the fix.
  *
  * Same rules as the server's Go (server/internal/discovery/identity.go). No Compose here: the TV and the phone both
@@ -23,7 +27,11 @@ import java.util.Base64
  */
 object ServerIdentity {
     const val PROOF_PREFIX = "protoflix-server-proof-v1\n"
+    const val SUCCESSION_PREFIX = "protoflix-key-succession-v1\n"
     private const val KEY_PREFIX = "ed25519:"
+
+    /** The server serves 8 acts at most (ADR 0066): no more are read, so that a reply cannot keep the app verifying. */
+    private const val MAX_HISTORY = 16
 
     /** What a check of the server at an address found. */
     sealed interface Check {
@@ -32,6 +40,12 @@ object ServerIdentity {
 
         /** Nothing was pinned: [key] proved itself, or is null for a server older than the key (nothing to pin yet). */
         data class NotPinned(val key: String?) : Check
+
+        /**
+         * Another key proved itself there, and the server's signed succession leads to it from the pinned one (ADR 0066):
+         * the same server with a new key, to pin in place of the old one.
+         */
+        data class Succeeded(val key: String) : Check
 
         /** Another key answers there, or none at all where one was pinned: send it nothing. */
         data class Changed(val key: String?) : Check
@@ -65,8 +79,36 @@ object ServerIdentity {
         return when {
             pinned == null -> Check.NotPinned(key)
             sameKey(pinned, key) -> Check.Same(key)
+            follows(pinned, key, info.key_history) -> Check.Succeeded(key)
             else -> Check.Changed(key)
         }
+    }
+
+    /**
+     * Whether [history] leads from [pinned] to [served] (ADR 0066). From the pinned key, each act in turn whose `from`
+     * is the current key and whose signature holds makes its `to` the current key; any other act is ignored. True as
+     * soon as the current key is [served]. Neither the dates nor the clock count.
+     */
+    fun follows(pinned: String, served: String, history: List<KeySuccession>?): Boolean {
+        var current = parseKey(pinned) ?: return false
+        val target = parseKey(served) ?: return false
+        if (MessageDigest.isEqual(current, target)) return true
+        for (act in history.orEmpty().take(MAX_HISTORY)) {
+            val from = parseKey(act.from) ?: continue
+            if (!MessageDigest.isEqual(from, current)) continue
+            val to = parseKey(act.to) ?: continue
+            val sig = decodeAny(act.sig) ?: continue
+            if (sig.size != 64 || !verifySignature(from, successionMessage(from, to, act.at), sig)) continue
+            current = to
+            if (MessageDigest.isEqual(current, target)) return true
+        }
+        return false
+    }
+
+    /** What the key [from] signs to name [to] its successor at [at]: the prefix, both keys, the date in 8 bytes big-endian. */
+    fun successionMessage(from: ByteArray, to: ByteArray, at: Long): ByteArray {
+        val date = ByteArray(8) { i -> (at ushr (56 - 8 * i)).toByte() }
+        return SUCCESSION_PREFIX.encodeToByteArray() + from + to + date
     }
 
     /** 32 random bytes, in base64url without padding, as the route takes them. */
@@ -99,11 +141,17 @@ object ServerIdentity {
     /** Whether [proof] is the server's signature of [nonce] with [pub]. */
     fun verify(pub: ByteArray, nonce: ByteArray, proof: ByteArray): Boolean {
         if (pub.size != 32 || proof.size != 64) return false
-        val message = PROOF_PREFIX.encodeToByteArray() + nonce
-        return platformVerify(pub, message, proof) ?: Ed25519.verify(pub, message, proof)
+        return verifySignature(pub, PROOF_PREFIX.encodeToByteArray() + nonce, proof)
     }
 
+    private fun verifySignature(pub: ByteArray, message: ByteArray, sig: ByteArray): Boolean =
+        platformVerify(pub, message, sig) ?: Ed25519.verify(pub, message, sig)
+
     private fun decodeUrl(s: String): ByteArray? = runCatching { Base64.getUrlDecoder().decode(s.trimEnd('=')) }.getOrNull()
+
+    /** Base64, standard (as Go writes bytes in JSON) or URL-safe, padded or not. */
+    private fun decodeAny(s: String): ByteArray? =
+        runCatching { Base64.getDecoder().decode(s.trimEnd('=')) }.getOrNull() ?: decodeUrl(s)
 
     /** Android's own Ed25519 (API 33 and later, through Conscrypt); null where it has none. */
     private fun platformVerify(pub: ByteArray, message: ByteArray, sig: ByteArray): Boolean? = runCatching {

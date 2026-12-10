@@ -13,7 +13,7 @@ import (
 func (a *authAPI) registerPasswordResets(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/accounts/{accountId}/password-resets", a.authed(a.handleCreatePasswordReset))
 	mux.HandleFunc("POST /api/v1/auth/password-resets/lookup", a.handleLookupPasswordReset)
-	mux.HandleFunc("POST /api/v1/auth/password-resets/redeem", a.handleRedeemPasswordReset)
+	mux.HandleFunc("POST /api/v1/auth/password-resets/redeem", a.withPassword(a.handleRedeemPasswordReset))
 }
 
 func (a *authAPI) handleCreatePasswordReset(w http.ResponseWriter, r *http.Request, p identity.Principal) {

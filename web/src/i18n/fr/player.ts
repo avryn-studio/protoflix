@@ -211,6 +211,77 @@ const player = {
     volume: 'Volume',
     volumeText: (percent: number) => `${percent} %`,
     close: 'Fermer le lecteur',
+    shuffle: 'Lecture aléatoire',
+    repeat: { off: 'Répéter : non', all: 'Répéter : tout', one: 'Répéter : ce titre' },
+    autoplay: 'Lecture auto : la radio suit',
+    like: "J'aime",
+    unlike: "Je n'aime plus",
+    notThis: 'Pas ce titre',
+  },
+
+  /** The server's music queue, seen and edited (ADR 0057, lot 3). */
+  queue: {
+    open: "File d'attente",
+    title: "File d'attente",
+    close: 'Fermer la file',
+    none: 'Rien ne joue depuis la file du serveur.',
+    now: 'En cours',
+    end: "Rien ne suit : la musique s'arrêtera après ce titre.",
+    coming: 'À venir',
+    endRadio: "Rien ne suit pour l'instant : la radio arrive.",
+    parts: {
+      next_up: 'À suivre',
+      context: 'Ce que vous avez lancé',
+      contextOf: (what: string) => `De « ${what} »`,
+      auto: 'La radio',
+      offline: 'Sur cet appareil',
+    },
+    clear: 'Vider la suite',
+    up: (title: string) => `Monter « ${title} »`,
+    down: (title: string) => `Descendre « ${title} »`,
+    remove: (title: string) => `Retirer « ${title} »`,
+    playNext: (title: string) => `Lire « ${title} » ensuite`,
+    queued: (title: string) => `À suivre : ${title}`,
+    devices: 'Vos autres appareils',
+    otherDevice: 'Un autre appareil',
+    nothingThere: 'Rien en cours',
+    resumeHere: 'Reprendre ici',
+    playThere: 'Écouter là-bas',
+    sentTo: (name: string) => `La musique continue sur ${name}`,
+    transferFailed: "La musique n'a pas pu changer d'appareil.",
+    resumeFrom: (title: string, device: string) => `Reprendre « ${title} » (${device})`,
+  },
+
+  /** The sleep timer of the music (lot 5). */
+  sleep: {
+    off: 'Minuterie : non',
+    left: (min: number) => `Arrêt dans ${min} min`,
+    endOfSong: 'Arrêt à la fin du titre',
+    next: (s: number | 'song' | null) => (s === null ? 'Appuyer pour arrêter la minuterie' : s === 'song' ? 'Appuyer pour arrêter à la fin du titre' : `Appuyer pour arrêter dans ${s} min`),
+    leftShort: (min: number) => `${min} min`,
+    endShort: 'fin du titre',
+  },
+
+  /** The words of the song playing (lot 6). */
+  lyrics: {
+    open: 'Paroles',
+    title: 'Paroles',
+    close: 'Fermer les paroles',
+    loading: 'Chargement des paroles…',
+    none: "Pas de paroles pour ce titre. Posez un fichier .lrc (synchronisé) ou .txt du même nom à côté du morceau.",
+    failed: "Les paroles n'ont pas pu être lues.",
+    notHere: 'Pas de paroles pour ce titre.',
+    fromYouTube: (by?: string) => (by ? `Paroles de YouTube Music, fournies par ${by}` : 'Paroles de YouTube Music'),
+  },
+
+  /** The mixes of the day on the music page (lot 6). */
+  mixes: {
+    title: 'Mixes du jour',
+    name: (n: number) => `Mix du jour ${n}`,
+    badge: (n: number) => `Mix ${n}`,
+    seed: (artist: string) => `${artist} et ses voisins`,
+    play: (n: number, artist: string) => `Écouter le mix du jour ${n}, autour de ${artist}`,
+    failed: "Ce mix n'a pas pu démarrer.",
   },
 }
 

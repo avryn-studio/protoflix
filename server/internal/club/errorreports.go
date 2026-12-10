@@ -90,9 +90,11 @@ func (s *Service) ReceiveErrorReport(ctx context.Context, ip string, r errorrepo
 		ON CONFLICT (fingerprint, version) DO UPDATE SET
 			report = excluded.report, reports = reports + 1, occurrences = occurrences + excluded.occurrences,
 			last_at = excluded.last_at,
-			-- A kind the team marked fixed that comes back is new again.
-			state = CASE WHEN state = 'fixed' THEN 'new' ELSE state END`,
-		r.Fingerprint, r.Software.Version, r.Level, r.Component, r.Message, r.Source, string(body), r.Count, n, n)
+			-- A kind the team marked fixed that comes back is new again, after a day
+			-- without it: anyone may send reports, and a stream of them must not
+			-- reopen a line the team closed (audit V1, 9.1). last_at is the old one here.
+			state = CASE WHEN state = 'fixed' AND last_at < ? THEN 'new' ELSE state END`,
+		r.Fingerprint, r.Software.Version, r.Level, r.Component, r.Message, r.Source, string(body), r.Count, n, n, ms(now.Add(-24*time.Hour)))
 	return err
 }
 

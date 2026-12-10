@@ -10,8 +10,10 @@ import (
 // ModuleID of the updates module.
 const ModuleID = "system.updates"
 
-// Module makes contacting the source a choice of the administrator (ADR 0022):
-// off by default, as any call the server would make on its own.
+// Module is looking for updates (ADR 0022, 0024): on by default since the
+// owner's decision of 2026-12-10, so every server learns of a new version of
+// itself, its modules and its apps; only the current version is sent. Installing
+// on its own stays off by default (policy notify): the administrator turns it on.
 type Module struct {
 	S *Service
 	// DefaultURL is where this build looks by default, "" when nowhere.
@@ -37,12 +39,13 @@ func (m *Module) Manifest() modules.Manifest {
 	return modules.Manifest{
 		ID:   ModuleID,
 		Name: "Mises à jour",
-		Description: "Cherche chaque jour une nouvelle version du serveur et de son interface web, vérifie sa signature, " +
-			"puis l'installe en un clic ou toute seule. Elle attend qu'aucune lecture ne tourne, et revient à la version " +
-			"précédente, base comprise, si la nouvelle ne démarre pas. Cherche aussi les nouvelles versions des modules : en automatique, " +
-			"celles du dépôt officiel qui ne demandent aucun nouveau droit s'installent aux mêmes heures, les autres attendent votre accord.",
+		Description: "Cherche chaque jour une nouvelle version du serveur et de son interface web, de ses modules et de ses applications, " +
+			"et vérifie sa signature. Allumée d'origine ; l'installation, elle, attend votre clic, sauf si vous la passez en automatique. " +
+			"Une mise à jour attend qu'aucune lecture ne tourne, et revient à la version précédente, base comprise, si la nouvelle ne démarre pas. " +
+			"En automatique, les modules du dépôt officiel qui ne demandent aucun nouveau droit s'installent aux mêmes heures, les autres attendent votre accord.",
 		Category: "system",
 		Core:     true,
+		On:       true,
 		Support:  "experimental",
 		Network:  network,
 		Storage:  []string{"DATA_DIR/updates (la dernière version téléchargée, effacée une fois installée)"},

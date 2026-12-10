@@ -15,6 +15,7 @@ import (
 
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/catalog/sqlstore"
+	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/sqlitedb"
 	"protoflix/server/migrations"
@@ -274,4 +275,44 @@ func TestPragmas50k(t *testing.T) {
 	run("after optimize", "")
 	dropCache()
 	run("after optimize, cache 16 MiB, mmap 256 MiB", "&_pragma=cache_size(-16384)&_pragma=mmap_size(268435456)")
+}
+
+// TestGridTotal50k measures the first page of the grid on 50 000 films as a client asks
+// for it, with its total: counted each time (before), then kept until the catalogue
+// changes (audit V1 13.1). Opt-in: PROTOFLIX_BENCH=1. Results: engine/ffmpeg/README.md.
+func TestGridTotal50k(t *testing.T) {
+	if os.Getenv("PROTOFLIX_BENCH") == "" {
+		t.Skip("set PROTOFLIX_BENCH=1 to measure")
+	}
+	ctx := context.Background()
+	db, lib, acc, _ := seed50k(t, filepath.Join(t.TempDir(), "bench.db"))
+	defer db.Close()
+	svc := catalog.NewService(sqlstore.New(db), func(context.Context, identity.Principal) ([]id.ID, error) { return []id.ID{lib}, nil })
+	p := identity.Principal{AccountID: acc, Role: identity.RoleAdmin}
+	first := func() catalog.Page {
+		pg, err := svc.List(ctx, p, catalog.Query{Kind: catalog.Movie, Limit: 50})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pg.Total == nil || *pg.Total != 50000 {
+			t.Fatalf("total %v", pg.Total)
+		}
+		return pg
+	}
+	first() // warm the pages of the base
+	measure := func(label string, forget bool) {
+		var d []time.Duration
+		for range 10 {
+			if forget {
+				svc.ForgetTotals()
+			}
+			t0 := time.Now()
+			first()
+			d = append(d, time.Since(t0))
+		}
+		slices.Sort(d)
+		t.Logf("first page of 50 with its total, %s: median %s, max %s (10 runs)", label, d[5].Round(time.Microsecond), d[9].Round(time.Microsecond))
+	}
+	measure("counted each time (before)", true)
+	measure("total kept (now)", false)
 }

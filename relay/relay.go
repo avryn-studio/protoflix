@@ -164,7 +164,7 @@ func (r *Relay) send(w http.ResponseWriter, req *http.Request) {
 		fail(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
-	target, err := r.store.Bind(in.Handle, install, r.now())
+	target, err := r.store.Bind(in.Handle, install, parseSuccession(req.Header.Get("X-Protoflix-Succession")), r.now())
 	switch {
 	case errors.Is(err, ErrUnknown):
 		fail(w, http.StatusGone, "gone")

@@ -298,6 +298,15 @@
   color: var(--text-muted);
 }
 
+/* Keep it in one's wishes, look for it to download (V2). */
+.absentActions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
 /* A phone, as lib/phone.ts tells it: three posters a row, as the Films page (VirtualGrid gets the same widths). */
 @media (max-width: 700px) {
   .grid,

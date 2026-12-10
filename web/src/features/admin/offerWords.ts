@@ -1,5 +1,10 @@
 import { t } from '../../i18n'
 
+/** A declared host in words: a name, or "*." and a domain for every name under it (ADR 0024). */
+export function hostLabel(h: string): string {
+  return h.startsWith('*.') ? t.server.modules.capabilities.subdomains(h.slice(2)) : h // i18n-ignore
+}
+
 /** What a host receives, in words: "viewing" or "secret:<key>". */
 export function receivedLabel(r: string): string {
   const ts = t.server.modules.store
@@ -21,7 +26,7 @@ export function addedLabel(a: string): string {
     const ta = t.server.modules.apps
     return ts.addedSurfaceMoved(name, ta.placements[placement] ?? placement, ta.audiences[audience] ?? audience)
   }
-  const host = what === 'network.configured' ? ts.configuredHost : what === 'network.public' ? ts.publicHost : what // i18n-ignore
+  const host = what === 'network.configured' ? ts.configuredHost : what === 'network.public' ? ts.publicHost : hostLabel(what) // i18n-ignore
   if (received) return ts.addedSends(host, receivedLabel(received))
   switch (a) {
     case 'storage':

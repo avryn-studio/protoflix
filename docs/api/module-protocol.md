@@ -43,6 +43,24 @@ Un champ inconnu fait refuser le module : le serveur n'ignore jamais une capacit
 | `program` | Un nom de fichier de `bin/`, sans chemin |
 | `settings[].type` | `bool`, `int`, `text`, `choice`, `secret` |
 | `surfaces` | Facultatif : ses places dans les clients, voir « Surfaces » |
+| `text` | Facultatif : ses mots dans d'autres langues, voir « Langues » |
+
+### Langues
+
+Le français est la langue de référence du manifeste. `text` donne les mêmes mots dans d'autres langues, par code de deux ou trois lettres (`en`) ; l'administrateur les lit quand son compte est dans cette langue. Ce qui manque reste en français.
+
+```json
+"text": {
+  "en": {
+    "name": "Example",
+    "description": "What it does, for the administrator.",
+    "settings": { "api_key": { "label": "API key", "help": "…", "choices": { "valeur": "Label" } } },
+    "network": { "api.example.org": { "why": "its API" }, "network_public": { "why": "…" } }
+  }
+}
+```
+
+Chaque mot appartient à quelque chose de déclaré : un réglage par sa clé, un choix par sa valeur, un hôte tel qu'écrit dans `network_hosts`, ou `network_raw`, `network_configured`, `network_public`. Les limites de longueur sont celles du français. Le nom des hôtes et le dossier de données restent au serveur, qui les dit lui-même en anglais.
 
 ## Capacités
 
@@ -50,7 +68,7 @@ Elles sont montrées à l'administrateur avant l'activation, et vérifiées par 
 
 | Capacité | Effet |
 | --- | --- |
-| `network_hosts` | `net.fetch` vers ces noms exacts, en HTTPS, adresses privées refusées, redirections vérifiées |
+| `network_hosts` | `net.fetch` vers ces noms exacts, en HTTPS, adresses privées refusées, redirections vérifiées. Un hôte `*.example.com` couvre tout nom sous `example.com` (pas `example.com` lui-même) : le domaine doit appartenir à quelqu'un, jamais un suffixe public (`*.com`, `*.co.uk`, `*.github.io` sont refusés), et un nom ne passe sous lui qu'en minuscules ASCII, sans point final (ADR 0024, « Suffixes d'hôtes ») |
 | `network_configured` | `net.fetch` vers les seules adresses d'un réglage, séparées par des espaces, en HTTP ou HTTPS, réseau local compris. Ce réglage est un texte obligatoire, sans valeur par défaut : c'est l'administrateur qui choisit |
 | `network_raw` | Sockets Internet directes. Rien n'est plus contrôlé, réseau local et serveur compris, et l'interface le dit |
 
@@ -117,7 +135,9 @@ Le moteur d'un module décrit (voir « Modules décrits ») ne connaît pas le m
 
 Réponse : `{ "status": 200, "headers": { }, "body": "base64" }`.
 
-Corps de 1 Mio au plus à l'envoi, de 8 Mio au plus à la réception, 30 s au plus, port 443 seulement (sauf une adresse de `network_configured`, sur son port), 4 appels en cours au plus (`busy` au-delà). Méthodes : `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`. `Host`, `Content-Length`, `Connection` et les en-têtes de proxy sont refusés. Le serveur fixe le `User-Agent`.
+Corps de 1 Mio au plus à l'envoi, de 8 Mio au plus à la réception, 30 s au plus, port 443 seulement (sauf une adresse de `network_configured`, sur son port), 4 appels en cours au plus (`busy` au-delà). Méthodes : `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`. `Host`, `Content-Length`, `Connection` et les en-têtes de proxy sont refusés. Le serveur garde le `User-Agent` du module, et met `ProtoFlix-module/<id>` s'il n'en donne pas. Le corps de la réponse vient en octets bruts si le module les lit (`binary`).
+
+En Go, `protocol.FetchTransport` fait de `net.fetch` le transport d'un `http.Client` : `client := &http.Client{Transport: t}`, puis `t.Use(peer)` une fois `protocol.Serve` revenu. Les requêtes faites avant attendent.
 
 ### `log.write`
 

@@ -167,7 +167,7 @@ func TestFFmpegArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(args, " ")
-	for _, want := range []string{"-protocol_whitelist rtsp,rtp,udp,tcp", "bwdif", "-c:v libx264", "-g 50", "-c:a aac", "seg%d.ts", "index.m3u8"} {
+	for _, want := range []string{"-protocol_whitelist rtsp,rtp,udp,tcp", "bwdif", "-c:v libx264", "-force_key_frames expr:gte(t,n_forced*2) -g 300", "-af aresample=rematrix_maxval=8:out_chlayout=stereo,alimiter=limit=0.891:level=false:latency=true -c:a aac", "seg%d.ts", "index.m3u8"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in %s", want, joined)
 		}
@@ -686,6 +686,11 @@ func TestFFmpegArgsHTTP(t *testing.T) {
 	if joined := strings.Join(args, " "); !strings.Contains(joined, "-c:v copy") || strings.Contains(joined, "bwdif") {
 		t.Fatalf("http stream re-encoded: %v", args)
 	}
+	// One second of analysis before the pipe, the first segment cut after 1 s.
+	if joined := strings.Join(args, " "); !strings.Contains(joined, "-analyzeduration 1000000 -fflags +genpts+discardcorrupt") ||
+		!strings.Contains(joined, "-hls_time 2 -hls_init_time 1 ") {
+		t.Fatalf("first segment: %v", args)
+	}
 	nv, _ := FFmpegArgs(StreamSpec{InputURL: "rtsp://mafreebox.freebox.fr/x", Encoder: "h264_nvenc"})
 	if !strings.Contains(strings.Join(nv, " "), "-c:v h264_nvenc") {
 		t.Fatalf("hardware encoder ignored: %v", nv)
@@ -697,9 +702,9 @@ func TestFFmpegArgsHTTP(t *testing.T) {
 func TestFFmpegArgsHardwareDecoding(t *testing.T) {
 	for _, c := range []struct{ encoder, before, after string }{
 		{"h264_vaapi:/dev/dri/renderD129", "-init_hw_device vaapi=va:/dev/dri/renderD129 -hwaccel vaapi -hwaccel_device va -hwaccel_output_format vaapi",
-			"-vf deinterlace_vaapi=rate=frame:auto=1 -g 50 -c:v h264_vaapi"},
+			"-vf deinterlace_vaapi=rate=frame:auto=1 -c:v h264_vaapi"},
 		{"h264_v4l2m2m", "-c:v h264_v4l2m2m -num_capture_buffers 16",
-			"-vf bwdif=mode=send_frame:deint=interlaced,scale_g2d=w=trunc(iw*sar/2)*2:h=ih:format=nv12,setsar=1 -g 50 -c:v h264_v4l2m2m"},
+			"-vf bwdif=mode=send_frame:deint=interlaced,scale_g2d=w=trunc(iw*sar/2)*2:h=ih:format=nv12,setsar=1 -c:v h264_v4l2m2m"},
 	} {
 		args, err := FFmpegArgs(StreamSpec{InputURL: "rtsp://mafreebox.freebox.fr/x", Encoder: c.encoder})
 		if err != nil {

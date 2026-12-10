@@ -1,8 +1,10 @@
 package sqlstore_test
 
 import (
+	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/playback"
+	"protoflix/server/internal/transcoding"
 )
 
 func sessionOf(v playback.View) id.ID {
@@ -256,5 +259,80 @@ func TestRemovingAHistoryEntryClearsTheWorkWithItsLastEntry(t *testing.T) {
 	}
 	if _, err := e.store.Get(e.ctx, sessionOf(done)); !errors.Is(err, playback.ErrNotFound) {
 		t.Fatalf("ended session kept after the last entry: %v", err)
+	}
+}
+
+// gatedRunner holds its first Start until gate closes, as an FFmpeg that is
+// slow to start.
+type gatedRunner struct {
+	*fakeRunner
+	mu      sync.Mutex
+	calls   int
+	entered chan struct{}
+	gate    chan struct{}
+}
+
+func (g *gatedRunner) Start(ctx context.Context, sid id.ID, spec transcoding.Spec) error {
+	g.mu.Lock()
+	g.calls++
+	first := g.calls == 1
+	g.mu.Unlock()
+	if first {
+		close(g.entered)
+		<-g.gate
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.fakeRunner.Start(ctx, sid, spec)
+}
+
+func (g *gatedRunner) Stop(sid id.ID) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.fakeRunner.Stop(sid)
+}
+
+// A second device of the same account does not wait for the first one's
+// conversion to start; the account's cap still counts both.
+func TestTwoDevicesOfAnAccountStartTogether(t *testing.T) {
+	e := newEnv(t)
+	g := &gatedRunner{fakeRunner: &fakeRunner{live: map[id.ID]transcoding.Spec{}, dir: e.t.TempDir()},
+		entered: make(chan struct{}), gate: make(chan struct{})}
+	e.svc = playback.NewService(e.store, e.cat.Playable, e.signer, playback.Options{AllowExperimental: true, Now: e.clk.now, Runner: g})
+	on := func(d id.ID) identity.Principal {
+		now := e.clk.now().UnixMilli()
+		e.sql(`INSERT OR IGNORE INTO devices (id, name, client, secret_hash, created_at, last_seen_at, last_network) VALUES (?, 'T', 'test', ?, ?, ?, 'local')`, d.Bytes(), hash32(d), now, now)
+		p := e.alice
+		p.DeviceID = d
+		return p
+	}
+	devA, devB, devC := on(id.New()), on(id.New()), on(id.New())
+	r := playback.Request{ItemID: e.mkvID, Client: playback.ClientCaps{Profile: "web-chromium@1"}}
+	first := make(chan error, 1)
+	go func() {
+		_, err := e.svc.Start(e.ctx, devA, r)
+		first <- err
+	}()
+	<-g.entered
+	second := make(chan error, 1)
+	go func() {
+		_, err := e.svc.Start(e.ctx, devB, r)
+		second <- err
+	}()
+	select {
+	case err := <-second:
+		if err != nil {
+			t.Fatalf("second device: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second device waited for the first one's conversion")
+	}
+	// Both are counted, the first one still starting.
+	if _, err := e.svc.Start(e.ctx, devC, r); !errors.Is(err, playback.ErrTooManyRuns) {
+		t.Fatalf("third device while the first starts: %v", err)
+	}
+	close(g.gate)
+	if err := <-first; err != nil {
+		t.Fatalf("first device: %v", err)
 	}
 }

@@ -40,6 +40,12 @@ func (s *Service) SetAccountCleanup(f func(ctx context.Context, accountID id.ID)
 	s.cleanup = f
 }
 
+// SetServerRenamed is told of the server's new name, so that what announces it (discovery, the Freebox)
+// says it without a restart.
+func (s *Service) SetServerRenamed(f func(name string)) {
+	s.serverRenamed = f
+}
+
 // SetPolicyChanged is told of an account whose rights an administrator changed.
 func (s *Service) SetPolicyChanged(f func(ctx context.Context, accountID id.ID)) {
 	s.policyChanged = f

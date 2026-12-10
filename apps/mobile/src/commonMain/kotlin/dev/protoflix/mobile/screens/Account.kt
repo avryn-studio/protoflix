@@ -51,6 +51,15 @@ import dev.protoflix.core.api.myDevices
 import dev.protoflix.core.api.revokeDevice
 import dev.protoflix.core.offline.Kept
 import dev.protoflix.mobile.res.Res
+import dev.protoflix.mobile.res.together_code
+import dev.protoflix.mobile.res.together_join_action
+import dev.protoflix.mobile.res.together_join_full
+import dev.protoflix.mobile.res.together_join_lead
+import dev.protoflix.mobile.res.together_join_rate
+import dev.protoflix.mobile.res.together_join_title
+import dev.protoflix.mobile.res.together_join_unknown
+import dev.protoflix.core.together.joinAndHold
+import dev.protoflix.mobile.ui.Route
 import dev.protoflix.mobile.res.account_color
 import dev.protoflix.mobile.res.account_color_n
 import dev.protoflix.mobile.res.account_device_home
@@ -58,6 +67,29 @@ import dev.protoflix.mobile.res.account_device_remote
 import dev.protoflix.mobile.res.account_devices_hint
 import dev.protoflix.mobile.res.account_devices_title
 import dev.protoflix.mobile.res.account_name
+import dev.protoflix.mobile.res.account_export_title
+import dev.protoflix.mobile.res.account_export_hint
+import dev.protoflix.mobile.res.account_export_ask
+import dev.protoflix.mobile.res.account_export_again
+import dev.protoflix.mobile.res.account_export_password
+import dev.protoflix.mobile.res.account_export_prepare
+import dev.protoflix.mobile.res.account_export_wrong
+import dev.protoflix.mobile.res.account_export_busy
+import dev.protoflix.mobile.res.account_export_preparing
+import dev.protoflix.mobile.res.account_export_ready
+import dev.protoflix.mobile.res.account_export_days
+import dev.protoflix.mobile.res.account_export_download
+import dev.protoflix.mobile.res.account_export_saved
+import dev.protoflix.mobile.res.account_export_save_failed
+import dev.protoflix.mobile.res.account_export_failed
+import dev.protoflix.mobile.res.account_export_no_room
+import dev.protoflix.core.api.AccountExport
+import dev.protoflix.core.api.accountArchive
+import dev.protoflix.core.api.accountExport
+import dev.protoflix.core.api.startAccountExport
+import dev.protoflix.mobile.LocalPlatform
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.protoflix.mobile.res.account_other_copies_confirm
 import dev.protoflix.mobile.res.account_other_copies_count
 import dev.protoflix.mobile.res.account_other_copies_hint
@@ -175,7 +207,9 @@ fun AccountScreen() {
             item(key = "profile") { Profile { name, color -> act { session.account = api.setProfile(name, color); null } } }
             // The TV shows in the devices once it has fetched its session, a moment after the code is approved.
             item(key = "pair") { Pair { scope.launch { reload++; delay(6_000); reload++ } } }
+            item(key = "together") { JoinRoom() }
             item(key = "password") { Password { reload++ } }
+            item(key = "export") { DataExport(notice) }
             item(key = "devices-title") {
                 Heading(stringResource(Res.string.account_devices_title), stringResource(Res.string.account_devices_hint))
             }
@@ -369,6 +403,51 @@ private fun Pair(paired: () -> Unit) {
     } }
 }
 
+/** A room of synced playback (ADR 0064), joined by its code; the player then opens where the room is. */
+@Composable
+private fun JoinRoom() {
+    if (!togetherOn()) return
+    val api = LocalSession.current.api ?: return
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun send() {
+        if (busy || code.length < 6) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                val m = dev.protoflix.core.together.TogetherCalls(api).joinAndHold(code).room.media
+                code = ""
+                nav.open(Route.Player(m.item_id, m.title_id.takeIf { it != m.item_id }, fromStart = false))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = when {
+                    e is ApiError && e.status == 404 -> getString(Res.string.together_join_unknown)
+                    e is ApiError && e.code == "room_full" -> getString(Res.string.together_join_full)
+                    e is ApiError && e.status == 429 -> getString(Res.string.together_join_rate)
+                    else -> errorMessage(e)
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+    Heading(stringResource(Res.string.together_join_title), stringResource(Res.string.together_join_lead))
+    InView(error, busy) { Panel {
+        Field(
+            stringResource(Res.string.together_code), code,
+            { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(6); error = null },
+            keyboard = KeyboardType.Ascii, error = error, ime = ImeAction.Done, onDone = ::send, leading = Icons.Users,
+        )
+        Spacer(Modifier.height(Tok.Sp3))
+        Button(stringResource(Res.string.together_join_action), ::send, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast, enabled = code.length == 6, busy = busy)
+    } }
+}
+
 /** The password: the current one and a new one; the other devices then sign in again. */
 @Composable
 private fun Password(changed: () -> Unit) {
@@ -441,4 +520,134 @@ private fun DeviceRow(d: Device, revoke: () -> Unit) {
         }
         if (!d.current) Button(stringResource(Res.string.admin_device_revoke), revoke, kind = ButtonKind.Ghost)
     }
+}
+
+/**
+ * « Vos données » (security audit V1, 7.6): a copy of what the server keeps on the account and of its private space,
+ * as a ZIP. Asked with the password, made by the server in the background, kept 7 days; the phone saves it in its
+ * Downloads, written by the app itself with the session's token, never handed to another app.
+ */
+@OptIn(kotlin.time.ExperimentalTime::class)
+@Composable
+private fun DataExport(notice: Notice) {
+    val api = LocalSession.current.api ?: return
+    val platform = LocalPlatform.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<AccountExport?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    // A server without the export (older than 2026-12-10) answers nothing usable: the part stays hidden.
+    LaunchedEffect(api) { state = runCatching { api.accountExport() }.getOrNull() }
+    val preparing = state?.preparing == true
+    // Followed while it is being made: the archive appears by itself.
+    LaunchedEffect(preparing) {
+        while (preparing) {
+            delay(2_000)
+            runCatching { api.accountExport() }.getOrNull()?.let { state = it }
+        }
+    }
+
+    fun start() {
+        if (busy || password.isEmpty()) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                state = api.startAccountExport(password)
+                password = ""
+                asking = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = when ((e as? ApiError)?.code) {
+                    "invalid_credentials" -> getString(Res.string.account_export_wrong)
+                    "export_busy" -> getString(Res.string.account_export_busy)
+                    else -> errorMessage(e)
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun save(s: AccountExport) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            // The name the server gives it, with the day it was made.
+            val name = "protoflix-mes-donnees-" + (s.ready_at?.take(10) ?: "archive") + ".zip"
+            val file = platform.newDownload(name, "application/zip")
+            if (file == null) {
+                notice.show(getString(Res.string.account_export_save_failed))
+                saving = false
+                return@launch
+            }
+            try {
+                val saved = withContext(Dispatchers.Default) {
+                    api.accountArchive().use { r ->
+                        val buffer = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = r.read(buffer)
+                            if (n < 0) break
+                            file.write(buffer, n)
+                        }
+                    }
+                    file.done()
+                }
+                notice.show(getString(Res.string.account_export_saved, saved))
+            } catch (e: CancellationException) {
+                file.drop()
+                throw e
+            } catch (e: Exception) {
+                file.drop()
+                notice.show(if (e is ApiError) errorMessage(e) else getString(Res.string.account_export_save_failed))
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    val s = state ?: return
+    Heading(stringResource(Res.string.account_export_title), stringResource(Res.string.account_export_hint))
+    InView(error, busy, s.state) { Panel {
+        when {
+            s.preparing -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Spinner(Modifier.size(20.dp))
+                Spacer(Modifier.width(Tok.Sp3))
+                T(stringResource(Res.string.account_export_preparing), Type.Small, Tok.TextSecondary)
+            }
+            s.ready -> {
+                T(stringResource(Res.string.account_export_ready, bytes(s.size)), Type.Body)
+                val days = s.expires_at?.let { runCatching { kotlin.time.Instant.parse(it) }.getOrNull() }
+                    ?.let { ((it - kotlin.time.Clock.System.now()).inWholeHours + 23) / 24 }?.toInt()?.coerceAtLeast(1)
+                days?.let { T(pluralStringResource(Res.plurals.account_export_days, it, it), Type.Small, Tok.TextMuted, modifier = Modifier.padding(top = Tok.Sp1)) }
+                Spacer(Modifier.height(Tok.Sp3))
+                Button(stringResource(Res.string.account_export_download), { save(s) }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast, icon = Icons.Download, busy = saving)
+            }
+            s.state == "failed" -> T(
+                stringResource(if (s.reason == "no_room") Res.string.account_export_no_room else Res.string.account_export_failed), Type.Small, Tok.Danger,
+            )
+        }
+        if (!s.preparing) {
+            if (s.state != "none") Spacer(Modifier.height(Tok.Sp3))
+            val again = s.ready || s.state == "failed"
+            if (!asking) {
+                Button(
+                    stringResource(if (again) Res.string.account_export_again else Res.string.account_export_ask), { asking = true; error = null },
+                    Modifier.fillMaxWidth(), icon = if (again) Icons.RotateCw else Icons.Download,
+                )
+            } else {
+                Field(
+                    stringResource(Res.string.account_export_password), password, { password = it; error = null }, password = true,
+                    keyboard = KeyboardType.Password, error = error, ime = ImeAction.Done, onDone = ::start,
+                )
+                Spacer(Modifier.height(Tok.Sp3))
+                Button(stringResource(Res.string.account_export_prepare), ::start, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast, enabled = password.isNotEmpty(), busy = busy)
+            }
+        }
+    } }
 }

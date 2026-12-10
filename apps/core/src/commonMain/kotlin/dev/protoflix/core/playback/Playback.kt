@@ -63,7 +63,30 @@ class Playback(
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** Measures the link before a first session in « auto » (the web's probe); null measures nothing. */
     private val measureLink: (suspend () -> Long?)? = { api.probeLink() },
+    private val options: Options = Options(),
 ) {
+    /** What a TV asks beyond the phone's ways; every default is the phone's. */
+    data class Options(
+        /** A decoder that fails in a remux is avoided too, not only in a file sent as it is: a remux copies the picture. */
+        val retryInRemux: Boolean = false,
+        /**
+         * A set that takes the file, fills its buffer and never shows a picture, without an error: some decoders claim
+         * a picture they cannot draw (a 4K HDR film on a Xiaomi TV, 2026-11-20). After 12 s with 3 s of the film in
+         * hand and no picture, the picture is asked of the server instead, once per codec.
+         */
+        val watchNoPicture: Boolean = false,
+        /** Held on its last picture without ever saying it ended, at the very end of the film, for 6 s: the end. */
+        val watchStallAtEnd: Boolean = false,
+        /** The next episode prepared from its start (the TV's chain), not from where it was left. */
+        val nextFromStart: Boolean = false,
+        /** The next episode's first seconds read ahead into memory; off where RAM is short (the TV). */
+        val prefetchNext: Boolean = true,
+        /** An intro is jumped over by itself while playing, when this says so (read at each tick). */
+        val skipIntro: () -> Boolean = { false },
+        /** The account's preferences as the sitting changes them (the TV's choices kept from one episode to the next). */
+        val preferences: (Preferences) -> Preferences = { it },
+    )
+
     sealed interface Phase {
         data object Loading : Phase
         data object Playing : Phase
@@ -107,6 +130,19 @@ class Playback(
     private val _serverBehind = MutableStateFlow<String?>(null)
     /** The session the server said the player waits for: its processor does not keep up with the conversion. */
     val serverBehind: StateFlow<String?> = _serverBehind.asStateFlow()
+    private val _lowered = MutableStateFlow<Lowered?>(null)
+    /** « Jamais de pause » lowered this session's picture, to this height: the player says it once per height. */
+    val lowered: StateFlow<Lowered?> = _lowered.asStateFlow()
+    private val _resumedFrom = MutableStateFlow<Long?>(null)
+    /** Where a film picked up again began, for the few seconds the player offers to start over; null otherwise. */
+    val resumedFrom: StateFlow<Long?> = _resumedFrom.asStateFlow()
+    private val _episodes = MutableStateFlow<List<Item>>(emptyList())
+    /** An episode's series, all its episodes in order, once known. */
+    val episodes: StateFlow<List<Item>> = _episodes.asStateFlow()
+    private val _season = MutableStateFlow<Item?>(null)
+    /** The season of the episode playing, once known. */
+    val season: StateFlow<Item?> = _season.asStateFlow()
+    private var seasons: Map<String, Item> = emptyMap()
     private val _videoSize = MutableStateFlow<Pair<Int, Int>?>(null)
     /** The picture's size as shown, pixel ratio applied. */
     val videoSize: StateFlow<Pair<Int, Int>?> = _videoSize.asStateFlow()
@@ -134,6 +170,17 @@ class Playback(
     private var stuckRetries = 0
     // The app's own decoder fell behind once: the platform has already lowered its declaration for good (ADR 0042).
     private var tooSlowOnce = false
+    /** When the current media was handed to the player: the start of the no-picture watch. */
+    private var attachedAt: Long? = null
+    /** Since when the decoder has had [NO_PICTURE_BUFFER_MS] of film in hand without a picture. */
+    private var fedAt: Long? = null
+    /** Said for this session already: once, until the next one attaches (the switch takes a moment). */
+    private var noPictureSaid = false
+    /** Conversions said to show nothing during this visit, by output codec. */
+    private val reportedConversions = HashSet<String>()
+    private var stalledAtEndSince = 0L
+    /** The last failure told to the server, which the session's close waits for. */
+    private var errorSent: Job? = null
 
     // One exchange with the server at a time: a held finger must not become a burst of sessions, each with its conversion.
     private val opening = Mutex()
@@ -157,33 +204,10 @@ class Playback(
 
             override fun onState(state: MediaPlayer.State) {
                 _buffering.value = state == MediaPlayer.State.Buffering || state == MediaPlayer.State.Idle
-                val s = _session.value ?: return
-                if (state != MediaPlayer.State.Ended) return
-                // A file sent as it is has really ended, unless long before its end (EndVerdict). A conversion's list
-                // also ends when its encoder stops early (moved by a jump): the server says whether the film was all
-                // converted, else it goes on from here.
-                when (endVerdict(s.mode, s.output_complete, filmPosition(), duration)) {
-                    EndVerdict.Ended -> { ended(); return }
-                    EndVerdict.Unreadable -> {
-                        val video = _version.value?.video?.firstOrNull()
-                        if (video?.codec != null && avoid(video)) switchSession(filmPosition())
-                        else _phase.value = Phase.Failed(IllegalStateException("playback ended at ${filmPosition()} ms of $duration ms"))
-                        return
-                    }
-                    EndVerdict.AskServer -> Unit
-                }
-                scope.launch {
-                    val done = try {
-                        api.session(s.id).output_complete
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        false
-                    }
-                    if (_session.value?.id != s.id) return@launch
-                    if (done || filmPosition() >= duration - END_SLACK_MS) ended() else switchSession(filmPosition())
-                }
+                if (state == MediaPlayer.State.Ended) reachedEnd()
             }
+
+            override fun onReport(code: String, detail: String) = reportError(code, detail)
 
             override fun onFirstFrame() {
                 _pictured.value = true
@@ -201,11 +225,18 @@ class Playback(
 
             override fun onFailure(failure: MediaPlayer.Failure) {
                 if (suspended) return
-                reportFailure(failure)
                 val s = _session.value
                 val video = _version.value?.video?.firstOrNull()
                 val audioCodec = _audio.value?.codec
-                val direct = s?.mode == "direct_play"
+                val direct = s?.mode == "direct_play" || (options.retryInRemux && s != null && s.mode != "transcode")
+                // The sound the set claimed and could not play: tried again here first (stereo, FFmpeg), the server then.
+                if (failure is MediaPlayer.Failure.Decoder && failure.audio && direct && audioCodec != null) {
+                    player.retryAudioHere()?.let { step ->
+                        reportError("audio_failed", "$audioCodec: ${failure.detail.orEmpty()}; tried again here: $step")
+                        return
+                    }
+                }
+                reportFailure(failure)
                 when {
                     // Too slow: ask again with the lowered declaration (the platform remembers it), so the server
                     // converts. A second time, the declaration did not change: as the picture's decoder failing.
@@ -243,15 +274,99 @@ class Playback(
         val audio = _audio.value
         val (code, detail) = when (failure) {
             is MediaPlayer.Failure.Decoder ->
-                if (failure.audio) "audio_failed" to listOfNotNull(audio?.codec, audio?.channels?.let { "${it} ch" }).joinToString(" ")
-                else "decoder_failed" to listOfNotNull(video?.codec, video?.profile, video?.let { v -> if (v.width != null && v.height != null) "${v.width}x${v.height}" else null }).joinToString(" ")
+                if (failure.audio) "audio_failed" to listOfNotNull(audio?.codec, audio?.channels?.let { "${it} ch" }, failure.detail).joinToString(" ")
+                else "decoder_failed" to listOfNotNull(video?.codec, video?.profile, video?.let { v -> if (v.width != null && v.height != null) "${v.width}x${v.height}" else null }, failure.detail).joinToString(" ")
             MediaPlayer.Failure.TooSlow -> "decoder_failed" to listOfNotNull(video?.codec, "too slow").joinToString(" ")
             is MediaPlayer.Failure.Other -> "player_error" to (failure.cause?.message ?: failure.cause?.let { it::class.simpleName } ?: "")
             else -> return
         }
+        reportError(code, detail)
+    }
+
+    /** Said once to the server, beside the heartbeats; an older server refuses the field, and that is fine. */
+    private fun reportError(code: String, detail: String, decoder: String? = null) {
+        val s = _session.value ?: return
         seq++
-        val report = ProgressReport(filmPosition(), if (player.isPlaying) "playing" else "buffering", seq, stamp(), error = ClientError(code, detail.take(200)))
-        closer.launch { runCatching { api.reportProgress(s.id, report) } }
+        val error = ClientError(code, detail.take(200), decoder?.take(100))
+        val report = ProgressReport(filmPosition(), if (player.isPlaying) "playing" else "buffering", seq, stamp(), error = error)
+        errorSent = closer.launch { runCatching { api.reportProgress(s.id, report) } }
+    }
+
+    /**
+     * The player has nothing more to play. A file sent as it is has really ended, unless it stopped long before its
+     * end (EndVerdict): then this device could not read it, and the server converts it. A conversion's list also ends
+     * when its encoder stops early (moved by a jump): the server says whether the film was all converted, else it
+     * goes on from here.
+     */
+    private fun reachedEnd() {
+        val s = _session.value ?: return
+        if (_phase.value !is Phase.Playing) return
+        when (endVerdict(s.mode, s.output_complete, filmPosition(), duration)) {
+            EndVerdict.Ended -> ended()
+            EndVerdict.Unreadable -> {
+                val video = _version.value?.video?.firstOrNull()
+                if (video?.codec != null && avoid(video)) {
+                    reportError("ended_early", "${video.codec}: ended at ${filmPosition()} ms of $duration ms")
+                    switchSession(filmPosition())
+                } else _phase.value = Phase.Failed(IllegalStateException("playback ended at ${filmPosition()} ms of $duration ms"))
+            }
+            EndVerdict.AskServer -> scope.launch {
+                val done = try {
+                    api.session(s.id).output_complete
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (_session.value?.id != s.id || _phase.value !is Phase.Playing) return@launch
+                if (done || filmPosition() >= duration - END_SLACK_MS) ended() else switchSession(filmPosition())
+            }
+        }
+    }
+
+    /**
+     * See [Options.watchNoPicture]. Only a decoder that has the data counts: [NO_PICTURE_BUFFER_MS] of film in hand
+     * for [NO_PICTURE_FED_MS] without a picture, never a slow link or a server behind (the buffer stays short then).
+     * Told so, the server keeps what this device never shows and stops sending it (ADR 0065).
+     */
+    private fun noPictureWatch(t: Long) {
+        if (!options.watchNoPicture) return
+        val s = _session.value ?: return
+        val video = _version.value?.video?.firstOrNull() ?: return
+        if (_pictured.value || _phase.value !is Phase.Playing || noPictureSaid) return
+        if (player.bufferedMs < NO_PICTURE_BUFFER_MS) {
+            fedAt = null
+            return
+        }
+        val fed = fedAt ?: t.also { fedAt = it }
+        if (t - fed < NO_PICTURE_FED_MS) return
+        val waited = "${player.bufferedMs} ms buffered, no picture ${(t - (attachedAt ?: t)) / 1000} s after the start"
+        if (s.mode == "transcode") {
+            // A conversion the set takes and never shows: the AMD card's HEVC on the reference TV's Realtek decoder,
+            // 8 or 10 bits, sound alone under the curtain (2026-12-10). The server, told once, sends another chain
+            // or codec; the same again (a server that does not learn) and the codec goes: H.264 is left.
+            val out = s.output?.video_codec ?: return
+            if (out == CONVERSION_TARGET) return
+            if (!reportedConversions.add(out) && !failedCodecs.add(out)) return
+            noPictureSaid = true
+            reportError("no_picture", "conversion to $out: $waited", player.videoDecoder)
+            switchSession(filmPosition())
+            return
+        }
+        if (video.codec == null || !avoid(video)) return
+        noPictureSaid = true
+        reportError("no_picture", "${video.codec} ${video.profile.orEmpty()} ${video.width}x${video.height}: $waited", player.videoDecoder)
+        switchSession(filmPosition())
+    }
+
+    /** See [Options.watchStallAtEnd]. */
+    private fun stallAtEndWatch(t: Long) {
+        if (!options.watchStallAtEnd) return
+        val atEnd = _phase.value is Phase.Playing && player.playWhenReady && !player.isPlaying && duration > 0 &&
+            filmPosition() >= duration - END_SLACK_MS
+        if (!atEnd) { stalledAtEndSince = 0L; return }
+        if (stalledAtEndSince == 0L) { stalledAtEndSince = t; return }
+        if (t - stalledAtEndSince >= STALL_AT_END_MS) { stalledAtEndSince = 0L; reachedEnd() }
     }
 
     /**
@@ -263,13 +378,14 @@ class Playback(
         val follows = _session.value?.id
         val limit = rateLimit
         val quality = _quality.value
-        val prefs = preferences
-        NextUp.prepare(api, next.id, limit) {
+        val prefs = options.preferences(preferences)
+        val fromStart = options.nextFromStart
+        NextUp.prepare(api, next.id, limit, prefetch = options.prefetchNext) {
             val d = api.detail(next.id)
             val v = d.version
             val t = pickTracks(v?.audio.orEmpty(), v?.subtitles.orEmpty(), prefs)
             val burn = t.subtitle?.takeIf { it.subtitle_format == "bitmap" }
-            val from = d.progress?.takeIf { !it.completed }?.position_ms ?: 0L
+            val from = if (fromStart) 0L else d.progress?.takeIf { !it.completed }?.position_ms ?: 0L
             // The link as the episode in course was opened under it: the probe's, while kept.
             val link = kept()?.takeIf { quality == "auto" }
             val caps = declaration().let {
@@ -296,6 +412,9 @@ class Playback(
         val parent = currentParent
         if (_next.value == null && item != null && parent != null) scope.launch { loadNext(item, parent) }
     }
+
+    /** The season an episode of this series belongs to, once the episodes are known. */
+    fun seasonOf(itemId: String): Item? = seasons[itemId]
 
     /** Takes [video] off the next declaration; false when it already was (the failure is then final). */
     private fun avoid(video: Track): Boolean {
@@ -365,12 +484,17 @@ class Playback(
     /** The player's own clock, the one subtitle cues are written on. */
     fun playerClock(): Long = player.positionMs.coerceAtLeast(0)
 
-    /** Opens [itemId], from where the viewer stopped unless [fromStart]. [parentId] is an episode's series. */
-    fun start(itemId: String, parentId: String?, fromStart: Boolean) {
+    /**
+     * Opens [itemId], from where the viewer stopped unless [fromStart], or at [atMs] when given (another device's
+     * place). [parentId] is an episode's series; [quality], when given, is the one to start in.
+     */
+    fun start(itemId: String, parentId: String?, fromStart: Boolean, atMs: Long? = null, quality: String? = null) {
         currentItem = itemId
         currentParent = parentId
+        quality?.let { _quality.value = it }
         _phase.value = Phase.Loading
         _pictured.value = false
+        player.newTitle()
         tick()
         scope.launch {
             try {
@@ -383,10 +507,11 @@ class Playback(
                 val v = d.version
                 _version.value = v
                 preferences = runCatching { api.preferences() }.getOrDefault(Preferences())
-                val first = pickTracks(v?.audio.orEmpty(), v?.subtitles.orEmpty(), preferences)
+                val first = pickTracks(v?.audio.orEmpty(), v?.subtitles.orEmpty(), options.preferences(preferences))
                 _audio.value = first.audio
                 _subtitle.value = first.subtitle
-                val from = if (fromStart) 0L else d.progress?.takeIf { !it.completed }?.position_ms ?: 0L
+                val from = atMs ?: if (fromStart) 0L else d.progress?.takeIf { !it.completed }?.position_ms ?: 0L
+                _resumedFrom.value = from.takeIf { atMs == null && !fromStart && it > RESUME_OFFER_MS }
                 opening.withLock { open(from) }
             } catch (e: CancellationException) {
                 throw e
@@ -404,8 +529,12 @@ class Playback(
                 delay(500)
                 val p = filmPosition()
                 _position.value = seekTarget ?: p
-                _marker.value = _version.value?.markers?.firstOrNull { p >= it.start_ms && p < it.end_ms - 1000 }
+                val m = _version.value?.markers?.firstOrNull { p >= it.start_ms && p < it.end_ms - 1000 }
+                _marker.value = m
+                if (m != null && m.kind == "intro" && player.isPlaying && options.skipIntro()) seekTo(m.end_ms)
                 val t = now()
+                noPictureWatch(t)
+                stallAtEndWatch(t)
                 val waiting = waitingForData()
                 if ((player.isPlaying || waiting) && t - lastHeartbeat > 10_000) {
                     lastHeartbeat = t
@@ -492,7 +621,11 @@ class Playback(
             return
         }
         _session.value = s
+        noteLowered(s.id, s.lowered)
         lastJump = now()
+        attachedAt = now()
+        fedAt = null
+        noPictureSaid = false
         seq = 0
         seekTarget = null
         stuckRetries = 0
@@ -536,9 +669,18 @@ class Playback(
     private fun selectAudioInFile() {
         if (_session.value?.mode != "direct_play") return
         val wanted = _audio.value ?: return
-        val index = _version.value?.audio.orEmpty().indexOfFirst { it.id == wanted.id }
-        player.selectAudio(index, wanted.language)
+        val listed = _version.value?.audio.orEmpty()
+        player.selectAudio(listed.indexOfFirst { it.id == wanted.id }, listed.size, wanted.language)
     }
+
+    /** The wish to play, which a wait for data does not change. */
+    val wantsPlay: Boolean get() = player.playWhenReady
+
+    /** Where the film is going: a jump the server is still preparing counts already. */
+    fun aimedPosition(): Long = seekTarget ?: filmPosition()
+
+    /** Synced playback's small catch-ups (ADR 0064). */
+    fun setSpeed(speed: Float) = player.setSpeed(speed)
 
     fun togglePause() {
         player.playWhenReady = !player.isPlaying
@@ -562,7 +704,18 @@ class Playback(
     /** A jump counted from where the film is going, not where it still is. */
     fun seekBy(deltaMs: Long) = seekTo((seekTarget ?: filmPosition()) + deltaMs)
 
+    /** From the very beginning, as from the title page's button. */
+    fun startOver() {
+        _resumedFrom.value = null
+        seekTo(0)
+    }
+
+    fun dismissResume() {
+        _resumedFrom.value = null
+    }
+
     fun seekTo(targetMs: Long) {
+        _resumedFrom.value = null
         val s = _session.value ?: return
         val target = targetMs.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
         _position.value = target
@@ -696,7 +849,15 @@ class Playback(
     private suspend fun loadNext(itemId: String, parentId: String) {
         repeat(3) { attempt ->
             val ok = try {
-                val all = api.children(parentId).items.flatMap { s -> if (s.kind == "season") api.children(s.id).items else listOf(s) }
+                val bySeason = HashMap<String, Item>()
+                val all = api.children(parentId).items.flatMap { s ->
+                    if (s.kind == "season") api.children(s.id).items.also { list ->
+                        list.forEach { bySeason[it.id] = s }
+                        if (list.any { it.id == itemId }) _season.value = s
+                    } else listOf(s)
+                }
+                seasons = bySeason
+                _episodes.value = all
                 val i = all.indexOfFirst { it.id == itemId }
                 _next.value = if (i >= 0) all.getOrNull(i + 1) else null
                 true
@@ -723,6 +884,14 @@ class Playback(
 
     private fun stamp() = Clock.System.now().toString()
 
+    private fun noteLowered(sessionId: String, size: dev.protoflix.core.api.LoweredSize?) {
+        val h = size?.height ?: return
+        if (h <= 0) return
+        val was = _lowered.value
+        if (was?.sessionId == sessionId && was.height == h) return
+        _lowered.value = Lowered(sessionId, h)
+    }
+
     private fun report(state: String) {
         val s = _session.value ?: return
         val at = filmPosition()
@@ -736,6 +905,7 @@ class Playback(
             try {
                 val reply = api.reportProgress(s.id, report)
                 if (reply?.server_behind == true) _serverBehind.value = s.id
+                noteLowered(s.id, reply?.lowered)
                 reply?.adapt?.let { advice -> scope.launch { adapt(s.id, advice) } }
             } catch (e: ApiError) {
                 // A pause longer than the session's life: it restarts where it stood. An administrator's stop: it stops.
@@ -747,9 +917,17 @@ class Playback(
     }
 
     private fun closeSession(id: String, finalReport: ProgressReport?) {
+        val told = errorSent
         closer.launch {
+            // An error told after the session ended is lost: the server keeps it only while the session lives.
+            told?.join()
             finalReport?.let { runCatching { api.reportProgress(id, it) } }
-            runCatching { api.endSession(id) }
+            // A link that drops as the player closes would leave the session open five minutes, shown as playing:
+            // the end is asked again a few times (seen 2026-11-27, two films « en cours » on one TV).
+            for (wait in CLOSE_RETRIES_MS) {
+                if (runCatching { api.endSession(id) }.isSuccess || wait == 0L) break
+                delay(wait)
+            }
         }
     }
 
@@ -792,6 +970,14 @@ class Playback(
 
     private companion object {
         const val SEEK_REST_MS = 350L
+        /** A film picked up beyond this offers to start over. */
+        const val RESUME_OFFER_MS = 60_000L
+        /** See noPictureWatch: a decoder fed this long without a picture shows nothing (measured, ADR 0065). */
+        const val NO_PICTURE_FED_MS = 4_000L
+        const val NO_PICTURE_BUFFER_MS = 3_000L
+        const val STALL_AT_END_MS = 6_000L
+        /** Waits between the asks to end a session, the last one 0: given up. */
+        val CLOSE_RETRIES_MS = longArrayOf(2_000, 5_000, 15_000, 0)
         const val JUMP_SETTLES_MS = 5000L
         const val MAX_STUCK_RETRIES = 10
         const val STUCK_RETRY_MS = 600L
@@ -834,3 +1020,6 @@ internal object LinkMemory {
 
 /** A language code as the subtitle search takes it: "fr", "pt-br". */
 private val LANGUAGE = Regex("^[a-z]{2,3}(-[a-z]{2,4})?$")
+
+/** « Jamais de pause » lowered a session's picture to this height (the server's `lowered`). */
+data class Lowered(val sessionId: String, val height: Int)

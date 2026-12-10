@@ -36,6 +36,9 @@ import java.io.IOException
  * was pinned: the request fails without being sent, [Session.changed] says it on screen, and the phone looks for its
  * server on the local network by the fingerprint it announces, in case it only changed address.
  *
+ * A key that changed on purpose (ADR 0066) is not a change of server: when the server's signed succession leads from the
+ * pinned key to the one it proves, the new key is pinned and the requests go on, signed in, with nothing on screen.
+ *
  * What it does not stop: a man in the middle relaying to the real server over plain HTTP. HTTPS remains the fix.
  */
 class ServerGate(
@@ -95,6 +98,12 @@ class ServerGate(
         val pinned = ServerPin.read(settings(), server)
         when (val check = runBlocking { ServerIdentity.check(probe(server), pinned) }) {
             is Check.Same -> proven = here(origin)
+            is Check.Succeeded -> {
+                // The same server, its key rotated and signed over by the old one: the new key is pinned in its place.
+                Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
+                ServerPin.write(settings(), server, check.key)
+                proven = here(origin)
+            }
             is Check.NotPinned -> {
                 // The first contact, or a server that just gained its key: pinned now, before anything is sent.
                 check.key?.let { ServerPin.write(settings(), server, it) }
@@ -117,7 +126,9 @@ class ServerGate(
 
     /**
      * The server may only have changed address (a new lease): looked for on the local network by the fingerprint it
-     * announces, proven again there, and followed. Once a minute at most, for 15 seconds.
+     * announces, proven again there, and followed. Once a minute at most, for 15 seconds. A few servers announcing
+     * another fingerprint are asked too: one whose key rotated (ADR 0066) announces its new key, and only its signed
+     * succession from the pinned one can tell; it is then pinned at its new address.
      */
     private fun look(server: String, pinned: String) {
         val fp = ServerIdentity.fingerprint(pinned) ?: return
@@ -126,15 +137,22 @@ class ServerGate(
         lookingSince = now
         main.post {
             lateinit var search: ServerSearch
+            var others = 0
             search = ServerSearch(context) { found ->
-                if (found.fp != fp || originOf(found.url) == originOf(server)) return@ServerSearch
+                if (originOf(found.url) == originOf(server)) return@ServerSearch
+                if (found.fp != fp && others++ >= MAX_OTHERS) return@ServerSearch
                 scope.launch {
-                    if (ServerIdentity.check(probe(found.url), pinned) !is Check.Same) return@launch
+                    val check = ServerIdentity.check(probe(found.url), pinned)
+                    if (check !is Check.Same && check !is Check.Succeeded) return@launch
                     main.post {
                         search.stop()
                         if (settings()["server"] != server) return@post
                         Log.i("ProtoFlix", "pinned server followed to its new address")
                         session().moved(found.url)
+                        if (check is Check.Succeeded) {
+                            Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
+                            ServerPin.write(settings(), found.url, check.key)
+                        }
                         failedAt = 0
                         proven = here(originOf(found.url))
                         session().changed = false
@@ -160,5 +178,7 @@ class ServerGate(
         const val RETRY_AFTER_MS = 3_000L
         const val LOOK_EVERY_MS = 60_000L
         const val LOOK_FOR_MS = 15_000L
+        /** Servers announcing another fingerprint asked at most, one search. */
+        const val MAX_OTHERS = 4
     }
 }

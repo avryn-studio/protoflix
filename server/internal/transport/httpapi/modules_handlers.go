@@ -65,11 +65,16 @@ func (a *modulesAPI) handleActive(w http.ResponseWriter, r *http.Request, _ iden
 	writeJSON(w, http.StatusOK, ids)
 }
 
-func (a *modulesAPI) handleList(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+func (a *modulesAPI) handleList(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	views, err := a.svc.List(r.Context())
 	if err != nil {
 		a.writeError(w, r, err)
 		return
+	}
+	// Each module's words in the admin's language, when its manifest has them.
+	l := a.textLocale(r, p)
+	for i := range views {
+		views[i] = views[i].In(l)
 	}
 	writeJSON(w, http.StatusOK, views)
 }
@@ -84,7 +89,7 @@ func (a *modulesAPI) moduleID(w http.ResponseWriter, r *http.Request) (string, b
 	return v, true
 }
 
-func (a *modulesAPI) handleGet(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+func (a *modulesAPI) handleGet(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	mid, ok := a.moduleID(w, r)
 	if !ok {
 		return
@@ -94,7 +99,7 @@ func (a *modulesAPI) handleGet(w http.ResponseWriter, r *http.Request, _ identit
 		a.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(w, http.StatusOK, v.In(a.textLocale(r, p)))
 }
 
 func (a *modulesAPI) handleUpdate(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -115,5 +120,5 @@ func (a *modulesAPI) handleUpdate(w http.ResponseWriter, r *http.Request, p iden
 		a.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(w, http.StatusOK, v.In(a.textLocale(r, p)))
 }

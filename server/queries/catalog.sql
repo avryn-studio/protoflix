@@ -91,6 +91,9 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND +i.library_id IN (SELECT unh
   AND (sqlc.narg(genre) IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(sqlc.narg(genre))))
   AND (sqlc.narg(person) IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = sqlc.narg(person)))
   AND (sqlc.narg(collection) IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = sqlc.narg(collection)))
+  AND ((sqlc.narg(words) IS NULL AND sqlc.narg(tri) IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE sqlc.narg(words) IS NOT NULL AND search_words MATCH sqlc.narg(words)
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE sqlc.narg(tri) IS NOT NULL AND search_trigrams MATCH sqlc.narg(tri)))
   AND (sqlc.narg(year_min) IS NULL OR i.year >= sqlc.narg(year_min))
   AND (sqlc.narg(year_max) IS NULL OR i.year <= sqlc.narg(year_max))
   AND (sqlc.narg(quality) IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
@@ -114,6 +117,9 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND +i.library_id IN (SELECT unh
   AND (sqlc.narg(genre) IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(sqlc.narg(genre))))
   AND (sqlc.narg(person) IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = sqlc.narg(person)))
   AND (sqlc.narg(collection) IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = sqlc.narg(collection)))
+  AND ((sqlc.narg(words) IS NULL AND sqlc.narg(tri) IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE sqlc.narg(words) IS NOT NULL AND search_words MATCH sqlc.narg(words)
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE sqlc.narg(tri) IS NOT NULL AND search_trigrams MATCH sqlc.narg(tri)))
   AND (sqlc.narg(year_min) IS NULL OR i.year >= sqlc.narg(year_min))
   AND (sqlc.narg(year_max) IS NULL OR i.year <= sqlc.narg(year_max))
   AND (sqlc.narg(quality) IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
@@ -137,6 +143,9 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND +i.library_id IN (SELECT unh
   AND (sqlc.narg(genre) IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(sqlc.narg(genre))))
   AND (sqlc.narg(person) IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = sqlc.narg(person)))
   AND (sqlc.narg(collection) IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = sqlc.narg(collection)))
+  AND ((sqlc.narg(words) IS NULL AND sqlc.narg(tri) IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE sqlc.narg(words) IS NOT NULL AND search_words MATCH sqlc.narg(words)
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE sqlc.narg(tri) IS NOT NULL AND search_trigrams MATCH sqlc.narg(tri)))
   AND (sqlc.narg(year_min) IS NULL OR i.year >= sqlc.narg(year_min))
   AND (sqlc.narg(year_max) IS NULL OR i.year <= sqlc.narg(year_max))
   AND (sqlc.narg(quality) IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
@@ -161,6 +170,9 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND i.library_id IN (SELECT unhe
   AND (sqlc.narg(genre) IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE lower(g.value) = lower(sqlc.narg(genre))))
   AND (sqlc.narg(person) IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = sqlc.narg(person)))
   AND (sqlc.narg(collection) IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = sqlc.narg(collection)))
+  AND ((sqlc.narg(words) IS NULL AND sqlc.narg(tri) IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE sqlc.narg(words) IS NOT NULL AND search_words MATCH sqlc.narg(words)
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE sqlc.narg(tri) IS NOT NULL AND search_trigrams MATCH sqlc.narg(tri)))
   AND (sqlc.narg(year_min) IS NULL OR i.year >= sqlc.narg(year_min))
   AND (sqlc.narg(year_max) IS NULL OR i.year <= sqlc.narg(year_max))
   AND (sqlc.narg(quality) IS NULL OR EXISTS (SELECT 1 FROM media_items d JOIN editions e ON e.item_id = d.id JOIN media_versions v ON v.edition_id = e.id
@@ -192,6 +204,9 @@ WHERE i.parent_id IS NULL AND i.kind <> 'album' AND i.library_id IN (SELECT unhe
   AND (sqlc.narg(kind) IS NULL OR i.kind = sqlc.narg(kind))
   AND (sqlc.narg(person) IS NULL OR EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = i.id AND c.person_id = sqlc.narg(person)))
   AND (sqlc.narg(collection) IS NULL OR EXISTS (SELECT 1 FROM item_collections ic WHERE ic.item_id = i.id AND ic.collection_id = sqlc.narg(collection)))
+  AND ((sqlc.narg(words) IS NULL AND sqlc.narg(tri) IS NULL) OR i.id IN (
+       SELECT sw.item_id FROM search_words sw WHERE sqlc.narg(words) IS NOT NULL AND search_words MATCH sqlc.narg(words)
+       UNION ALL SELECT st.item_id FROM search_trigrams st WHERE sqlc.narg(tri) IS NOT NULL AND search_trigrams MATCH sqlc.narg(tri)))
   AND (sqlc.arg(age_limit) >= 99 OR (i.age_min IS NOT NULL AND i.age_min <= sqlc.arg(age_limit)))
 GROUP BY i.id;
 

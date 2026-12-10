@@ -204,7 +204,7 @@ Tailscale ou un VPN entre les deux maisons marchent déjà tels quels : il suffi
 
 - **Pas de secret dans une URL** : le secret d'invitation voyage dans le corps de la poignée de main, et n'est gardé qu'en SHA-256. Aucun jeton entre serveurs. Le code d'invitation se montre une fois ; il n'est pas écrit dans un journal ni renvoyé par l'API.
 - **Pas de secret dans les journaux** : les chemins `/peer/…` ne portent que des identifiants ; l'empreinte du serveur est journalisée, c'est une identité publique.
-- **Transport** (**à valider**) : hors réseau local, A exige HTTPS (celui de son mandataire) ; HTTP simple seulement entre adresses locales. Sinon, les médias et les fiches passeraient en clair sur Internet ; les signatures empêchent de se faire passer pour un serveur, pas d'écouter. Plus tard : un TLS propre au serveur, certificat épinglé par la clé d'installation, sans autorité (bibliothèque standard).
+- **Transport** (**à valider**) : hors réseau local, A exige HTTPS (celui de son mandataire) ; HTTP simple seulement entre adresses locales. Sinon, les médias et les fiches passeraient en clair sur Internet ; les signatures empêchent de se faire passer pour un serveur, pas d'écouter. Un TLS propre au serveur, au certificat épinglé par la clé d'installation et sans autorité, est fait depuis les liens v2 (2026-12-10, ADR 0050 : `PROTOFLIX_FEDERATION_TLS_ADDR`).
 - **B est un client comme un autre pour A**, borné : lectures simultanées par lien, débit, nombre de requêtes (60 par seconde par lien, les segments compris), taille des réponses lues par B (fiches : 4 Mio au plus).
 - **A ne fait pas confiance à B pour les droits** : A ne sait rien des comptes de B et ne le demande pas. B applique ses propres droits (qui voit le lien, âge, qualité à distance) ; A applique les siens (ce qu'Alice partage, ce qu'Alice voit encore).
 - **B ne fait pas confiance à A pour les contenus** : un fichier copié passe par ffprobe comme un téléchargement ; une fiche reçue est bornée et échappée comme toute donnée extérieure ; une image passe par le cache d'images de B (formats contrôlés).
@@ -267,8 +267,31 @@ Le plafond de débit par lien est fait (migration 00050, `max_mbps`, 0 = sans li
 - Tests Go : deux serveurs dans le même processus (`httptest`), poignée de main, signature (vecteur fixe), rejeu refusé, date hors fenêtre, clé inconnue, partage par bibliothèque et par titre, titre qui l'emporte, lecture relayée (`Range`), copie permise (SHA-256 vérifié), copie refusée (403), révocation qui coupe une lecture en cours.
 - Bout en bout : deux serveurs de test réels (**à valider** : le Pixel 6 `protoflix-test` et un second serveur Linux, Zetta ou un conteneur plafonné), liés par une invitation ; une bibliothèque partagée vue et lue, un titre copié, un titre refusé. Pas la série Lost.
 
+### Essai chez un autre foyer (2026-12-10)
+
+Recette : [essai-autre-foyer.md](essai-autre-foyer.md). D'un côté, le serveur d'essai du portable de la maison (accès Free, fibre, Docker en réseau de l'hôte, Ethernet). De l'autre, un serveur d'essai sur le N100 du collègue (accès Orange, Wi-Fi), lancé sans root dans le compte de banc avec `nice` sur 2 cœurs, puis effacé. Les deux tournent avec la même build de main (liens v2). Médias : des mires `lavfi`, avec des films de 60 s en remux de 5 Mo par segment de 10 s.
+
+| Essai | Résultat |
+|---|---|
+| Invitation de la maison acceptée par le N100, code avec la seule adresse `https://[IPv6]:8443` | Lien actif en 2,23 s, `via: direct`, HTTPS épinglé sans autorité |
+| Le N100 lit un film de la maison (remux) | 1er segment en 3,6 s ; 30,6 Mo en 24,2 s (≈ 10 Mb/s, irrégulier : 0,8 à 8,6 s par segment) |
+| Le N100 copie ce film | 30,6 Mo en 4 s au plus (≥ 60 Mb/s), SHA-256 identique des deux côtés |
+| La maison lit un film du N100 | Par la connexion inverse du N100 (qui n'est pas joignable de dehors) : 1er segment en 3,46 s ; 18,4 Mo en 2,25 s (≈ 65 Mb/s) |
+| Rendez-vous, TCP coupé entre les deux (nft sur le portable) | `via: punched`, chemin QUIC en IPv6 |
+| Lecture par le chemin percé en IPv6 | 1er segment en 1,41 s ; 30,6 Mo en 6,0 s (≈ 41 Mb/s) |
+| UDP IPv6 coupé aussi | Le chemin IPv6 mort reste tenu jusqu'au délai d'inactivité de QUIC (environ 2 min, une synchro en 502 entre-temps), puis un chemin IPv4 s'ouvre 10 s après |
+| Lecture par le chemin percé en IPv4 | 1er segment en 935 ms ; 30,6 Mo en 4,2 s (≈ 58 Mb/s) |
+| Nouvelle invitation acceptée par le seul rendez-vous | Lien actif en 5,1 s, `via: punched` (après correction, ci-dessous) |
+| Liens défaits | La copie reste, lisible |
+
+Deux défauts trouvés et corrigés le même jour :
+- **Chemin qui saute toutes les 25 s.** Le rendez-vous présente les deux familles d'adresses à chaque tour, et un chemin vers « une autre adresse » était pris pour un serveur qui a bougé : l'IPv4 remplaçait l'IPv6, puis l'inverse. Maintenant, un chemin vivant dans une famille couvre l'autre (`covers`, `TestWayCoversOtherFamily`). Après correction : un seul chemin IPv6, stable plus de 3 minutes.
+- **Seconde invitation entre deux serveurs déjà reliés.** Le chemin ouvert pour le premier lien rendait la nouvelle invitation « occupée » : pas de nouvel appel, et l'attente expirait (`punch_failed`). Le chemin déjà ouvert sert maintenant l'invitation (`TestMeetingPointInvitation`, qui échoue sans la correction).
+
+Reste ouvert : un chemin mort n'est vu qu'au délai d'inactivité de QUIC (environ 2 min). La copie d'une saison n'a pas été refaite ici : la série du N100 n'a pas été reconnue au scan, et cette copie est déjà essayée depuis le 28 novembre.
+
 ## Lots
 
 1. **Lot 1** : identité, invitations, liens, permissions, lecture relayée, copie, révocation, site. A joignable directement.
 2. **Lot 2** : connexion inversée, métadonnées dans le catalogue de B (recherche, accueil), TV et téléphone (les rangées « Partagés avec moi » ; la lecture marche déjà, c'est B qui sert).
-3. Plus tard : rendez-vous par protoflix.club, TLS épinglé, rotation de clé, transcodage chez B.
+3. Fait depuis : rendez-vous par protoflix.club (ADR 0052), puis les liens v2 (2026-12-10) : preuve d'invitation, jetons tournants, IPv6 au rendez-vous, TLS épinglé, lien mort signalé. Restent à décider : rotation de la clé et conversion chez B (ADR 0050, « Liens v2 »).

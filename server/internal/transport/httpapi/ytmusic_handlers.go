@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
 	"protoflix/server/internal/catalog"
@@ -31,6 +32,10 @@ func (a *ytmusicAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/music/youtube/pages/{pageId}", a.authed(a.allowed(a.handlePage)))
 	mux.HandleFunc("POST /api/v1/music/youtube/passing/{videoId}", a.authed(a.allowed(a.handlePassing)))
 	mux.HandleFunc("GET /api/v1/music/youtube/passing/{videoId}/audio", a.authed(a.allowed(a.handlePassingAudio)))
+	mux.HandleFunc("GET /api/v1/music/youtube/follows", a.authed(a.allowed(a.handleFollows)))
+	mux.HandleFunc("PUT /api/v1/music/youtube/follows/{pageId}", a.authed(a.allowed(a.handleFollow)))
+	mux.HandleFunc("DELETE /api/v1/music/youtube/follows/{pageId}", a.authed(a.allowed(a.handleUnfollow)))
+	mux.HandleFunc("GET /api/v1/music/youtube/lyrics/{videoId}", a.authed(a.allowed(a.handleLyrics)))
 	mux.HandleFunc("GET /api/v1/music/youtube/link", a.authed(a.allowed(a.handleLink(ytmusicwire.LinkStatus))))
 	mux.HandleFunc("POST /api/v1/music/youtube/link", a.authed(a.allowed(a.handleLink(ytmusicwire.LinkStart))))
 	mux.HandleFunc("DELETE /api/v1/music/youtube/link", a.authed(a.allowed(a.handleLink(ytmusicwire.LinkUnlink))))
@@ -134,6 +139,58 @@ func (a *ytmusicAPI) handlePassing(w http.ResponseWriter, r *http.Request, p ide
 	}
 	writeJSON(w, http.StatusOK, st)
 }
+
+// handleFollows lists the playlists this account follows (V2 plan).
+func (a *ytmusicAPI) handleFollows(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	fs, err := a.dl.Follows(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	if fs == nil {
+		fs = []downloads.Follow{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"follows": fs})
+}
+
+// handleFollow follows a playlist: its songs come into the library, then its
+// new ones as they appear.
+func (a *ytmusicAPI) handleFollow(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	f, err := a.dl.FollowPlaylist(r.Context(), p, r.PathValue("pageId"))
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, f)
+}
+
+// handleUnfollow stops following; what came stays.
+func (a *ytmusicAPI) handleUnfollow(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	if err := a.dl.Unfollow(r.Context(), p, r.PathValue("pageId")); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleLyrics: the words YouTube Music shows for a song; 404 without them,
+// 501 from a module before 1.0.11.
+func (a *ytmusicAPI) handleLyrics(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	v := r.PathValue("videoId")
+	if !ytVideo.MatchString(v) {
+		writeProblem(w, r, badRequest("videoId: a YouTube video id"))
+		return
+	}
+	var out ytmusicwire.Lyrics
+	if err := a.dl.YouTubeMusic(r.Context(), ytmusicwire.MethodLyrics, ytmusicwire.LyricsRequest{Video: v}, &out); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	writeJSON(w, http.StatusOK, out)
+}
+
+var ytVideo = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 // handlePassingAudio serves a passing song's Ogg Opus file, with ranges.
 func (a *ytmusicAPI) handlePassingAudio(w http.ResponseWriter, r *http.Request, p identity.Principal) {

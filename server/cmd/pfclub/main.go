@@ -36,6 +36,7 @@
 //	PFCLUB_COUNTS_LOG          Caddy's logs without addresses, comma-separated, that the
 //	                           anonymous download and install counters read; empty for none
 //	PFCLUB_COUNTS_FILES        where the counted files are, comma-separated "<address>=<folder>"
+//	PFCLUB_COUNTS_IMAGE        the registry's folder of index manifests, one file per tag
 //	                           (/stable/=/srv/protoflix-updates/stable/): a download counts only
 //	                           when the whole file left; empty: not checked
 //	PFCLUB_DEV                 "true" for the dev mode, as -dev
@@ -105,8 +106,10 @@ type config struct {
 	releaseKeys  []ed25519.PublicKey
 	resolveHosts bool
 	signupClosed bool
+	authorsOpen  bool
 	countsLogs   []string
 	countsFiles  map[string]string
+	countsImage  string
 }
 
 func env(name, def string) string {
@@ -147,6 +150,9 @@ func load(dev bool, stderr io.Writer) (*config, error) {
 		}
 		c.countsFiles[at] = dir
 	}
+	if c.countsImage = strings.TrimSpace(os.Getenv("PFCLUB_COUNTS_IMAGE")); c.countsImage != "" && !filepath.IsAbs(c.countsImage) {
+		return nil, fmt.Errorf("PFCLUB_COUNTS_IMAGE: %q is not an absolute path", c.countsImage)
+	}
 	switch v := os.Getenv("PFCLUB_SIGNUP"); v {
 	case "", "open":
 	case "closed":
@@ -154,7 +160,17 @@ func load(dev bool, stderr io.Writer) (*config, error) {
 	default:
 		return nil, fmt.Errorf("PFCLUB_SIGNUP: %q is neither open nor closed", v)
 	}
+	// Becoming an author: the team only until third-party modules open (2.0).
+	switch v := os.Getenv("PFCLUB_AUTHORS"); v {
+	case "", "team":
+	case "open":
+		c.authorsOpen = true
+	default:
+		return nil, fmt.Errorf("PFCLUB_AUTHORS: %q is neither team nor open", v)
+	}
 	if dev {
+		// the demo data has an author outside the team
+		c.authorsOpen = c.authorsOpen || os.Getenv("PFCLUB_AUTHORS") == ""
 		c.data = env("PFCLUB_DATA", "pfclub-dev")
 		c.site = env("PFCLUB_SITE_URL", "http://localhost:4300")
 		c.mailer = &club.Console{W: stderr}
@@ -279,8 +295,8 @@ func run(args []string, stderr io.Writer, log *slog.Logger) error {
 }
 
 func open(ctx context.Context, c *config, log *slog.Logger) (*club.Service, error) {
-	return club.New(ctx, club.Options{Dir: c.data, SiteURL: c.site, Mailer: c.mailer, Log: log, Key: c.key, SignupClosed: c.signupClosed,
-		CountsLogs: c.countsLogs, CountsFiles: c.countsFiles})
+	return club.New(ctx, club.Options{Dir: c.data, SiteURL: c.site, Mailer: c.mailer, Log: log, Key: c.key, SignupClosed: c.signupClosed, AuthorsOpen: c.authorsOpen,
+		CountsLogs: c.countsLogs, CountsFiles: c.countsFiles, CountsImage: c.countsImage})
 }
 
 func owner(ctx context.Context, c *config, args []string, stderr io.Writer, log *slog.Logger) error {

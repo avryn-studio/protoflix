@@ -252,7 +252,8 @@ function subscribe(e: Entry, fn: () => void) {
 
 export type StreamState = 'off' | 'connected' | 'reconnecting' | 'down'
 
-const topicOf = (event: string) => event.split('.')[0]
+/** The topic of "topic.type": all but the last part ("music.queue.changed" is on the topic "music.queue"). */
+const topicOf = (event: string) => event.slice(0, Math.max(0, event.lastIndexOf('.')))
 
 function wantedTopics(): string[] {
   const t = new Set<string>()

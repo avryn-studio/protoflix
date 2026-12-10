@@ -24,6 +24,13 @@ const (
 	// Guardian events that are settled (acknowledged or resolved), and plain information.
 	keepSettledGuardian = 365 * 24 * time.Hour
 	keepGuardianInfo    = 90 * 24 * time.Hour
+	// Finished scans of a folder: three months of counts to compare. The latest one of each
+	// folder stays, however old: it is what the admin shows.
+	keepScanRuns = 90 * 24 * time.Hour
+	// A file gone from the disk stays marked deleted for a year (a disk unplugged and found
+	// again keeps its history), then goes with what hangs on it: analysis, markers, playback
+	// sessions, offline copies (whose converted file the offline folder sweeps the next day).
+	keepDeletedFiles = 365 * 24 * time.Hour
 )
 
 // purgeBatch bounds each delete, so the single writer is never held for long.
@@ -47,6 +54,11 @@ var purgeRules = []purgeRule{
 		WHERE (acknowledged_at IS NOT NULL OR resolved_at IS NOT NULL) AND at < ?1 LIMIT ?2)`, keepSettledGuardian},
 	{"guardian_info", `DELETE FROM guardian_events WHERE rowid IN (SELECT rowid FROM guardian_events
 		WHERE severity = 'info' AND at < ?1 LIMIT ?2)`, keepGuardianInfo},
+	{"scan_runs", `DELETE FROM scan_runs WHERE rowid IN (SELECT r.rowid FROM scan_runs r
+		WHERE r.state <> 'running' AND r.finished_at < ?1
+		AND EXISTS (SELECT 1 FROM scan_runs n WHERE n.source_id = r.source_id AND n.started_at > r.started_at) LIMIT ?2)`, keepScanRuns},
+	{"deleted_files", `DELETE FROM media_files WHERE rowid IN (SELECT rowid FROM media_files
+		WHERE presence = 'deleted' AND presence_since < ?1 LIMIT ?2)`, keepDeletedFiles},
 }
 
 // purgeHistory applies the rules at now and returns how many rows each removed.

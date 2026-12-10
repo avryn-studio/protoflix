@@ -99,6 +99,7 @@ type Song struct {
 	DurationMs int64                `json:"duration_ms,omitempty"`
 	CoverURL   string               `json:"cover_url,omitempty"`
 	Format     *catalog.AudioFormat `json:"format,omitempty"`
+	Gain       *catalog.ReplayGain  `json:"replaygain,omitempty"`
 	// What the radio weighs, not shown.
 	Genres []string `json:"genres,omitempty"`
 }
@@ -163,6 +164,9 @@ type Context struct {
 	Title string `json:"title,omitempty"`
 	// Radio: whether the radio may follow it (not a playlist of the user's).
 	Radio bool `json:"radio"`
+	// Mix: a Mix of YouTube Music, which goes on in its own order instead of
+	// the radio (module 1.0.11).
+	Mix bool `json:"mix,omitempty"`
 }
 
 // Settings of a listening.

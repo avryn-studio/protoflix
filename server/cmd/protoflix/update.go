@@ -17,9 +17,14 @@ import (
 )
 
 // updateApply installs the update the server asked for, if there is one.
-func updateApply(stderr io.Writer) int {
+// recover only finishes one cut short (protoflix-update-recover.service, at boot).
+func updateApply(stderr io.Writer, recover bool) int {
+	name := "update-apply"
+	if recover {
+		name = "update-recover"
+	}
 	if os.Geteuid() != 0 {
-		fmt.Fprintln(stderr, "update-apply: root only, through protoflix-update.service")
+		fmt.Fprintln(stderr, name+": root only, through protoflix-update.service")
 		return exitUsage
 	}
 	cfg, err := config.Load(os.LookupEnv)
@@ -41,8 +46,19 @@ func updateApply(stderr io.Writer) int {
 	defer stop()
 	a := updates.NewApplier(cfg.DataDir, buildinfo.Version, keys, exe, cfg.HTTPAddr)
 	a.Root = releaseRoot()
+	if recover {
+		did, err := a.Recover(ctx)
+		if err != nil {
+			fmt.Fprintln(stderr, name+":", err)
+			return 1
+		}
+		if did {
+			fmt.Fprintln(stderr, name+": an interrupted update was finished; see the result in the administration")
+		}
+		return exitOK
+	}
 	if err := a.Main(ctx); err != nil {
-		fmt.Fprintln(stderr, "update-apply:", err)
+		fmt.Fprintln(stderr, name+":", err)
 		return 1
 	}
 	return exitOK

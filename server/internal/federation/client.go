@@ -3,7 +3,9 @@ package federation
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -17,6 +19,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/id"
@@ -65,7 +68,7 @@ func (s *Service) checkAddress(ctx context.Context, addr string) error {
 			return ErrForbiddenAddress
 		}
 	}
-	if u.Scheme == "https" || s.o.AllowPlainHTTP {
+	if u.Scheme == "https" || u.Scheme == "https+pin" || s.o.AllowPlainHTTP {
 		return nil
 	}
 	for _, ip := range ips {
@@ -84,6 +87,9 @@ func (s *Service) Accept(ctx context.Context, p identity.Principal, codeText, la
 		return Link{}, err
 	}
 	c, err := ParseCode(codeText)
+	if errors.Is(err, ErrOldCode) {
+		return Link{}, ErrOutdated
+	}
 	if err != nil {
 		return Link{}, newErr(http.StatusUnprocessableEntity, "bad_invitation_code", "This is not an invitation code of ProtoFlix")
 	}
@@ -108,7 +114,12 @@ func (s *Service) Accept(ctx context.Context, p identity.Principal, codeText, la
 		}
 	}
 	mine := s.ownAddresses(ctx, origin, nil)
-	hs := Handshake{Version: ProtocolVersion, Invite: invite, Secret: c.Secret, Key: s.pub, Link: id.Encode(id.Link, l.ID),
+	h := secretHash(c.Secret)
+	meetKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return Link{}, err
+	}
+	hs := Handshake{MeetKey: meetKey.PublicKey().Bytes(), Version: ProtocolVersion, Invite: invite, Proof: InviteProof(h, s.pub, id.Encode(id.Link, l.ID), invite), Key: s.pub, Link: id.Encode(id.Link, l.ID),
 		Name: s.name(ctx), Account: s.o.Accounts.DisplayName(ctx, p.AccountID), Addresses: mine}
 	body, _ := json.Marshal(hs)
 	var ans HandshakeAnswer
@@ -127,16 +138,25 @@ func (s *Service) Accept(ctx context.Context, p identity.Principal, codeText, la
 		}
 		return VerifyAnswer(h, ed25519.PublicKey(key), nonce, data)
 	}
-	_, err = s.send(ctx, l, http.MethodPost, "/api/v1/federation/peer/handshake", invite, body, &ans, pin)
+	// The inviter's own HTTPS shows the key whose hash the code carries.
+	_, err = s.send(withPin(ctx, nil, c.KeyHash), l, http.MethodPost, "/api/v1/federation/peer/handshake", invite, body, &ans, pin)
 	if err != nil && (errors.Is(err, ErrUnreachable) || errors.Is(err, ErrForbiddenAddress)) {
 		// No address answers: through the meeting point, when it is on here
 		// (and over there). The code's key hash pins the inviter's key.
-		key, perr := s.punch.awaitInvite(ctx, c.KeyHash, inviteID)
+		key, perr := s.punch.awaitInvite(ctx, c.KeyHash, h)
 		switch {
 		case perr == nil:
 			via := l
 			via.PeerKey, via.Addresses = key, nil
-			_, err = s.send(ctx, via, http.MethodPost, "/api/v1/federation/peer/handshake", invite, body, &ans, pin)
+			// The way handed over may be one of two that met, closed a moment
+			// later for the other, which both servers keep: asked again on it.
+			for try := 0; ; try++ {
+				_, err = s.send(ctx, via, http.MethodPost, "/api/v1/federation/peer/handshake", invite, body, &ans, pin)
+				if err == nil || !errors.Is(err, ErrUnreachable) || try == 2 || ctx.Err() != nil {
+					break
+				}
+				time.Sleep(300 * time.Millisecond)
+			}
 		case errors.Is(perr, ErrPunchFailed):
 			err = ErrPunchFailed
 		}
@@ -150,6 +170,11 @@ func (s *Service) Accept(ctx context.Context, p identity.Principal, codeText, la
 		return Link{}, err
 	}
 	l.PeerKey = ed25519.PublicKey(ans.Key)
+	shared, err := meetShared(meetKey, ans.MeetKey)
+	if err != nil {
+		return Link{}, ErrOutdated // a server of before M1: no key of the handshake
+	}
+	l.MeetSeed = LinkSeed(h, shared)
 	peerLink, err := id.Decode(id.Link, ans.Link)
 	if err != nil {
 		return Link{}, ErrPeerRefused
@@ -167,8 +192,12 @@ func (s *Service) Accept(ctx context.Context, p identity.Principal, codeText, la
 	return l, nil
 }
 
+// clip bounds what another server sends to n runes, def when nothing is left.
+// It is shown on one line: control characters become
+// spaces, the marks that turn text around (bidi overrides) go, and runs of
+// spaces are one (V2, administration: names of peers cleaned).
 func clip(s string, n int, def string) string {
-	s = strings.TrimSpace(strings.ToValidUTF8(s, ""))
+	s = strings.Join(strings.Fields(strings.Map(oneLine, strings.ToValidUTF8(s, ""))), " ")
 	if s == "" {
 		return def
 	}
@@ -176,6 +205,17 @@ func clip(s string, n int, def string) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// oneLine is clip's rune filter.
+func oneLine(r rune) rune {
+	switch {
+	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069, r == 0x200E, r == 0x200F, r == 0x061C:
+		return -1
+	case unicode.IsControl(r):
+		return ' '
+	}
+	return r
 }
 
 // call sends a signed request on a link and decodes its signed JSON answer.
@@ -188,6 +228,7 @@ func (s *Service) call(ctx context.Context, l Link, method, path string, body []
 // send tries the link's addresses in turn: the first that answers serves.
 func (s *Service) send(ctx context.Context, l Link, method, path, linkHeader string, body []byte, out any,
 	verify func(h http.Header, nonce string, data []byte) error) ([]byte, error) {
+	ctx = withPin(ctx, l.PeerKey, nil)
 	var lastErr error = ErrUnreachable
 	for _, rt := range s.routes(l) {
 		addr := rt.base
@@ -195,7 +236,8 @@ func (s *Service) send(ctx context.Context, l Link, method, path, linkHeader str
 			lastErr = err
 			continue
 		}
-		req, err := http.NewRequestWithContext(ctx, method, addr+path, bytes.NewReader(body))
+		tctx, u := target(ctx, addr)
+		req, err := http.NewRequestWithContext(tctx, method, u+path, bytes.NewReader(body))
 		if err != nil {
 			continue
 		}
@@ -204,6 +246,7 @@ func (s *Service) send(ctx context.Context, l Link, method, path, linkHeader str
 		}
 		req.Header.Set("Accept", "application/json")
 		nonce := Sign(req.Header, s.key, method, path, linkHeader, body, s.o.Now())
+		s.addSuccession(req.Header)
 		resp, err := rt.client.Do(req)
 		if err != nil {
 			rt.failed(s, l)
@@ -230,8 +273,12 @@ func (s *Service) send(ctx context.Context, l Link, method, path, linkHeader str
 		}
 		if err := verify(resp.Header, nonce, data); err != nil {
 			// Not the server of the code, or something on the way changed it.
+			// Said as for an address that does not answer: a pasted code must
+			// not tell whether something listens at an address of the home
+			// network, and the invitation goes on through the meeting point
+			// (audit V1, 6.1).
 			s.log.WarnContext(ctx, "federation: answer not signed by the linked server", slog.String("peer", Fingerprint(l.PeerKey)), slog.String("address", addr))
-			lastErr = ErrPeerRefused
+			lastErr = ErrUnreachable
 			continue
 		}
 		rt.worked(s, l)
@@ -248,6 +295,7 @@ func (s *Service) send(ctx context.Context, l Link, method, path, linkHeader str
 // read is a signed GET with If-None-Match: the answer's ETag, or "" when the
 // other server said nothing changed (out untouched).
 func (s *Service) read(ctx context.Context, l Link, path, etag string, out any) (string, error) {
+	ctx = withPin(ctx, l.PeerKey, nil)
 	var lastErr error = ErrUnreachable
 	for _, rt := range s.routes(l) {
 		addr := rt.base
@@ -255,7 +303,8 @@ func (s *Service) read(ctx context.Context, l Link, path, etag string, out any) 
 			lastErr = err
 			continue
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr+path, nil)
+		tctx, u := target(ctx, addr)
+		req, err := http.NewRequestWithContext(tctx, http.MethodGet, u+path, nil)
 		if err != nil {
 			continue
 		}
@@ -264,6 +313,7 @@ func (s *Service) read(ctx context.Context, l Link, path, etag string, out any) 
 			req.Header.Set("If-None-Match", etag)
 		}
 		nonce := Sign(req.Header, s.key, http.MethodGet, path, id.Encode(id.Link, l.PeerLinkID), nil, s.o.Now())
+		s.addSuccession(req.Header)
 		resp, err := rt.client.Do(req)
 		if err != nil {
 			rt.failed(s, l)
@@ -372,6 +422,7 @@ func (rt route) worked(s *Service, l Link) {
 
 // stream sends a signed request whose answer is media: read by the caller.
 func (s *Service) stream(ctx context.Context, l Link, method, path string, h http.Header) (*http.Response, error) {
+	ctx = withPin(ctx, l.PeerKey, nil)
 	var lastErr error = ErrUnreachable
 	for _, rt := range s.routes(l) {
 		addr := rt.base
@@ -379,7 +430,8 @@ func (s *Service) stream(ctx context.Context, l Link, method, path string, h htt
 			lastErr = err
 			continue
 		}
-		req, err := http.NewRequestWithContext(ctx, method, addr+path, nil)
+		tctx, u := target(ctx, addr)
+		req, err := http.NewRequestWithContext(tctx, method, u+path, nil)
 		if err != nil {
 			continue
 		}
@@ -387,6 +439,7 @@ func (s *Service) stream(ctx context.Context, l Link, method, path string, h htt
 			req.Header[k] = v
 		}
 		nonce := Sign(req.Header, s.key, method, path, id.Encode(id.Link, l.PeerLinkID), nil, s.o.Now())
+		s.addSuccession(req.Header)
 		resp, err := rt.client.Do(req)
 		if err != nil {
 			rt.failed(s, l)
@@ -395,14 +448,28 @@ func (s *Service) stream(ctx context.Context, l Link, method, path string, h htt
 			}
 			continue
 		}
-		if resp.StatusCode >= 300 && resp.StatusCode != http.StatusRequestedRangeNotSatisfiable {
+		if resp.StatusCode >= 300 {
 			data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 			resp.Body.Close()
 			if VerifyAnswer(resp.Header, l.PeerKey, nonce, data) != nil {
 				lastErr = ErrUnreachable
 				continue
 			}
+			if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+				// Read by the caller, as before: the end of a file.
+				resp.Body = io.NopCloser(bytes.NewReader(data))
+				rt.worked(s, l)
+				return resp, nil
+			}
 			return nil, s.peerError(ctx, l, resp.StatusCode, data)
+		}
+		if VerifyStream(resp, l.PeerKey, nonce) != nil {
+			// Not the linked server: an address that changed hands, or
+			// something on the way.
+			resp.Body.Close()
+			s.log.WarnContext(ctx, "federation: stream not signed by the linked server", slog.String("peer", Fingerprint(l.PeerKey)), slog.String("address", addr))
+			lastErr = ErrUnreachable
+			continue
 		}
 		rt.worked(s, l)
 		return resp, nil
@@ -454,7 +521,7 @@ func (s *Service) verifiedPeer(ctx context.Context, r *http.Request, body []byte
 	if err != nil {
 		return Link{}, Signed{}, err
 	}
-	if !bytes.Equal(l.PeerKey, sg.Key) {
+	if !bytes.Equal(l.PeerKey, sg.Key) && !s.succeeded(ctx, &l, r.Header, sg.Key) {
 		return Link{}, Signed{}, ErrPeerUnknown
 	}
 	// The key is the link's: within its rate, now the nonce counts, in the

@@ -161,6 +161,11 @@ function SessionCard({ s, order, live }: { s: PlaybackSession; order: number; li
             <span className={styles.metric}>
               <Cpu size={14} aria-hidden="true" />
               {s.encoder}
+              {s.card && (
+                <span className={styles.card} title={ts.onCard}>
+                  {s.card}
+                </span>
+              )}
               {s.transcodeSpeed != null && (
                 <span className={styles.speed} data-slow={live?.slow || undefined} title={live?.slow ? ts.slow : undefined}>
                   {ts.speed(formatNumber(s.transcodeSpeed, 1))}

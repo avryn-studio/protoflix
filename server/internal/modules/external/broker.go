@@ -25,7 +25,7 @@ const (
 	// to fill the disk through its log.
 	maxLogBytesPerMinute = 64 << 10
 	// maxFetches at once: each can hold about 20 MB of response in memory.
-	maxFetches = 4
+	maxFetches = protocol.MaxFetches
 )
 
 // refusedHeaders are the server's to set. Those naming a client address go too (audit V1,

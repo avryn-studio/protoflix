@@ -1,4 +1,4 @@
-import { ArrowRight, Captions, Check, CircleAlert, CircleX, Cpu, Database, DownloadCloud, Film, HardDrive, Image, MonitorCog, Server, ShieldCheck, Workflow } from 'lucide-react'
+import { ArrowRight, Captions, Check, CircleAlert, CircleX, Cpu, Database, DownloadCloud, Film, HardDrive, Image, MonitorCog, Network, Server, ShieldCheck, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
@@ -16,6 +16,7 @@ import { ReleaseAheadSetting } from './ReleaseAheadSetting'
 import { ServerLanguage } from './ServerLanguage'
 import { ServerName } from './ServerName'
 import { TranscodeChains } from './TranscodeChains'
+import { DeviceRefusals } from './DeviceRefusals'
 import { PowerModes } from './PowerModes'
 import { refreshTranscoding } from './transcodeRefresh'
 import { UpdateBadge, UpdatePanel } from './UpdatePanel'
@@ -105,6 +106,7 @@ function HybridSetting() {
 }
 
 function Store({ s, order }: { s: Storage; order: number }) {
+  // Its label and note come from the server, in the account's language.
   const Icon = storeIcon[s.id] ?? HardDrive
   const total = s.total_bytes ?? 0
   const free = s.free_bytes ?? 0
@@ -187,6 +189,7 @@ export function LiveServerPage() {
         <ReleaseAheadSetting />
         <TranscodeChains />
       </PowerModes>
+      <DeviceRefusals />
       <ServerLanguage />
     </>
   )
@@ -332,6 +335,11 @@ function ServerReport({ r }: { r: Report }) {
         <Link className={styles.guardianLink} to="/admin/serveur/erreurs">
           <CircleAlert size={16} aria-hidden="true" />
           {tl.errorsLink}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+        <Link className={styles.guardianLink} to="/admin/serveur/workers">
+          <Network size={16} aria-hidden="true" />
+          {tl.workersLink}
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </section>

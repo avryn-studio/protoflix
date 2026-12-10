@@ -27,9 +27,12 @@ const (
 	MethodHosters = "debrid.hosters"
 )
 
+// hoster: down is left out when the host is served, so that a module that
+// predates it (no field) says every host is.
 type hoster struct {
 	Name    string   `json:"name"`
 	Domains []string `json:"domains"`
+	Down    bool     `json:"down,omitempty"`
 }
 
 type hostersResult struct {
@@ -196,7 +199,7 @@ func (p Provider) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 				ds = append(ds, d)
 			}
 		}
-		out = append(out, debrid.Hoster{Name: protocol.Text(h.Name), Domains: ds})
+		out = append(out, debrid.Hoster{Name: protocol.Text(h.Name), Domains: ds, Down: h.Down})
 	}
 	return out, nil
 }
@@ -288,7 +291,7 @@ func Handle(ctx context.Context, d debrid.Provider, method string, params json.R
 		}
 		r := hostersResult{Hosters: make([]hoster, 0, len(hs))}
 		for _, h := range hs {
-			r.Hosters = append(r.Hosters, hoster{Name: h.Name, Domains: h.Domains})
+			r.Hosters = append(r.Hosters, hoster{Name: h.Name, Domains: h.Domains, Down: h.Down})
 		}
 		return r, nil
 	}

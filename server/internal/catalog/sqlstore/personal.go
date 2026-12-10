@@ -159,13 +159,19 @@ func (s *Store) RemoveFromHistory(ctx context.Context, account, entryID id.ID) e
 	})
 }
 
-// ClearHistory erases an account's history.
+// ClearHistory erases an account's history, its music listening included:
+// what the player was told it played (music_plays, ADR 0057), from which the
+// radio draws the account's tastes. Likes and « Pas ce titre » are choices,
+// not history: they stay.
 func (s *Store) ClearHistory(ctx context.Context, account id.ID) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		if err := s.q.ClearProgressOfWatched(ctx, tx, account.Bytes()); err != nil {
 			return err
 		}
 		if err := s.q.ClearWatchHistory(ctx, tx, account.Bytes()); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM music_plays WHERE account_id = ?`, account.Bytes()); err != nil {
 			return err
 		}
 		return s.q.ClearEndedSessionsOfAccount(ctx, tx, account.Bytes())

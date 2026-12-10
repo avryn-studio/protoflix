@@ -107,10 +107,14 @@ type CollectionView struct {
 
 // SagaPartView is a work of a saga: ItemID when held here and visible.
 type SagaPartView struct {
+	// ID names the work in the saga (PUT /me/wishes).
+	ID        string  `json:"id"`
 	Title     string  `json:"title"`
 	Year      *int    `json:"year"`
 	PosterURL *string `json:"poster_url"`
 	ItemID    *string `json:"item_id"`
+	// Wished: a missing work the account keeps in its wishes.
+	Wished bool `json:"wished,omitempty"`
 }
 
 func photoURL(personID id.ID, path string) *string {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -46,26 +45,22 @@ func TestAllowedURL(t *testing.T) {
 	}
 }
 
-func TestRefusedAddress(t *testing.T) {
-	for s, want := range map[string]bool{
-		"127.0.0.1": true, "10.0.0.8": true, "192.168.1.134": true, "169.254.169.254": true, "100.64.1.1": true,
-		"::1": true, "fe80::1": true, "fd00::1": true, "::ffff:192.168.1.1": true, "64:ff9b::c0a8:0101": true,
-		"2002:c0a8:0101::1": true, "0.0.0.0": true,
-		"142.250.75.238": false, "2a00:1450:4007:80c::200e": false,
-	} {
-		if got := refusedAddress(netip.MustParseAddr(s)); got != want {
-			t.Errorf("refusedAddress(%s) = %v, want %v", s, got, want)
+// The manifest asks for no direct sockets, and every host it declares is one
+// netguard lets through: the two lists agree.
+func TestManifestDeclaresWhatTheModuleReaches(t *testing.T) {
+	d := manifest(t)
+	if len(d.Capabilities.NetworkRaw) > 0 {
+		t.Fatal("the module asks for direct sockets again")
+	}
+	for _, u := range d.Capabilities.NetworkHosts {
+		h := strings.Replace(u.Host, "*.", "rr1---sn-x.", 1)
+		if !allowedURL(&url.URL{Scheme: "https", Host: h}) {
+			t.Errorf("%s is declared, netguard refuses it", u.Host)
 		}
-	}
-	if refuseLocal("tcp", "127.0.0.1:8097", nil) == nil || refuseLocal("tcp", "[::1]:443", nil) == nil {
-		t.Error("a local address passed the dial check")
-	}
-	if err := refuseLocal("tcp", "142.250.75.238:443", nil); err != nil {
-		t.Errorf("a public address was refused: %v", err)
 	}
 }
 
-// The client never reaches a local server, whatever leads it there.
+// The client has no socket: without the server, nothing goes out.
 func TestClientRefusesLocal(t *testing.T) {
 	hit := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
@@ -74,10 +69,11 @@ func TestClientRefusesLocal(t *testing.T) {
 	if _, err := c.get(context.Background(), srv.URL, webUA); err == nil {
 		t.Error("an http address on this machine was fetched")
 	}
-	// Past the name check, the dial check still holds.
-	req, _ := http.NewRequest("GET", srv.URL, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://music.youtube.com/", nil)
 	if _, err := c.http.Do(req); err == nil {
-		t.Error("the transport reached this machine")
+		t.Error("the transport went out without the server")
 	}
 	if hit {
 		t.Error("the local server was called")

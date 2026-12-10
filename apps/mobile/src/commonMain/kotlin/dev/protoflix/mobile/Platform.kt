@@ -61,6 +61,28 @@ interface Platform {
      * scanner to call (iOS until step 8): the screens then do not offer it.
      */
     val scanQrCode: (suspend () -> String?)? get() = null
+
+    /** [text] as a QR code, black on white, one pixel per module; null where the platform draws none. */
+    fun qrCode(text: String): androidx.compose.ui.graphics.ImageBitmap? = null
+
+    /** How many minutes east of UTC the device's clock is now: the music's daily mixes change at its midnight. */
+    fun utcOffsetMinutes(): Int = 0
+
+    /**
+     * A new file named [name] in the device's Downloads, for what the person asked to keep there (the account's
+     * archive, audit V1 7.6); null where the platform cannot write one.
+     */
+    fun newDownload(name: String, mime: String): SavedFile? = null
+}
+
+/** A file being written where the person keeps their files: [done] shows it to them, [drop] erases it. */
+interface SavedFile {
+    fun write(bytes: ByteArray, count: Int)
+
+    /** Finished: the file appears; the name it got (the system may add a number to keep an older one). */
+    fun done(): String
+
+    fun drop()
 }
 
 /** The platform has a scanner, but this device cannot run it (no Google Play services, say). */

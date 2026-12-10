@@ -465,7 +465,7 @@ export function TitlePage() {
       <Hero t={t} onTrailer={() => setTheater(0)} theaterOpen={theater !== null} />
       <StickyBar t={t} playTo={playerPath(t.id)} playLabel={playLabelOf(t)} />
       <div className={styles.below}>
-        {real && <AlsoElsewhere also={(t as ServerTitleDetail).server.also} />}
+        {real && <AlsoElsewhere itemId={t.id} also={(t as ServerTitleDetail).server.also} card={(t as ServerTitleDetail).server.card} />}
         {t.seasons && <Progress t={t} />}
         {t.seasons && <Episodes t={t} />}
         {!t.seasons && !real && <Chapters t={t} />}

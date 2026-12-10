@@ -4,7 +4,7 @@
 > - **HDR** : un film HDR que le client ne peut pas afficher est refusé (`hdr_tonemap_unavailable`) : pas de mappage de tons avant sa validation (phase 5, §6).
 > - Les profils sont en Go (`internal/playback/profiles.go`), pas encore dans un format déclaratif.
 > - **Toutes leurs règles sont `experimental`**, car le banc de compatibilité n'existe pas. Elles décident par défaut (`PROTOFLIX_PLAYBACK_EXPERIMENTAL=true`), sinon rien ne serait lisible. Le plan l'indique (`support: experimental`).
-> - **Sous-titres texte** (2026-11-06) : intégrés au fichier, servis en WebVTT à part de l'image (`sidecar_webvtt`), toutes les pistes étant disponibles sans nouvelle session. L'image et le son ne changent pas. Bitmap, formats que FFmpeg ne convertit pas, ou serveur sans FFmpeg : `subtitle_not_yet_supported` (nouveau code), lecture inchangée. Fichiers posés à côté du film : mêmes pistes, convertis par le serveur sans FFmpeg, action `convert` (`naming.md` §8). **Incrustation** (2026-11-06) : une piste bitmap choisie (PGS, VobSub, DVB) force le réencodage de la vidéo (`burn_in`, `subtitle_burn_in_required`), seulement si elle est demandée. Sans encodeur ou sur une vidéo HDR (pas de mappage de tons) : lecture sans elle, raison `subtitle_burn_in_unavailable`, paramètre `cause` (`no_encoder`, `hdr_video`, `no_video`). ASS : conversion avec perte de style, pas d'incrustation pour l'instant.
+> - **Sous-titres texte** (2026-11-06) : intégrés au fichier, servis en WebVTT à part de l'image (`sidecar_webvtt`), toutes les pistes étant disponibles sans nouvelle session. L'image et le son ne changent pas. Bitmap, formats que FFmpeg ne convertit pas, ou serveur sans FFmpeg : `subtitle_not_yet_supported` (nouveau code), lecture inchangée. Fichiers posés à côté du film : mêmes pistes, convertis par le serveur sans FFmpeg, action `convert` (`naming.md` §8). **Incrustation** (2026-11-06) : une piste bitmap choisie (PGS, VobSub, DVB) force le réencodage de la vidéo (`burn_in`, `subtitle_burn_in_required`), seulement si elle est demandée. Sans encodeur ou sur une vidéo HDR (pas de mappage de tons) : lecture sans elle, raison `subtitle_burn_in_unavailable`, paramètre `cause` (`no_encoder`, `hdr_video`, `no_video`). ASS : conversion avec perte de style. **Depuis le 2026-12-10**, une piste ASS/SSA du fichier qui vient avec ses polices (fichiers joints) est incrustée par libass, styles et polices compris (`burn_in`, `subtitle_burn_in_required` avec `format: ass`, polices dans `tracks[].fonts`), quand le FFmpeg du serveur a libass ; sinon, perte de style comme avant.
 > - Le conteneur `webm` n'est pas distingué de `matroska` par l'analyse : un fichier WebM part donc en remux.
 > - La décision par fréquence d'image reste à faire. Les capacités serveur se résument à deux drapeaux : `CanConvert` (FFmpeg trouvé), `CanEncodeVideo` (libx264 a passé son test de démarrage). Les ressources sont gérées à l'exécution : `resources_exhausted`, sans dégradation automatique.
 
@@ -121,7 +121,7 @@ Ordre de préférence :
 2. extraction ou conversion sans toucher à la vidéo ;
 3. incrustation seulement en dernier recours.
 
-L'incrustation est toujours visible dans le diagnostic comme cause de transcodage. Pour l'ASS, le choix entre perte de style et incrustation est une **préférence utilisateur** (défaut proposé : conversion avec perte de style, pour préserver la vidéo). À valider avec le design du lecteur.
+L'incrustation est toujours visible dans le diagnostic comme cause de transcodage. Pour l'ASS, la règle actuelle (2026-12-10) : incrustation quand le fichier joint des polices (sortie « typesettée » : panneaux, karaoké, positions), perte de style sinon. Le compte peut la changer : la préférence **Sous-titres stylés** (`burn_styled_subtitles`, activée par défaut, approuvée par le propriétaire le 2026-12-10), sur la page du compte du web et du téléphone. Désactivée, l'ASS part en WebVTT et l'image reste telle quelle.
 
 Le web rend WebVTT via `<track>` ou via le moteur de rendu du lecteur ; le rendu ASS ou PGS dans le navigateur (bibliothèques JavaScript tierces) est une option future, non prévue en V1.
 
@@ -173,6 +173,7 @@ Les codes sont un contrat : ajoutés, jamais renommés. Le texte lisible est pro
 | `user_requested_quality` | Qualité inférieure demandée explicitement | `quality` |
 | `client_profile_fallback` | Profil client inconnu ou invalide : profil prudent | `requested_profile` |
 | `server_capability_degraded` | Dégradation à cause des ressources serveur | `resource` |
+| `video_refused_by_device` | Cet appareil a déjà reçu cette image sans jamais la montrer (ADR 0065) : elle est convertie | `codec`, `bit_depth` |
 | `video_interlaced` | Image entrelacée : la copie provoque des erreurs de décodage aléatoires dans Chromium, désentrelacement requis | — |
 | `audio_track_selection` | Piste audio autre que celle par défaut : un lecteur à qui l'on donne le fichier joue la piste par défaut, le serveur doit la sélectionner | `stream` |
 | `hdr_tone_mapped` | HDR converti en SDR par la chaîne matérielle | `hdr_format` |

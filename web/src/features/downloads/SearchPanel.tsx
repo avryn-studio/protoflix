@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { errorText } from '../../api/errors'
 import { formatBytes, t } from '../../i18n'
 import { searchDownloads, type SearchAnswer } from '../../lib/downloads'
@@ -11,18 +12,20 @@ import styles from './Downloads.module.css'
  */
 export function SearchPanel({ onPick }: { onPick: (magnet: string) => void }) {
   const tx = t.downloads.search
-  const [query, setQuery] = useState('')
+  // Come from a saga's missing work (?q=title year): searched at once.
+  const [params] = useSearchParams()
+  const asked = params.get('q')?.slice(0, 200) ?? ''
+  const [query, setQuery] = useState(asked)
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const search = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!query.trim() || busy) return
+  const run = async (text: string) => {
+    if (!text || busy) return
     setBusy(true)
     setError('')
     try {
-      setAnswer(await searchDownloads(query.trim()))
+      setAnswer(await searchDownloads(text))
     } catch (err) {
       setAnswer(null)
       setError(errorText(err, 'downloads'))
@@ -30,6 +33,18 @@ export function SearchPanel({ onPick }: { onPick: (magnet: string) => void }) {
       setBusy(false)
     }
   }
+  const search = (e: React.FormEvent) => {
+    e.preventDefault()
+    void run(query.trim())
+  }
+  const ran = useRef(false)
+  useEffect(() => {
+    if (ran.current || !asked.trim()) return
+    ran.current = true
+    void run(asked.trim())
+    // Once, for the query the address brought.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked])
 
   return (
     <section className={styles.search} aria-label={tx.title}>

@@ -94,6 +94,13 @@ Inchangé :
 - SSRF, fichiers hostiles, saturation du disque ou de la bande passante, exposition réseau, responsabilité juridique de l'administrateur.
 - Détails dans `docs/security/threat-model.md`.
 
+## Hébergeurs pris en charge (2026-12-10)
+
+- **Seuls les hébergeurs que Mega-Debrid sert passent par lui.** Le serveur lit la liste publique de Mega-Debrid (`getHostersList`, sans compte) au plus une fois par heure, avec l'état de chaque hébergeur. Un lien va au débrideur seulement si sa machine, ou l'un de ses parents (`www.trbt.cc` est à `trbt.cc`), est un domaine d'un hébergeur listé et disponible. Un hébergeur absent de la liste ou indisponible : téléchargement normal, sans débridage (une page HTML d'hébergeur est alors refusée, comme tout contenu HTML).
+- La liste fixe du serveur (1fichier, uptobox…) ne sert plus que tant que Mega-Debrid n'a jamais répondu. Après un échec, la dernière liste reçue reste, et le serveur redemande dix minutes plus tard.
+- La page Téléchargements montre les hébergeurs indisponibles sans qu'on les cherche (`GET /downloads/hosters`), et le formulaire prévient quand le lien collé en vise un. Le module donne l'état par `down` dans `debrid.hosters` ; un module plus ancien ne l'envoie pas, et tous ses hébergeurs comptent alors comme disponibles.
+- Le module `debrid.megadebrid` n'est plus expérimental depuis sa version 1.2.0 (`support: validated`), après des téléchargements réels sur le Pixel de test.
+
 ## Implémentation, premier lot (2026-11-05)
 
 - **Modules** (ADR 0022) : `downloads` (Téléchargements) et `debrid.megadebrid` (qui requiert `downloads`), tous deux expérimentaux et désactivés par défaut. Réglages : téléchargements simultanés (pris en compte au démarrage) et débit maximal global.

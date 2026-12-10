@@ -440,6 +440,47 @@ func TestParseHLS(t *testing.T) {
 	}
 }
 
+// A master playlist whose first variants take their sound from a separate
+// rendition (EXT-X-MEDIA with a URI): the pipe carries one stream, so the
+// variant with its sound in its own segments is taken. Without one, the first
+// with a picture, mute rather than nothing.
+func TestParseHLSPrefersSoundInTheSegments(t *testing.T) {
+	base := mustURL("https://cdn.example.org/live/master.m3u8")
+	pl, err := parseHLS([]byte("#EXTM3U\n"+
+		"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"Français\",DEFAULT=YES,URI=\"audio.m3u8\"\n"+
+		"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"in\",NAME=\"Main\",DEFAULT=YES\n"+
+		"#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"\naudio-only.m3u8\n"+
+		"#EXT-X-STREAM-INF:BANDWIDTH=6000000,CODECS=\"avc1.640028\",AUDIO=\"aac\"\nvideo-apart.m3u8\n"+
+		"#EXT-X-STREAM-INF:BANDWIDTH=6000000,CODECS=\"avc1.640028,mp4a.40.2\",AUDIO=\"in\"\nmuxed.m3u8\n"), base)
+	if err != nil || len(pl.variants) != 3 || pl.variants[0] != "https://cdn.example.org/live/muxed.m3u8" {
+		t.Fatalf("%v %v", pl.variants, err)
+	}
+	pl, err = parseHLS([]byte("#EXTM3U\n"+
+		"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"Français\",URI=\"audio.m3u8\"\n"+
+		"#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"\naudio-only.m3u8\n"+
+		"#EXT-X-STREAM-INF:BANDWIDTH=6000000,AUDIO=\"aac\"\nvideo-apart.m3u8\n"), base)
+	if err != nil || pl.variants[0] != "https://cdn.example.org/live/video-apart.m3u8" {
+		t.Fatalf("%v %v", pl.variants, err)
+	}
+}
+
+// A low-latency playlist (EXT-X-PART, preload hints) is read by its whole
+// segments: the parts of the segment still being made are not taken.
+func TestParseHLSLowLatencyByWholeSegments(t *testing.T) {
+	base := mustURL("https://cdn.example.org/live/ll.m3u8")
+	pl, err := parseHLS([]byte("#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"+
+		"#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.0\n#EXT-X-PART-INF:PART-TARGET=0.33334\n#EXT-X-MEDIA-SEQUENCE:266\n"+
+		"#EXT-X-PART:DURATION=0.33334,URI=\"seg266.0.ts\",INDEPENDENT=YES\n#EXT-X-PART:DURATION=0.33334,URI=\"seg266.1.ts\"\n"+
+		"#EXTINF:4.0,\nseg266.ts\n#EXTINF:4.0,\nseg267.ts\n"+
+		"#EXT-X-PART:DURATION=0.33334,URI=\"seg268.0.ts\",INDEPENDENT=YES\n"+
+		"#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"seg268.1.ts\"\n"+
+		"#EXT-X-RENDITION-REPORT:URI=\"../alt/ll.m3u8\",LAST-MSN=267,LAST-PART=0\n"), base)
+	if err != nil || len(pl.segments) != 2 || pl.segments[0].uri != "https://cdn.example.org/live/seg266.ts" ||
+		pl.segments[0].seq != 266 || pl.segments[1].seq != 267 || pl.target != 4*time.Second {
+		t.Fatalf("%+v %v", pl, err)
+	}
+}
+
 // slowWriter is an FFmpeg that takes its time.
 type slowWriter struct {
 	bytes.Buffer

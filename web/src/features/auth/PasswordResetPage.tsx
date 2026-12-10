@@ -62,7 +62,7 @@ export function PasswordResetPage() {
 
   const tr = t.auth.reset
   return (
-    <div className={styles.page}>
+    <main className={styles.page}>
       <div className={styles.brand}>
         <Logo />
       </div>
@@ -123,7 +123,7 @@ export function PasswordResetPage() {
           </Link>
         </form>
       )}
-    </div>
+    </main>
   )
 }
 

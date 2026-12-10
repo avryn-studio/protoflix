@@ -156,6 +156,10 @@ func listAssets(dir string) []string {
 func (d Definition) matches(a *blueprint.Analysis) error {
 	declared := d.hosts()
 	var problems []string
+	// A graph names each host it calls: it never needs a suffix.
+	for _, s := range d.suffixes() {
+		problems = append(problems, "network_hosts declares *."+s+": a graph names its hosts")
+	}
 	for _, h := range a.Hosts {
 		if !slices.Contains(declared, h) {
 			problems = append(problems, "the graph calls "+h+", which network_hosts does not declare")

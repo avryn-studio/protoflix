@@ -3,7 +3,10 @@ package federation
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -144,6 +147,7 @@ func (s *Service) peerMux() *http.ServeMux {
 	mux.HandleFunc("GET /api/v1/federation/peer/tunnel", s.peer(s.handleTunnel))
 	mux.HandleFunc("DELETE /api/v1/federation/peer/link", s.peer(s.handleRevoked))
 	mux.HandleFunc("POST /api/v1/federation/peer/changed", s.peer(s.handleChanged))
+	mux.HandleFunc("POST "+seedPath, s.peer(s.handleSeed))
 	mux.HandleFunc("GET /api/v1/federation/peer/catalog", s.peer(s.handleCatalog))
 	mux.HandleFunc("GET /api/v1/federation/peer/artwork/{art}", s.peer(s.handleArtwork))
 	mux.HandleFunc("POST /api/v1/federation/peer/playback/sessions", s.peer(s.handlePlay))
@@ -203,7 +207,7 @@ func (s *Service) peer(h func(w http.ResponseWriter, r *http.Request, c *peerCal
 		k := s.flight.add(l.ID, cancel, rights)
 		defer s.flight.done(l.ID, k)
 		r = r.WithContext(ctx)
-		w = cutWriter{ResponseWriter: w, ctx: ctx}
+		w = cutWriter{ResponseWriter: &signingWriter{ResponseWriter: w, key: s.key, request: c.nonce}, ctx: ctx}
 		h(w, r, c)
 	}
 }
@@ -260,8 +264,13 @@ func (s *Service) handleHandshake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var hs Handshake
-	if json.Unmarshal(body, &hs) != nil || !bytes.Equal(hs.Key, sg.Key) || sg.Link != hs.Invite || len(hs.Secret) != 16 {
+	if json.Unmarshal(body, &hs) != nil || !bytes.Equal(hs.Key, sg.Key) || sg.Link != hs.Invite {
 		writePeerError(w, ErrPeerUnknown)
+		return
+	}
+	if len(hs.Proof) != sha256.Size {
+		// A server before links v2 sends the secret itself (audit V1, 6.1).
+		writePeerError(w, ErrOutdated)
 		return
 	}
 	inviteID, err := id.Decode(id.LinkInvite, hs.Invite)
@@ -291,7 +300,25 @@ func (s *Service) handleHandshake(w http.ResponseWriter, r *http.Request) {
 			l.Addresses = append(l.Addresses, ca)
 		}
 	}
-	inv, err := s.store.UseInvite(ctx, inviteID, secretHash(hs.Secret), l, now)
+	// The proof binds the secret to the key that signed this request and to
+	// its link: one seen on the way serves no other server.
+	known, err := s.store.Invite(ctx, inviteID)
+	if err != nil || len(known.SecretHash) != sha256.Size || !hmac.Equal(hs.Proof, InviteProof(known.SecretHash, hs.Key, hs.Link, hs.Invite)) {
+		writePeerError(w, ErrInviteUsed)
+		return
+	}
+	meetKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		writePeerError(w, err)
+		return
+	}
+	shared, err := meetShared(meetKey, hs.MeetKey)
+	if err != nil {
+		writePeerError(w, ErrOutdated)
+		return
+	}
+	l.MeetSeed = LinkSeed(known.SecretHash, shared)
+	inv, err := s.store.UseInvite(ctx, inviteID, known.SecretHash, l, now)
 	if err != nil {
 		writePeerError(w, ErrInviteUsed)
 		return
@@ -302,7 +329,7 @@ func (s *Service) handleHandshake(w http.ResponseWriter, r *http.Request) {
 		s.audit(ctx, owner, "federation.link_created", map[string]any{"link": id.Encode(id.Link, l.ID), "peer": Fingerprint(l.PeerKey)})
 	}
 	s.answer(w, sg.Answer, HandshakeAnswer{Version: ProtocolVersion, Key: s.pub, Link: id.Encode(id.Link, l.ID), Name: s.name(ctx),
-		Account: s.o.Accounts.DisplayName(ctx, inv.AccountID)})
+		Account: s.o.Accounts.DisplayName(ctx, inv.AccountID), MeetKey: meetKey.PublicKey().Bytes()})
 }
 
 // handleRevoked: the other server undid the link.

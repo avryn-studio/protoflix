@@ -42,6 +42,16 @@ func TestVAAPIArgsKeepThePictureOnTheCardWhenTheyCan(t *testing.T) {
 		!strings.Contains(a, "overlay") || !strings.Contains(a, "format=nv12,hwupload[v]") {
 		t.Errorf("subtitles:\n%s\n%s", p, a)
 	}
+	// Drawn by the card: the subtitle goes up at the size of its canvas, and
+	// overlay_vaapi scales it in the blend. The processor never scales it:
+	// a 2160p canvas in bgra cost the N100 most of a core. Cropped first to
+	// what shows on the picture: Intel's driver refuses a blend outside it.
+	p, a = args(transcoding.VideoEncode{HWDecode: true, BurnSubtitle: &sub, CardOverlay: true})
+	if !strings.Contains(p, "-hwaccel_output_format vaapi") ||
+		!strings.Contains(a, "[0:0]scale_vaapi=w=1920:h=1080:format=nv12[base];[0:3]crop=w=iw:h='trunc(if(lt(iw/ih,1.6),ih,min(ih,iw*1080/1920))/2)*2':y='trunc((ih-oh)*3/8)*2',format=bgra,hwupload[sub];[base][sub]overlay_vaapi=w=1920:h='trunc(if(lt(overlay_iw/overlay_ih,1.6),1080,1920*overlay_ih/overlay_iw)/2)*2':x='trunc((W-w)/4)*2':y='trunc((H-h)*3/8)*2':eof_action=pass[v]") ||
+		strings.Contains(a, "flags=bicubic") || strings.Contains(a, "hwdownload") {
+		t.Errorf("subtitles on the card:\n%s\n%s", p, a)
+	}
 	// Intel's tones: mapped on the card, in memory only to draw subtitles.
 	p, a = args(transcoding.VideoEncode{HWDecode: true, ToneMap: true})
 	if !strings.Contains(p, "-hwaccel_output_format vaapi") ||
@@ -161,5 +171,35 @@ func TestVAAPIChainOnARealDevice(t *testing.T) {
 		if _, text := playlistDuration(t, path); strings.Count(text, "#EXTINF:2.0") < 3 {
 			t.Errorf("%s: segments:\n%s", name, text)
 		}
+	}
+}
+
+// HEVC Main 12 and Main 4:2:2 10: ffprobe names both "Rext"; their pixels
+// tell them apart, and each goes to the card only where it was seen there.
+func TestVAAPIDecodesRextByItsPixels(t *testing.T) {
+	main12 := transcoding.Source{Codec: "hevc", Profile: "Rext", PixFmt: "yuv420p12le", BitDepth: 12}
+	main422 := transcoding.Source{Codec: "hevc", Profile: "Rext", PixFmt: "yuv422p10le", BitDepth: 10}
+	main444 := transcoding.Source{Codec: "hevc", Profile: "Rext", PixFmt: "yuv444p10le", BitDepth: 10}
+	unknown := transcoding.Source{Codec: "hevc", Profile: "Rext", BitDepth: 12}
+	main10 := transcoding.Source{Codec: "hevc", Profile: "Main 10", PixFmt: "yuv420p10le", BitDepth: 10}
+
+	before := vaapiDecoders{hevc: true, hevc10: true}.decodes
+	if before(main12) || before(main422) || !before(main10) {
+		t.Error("a card not seen decoding Rext was given it")
+	}
+	only12 := vaapiDecoders{hevc: true, hevc10: true, hevc12: true}.decodes
+	if !only12(main12) || only12(main422) {
+		t.Error("Main 12 alone")
+	}
+	both := vaapiDecoders{hevc: true, hevc10: true, hevc12: true, hevc422: true}.decodes
+	if !both(main12) || !both(main422) || both(main444) || both(unknown) {
+		t.Error("Main 12 and 4:2:2 10, nothing else of Rext")
+	}
+	// Interlaced, only where the card deinterlaces (its chain was tried on
+	// these samples too).
+	inter := main12
+	inter.Interlaced = true
+	if both(inter) || !(vaapiDecoders{hevc12: true, deinterlace: true}).decodes(inter) {
+		t.Error("interlaced Main 12")
 	}
 }

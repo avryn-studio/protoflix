@@ -2,7 +2,7 @@ import { ArrowDownUp, Clapperboard, Link2, Search, Tv, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DropZone } from '../downloads/DropZone'
 import { browseMore, browseQuery, browseResource, facetsResource, sharedOriginsResource } from '../../api/resources/catalog'
-import type { BrowseFilters, CatalogKind } from '../../api/resources/catalog'
+import type { BrowseFilters, BrowsePage as BrowseAnswer, CatalogKind } from '../../api/resources/catalog'
 import { errorText } from '../../api/errors'
 import { useResource, useResourceIf } from '../../api/store'
 import { Sentinel } from '../../components/Sentinel'
@@ -24,8 +24,8 @@ import { titlePath } from '../../lib/routes'
 import { markCardArt } from '../../lib/sharedArt'
 import type { PosterItem } from '../../components/PosterCard'
 import type { MediaSummary } from '../../data/types'
-import { toPoster, toSummary, useServerCatalogue } from '../../lib/library'
-import type { ApiItem, ServerCatalogue } from '../../lib/library'
+import { toPoster, toSummary } from '../../lib/library'
+import type { ApiItem } from '../../lib/library'
 import type { TitleDetail } from '../../data/titles'
 import { useAmbient } from '../../lib/ambient'
 import { usePhone } from '../../lib/phone'
@@ -63,7 +63,6 @@ type Source = {
   films: PosterItem[]
   series: TitleDetail[]
   spotlight: Record<CatalogueKind, Spot | undefined>
-  /** False while a server's next pages are still arriving. */
   complete: boolean
 }
 type Spot = Pick<MediaSummary, 'id' | 'title' | 'tint' | 'backdrop' | 'artwork' | 'focusX'>
@@ -82,19 +81,6 @@ function toSeriesCard(it: ApiItem): TitleDetail {
 
 /** The key art at the top: the first title that has a backdrop, else the first title. */
 const spotOf = (items: ApiItem[]): Spot | undefined => items.map(toSummary).find((m) => m.backdrop) ?? (items[0] ? toSummary(items[0]) : undefined)
-
-function serverSource(c: ServerCatalogue): Source {
-  const films = c.movies.map(toPoster)
-  const series = c.series.map(toSeriesCard)
-  return {
-    films,
-    series,
-    filmEntries: c.movies.map((m, i) => ({ id: m.id, title: m.title, year: m.year ?? 0, genres: m.genres ?? [], qualities: qualitiesOf(toSummary(m).badges), order: i, origin: m.origin?.link_id })),
-    seriesEntries: series.map((m, i) => ({ id: m.id, title: m.title, year: m.year, genres: m.genres, qualities: qualitiesOf(m.badges), order: i, origin: c.series[i]?.origin?.link_id })),
-    spotlight: { films: spotOf(c.movies), series: spotOf(c.series) },
-    complete: c.complete,
-  }
-}
 
 /** The demo's catalogue, built on first use. */
 let demo: Source | undefined
@@ -380,9 +366,22 @@ const apiSort: Record<SortId, BrowseFilters['sort']> = { recent: 'added_desc', t
 const qualityToApi: Record<string, '2160p' | 'hdr'> = { '4K UHD': '2160p', HDR: 'hdr' }
 const qualityFromApi: Record<'2160p' | 'hdr', string> = { '2160p': '4K UHD', hdr: 'HDR' }
 
-/** On a server, without a title search: the server filters, sorts, counts and pages. */
+/** A value that follows v once it has stayed the same a moment: one request per pause in typing, not per key. Emptied at once. */
+function useSettled(v: string, ms = 250) {
+  const [settled, setSettled] = useState(v)
+  useEffect(() => {
+    if (v === settled) return
+    const timer = window.setTimeout(() => setSettled(v), v ? ms : 0)
+    return () => window.clearTimeout(timer)
+  }, [v, settled, ms])
+  return settled
+}
+
+/** On a server: the server searches, filters, sorts, counts and pages. */
 function useServerView(kind: CatalogueKind, f: Filters): View {
+  const text = useSettled(f.q.trim())
   const filters: BrowseFilters = {
+    q: text,
     kind: apiKind[kind],
     genre: f.genre,
     year: f.year ? Number(f.year) || null : null,
@@ -394,24 +393,29 @@ function useServerView(kind: CatalogueKind, f: Filters): View {
   const page = useResource(browseResource, query)
   const facets = useResource(facetsResource, browseQuery(filters, false))
   const [more, setMore] = useState<{ busy: boolean; error: string }>({ busy: false, error: '' })
+  // While typing, the last answer under the same other filters stays on screen until the new one comes.
+  const base = browseQuery({ ...filters, q: null })
+  const [held, setHeld] = useState<{ base: string; data: BrowseAnswer } | null>(null)
+  if (page.data && held?.data !== page.data) setHeld({ base, data: page.data })
+  const data = page.data ?? (held?.base === base ? held.data : undefined)
 
   return useMemo(() => {
-    const items = page.data?.items ?? []
+    const items = data?.items ?? []
     const posters = items.map(toPoster)
     const series = items.map(toSeriesCard)
-    const entries = page.data ? items.map((m, i) => ({ id: m.id, title: m.title, year: m.year ?? 0, genres: m.genres ?? [], qualities: [], order: i })) : null
-    const filtered = !!(f.genre || f.year || f.quality || f.origin)
+    const entries = data ? items.map((m, i) => ({ id: m.id, title: m.title, year: m.year ?? 0, genres: m.genres ?? [], qualities: [], order: i })) : null
+    const filtered = !!(text || f.genre || f.year || f.quality || f.origin)
     const fc = facets.data
     const genres = [...new Set([...(fc?.genres ?? []).map((g) => g.value), ...(f.genre ? [f.genre] : [])])].sort(compareText)
     const qualities = allQualities.filter((q) => q === f.quality || (fc?.qualities ?? []).some((x) => qualityFromApi[x.value] === q))
-    const total = page.data?.total ?? items.length
+    const total = data?.total ?? items.length
     return {
       entries,
       films: new Map(posters.map((x) => [x.id, x])),
       series: new Map(series.map((x) => [x.id, x])),
       count: total,
       partial: false,
-      none: !!page.data && !filtered && total === 0,
+      none: !!data && !filtered && total === 0,
       genres,
       qualities,
       spot: spotOf(items),
@@ -430,21 +434,12 @@ function useServerView(kind: CatalogueKind, f: Filters): View {
           }
         : undefined,
     }
-  }, [page.data, facets.data, f.genre, f.year, f.quality, f.origin, query, more])
+  }, [data, page.data, facets.data, text, f.genre, f.year, f.quality, f.origin, query, more])
 }
 
 function ServerBrowse({ kind, title }: { kind: CatalogueKind; title?: string }) {
   const { params, filters, setParam } = useFilters()
   return <BrowseView kind={kind} title={title} view={useServerView(kind, filters)} params={params} filters={filters} setParam={setParam} />
-}
-
-/** On a server, searching by title: the whole index of the kind, filtered here (GET /items has no text search). */
-function IndexBrowse({ kind, title }: { kind: CatalogueKind; title?: string }) {
-  const { params, filters, setParam } = useFilters()
-  const catalogue = useServerCatalogue()
-  const src = useMemo(() => (catalogue && catalogue !== 'loading' ? serverSource(catalogue) : null), [catalogue])
-  const view = src ? sourceView(src, kind, filters) : emptyView
-  return <BrowseView kind={kind} title={title} view={view} params={params} filters={filters} setParam={setParam} />
 }
 
 function DemoBrowse({ kind, title }: { kind: CatalogueKind; title?: string }) {
@@ -463,7 +458,7 @@ export function BrowsePage({ kind, title }: { kind: CatalogueKind; title?: strin
   // Files dropped here go to a library of this kind (ADR 0047).
   return (
     <DropZone kind={kind === 'series' ? 'series' : 'movies'}>
-      {params.get('q') ? <IndexBrowse kind={kind} title={title} /> : <ServerBrowse kind={kind} title={title} />}
+      <ServerBrowse kind={kind} title={title} />
     </DropZone>
   )
 }

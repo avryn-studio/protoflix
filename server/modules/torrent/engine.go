@@ -35,6 +35,19 @@ var mediaExt = map[string]bool{".mkv": true, ".mp4": true, ".m4v": true, ".avi":
 	".ts": true, ".m2ts": true, ".mpg": true, ".mpeg": true, ".flv": true, ".ogv": true,
 	".mp3": true, ".flac": true, ".ogg": true, ".opus": true, ".m4a": true, ".aac": true, ".wav": true, ".wma": true, ".alac": true}
 
+// subtitleExt: the subtitle files fetched with them (V2, 2026-12-10), the
+// formats the server's catalog reads beside a film, and no bigger than it
+// takes (catalog.SidecarMaxBytes). The server puts each beside its video.
+var subtitleExt = map[string]bool{".srt": true, ".ass": true, ".ssa": true, ".vtt": true}
+
+const maxSubtitle = 16 << 20
+
+// wanted says whether a file of a torrent is fetched.
+func wanted(name string, size int64) bool {
+	ext := strings.ToLower(path.Ext(name))
+	return mediaExt[ext] || (subtitleExt[ext] && size <= maxSubtitle)
+}
+
 var errBadMagnet = errors.New("bad magnet")
 
 // settings of the module, safe by default.
@@ -277,7 +290,7 @@ func (e *engine) statusOf(t *torrent.Torrent) torrentwire.Status {
 	st.HasInfo, st.Name = true, t.Name()
 	complete := true
 	for _, f := range t.Files() {
-		if !mediaExt[strings.ToLower(path.Ext(f.Path()))] {
+		if !wanted(f.Path(), f.Length()) {
 			f.SetPriority(torrent.PiecePriorityNone)
 			continue
 		}

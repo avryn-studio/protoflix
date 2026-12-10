@@ -13,7 +13,7 @@ import dev.protoflix.core.discovery.FoundServer
 import dev.protoflix.core.discovery.ServerIdentity
 import dev.protoflix.core.discovery.ServerIdentity.Check
 import dev.protoflix.core.discovery.ServerSearch
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +45,9 @@ enum class Trust {
  * When the address stops answering or holds another key, the TV looks on the local network for the announcement with
  * the pinned fingerprint and follows the server to its new address. A server older than the key is not pinned: it is
  * as soon as a key appears.
+ *
+ * A key that changed on purpose (ADR 0066) is followed: when the server's signed succession leads from the pinned key
+ * to the one it now proves, the TV pins the new one and carries on, signed in, with nothing to show.
  *
  * Limit: this stops a device that took the address. It does not stop a man in the middle relaying to the real server
  * over plain HTTP: HTTPS does.
@@ -121,11 +124,18 @@ class ServerGuard(private val context: Context, private val session: Session, pr
             val pinned = store.pinnedKey(server)
             // The proof holds for the network it was made on (Session.stillValid).
             val net = session.network()
-            val result =ServerIdentity.check(tvApi(server, { null }, { null }), pinned)
+            val result = ServerIdentity.check(tvApi(server, { null }, { null }), pinned)
             if (session.server != server) return
             when (result) {
                 is Check.Same -> {
                     if (session.network() != net) continue
+                    return trusted(server, result.key, net)
+                }
+                is Check.Succeeded -> {
+                    if (session.network() != net) continue
+                    // The same server, its key rotated and signed over by the old one (ADR 0066): the new one is pinned.
+                    Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
+                    store.pin(server, result.key)
                     return trusted(server, result.key, net)
                 }
                 is Check.NotPinned -> {
@@ -161,25 +171,40 @@ class ServerGuard(private val context: Context, private val session: Session, pr
     }
 
     /**
-     * Looks on the local network for the server holding [pinned] (its announced fingerprint), and moves to its address
-     * once it proved the key there. False when it is not found.
+     * Looks on the local network for the server holding [pinned], or a key that succeeded it (ADR 0066), and moves to
+     * its address once it proved it there. Besides the announcement with the pinned fingerprint, a few other ProtoFlix
+     * servers found are asked too: a server whose key rotated announces the new key's fingerprint, and only its
+     * signed succession can tell. False when none is found.
      */
     private suspend fun follow(from: String, pinned: String): Boolean {
         val fp = ServerIdentity.fingerprint(pinned) ?: return false
-        val found = CompletableDeferred<FoundServer>()
+        val found = Channel<FoundServer>(Channel.UNLIMITED)
         val search = withContext(Dispatchers.Main) {
-            ServerSearch(context) { s -> if (s.fp == fp && s.url != from) found.complete(s) }.also { it.start() }
+            ServerSearch(context) { s -> if (s.url != from) found.trySend(s) }.also { it.start() }
         }
-        val server = try {
-            withTimeoutOrNull(SEARCH_MS) { found.await() }
+        val moved = try {
+            withTimeoutOrNull(SEARCH_MS + CHECK_MS) {
+                var others = 0
+                for (next in found) {
+                    // Another fingerprint may be a key that succeeded the pinned one: a few of them are asked too.
+                    if (next.fp != fp && others++ >= MAX_OTHERS) continue
+                    val proof = ServerIdentity.check(tvApi(next.url, { null }, { null }), pinned)
+                    if (proof is Check.Same || proof is Check.Succeeded) return@withTimeoutOrNull next to proof
+                }
+                null
+            }
         } finally {
+            found.close()
             withContext(Dispatchers.Main) { search.stop() }
         }
-        if (server == null) return false
-        val proof = ServerIdentity.check(tvApi(server.url, { null }, { null }), pinned)
-        if (proof !is Check.Same || session.server != from) return false
+        val (server, proof) = moved ?: return false
+        if (session.server != from) return false
         Log.i("ProtoFlix", "server followed to its new address")
         session.moveTo(server.url)
+        if (proof is Check.Succeeded) {
+            Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
+            store.pin(server.url, proof.key)
+        }
         return true
     }
 
@@ -187,6 +212,10 @@ class ServerGuard(private val context: Context, private val session: Session, pr
 
     private companion object {
         const val SEARCH_MS = 6_000L
+        /** For the proofs asked of the servers found, after the search. */
+        const val CHECK_MS = 4_000L
+        /** Servers announcing another fingerprint asked at most, one search. */
+        const val MAX_OTHERS = 4
         const val RETRY_MS = 15_000L
     }
 }

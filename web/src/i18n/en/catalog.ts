@@ -62,6 +62,9 @@ const catalog: typeof fr = {
     searching: 'Searching',
     people: 'People',
     personWorks: (n: number) => (n > 1 ? `${n} titles` : n === 1 ? '1 title' : ''),
+    sagas: 'Collections',
+    genresFound: 'Genres',
+    genreOfKind: (name: string, kind: 'movie' | 'series') => `${name} (${kind === 'movie' ? 'films' : 'series'})`,
   },
   browse: {
     title: { films: 'Movies', series: 'Series' },
@@ -103,6 +106,11 @@ const catalog: typeof fr = {
     films: (n: number) => count('en', n, 'movie', 'movies'),
     series: (n: number) => count('en', n, 'series', 'series'),
     end: 'In your libraries',
+    collection: {
+      title: 'Your collection',
+      lead: (n: number) => `${count('en', n, 'title', 'titles')}, and how each will play in this browser`,
+      nextEpisode: 'Next episode:',
+    },
     liveChannels: 'Live channels',
     channels: (n: number) => count('en', n, 'live channel', 'live channels'),
     hero: {
@@ -175,6 +183,20 @@ const catalog: typeof fr = {
     missing: 'File missing',
     loadFailed: 'The music won’t load.',
     playFailed: 'This track won’t play.',
+    /** The search of the music page: the library first, then YouTube Music. */
+    search: {
+      label: 'Search your music',
+      hint: 'A song, an album, an artist…',
+      clear: 'Clear the search',
+      searching: 'Searching…',
+      failed: 'The search didn’t go through.',
+      none: (q: string) => `Nothing for “${q}” in your music.`,
+      artists: 'Artists',
+      albums: 'Albums',
+      tracks: 'Songs',
+      youtube: 'On YouTube Music',
+      playTrack: (title: string, album: string) => `Play “${title}”, from the album “${album}”`,
+    },
     /** The account's playlists. */
     youtube: {
       tabLibrary: 'My music',
@@ -209,6 +231,14 @@ const catalog: typeof fr = {
       back: 'YouTube Music',
       kinds: { album: 'Album', artist: 'Artist', playlist: 'Playlist', track: 'Song' } as Record<string, string>,
       openOnYouTube: 'Open in YouTube Music',
+      follow: 'Follow',
+      following: 'Following',
+      followHint: 'Keep this playlist in your music: its songs come, then its new ones, 50 a day at most.',
+      unfollowHint: 'Stop following: what came stays.',
+      followFailed: 'The playlist could not be followed.',
+      followState: (added: number, waiting: number) =>
+        [`Following: ${added} song${added === 1 ? '' : 's'} added`, waiting > 0 ? `${waiting} more tomorrow` : ''].filter(Boolean).join(' · '),
+      followFirst: 'Following: the songs are coming into your music.',
       own: {
         link: 'Link my YouTube account',
         resume: 'Finish linking my account',

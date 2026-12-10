@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,8 +40,12 @@ const (
 	meetEvery  = 25 * time.Second // keeps the box's way open, and the service's memory
 	introValid = 2 * time.Minute
 	punchALPN  = "protoflix-peer/1"
-	punchIdle  = 2 * time.Minute
-	punchBeat  = 15 * time.Second
+	// A way that died (a box that forgot it, a network left) is known after
+	// punchIdle, and the next round of the meeting point opens another:
+	// 2 minutes held a sync in 502 (essai N100, 2026-12-10). A beat every
+	// 5 s, a few bytes, lets 4 be lost before the way is given up.
+	punchIdle  = 20 * time.Second
+	punchBeat  = 5 * time.Second
 	punchDial  = 10 * time.Second
 	inviteWait = 20 * time.Second
 	maxStreams = 64
@@ -72,6 +77,7 @@ type intro struct {
 type peerConn struct {
 	qc     *quic.Conn
 	at     time.Time // adopted
+	rank   []byte    // the same on both sides (wayRank): of two ways, both keep the smaller
 	key    ed25519.PublicKey
 	client *http.Client
 	srv    *http.Server
@@ -87,8 +93,9 @@ type puncher struct {
 
 	mu      sync.Mutex
 	on      bool
-	addr    string // the meeting point
-	meetAP  netip.AddrPort
+	addr    string         // the meeting point
+	meetAP  netip.AddrPort // the meeting point over IPv4
+	meetAP6 netip.AddrPort // and over IPv6, when it has an address there
 	conn    *net.UDPConn
 	ep      *quic.Endpoint
 	cancel  context.CancelFunc
@@ -100,8 +107,11 @@ type puncher struct {
 	dialing map[string]bool
 	waiters map[meet.Token][]chan *peerConn
 	seen    netip.AddrPort
+	seen6   netip.AddrPort // the address the meeting point sees over IPv6
 	seenAt  time.Time
 	cookie  meet.Cookie // the meeting point's, for the address it sees here
+	cookie6 meet.Cookie // the same over IPv6
+	nonces  []meet.Nonce // of the last registers: a seen answers one of them (audit V1, 6.2)
 	// reregAt: when a new cookie last called for a register. A "seen" is believed on its source address,
 	// which anyone can write: one register at a time, every 5 s at most (audit V1, 6.2).
 	reregAt time.Time
@@ -132,6 +142,8 @@ type MeetState struct {
 	On     bool       `json:"on"`
 	Seen   string     `json:"seen,omitempty"`
 	SeenAt *time.Time `json:"seen_at,omitempty"`
+	// Seen6: the address seen over IPv6, which needs no box's port and often goes straight through.
+	Seen6 string `json:"seen_ipv6,omitempty"`
 }
 
 // Meet reports the state of the way through the meeting point.
@@ -140,8 +152,13 @@ func (s *Service) Meet() MeetState {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	st := MeetState{On: p.on && p.conn != nil}
-	if st.On && p.seen.IsValid() {
-		st.Seen = p.seen.String()
+	if st.On && (p.seen.IsValid() || p.seen6.IsValid()) {
+		if p.seen.IsValid() {
+			st.Seen = p.seen.String()
+		}
+		if p.seen6.IsValid() {
+			st.Seen6 = p.seen6.String()
+		}
 		at := p.seenAt
 		st.SeenAt = &at
 	}
@@ -203,7 +220,9 @@ func (p *puncher) start() error {
 		}
 		p.cfg = cfg
 	}
-	c, err := net.ListenUDP("udp4", &net.UDPAddr{})
+	// One socket for IPv4 and IPv6 (where the system has IPv6): the meeting
+	// point is reached over both, and a way through opens over either.
+	c, err := net.ListenUDP("udp", &net.UDPAddr{})
 	if err != nil {
 		return err
 	}
@@ -223,8 +242,9 @@ func (p *puncher) stop() {
 	ep, cancel, peers := p.ep, p.cancel, p.peers
 	p.conn, p.ep, p.cancel = nil, nil, nil
 	p.peers = map[string]*peerConn{}
-	p.seen = netip.AddrPort{}
-	p.cookie = meet.Cookie{}
+	p.seen, p.seen6 = netip.AddrPort{}, netip.AddrPort{}
+	p.cookie, p.cookie6 = meet.Cookie{}, meet.Cookie{}
+	p.nonces = nil
 	p.mu.Unlock()
 	if ep == nil {
 		return
@@ -249,20 +269,24 @@ func (p *puncher) quicConfig(tc *tls.Config) *quic.Config {
 func (p *puncher) register(ctx context.Context) {
 	s := p.s
 	tokens := map[meet.Token]tokenInfo{}
+	now := s.now()
+	hours := meetHours(now)
 	if links, err := s.store.Links(ctx, nil); err == nil {
 		for _, l := range links {
 			if l.State != StateActive || len(l.PeerKey) != ed25519.PublicKeySize || l.PeerLinkID == (id.ID{}) {
 				continue
 			}
-			tokens[meet.LinkToken(s.pub, l.ID[:], l.PeerKey, l.PeerLinkID[:])] = tokenInfo{key: l.PeerKey, dial: bytes.Compare(s.pub, l.PeerKey) < 0}
+			for _, h := range hours {
+				tokens[meet.LinkToken(l.MeetSeed, s.pub, l.ID[:], l.PeerKey, l.PeerLinkID[:], h)] = tokenInfo{key: l.PeerKey, dial: bytes.Compare(s.pub, l.PeerKey) < 0}
+			}
 		}
 	}
-	now := s.now()
 	if invs, err := s.store.Invites(ctx, nil); err == nil {
-		mine := KeyHash(s.pub)
 		for _, inv := range invs {
-			if inv.UsedAt == nil && inv.ExpiresAt.After(now) {
-				tokens[meet.InviteToken(mine, inv.ID[:])] = tokenInfo{invite: true}
+			if inv.UsedAt == nil && inv.ExpiresAt.After(now) && len(inv.SecretHash) > 0 {
+				for _, h := range hours {
+					tokens[meet.InviteToken(inv.SecretHash, h)] = tokenInfo{invite: true}
+				}
 			}
 		}
 	}
@@ -293,14 +317,23 @@ func (p *puncher) register(ctx context.Context) {
 	}
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	ips, err := net.DefaultResolver.LookupNetIP(rctx, "ip4", hostPart(addr))
+	ips, err := net.DefaultResolver.LookupNetIP(rctx, "ip", hostPart(addr))
 	if err != nil || len(ips) == 0 {
 		s.log.DebugContext(ctx, "federation: meeting point not found", slog.String("address", addr), slog.Any("error", err))
 		return
 	}
-	ap := netip.AddrPortFrom(ips[0].Unmap(), portPart(addr))
+	var ap4, ap6 netip.AddrPort
+	for _, ip := range ips {
+		ip = ip.Unmap()
+		switch {
+		case ip.Is4() && !ap4.IsValid():
+			ap4 = netip.AddrPortFrom(ip, portPart(addr))
+		case ip.Is6() && !ap6.IsValid():
+			ap6 = netip.AddrPortFrom(ip, portPart(addr))
+		}
+	}
 	p.mu.Lock()
-	p.meetAP = ap
+	p.meetAP, p.meetAP6 = ap4, ap6
 	p.mu.Unlock()
 	list := make([]meet.Token, 0, len(tokens))
 	for t := range tokens {
@@ -309,9 +342,16 @@ func (p *puncher) register(ctx context.Context) {
 	for len(list) > 0 {
 		n := min(len(list), meet.MaxTokens)
 		p.mu.Lock()
-		cookie := p.cookie
+		cookie, cookie6 := p.cookie, p.cookie6
+		nonce, nonce6 := p.newNonce(), p.newNonce()
 		p.mu.Unlock()
-		_, _ = conn.WriteToUDPAddrPort(meet.Register(list[:n], cookie), ap)
+		if ap4.IsValid() {
+			_, _ = conn.WriteToUDPAddrPort(meet.Register(list[:n], cookie, nonce), ap4)
+		}
+		if ap6.IsValid() {
+			// Fails at once on a machine with no IPv6 route: nothing to do then.
+			_, _ = conn.WriteToUDPAddrPort(meet.Register(list[:n], cookie6, nonce6), ap6)
+		}
 		list = list[n:]
 		if len(list) > 0 {
 			// The service takes one register a second from an address: the next part waits (audit V1, 6.2).
@@ -322,6 +362,39 @@ func (p *puncher) register(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// newNonce draws the nonce of a register and keeps it, with the few before:
+// a seen may answer one sent just before the last. Under p.mu.
+func (p *puncher) newNonce() meet.Nonce {
+	var n meet.Nonce
+	_, _ = rand.Read(n[:])
+	p.nonces = append(p.nonces, n)
+	if len(p.nonces) > 16 {
+		p.nonces = p.nonces[len(p.nonces)-16:]
+	}
+	return n
+}
+
+// sentNonce: a seen answers a register of this server; one forged under the
+// meeting point's address by someone who did not read it is not taken. Under p.mu.
+func (p *puncher) sentNonce(n meet.Nonce) bool {
+	if n == (meet.Nonce{}) {
+		return false
+	}
+	for _, m := range p.nonces {
+		if m == n {
+			return true
+		}
+	}
+	return false
+}
+
+// meetHours: the tokens announced are those of this hour and of the one
+// before, so two servers whose clocks are a few minutes apart share one.
+func meetHours(now time.Time) []int64 {
+	h := meet.Hour(now)
+	return []int64{h, h - 1}
 }
 
 func hostPart(addr string) string {
@@ -348,12 +421,17 @@ func (p *puncher) handle(from netip.AddrPort, b []byte) {
 		return
 	}
 	p.mu.Lock()
-	fromMeet := p.meetAP.IsValid() && from == p.meetAP
+	over6 := p.meetAP6.IsValid() && from == p.meetAP6
+	fromMeet := (p.meetAP.IsValid() && from == p.meetAP) || over6
 	switch {
-	case pk.Kind == meet.KindSeen && fromMeet:
-		p.seen, p.seenAt = pk.Addr, p.s.now()
-		fresh := pk.Cookie != p.cookie && p.s.now().Sub(p.reregAt) >= 5*time.Second
-		p.cookie = pk.Cookie
+	case pk.Kind == meet.KindSeen && fromMeet && p.sentNonce(pk.Nonce):
+		seen, cookie := &p.seen, &p.cookie
+		if over6 {
+			seen, cookie = &p.seen6, &p.cookie6
+		}
+		*seen, p.seenAt = pk.Addr, p.s.now()
+		fresh := pk.Cookie != *cookie && p.s.now().Sub(p.reregAt) >= 5*time.Second
+		*cookie = pk.Cookie
 		if fresh {
 			p.reregAt = p.s.now()
 		}
@@ -453,18 +531,55 @@ func (p *puncher) introduced(t meet.Token, addr netip.AddrPort) {
 	if !ok || p.conn == nil || !p.introAllowed(addr.Addr()) {
 		return
 	}
+	if addr == p.seen || addr == p.seen6 {
+		return // this server itself, announcing over its other family
+	}
 	if p.intros[addr].token != t && !p.introBudget(t) {
 		return
 	}
 	p.intros[addr] = intro{token: t, at: p.s.now()}
 	conn := p.conn
 	k := dialKey(t, ti)
-	// A connection to another address is stale: the other server moved
-	// (another network, a box that changed its port). It is replaced.
+	// A connection to another address of the same family is stale: the other
+	// server moved (another network, a box that changed its port). It is
+	// replaced. One open over the other family covers the link: the meeting
+	// point introduces both families at each round, and taking one for the
+	// other would close a working way every 25 s.
 	busy := p.dialing[k+addr.String()]
 	if ti.key != nil {
 		pc := p.peers[string(ti.key)]
-		busy = busy || (pc != nil && sameAddr(pc.qc.RemoteAddr(), addr))
+		busy = busy || (pc != nil && covers(pc.qc.RemoteAddr(), addr))
+		// An invitation of the same server being dialed there: its way serves the link.
+		busy = busy || p.dialing["h:"+string(KeyHash(ti.key))+"@"+addr.String()]
+	}
+	if ti.pinHash != nil {
+		// A link of the same server being dialed there: its way serves the
+		// invitation (waitersFor), one dial and not two that close each other.
+		at := "@" + addr.String()
+		for d := range p.dialing {
+			if kb, ok := strings.CutPrefix(d, "k:"); ok && strings.HasSuffix(kb, at) &&
+				bytes.Equal(KeyHash(ed25519.PublicKey(strings.TrimSuffix(kb, at))), ti.pinHash) {
+				busy = true
+			}
+		}
+	}
+	if ti.pinHash != nil {
+		// The inviter, already reached: on the other hour's token, or for a
+		// link the two servers already have. That way serves this invitation:
+		// a second dial would be refused as busy, and the wait would time out
+		// (essai N100, 2026-12-10).
+		for k, pc := range p.peers {
+			if bytes.Equal(KeyHash(ed25519.PublicKey(k)), ti.pinHash) && covers(pc.qc.RemoteAddr(), addr) {
+				busy = true
+				for _, w := range p.waiters[t] {
+					select {
+					case w <- pc:
+					default:
+					}
+				}
+				delete(p.waiters, t)
+			}
+		}
 	}
 	dial := ti.dial && !busy
 	if dial {
@@ -485,6 +600,12 @@ func (p *puncher) introduced(t meet.Token, addr netip.AddrPort) {
 func dialKey(t meet.Token, ti tokenInfo) string {
 	if ti.key != nil {
 		return "k:" + string(ti.key) + "@"
+	}
+	// An invitation being accepted: by its code, not by its token. It
+	// announces the tokens of two hours, and is introduced on both: one dial,
+	// or the second would take the place of the first mid-handshake.
+	if ti.pinHash != nil {
+		return "h:" + string(ti.pinHash) + "@"
 	}
 	return "t:" + string(t[:]) + "@"
 }
@@ -603,16 +724,7 @@ func (p *puncher) acceptLoop(ctx context.Context, ep *quic.Endpoint) {
 // adopt keeps a connection for the server of this key: its streams are
 // served by the handler of the linked servers, and requests go out on new ones.
 func (p *puncher) adopt(qc *quic.Conn, key ed25519.PublicKey, t meet.Token) {
-	p.mu.Lock()
-	if old := p.peers[string(key)]; old != nil && p.s.now().Sub(old.at) < 10*time.Second && old.qc.Wait(doneCtx) == context.Canceled {
-		// Two dials met (the announced port and the one learnt from a probe):
-		// the first stays, its requests may be under way.
-		p.mu.Unlock()
-		qc.Abort(nil)
-		return
-	}
-	p.mu.Unlock()
-	pc := &peerConn{qc: qc, key: key, ln: newChanListener(), at: p.s.now()}
+	pc := &peerConn{qc: qc, key: key, ln: newChanListener(), at: p.s.now(), rank: wayRank(qc)}
 	pc.srv = &http.Server{Handler: p.handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 5 * time.Minute, ErrorLog: nil}
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -629,6 +741,26 @@ func (p *puncher) adopt(qc *quic.Conn, key ed25519.PublicKey, t meet.Token) {
 		TLSNextProto:          map[string]func(string, *tls.Conn) http.RoundTripper{},
 	}
 	pc.client = &http.Client{Transport: tr, CheckRedirect: noRedirect}
+
+	// Kept or not, in one hold of the lock: two connections adopted at once
+	// would each find none and the second close the first.
+	p.mu.Lock()
+	old := p.peers[string(key)]
+	if old != nil && p.s.now().Sub(old.at) < 10*time.Second && old.qc.Wait(doneCtx) == context.Canceled && !takesPlace(pc.rank, old.rank) {
+		// Two dials met: the announced port and the one learnt from a probe,
+		// or both servers at once (a link's token and an invitation's). Both
+		// sides keep the same one, whatever the order they came in, or each
+		// would close the other's. What waits for this key takes it.
+		waiters := p.waitersFor(t, key)
+		p.mu.Unlock()
+		qc.Abort(nil)
+		serve(waiters, old)
+		return
+	}
+	p.peers[string(key)] = pc
+	waiters := p.waitersFor(t, key)
+	p.mu.Unlock()
+
 	go func() { _ = pc.srv.Serve(pc.ln) }()
 	go func() {
 		ctx := context.Background()
@@ -643,18 +775,10 @@ func (p *puncher) adopt(qc *quic.Conn, key ed25519.PublicKey, t meet.Token) {
 			}
 		}
 	}()
-	p.mu.Lock()
-	old := p.peers[string(key)]
-	p.peers[string(key)] = pc
-	waiters := p.waiters[t]
-	delete(p.waiters, t)
-	p.mu.Unlock()
 	if old != nil {
 		old.close()
 	}
-	for _, w := range waiters {
-		w <- pc
-	}
+	serve(waiters, pc)
 	p.s.log.Info("federation: a way through the boxes is open", slog.String("peer", Fingerprint(key)), slog.String("address", qc.RemoteAddr().String()))
 	go func() {
 		werr := qc.Wait(context.Background())
@@ -667,6 +791,49 @@ func (p *puncher) adopt(qc *quic.Conn, key ed25519.PublicKey, t meet.Token) {
 		pc.srv.Close()
 		pc.ln.Close()
 	}()
+}
+
+// waitersFor takes what waits on this token, and the invitations being
+// accepted whose code names this key: a way opened for a link serves them
+// (one dial between two servers, not one per token). Under p.mu.
+func (p *puncher) waitersFor(t meet.Token, key ed25519.PublicKey) []chan *peerConn {
+	ws := p.waiters[t]
+	delete(p.waiters, t)
+	kh := KeyHash(key)
+	for tok, ti := range p.extra {
+		if ti.pinHash != nil && bytes.Equal(ti.pinHash, kh) && len(p.waiters[tok]) > 0 {
+			ws = append(ws, p.waiters[tok]...)
+			delete(p.waiters, tok)
+		}
+	}
+	return ws
+}
+
+// serve hands the way to each wait; one wait may watch two tokens (two hours): it takes the first.
+func serve(waiters []chan *peerConn, pc *peerConn) {
+	for _, w := range waiters {
+		select {
+		case w <- pc:
+		default:
+		}
+	}
+}
+
+// wayRank orders the ways between two servers alike on both sides: bytes
+// drawn from the connection's TLS secrets, which both ends share and no one
+// else knows.
+func wayRank(qc *quic.Conn) []byte {
+	cs := qc.ConnectionState()
+	b, err := cs.ExportKeyingMaterial("protoflix-way-rank-v1", nil, 16)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+// takesPlace: a new way replaces a young one when it ranks before it.
+func takesPlace(newRank, oldRank []byte) bool {
+	return newRank != nil && oldRank != nil && bytes.Compare(newRank, oldRank) < 0
 }
 
 // dropKey closes the way through to a server whose link was undone or suspended: it would stay
@@ -702,7 +869,7 @@ func (p *puncher) peer(key ed25519.PublicKey) *peerConn {
 
 // awaitInvite announces an invitation's token from this side, and waits for
 // the way to the inviter to open: the code's key hash pins its key.
-func (p *puncher) awaitInvite(ctx context.Context, keyHash []byte, inviteID id.ID) (ed25519.PublicKey, error) {
+func (p *puncher) awaitInvite(ctx context.Context, keyHash, secretHash []byte) (ed25519.PublicKey, error) {
 	p.mu.Lock()
 	on := p.on
 	p.mu.Unlock()
@@ -712,16 +879,29 @@ func (p *puncher) awaitInvite(ctx context.Context, keyHash []byte, inviteID id.I
 	if err := p.start(); err != nil {
 		return nil, ErrMeetOff
 	}
-	t := meet.InviteToken(keyHash, inviteID[:])
+	// The tokens of this hour and the one before; a wait past the hour adds the next.
 	w := make(chan *peerConn, 1)
-	p.mu.Lock()
-	p.extra[t] = tokenInfo{invite: true, dial: true, pinHash: keyHash}
-	p.waiters[t] = append(p.waiters[t], w)
-	p.mu.Unlock()
+	var ts []meet.Token
+	watch := func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, h := range meetHours(p.s.now()) {
+			t := meet.InviteToken(secretHash, h)
+			if _, ok := p.extra[t]; ok {
+				continue
+			}
+			ts = append(ts, t)
+			p.extra[t] = tokenInfo{invite: true, dial: true, pinHash: keyHash}
+			p.waiters[t] = append(p.waiters[t], w)
+		}
+	}
+	watch()
 	defer func() {
 		p.mu.Lock()
-		delete(p.extra, t)
-		delete(p.waiters, t)
+		for _, t := range ts {
+			delete(p.extra, t)
+			delete(p.waiters, t)
+		}
 		p.mu.Unlock()
 	}()
 	p.register(ctx)
@@ -738,9 +918,12 @@ func (p *puncher) awaitInvite(ctx context.Context, keyHash []byte, inviteID id.I
 			}
 			pc.close()
 			p.mu.Lock()
-			p.waiters[t] = append(p.waiters[t], w)
+			for _, t := range ts {
+				p.waiters[t] = append(p.waiters[t], w)
+			}
 			p.mu.Unlock()
 		case <-again.C:
+			watch()
 			p.register(ctx)
 		case <-ctx.Done():
 			return nil, ErrPunchFailed
@@ -813,7 +996,9 @@ func (c *demuxConn) ReadFrom(b []byte) (int, net.Addr, error) {
 			c.p.handle(ap, append([]byte(nil), b[:n]...))
 			continue
 		}
-		return n, net.UDPAddrFromAddrPort(ap), nil
+		// On a socket for both families, an IPv4 sender comes as ::ffff:a.b.c.d:
+		// QUIC sees it as the IPv4 address it dialled, or it drops the answers.
+		return n, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())), nil
 	}
 }
 
@@ -947,6 +1132,12 @@ func (c *streamConn) SetWriteDeadline(t time.Time) error {
 
 func sameAddr(a, b netip.AddrPort) bool {
 	return a.Addr().Unmap() == b.Addr().Unmap() && a.Port() == b.Port()
+}
+
+// covers: a way open at the address open stands for one at addr. The same
+// address, or another family: two families of one server are not a move.
+func covers(open, addr netip.AddrPort) bool {
+	return sameAddr(open, addr) || open.Addr().Unmap().Is4() != addr.Addr().Unmap().Is4()
 }
 
 // doneCtx is already done: Conn.Wait with it says whether the connection

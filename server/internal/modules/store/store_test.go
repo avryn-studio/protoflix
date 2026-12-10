@@ -139,6 +139,7 @@ type world struct {
 	cat                  *modules.Service
 	releases             map[string][]byte
 	seqs                 map[string]uint64
+	unconfined           bool // a kernel without Landlock
 }
 
 func newWorld(t *testing.T) *world {
@@ -177,8 +178,9 @@ func pubOf(k ed25519.PrivateKey) ed25519.PublicKey { return k.Public().(ed25519.
 func (w *world) open() {
 	w.t.Helper()
 	st, err := New(Options{DataDir: w.dataDir, OfficialURL: w.srv.URL, OfficialKey: pubOf(w.root), Platform: testPlatform,
-		Now:    func() time.Time { return w.now },
-		Client: outbound.New(outbound.Options{AnyHost: true, AllowPrivate: true, AllowHTTP: true, Stream: true, MaxBody: repo.MaxArchive}),
+		Now:      func() time.Time { return w.now },
+		Confined: func() bool { return !w.unconfined },
+		Client:   outbound.New(outbound.Options{AnyHost: true, AllowPrivate: true, AllowHTTP: true, Stream: true, MaxBody: repo.MaxArchive}),
 		Build: func(d external.Definition, execDir string, o external.Options) Runner {
 			return &fakeRunner{def: d, execDir: execDir, opts: o}
 		}})

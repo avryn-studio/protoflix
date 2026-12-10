@@ -182,7 +182,7 @@ func songOfTrack(r catalog.RadioTrack) Song {
 	t := r.Track
 	return Song{Source: SourceLibrary, TrackID: id.Encode(id.Item, t.ID), AlbumID: id.Encode(id.Item, t.AlbumID), VideoID: r.Video,
 		Title: t.Title, Artist: firstNonEmpty(t.Artist, r.AlbumArtist), Album: r.AlbumTitle, DurationMs: t.Duration.Milliseconds(),
-		CoverURL: catalog.MusicCoverURL(t.AlbumID), Format: catalog.TrackFormat(t), Genres: r.Genres}
+		CoverURL: catalog.MusicCoverURL(t.AlbumID), Format: catalog.TrackFormat(t), Gain: t.Gain, Genres: r.Genres}
 }
 
 // songOfYouTube is a song of YouTube Music, played in passing.

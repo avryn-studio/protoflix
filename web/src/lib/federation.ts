@@ -35,6 +35,8 @@ export type Link = {
   synced_at: string | null
   sync_error: string
   last_seen_at: string | null
+  /** Silent both ways for three days: reported once to the link's account (links v2). */
+  dead: boolean
   created_at: string
 }
 
@@ -62,7 +64,7 @@ export type ItemSource = { linked: false } | { linked: true; link_id: string; pe
 const base = '/api/v1/federation'
 
 /** The meeting point of linked servers (ADR 0052): off by default, administrators only. */
-export type Meet = { on: boolean; seen?: string; seen_at?: string; feature?: { state: string } }
+export type Meet = { on: boolean; seen?: string; seen_ipv6?: string; seen_at?: string; feature?: { state: string } }
 
 export const federation = {
   info: () => api<FederationInfo>(base),

@@ -33,9 +33,12 @@ import { chained, chosenSubtitles, playerClosed, playerOpened, remember, sitting
 import { planReason } from '../../api/errors'
 
 const DoctorPanel = lazy(() => import('../doctor/DoctorPanel').then((m) => ({ default: m.DoctorPanel })))
+const TogetherPanel = lazy(() => import('../together/TogetherPanel').then((m) => ({ default: m.TogetherPanel })))
 const PlayerSurfaces = lazy(() => import('../surfaces/Placements').then((m) => ({ default: m.PlayerSurfaces })))
 import { useDemoClock } from './demoPlayback'
 import { useActiveModules } from '../../lib/catalog'
+import { useTogether } from '../together/useTogether'
+import type { Together } from '../together/useTogether'
 import { formatLeft, formatNumber, formatTime, t as dict } from '../../i18n'
 
 const cueLang = (label: string) => (label.startsWith('Anglais') ? 'en' : 'fr') // i18n-ignore: matches the demo's track labels
@@ -75,7 +78,11 @@ const NEXT_IN = 5
 export function Player({ t, now, available, engine }: { t: TitleDetail; now: Playing; available?: number; engine?: ServerEngine }) {
   usePageTitle(now.subtitle ? `${now.title} · ${now.subtitle}` : now.title)
   const navigate = useNavigate()
-  const doctorOn = useActiveModules().has('playback.doctor') // i18n-ignore: module id
+  const active = useActiveModules()
+  const doctorOn = active.has('playback.doctor') // i18n-ignore: module id
+  const togetherOn = active.has('playback.together') // i18n-ignore: module id
+  // In a room (ADR 0064), the person's jumps go to the room too.
+  const room = useRef<Together | null>(null)
 
   const [intro, setIntro] = useState(() => !chained()) // the next episode in a row: straight in
   const [playing, setPlaying] = useState(true)
@@ -99,6 +106,7 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
     if (!Number.isFinite(n)) return
     if (engine) engine.seek(n)
     else demo.seek(n)
+    if (room.current?.active) room.current.userSeek(n)
   }
   const [volume, setVolume] = useState(stay0.volume ?? 0.8)
   const [muted, setMuted] = useState(stay0.muted ?? false)
@@ -182,7 +190,8 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
     if (!v) return
     applyVolume(v, volume)
     v.muted = muted
-    v.playbackRate = speed
+    // In a room the rate is the room's (a little off to catch up with it): left alone.
+    if (!room.current?.active) v.playbackRate = speed
   }, [engine, volume, muted, speed])
 
   // A real episode: the next one a few seconds after its closing credits begin (the server's
@@ -247,6 +256,25 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
     setToast({ text, k: Date.now() })
     later('toast', 2200, () => setToast(null))
   }
+  const together = useTogether(
+    {
+      media: engine?.itemId ? { item_id: engine.itemId, title_id: t.id, season: now.episode?.season, episode: now.episode?.ep.n } : undefined,
+      playing,
+      setPlaying,
+      position,
+      positionNow: engine?.positionNow,
+      seekLocal: (s) => engine?.seek(s),
+      waiting: !!engine?.waiting,
+      video: engine?.video.current,
+      say,
+    },
+    togetherOn && !!engine,
+  )
+  room.current = together
+  // In a room, the picture comes at once: the mark would hold this screen behind the others.
+  useEffect(() => {
+    if (together.active) setIntro(false)
+  }, [together.active])
   // Preferred subtitles in image form: say they are there, and what choosing them costs.
   const offer = engine?.offerSub
   const offered = useRef(false)
@@ -756,6 +784,7 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
             engine?.itemId ? (
               <Suspense fallback={null}>
                 <PlayerSurfaces itemId={engine.itemId} position={position} />
+                {engine.session && togetherOn && <TogetherPanel together={together} />}
                 {engine.session && doctorOn && <DoctorPanel sessionId={engine.session.id} />}
               </Suspense>
             ) : undefined

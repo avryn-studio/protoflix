@@ -21,6 +21,7 @@ func TestLive(t *testing.T) {
 		dir = t.TempDir()
 	}
 	e := newEngine(dir)
+	serverNet(t, e.c)
 	e.log = func(level, msg string) { t.Logf("%s: %s", level, msg) }
 	defer e.close()
 	start := time.Now()

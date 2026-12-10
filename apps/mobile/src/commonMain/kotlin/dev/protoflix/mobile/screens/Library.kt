@@ -51,22 +51,22 @@ import androidx.compose.ui.graphics.Color
 import dev.protoflix.mobile.ui.rise
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 
-/** Every film, or every series, newest first, read a page at a time as the grid nears its end. */
+/** Every film, or every series (of one [genre], from the search), newest first, read a page at a time as the grid nears its end. */
 @Composable
-fun LibraryScreen(kind: String) {
+fun LibraryScreen(kind: String, genre: String? = null) {
     val api = LocalSession.current.api ?: return
-    val items = remember(kind) { mutableStateListOf<Item>() }
-    var cursor by remember(kind) { mutableStateOf<String?>(null) }
-    var total by remember(kind) { mutableStateOf<Int?>(null) }
-    var done by remember(kind) { mutableStateOf(false) }
-    var failure by remember(kind) { mutableStateOf<Throwable?>(null) }
-    var asked by remember(kind) { mutableStateOf(0) }
+    val items = remember(kind, genre) { mutableStateListOf<Item>() }
+    var cursor by remember(kind, genre) { mutableStateOf<String?>(null) }
+    var total by remember(kind, genre) { mutableStateOf<Int?>(null) }
+    var done by remember(kind, genre) { mutableStateOf(false) }
+    var failure by remember(kind, genre) { mutableStateOf<Throwable?>(null) }
+    var asked by remember(kind, genre) { mutableStateOf(0) }
     val grid = rememberLazyGridState()
 
     LaunchedEffect(kind, asked) {
         if (done) return@LaunchedEffect
         try {
-            val page = api.items(kind = kind, sort = "added_desc", cursor = cursor, limit = 60)
+            val page = api.items(kind = kind, genre = genre, sort = "added_desc", cursor = cursor, limit = 60)
             items.addAll(page.items.filter { new -> items.none { it.id == new.id } })
             cursor = page.next_cursor
             total = page.total ?: total
@@ -98,7 +98,9 @@ fun LibraryScreen(kind: String) {
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         Column(Modifier.padding(start = Tok.Gutter + 2.dp, end = Tok.Gutter, top = Tok.Sp6, bottom = Tok.Sp4)) {
-            T(stringResource(if (kind == "movie") Res.string.tab_movies else Res.string.tab_series), Type.Hero)
+            val shelf = stringResource(if (kind == "movie") Res.string.tab_movies else Res.string.tab_series)
+            T(genre ?: shelf, Type.Hero)
+            if (genre != null) T(shelf, Type.Label, Tok.TextMuted)
             total?.let { T(pluralStringResource(Res.plurals.library_count, it, it), Type.Body, Tok.TextMuted) }
         }
         val f = failure

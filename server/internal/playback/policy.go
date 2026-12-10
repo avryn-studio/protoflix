@@ -50,6 +50,10 @@ type PolicySettings struct {
 	// place back; off, each keeps its place to the end.
 	Release             bool `json:"release"`
 	ReleaseAheadMinutes int  `json:"release_ahead_minutes"`
+	// BudgetPercent: the share of what each chain holds this mode uses,
+	// transcoding.MinBudget to 100 (transcoding.Policy.Budget); 0 is read as
+	// 100.
+	BudgetPercent int `json:"budget_percent"`
 }
 
 // ModeView is one of the three modes as it would be on this machine.
@@ -82,18 +86,37 @@ type PolicyView struct {
 
 var (
 	errBadMode   = &Error{"validation_failed", 422, "mode must be eco, balanced, max or custom"}
+	errBadBudget = &Error{"validation_failed", 422, "budget_percent must be between 50 and 100"}
 	errNoRunners = &Error{"unavailable", 503, "no conversions on this server"}
 )
 
 func settingsOf(p transcoding.Policy) PolicySettings {
 	return PolicySettings{Mode: p.Mode, AllCards: p.AllCards, Disabled: nonNil(p.Disabled), Order: nonNil(p.Order), MaxEncodes: nonNilMap(p.MaxEncodes),
-		Reserve: p.Reserve, Processor: p.Processor, Hybrid: p.Hybrid, Release: p.Release, ReleaseAheadMinutes: int(p.ReleaseAhead / time.Minute)}
+		Reserve: p.Reserve, Processor: p.Processor, Hybrid: p.Hybrid, Release: p.Release, ReleaseAheadMinutes: int(p.ReleaseAhead / time.Minute),
+		BudgetPercent: budgetPercent(p.Budget)}
+}
+
+// budgetPercent: a policy's budget as shown, 100 for all.
+func budgetPercent(b int) int {
+	if b <= 0 || b >= 100 {
+		return 100
+	}
+	return b
 }
 
 func (ps PolicySettings) policy() transcoding.Policy {
 	return transcoding.Policy{Mode: ps.Mode, Placement: transcoding.Placement{AllCards: ps.AllCards, Disabled: slices.Clone(ps.Disabled), Order: slices.Clone(ps.Order),
 		MaxEncodes: maps.Clone(ps.MaxEncodes), Reserve: ps.Reserve, Processor: ps.Processor},
-		Hybrid: ps.Hybrid, Release: ps.Release, ReleaseAhead: time.Duration(ps.ReleaseAheadMinutes) * time.Minute}
+		Hybrid: ps.Hybrid, Release: ps.Release, ReleaseAhead: time.Duration(ps.ReleaseAheadMinutes) * time.Minute,
+		Budget: ps.budget()}
+}
+
+// budget: as transcoding.Policy keeps it, 0 for all.
+func (ps PolicySettings) budget() int {
+	if ps.BudgetPercent <= 0 || ps.BudgetPercent >= 100 {
+		return 0
+	}
+	return ps.BudgetPercent
 }
 
 func nonNilMap(m map[string]int) map[string]int {
@@ -109,7 +132,7 @@ func samePolicy(a, b transcoding.Policy) bool {
 	x.Mode, y.Mode = "", ""
 	return slices.Equal(x.Disabled, y.Disabled) && slices.Equal(x.Order, y.Order) && maps.Equal(x.MaxEncodes, y.MaxEncodes) &&
 		x.AllCards == y.AllCards && x.Reserve == y.Reserve && x.Processor == y.Processor && x.Hybrid == y.Hybrid &&
-		x.Release == y.Release && x.ReleaseAheadMinutes == y.ReleaseAheadMinutes
+		x.Release == y.Release && x.ReleaseAheadMinutes == y.ReleaseAheadMinutes && x.BudgetPercent == y.BudgetPercent
 }
 
 // resolvePolicy: a named mode is worth what it is on this machine now; a
@@ -243,6 +266,9 @@ func (s *Service) SetPolicySettings(ctx context.Context, p identity.Principal, s
 		}
 		if next.ReleaseAhead < transcoding.MinReleaseAhead || next.ReleaseAhead > transcoding.MaxReleaseAhead {
 			return PolicyView{}, errBadReleaseAhead
+		}
+		if set.BudgetPercent != 0 && (set.BudgetPercent < transcoding.MinBudget || set.BudgetPercent > 100) {
+			return PolicyView{}, errBadBudget
 		}
 		if err := s.withinBench(ctx, next.Placement); err != nil {
 			return PolicyView{}, err

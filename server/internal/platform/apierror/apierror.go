@@ -30,6 +30,8 @@ const (
 	CodeSessionLimitReached   Code = "session_limit_reached"
 	CodeUnavailable           Code = "unavailable"
 	CodeInternal              Code = "internal"
+	// CodeHTTPSRequired: a password from outside the home over plain HTTP.
+	CodeHTTPSRequired Code = "https_required"
 )
 
 // ContentType is the media type of error bodies.
@@ -45,6 +47,10 @@ type Problem struct {
 	CorrelationID string `json:"correlation_id,omitempty"`
 	// Errors maps invalid request fields to a message (validation_failed).
 	Errors map[string]string `json:"errors,omitempty"`
+	// ErrorCodes gives, for the fields that have one, a stable code of the
+	// refusal: a client says it in its language from the code, not from
+	// Errors' English (V2, administration).
+	ErrorCodes map[string]string `json:"error_codes,omitempty"`
 }
 
 // New builds a problem. title must be safe to show to any client.

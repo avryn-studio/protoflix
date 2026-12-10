@@ -16,6 +16,21 @@ data class ServerInfo(
     val key: String? = null,
     val fingerprint: String? = null,
     val proof: String? = null,
+    /** The signed successions that led to [key], oldest first, absent while it never changed (ADR 0066). */
+    val key_history: List<KeySuccession>? = null,
+)
+
+/**
+ * One act of the installation key's succession (ADR 0066): [from] signed [to] as its successor. [sig] is the Ed25519
+ * signature by [from] of `protoflix-key-succession-v1\n` ‖ from (32 bytes) ‖ to (32 bytes) ‖ [at] (8 bytes, big-endian).
+ */
+@Serializable
+data class KeySuccession(
+    val from: String = "",
+    val to: String = "",
+    /** When the key changed, in Unix seconds: information only, the chain does not depend on any clock. */
+    val at: Long = 0,
+    val sig: String = "",
 )
 
 @Serializable
@@ -167,6 +182,20 @@ data class Origin(val link_id: String = "", val peer_name: String = "", val serv
 @Serializable
 data class Page<T>(val items: List<T> = emptyList(), val next_cursor: String? = null, val total: Int? = null)
 
+/** What /search finds: titles, then people by name, sagas by name and genres with their counts (first page only). */
+@Serializable
+data class SearchResults(
+    val items: List<Item> = emptyList(),
+    val next_cursor: String? = null,
+    val people: List<Person> = emptyList(),
+    val sagas: List<Collection> = emptyList(),
+    val genres: List<GenreHit> = emptyList(),
+)
+
+/** A genre found, with how many films and series of it this account sees; GET /items?kind=…&genre= lists them. */
+@Serializable
+data class GenreHit(val name: String, val movies: Int = 0, val series: Int = 0)
+
 @Serializable
 data class ResumeEntry(
     val item: Item,
@@ -206,13 +235,43 @@ data class Recording(
 @Serializable
 data class CollectionRef(val id: String, val name: String = "")
 
-/** Someone credited on titles: GET /people/{id}. */
+/**
+ * Someone credited on titles: GET /people/{id}. The provider's biography, dates (YYYY-MM-DD) and birthplace are ""
+ * when unknown; [credits], what they did on each title this account can see.
+ */
 @Serializable
-data class Person(val id: String, val name: String = "", val photo_url: String? = null)
+data class Person(
+    val id: String,
+    val name: String = "",
+    val photo_url: String? = null,
+    val biography: String = "",
+    val birthday: String = "",
+    val deathday: String = "",
+    val birthplace: String = "",
+    val credits: List<PersonCredit> = emptyList(),
+)
 
-/** A saga, as GET /collections/{id} gives it: how many titles this account can see in it. */
+/** What a person did on a title: actor, director, writer or creator; the character for an actor. */
 @Serializable
-data class Collection(val id: String, val name: String = "", val poster_url: String? = null, val backdrop_url: String? = null, val item_count: Int = 0)
+data class PersonCredit(val item_id: String, val role: String = "", val character: String? = null)
+
+/**
+ * A saga, as GET /collections/{id} gives it: how many titles this account can see in it, and its [parts] at the
+ * provider, in order, held here or not (empty while unknown).
+ */
+@Serializable
+data class Collection(
+    val id: String,
+    val name: String = "",
+    val poster_url: String? = null,
+    val backdrop_url: String? = null,
+    val item_count: Int = 0,
+    val parts: List<SagaPart> = emptyList(),
+)
+
+/** A title of a saga: [item_id] when it is here and this account can see it; otherwise it is absent. */
+@Serializable
+data class SagaPart(val title: String = "", val year: Int? = null, val poster_url: String? = null, val item_id: String? = null)
 
 @Serializable
 data class Credit(val person_id: String? = null, val name: String = "", val role: String = "", val character: String? = null, val photo_url: String? = null)
@@ -333,6 +392,11 @@ data class Preferences(
      * it (a client that does not know it never clears it).
      */
     val voice_boost: Boolean? = null,
+    /**
+     * Styled subtitles (ASS/SSA) that come with their fonts drawn into the picture by the server; false: sent as plain
+     * text. Null: not sent, so the server keeps it (true until the account turns it off).
+     */
+    val burn_styled_subtitles: Boolean? = null,
 )
 
 /* Playback */
@@ -419,10 +483,20 @@ data class PlaybackSession(
     val adapted: AdaptNote? = null,
     /** What goes out to this player: the whole stream's rate, picture and sound (server ab83206). */
     val output: SessionOutput? = null,
+    /** « Jamais de pause » lowered the picture: its size since then. The playlist goes on by itself. */
+    val lowered: LoweredSize? = null,
 )
 
+/** The picture's size since « Jamais de pause » lowered it. */
 @Serializable
-data class SessionOutput(val bitrate_bps: Long? = null)
+data class LoweredSize(val width: Int = 0, val height: Int = 0)
+
+@Serializable
+data class SessionOutput(
+    val bitrate_bps: Long? = null,
+    /** The picture's codec as converted (a conversion's: the one a set that shows nothing must stop declaring). */
+    val video_codec: String? = null,
+)
 
 @Serializable
 data class ProgressReport(
@@ -439,15 +513,23 @@ data class ProgressReport(
 
 /** decoder_failed, audio_failed, no_picture or player_error, and what the player said (200 characters at most). */
 @Serializable
-data class ClientError(val code: String, val detail: String = "")
+data class ClientError(
+    val code: String,
+    val detail: String = "",
+    /** The picture's decoder, as it names itself: with no_picture, the server stops sending this device that picture. */
+    val decoder: String? = null,
+)
 
 /** The server's advice: start again under this limit; 0 means none. */
 @Serializable
 data class AdaptAdvice(val max_bitrate_bps: Long = 0, val direction: String = "", val reason: String = "")
 
 @Serializable
-/** What a heartbeat brings back: an advice in automatic quality; server_behind, the player waits for the conversion. */
-data class ProgressReply(val adapt: AdaptAdvice? = null, val server_behind: Boolean = false)
+/**
+ * What a heartbeat brings back: an advice in automatic quality; server_behind, the player waits for the conversion;
+ * lowered, « Jamais de pause » lowered the picture (said once by the player).
+ */
+data class ProgressReply(val adapt: AdaptAdvice? = null, val server_behind: Boolean = false, val lowered: LoweredSize? = null)
 
 /** Why a plan has its limit, when it follows an advice. */
 @Serializable

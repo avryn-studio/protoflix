@@ -43,6 +43,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import dev.protoflix.mobile.ScannerUnavailable
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
@@ -181,6 +182,18 @@ private class AndroidPlatform(private val context: Context, private val okHttp: 
     }.getOrDefault(emptyList())
 
     override val language: String get() = java.util.Locale.getDefault().language.ifBlank { "en" }
+
+    override fun utcOffsetMinutes(): Int = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+
+    override fun newDownload(name: String, mime: String) = dev.protoflix.mobile.android.newDownload(context, name, mime)
+
+    override fun qrCode(text: String): androidx.compose.ui.graphics.ImageBitmap {
+        val hints = mapOf(com.google.zxing.EncodeHintType.MARGIN to 0, com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M)
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, hints)
+        val pixels = IntArray(m.width * m.height) { i -> if (m[i % m.width, i / m.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+        val bitmap = android.graphics.Bitmap.createBitmap(pixels, m.width, m.height, android.graphics.Bitmap.Config.RGB_565)
+        return bitmap.asImageBitmap()
+    }
 
     override val scanQrCode: suspend () -> String? = scan@{
         if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) != ConnectionResult.SUCCESS) throw ScannerUnavailable()

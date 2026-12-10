@@ -1,10 +1,11 @@
-import { AlertTriangle, ArrowLeft, ArrowRight, Power, ShieldAlert, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Power, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../design/primitives/Button'
 import { Switch } from '../../design/primitives/Switch'
 import type { Catalog, Module } from '../../lib/catalog'
+import { oneClick, updateFor } from '../../lib/moduleStore'
 import type { ModuleStore } from '../../lib/moduleStore'
 import { noticeText } from '../../lib/moduleText'
 import { t } from '../../i18n'
@@ -46,6 +47,8 @@ export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }
   const next = nextOf(m.id)
   const tm = t.server.modules
   const inst = m.installation
+  const update = inst ? updateFor(store.overview, m.id) : undefined
+  const navigate = useNavigate()
   const fault = m.state_detail && m.state !== 'disabled' && m.state !== 'enabled'
   const eraseWhy = useId()
   // Where it comes from is in the head; here, what it goes with and the way back to its previous version.
@@ -109,6 +112,25 @@ export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }
                 <span>{m.state_detail}</span>
               </p>
             )
+          )}
+          {/* A newer version, said here: in one click when it asks for nothing more, else the catalogue shows what changes. */}
+          {update && inst && (
+            <div className={styles.todo} data-tone="info">
+              <Sparkles size={18} aria-hidden="true" />
+              <span>
+                <b>{tm.store.updateTitle(update.version, inst.version)}</b>
+                <small>{oneClick(update) ? tm.store.updateOne : tm.store.updateWider}</small>
+              </span>
+              {oneClick(update) ? (
+                <Button variant="contrast" size="sm" busy={store.busy} disabled={store.busy} onClick={() => void store.install(update, false).then((ok) => ok && toast(tm.done.updated(m.name)))}>
+                  {tm.store.update}
+                </Button>
+              ) : (
+                <Button variant="secondary" size="sm" onClick={() => navigate(`?vue=catalogue&module=${encodeURIComponent(`${update.source}/${update.id}`)}`)}>
+                  {tm.store.seeChanges}
+                </Button>
+              )}
+            </div>
           )}
           {m.notices?.map((n) => (
             <p key={n.code} className={parts.callout} data-state="error">

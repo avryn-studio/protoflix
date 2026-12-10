@@ -1,9 +1,12 @@
 import { count } from '../plural'
 
+/** The account colours (lib/household.ts hues) by name: a screen reader says a word, not a code. */
+const hueNames: Record<string, string> = { '#e0645a': 'corail', '#f2a93b': 'orange', '#d9c24a': 'jaune', '#3fbf7f': 'vert', '#17b8a6': 'turquoise', '#4f9dff': 'bleu', '#7c6cf0': 'violet', '#d66bc4': 'rose' }
+
 /* Interface text: auth. French is the reference; en/auth.ts must say the same keys. */
 const auth = {
   /** A swatch of the account colour picker. */
-  color: (hue: string) => `Couleur ${hue}`,
+  color: (hue: string) => `Couleur ${hueNames[hue] ?? hue}`,
   email: 'Adresse e-mail',
   password: 'Mot de passe',
   showPassword: 'Afficher le mot de passe',
@@ -45,6 +48,8 @@ const auth = {
     quickCodeLocked: 'Trop d’essais avec le code rapide : saisissez votre mot de passe.',
     rateLimited: (minutes: number) => `Trop de tentatives. Réessayez dans ${minutes} min.`,
     remoteDenied: 'Ce compte ne peut se connecter que depuis le réseau de la maison.',
+    /** 403 https_required (audit V1, 10.3): a password from outside the home over plain HTTP. */
+    httpsRequired: 'Hors de la maison, le mot de passe ne voyage pas en clair : ouvrez ce serveur par son adresse HTTPS, ou connectez-vous au réseau de la maison (par un VPN, par exemple). Son administrateur peut aussi l’autoriser en HTTP simple, à ses risques.',
     quickCodeNotAllowed: 'Le code rapide n’est pas disponible ici : utilisez le mot de passe.',
     passwordShort: 'Le mot de passe doit faire 8 caractères au moins.',
     passwordWeak: 'Mot de passe trop courant ou trop facile à deviner : choisissez-en un autre.',

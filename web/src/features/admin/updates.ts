@@ -13,11 +13,16 @@ import type { FeatureChange, ServerFeature } from './serverFeatures'
  * on its own while something moves.
  */
 
+/** The server page's updates panel, where an installation is followed. */
+export const UPDATES_ANCHOR_ROUTE = '/admin/serveur#mises-a-jour' // i18n-ignore: route
+
 /* Shape of UpdateStatus (api/openapi.yaml). */
 export type UpdateStatus = {
   current_version: string
   /** False for a Docker image or a manual launch: something else replaces the files. */
   managed: boolean
+  /** Installed by hand: it looks and announces, its administrator installs (PROTOFLIX_SELF_UPDATE=check). */
+  manual_install?: boolean
   enabled: boolean
   policy: 'notify' | 'auto' | ''
   state: 'idle' | 'available' | 'downloading' | 'waiting_for_playback' | 'applying'

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -86,7 +87,9 @@ func Verify(ctx context.Context, path string) error {
 // Restore replaces the database at dbPath with the verified backup file.
 // The caller must hold the InstanceLock (server stopped). The previous
 // database and its -wal/-shm files are kept next to it, renamed with a
-// ".before-restore-<timestamp>" suffix; nothing is deleted.
+// ".before-restore-<timestamp>" suffix. Once the restore is verified, only the
+// copies of the last KeepRestoreCopies restores stay: each one is a whole
+// database, with the data of accounts deleted since (audit V1, 7.1).
 func Restore(ctx context.Context, backup, dbPath string) (kept []string, err error) {
 	if err := Verify(ctx, backup); err != nil {
 		return nil, fmt.Errorf("restore: backup is not usable: %w", err)
@@ -109,7 +112,58 @@ func Restore(ctx context.Context, backup, dbPath string) (kept []string, err err
 	if err := os.Rename(tmp, dbPath); err != nil {
 		return kept, fmt.Errorf("restore: %w", err)
 	}
-	return kept, Verify(ctx, dbPath)
+	if err := Verify(ctx, dbPath); err != nil {
+		return kept, err
+	}
+	pruneRestoreCopies(dbPath, KeepRestoreCopies)
+	return kept, nil
+}
+
+// KeepRestoreCopies is how many restores keep the database they replaced.
+const KeepRestoreCopies = 3
+
+// pruneRestoreCopies removes the ".before-restore-<timestamp>" files of dbPath
+// (base, -wal and -shm) left by all but the newest keep restores.
+func pruneRestoreCopies(dbPath string, keep int) []string {
+	dir, base := filepath.Split(dbPath)
+	if dir == "" {
+		dir = "."
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	groups := map[string][]string{} // timestamp -> files
+	for _, e := range entries {
+		n := e.Name()
+		if !e.Type().IsRegular() || !strings.HasPrefix(n, base) {
+			continue
+		}
+		i := strings.Index(n, ".before-restore-")
+		if i < 0 {
+			continue
+		}
+		if ext := n[len(base):i]; ext != "" && ext != "-wal" && ext != "-shm" {
+			continue
+		}
+		stamp := n[i+len(".before-restore-"):]
+		groups[stamp] = append(groups[stamp], filepath.Join(dir, n))
+	}
+	stamps := make([]string, 0, len(groups))
+	for s := range groups {
+		stamps = append(stamps, s)
+	}
+	sort.Strings(stamps) // UTC timestamps sort in time order
+	var removed []string
+	for len(stamps) > keep {
+		for _, f := range groups[stamps[0]] {
+			if os.Remove(f) == nil {
+				removed = append(removed, f)
+			}
+		}
+		stamps = stamps[1:]
+	}
+	return removed
 }
 
 func copyFile(src, dest string) (err error) {

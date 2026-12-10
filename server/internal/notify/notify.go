@@ -26,11 +26,12 @@ import (
 
 // Kinds, and the parameters each one carries.
 const (
-	GuardianAlert   = "guardian.alert"   // administrators: kind, severity (warning, critical)
-	JobFailed       = "job.failed"       // administrators: label
-	UpdateAvailable = "update.available" // administrators: version
-	DownloadDone    = "download.done"    // the download's owner: name
-	DownloadFailed  = "download.failed"  // the download's owner: name, code
+	GuardianAlert   = "guardian.alert"       // administrators: kind, severity (warning, critical)
+	JobFailed       = "job.failed"           // administrators: label
+	UpdateAvailable = "update.available"     // administrators: version
+	DownloadDone    = "download.done"        // the download's owner: name
+	DownloadFailed  = "download.failed"      // the download's owner: name, code
+	LinkDead        = "federation.link_dead" // the link's account: name (the other server), since (RFC 3339)
 )
 
 // Keep is how long a notification stays readable: an app that was off for a

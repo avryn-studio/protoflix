@@ -239,6 +239,14 @@ func (a *Applier) Agent(ctx context.Context, logf func(format string, args ...an
 		return err
 	}
 	a.takeOver(ctx, logf)
+	// An image pulled by hand may run the server as another account than the
+	// one that wrote its folder (audit V1, 10.2).
+	uid, gid := a.serverAccountNow(ctx)
+	if n, err := a.giveFolders(uid, gid); err != nil {
+		logf("update-agent: the server's folder could not be given to its account %d:%d: %v", uid, gid, err)
+	} else if n > 0 {
+		logf("update-agent: the server's folder is given to its account %d:%d (%d entries)", uid, gid, n)
+	}
 	// The reason the socket is not used is logged when it changes, not every
 	// time it is tried again.
 	lastWhy := ""

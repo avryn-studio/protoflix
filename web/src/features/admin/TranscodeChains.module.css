@@ -222,3 +222,12 @@
   font-size: var(--fs-sm);
   font-weight: 550;
 }
+
+/* ---------- What devices do not show (ADR 0065) ---------- */
+.refusals {
+  display: grid;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
+  padding: 0;
+  list-style: none;
+}

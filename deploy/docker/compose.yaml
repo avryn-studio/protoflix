@@ -43,6 +43,11 @@ services:
     init: true
     security_opt: ["no-new-privileges:true"]
     pids_limit: 4096
+    # The image's system is read-only (audit V1, 10.2): the server writes only its
+    # volume, and probes and scratch files in /tmp. The updater keeps these when it
+    # makes the container again.
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
     env_file:
       - path: .env
         required: false

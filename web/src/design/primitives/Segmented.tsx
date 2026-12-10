@@ -13,6 +13,8 @@ export type SegmentOption<T extends string> = {
   swatch?: string
   /** An icon before the label. */
   icon?: ReactNode
+  /** The label's language when it is not the page's: a language's own name (« Français »), read with its accent. */
+  lang?: string
 }
 
 /**
@@ -53,6 +55,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
             type="button"
             role="radio"
             aria-checked={on}
+            lang={o.lang}
             tabIndex={on ? 0 : -1}
             className={styles.option}
             onClick={() => onChange(o.id)}

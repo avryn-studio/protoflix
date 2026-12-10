@@ -89,6 +89,10 @@ type ChainState struct {
 	// MaxPlaces: the most conversions the bench measured it holding, the
 	// bound of its MaxEncodes (ChainBench.MaxPlaces); 0: not measured.
 	MaxPlaces int
+	// Sharing, SharingViewers: the bench's verdict on giving places back
+	// ahead here (ChainBench.Sharing).
+	Sharing        string
+	SharingViewers int
 }
 
 // ChainDetector is an engine that finds every chain, not only the first.
@@ -173,6 +177,9 @@ var exclusiveProbes = []struct {
 	{"decode_h264", Source{Codec: "h264", Profile: "High", PixFmt: "yuv420p", BitDepth: 8, Width: 1920, Height: 1080}},
 	{"decode_hevc", Source{Codec: "hevc", Profile: "Main", PixFmt: "yuv420p", BitDepth: 8, Width: 3840, Height: 2160}},
 	{"decode_hevc10", Source{Codec: "hevc", Profile: "Main 10", PixFmt: "yuv420p10le", BitDepth: 10, Width: 3840, Height: 2160}},
+	// HEVC Main 12 and Main 4:2:2 10: ffprobe says "Rext" for both.
+	{"decode_hevc12", Source{Codec: "hevc", Profile: "Rext", PixFmt: "yuv420p12le", BitDepth: 12, Width: 3840, Height: 2160}},
+	{"decode_hevc422", Source{Codec: "hevc", Profile: "Rext", PixFmt: "yuv422p10le", BitDepth: 10, Width: 3840, Height: 2160}},
 	{"decode_av1", Source{Codec: "av1", Profile: "Main", PixFmt: "yuv420p10le", BitDepth: 10, Width: 3840, Height: 2160}},
 	{"decode_vp9", Source{Codec: "vp9", Profile: "Profile 0", PixFmt: "yuv420p", BitDepth: 8, Width: 3840, Height: 2160}},
 	{"decode_vp9_10", Source{Codec: "vp9", Profile: "Profile 2", PixFmt: "yuv420p10le", BitDepth: 10, Width: 3840, Height: 2160}},
@@ -196,6 +203,9 @@ func Abilities(hw Hardware) []string {
 	}
 	if hw.CardToneDoVi {
 		out = append(out, "card_tones_dovi")
+	}
+	if hw.ToneFilterP010 {
+		out = append(out, "card_tones_10bit")
 	}
 	if hw.EncodesHEVC {
 		out = append(out, "encode_hevc")

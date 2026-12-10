@@ -111,9 +111,9 @@ function play(page: Page, first: Partial<Status>) {
 test('une nouvelle version s’installe en un clic, et la page revient dans la nouvelle', async ({ page }) => {
   const server = play(page, { state: 'available', latest: release })
 
-  // Said where the admin looks first.
+  // Said where the admin looks first: the overview, and the window that asks (UpdatePrompt, 65155070).
   await page.goto('/admin')
-  await expect(page.getByText('ProtoFlix 1.3.0 est disponible')).toBeVisible()
+  await expect(page.getByText('ProtoFlix 1.3.0 est disponible').first()).toBeVisible()
 
   await page.goto('/admin/serveur')
   await expect(page.getByRole('link', { name: '1.3.0 disponible' })).toBeVisible()
@@ -203,12 +203,12 @@ test('une version qui ne démarre pas est retirée, et la page le dit', async ({
   await expect(panel.getByRole('button', { name: 'Réessayer' })).toBeVisible()
 })
 
-test('éteintes, elles disent ce qu’elles contacteront, s’allument en un clic et se règlent sur place', async ({ page }) => {
+test('coupées, elles disent ce qu’elles contacteront, se rallument en un clic et se règlent sur place', async ({ page }) => {
   const s = play(page, { enabled: false, last_check: null })
   await page.goto('/admin/serveur')
-  await expect(page.getByRole('heading', { name: 'Mises à jour désactivées' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Recherche des mises à jour coupée' })).toBeVisible()
   await expect(page.getByText('Contacte updates.klarvi.fr')).toBeVisible()
-  await page.getByRole('button', { name: 'Activer les mises à jour' }).click()
+  await page.getByRole('button', { name: 'Chercher les mises à jour' }).click()
   await expect(page.getByRole('heading', { name: 'ProtoFlix est à jour' })).toBeVisible()
   expect(s.patched).toEqual([{ enabled: true }])
 
@@ -220,6 +220,6 @@ test('éteintes, elles disent ce qu’elles contacteront, s’allument en un cli
   await expect(settings.getByText('Enregistré')).toBeVisible()
   expect(s.patched).toContainEqual({ settings: { policy: 'auto' } })
 
-  await settings.getByRole('button', { name: 'Désactiver les mises à jour' }).click()
-  await expect(page.getByRole('heading', { name: 'Mises à jour désactivées' })).toBeVisible()
+  await settings.getByRole('button', { name: 'Ne plus chercher' }).click()
+  await expect(page.getByRole('heading', { name: 'Recherche des mises à jour coupée' })).toBeVisible()
 })

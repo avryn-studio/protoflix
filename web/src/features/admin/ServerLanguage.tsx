@@ -31,7 +31,7 @@ export function ServerLanguage() {
         <h2 id="server-language">{tl.title}</h2>
         <p>{tl.hint}</p>
       </header>
-      <Segmented label={tl.label} value={value} onChange={choose} options={LOCALES.map((id) => ({ id, label: localeNames[id] }))} />
+      <Segmented label={tl.label} value={value} onChange={choose} options={LOCALES.map((id) => ({ id, label: localeNames[id], lang: id }))} />
       {error && (
         <p className={styles.wait} role="alert">
           {error}

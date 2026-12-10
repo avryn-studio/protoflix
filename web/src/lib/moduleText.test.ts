@@ -24,6 +24,9 @@ describe('notices of a module', () => {
     expect(text).toContain('responsable')
     expect(noticeText({ code: 'no_confinement', detail: 'seccomp missing' })).toContain('seccomp missing')
   })
+  it('say when modules have no cgroup of their own (audit V1, 5.2)', () => {
+    expect(noticeText({ code: 'no_limits', detail: 'the server is in the root cgroup' })).toContain('priorité basse')
+  })
   it('show an unknown code rather than hide what may be a risk', () => {
     expect(noticeText({ code: 'something_new', detail: 'why' })).toContain('something_new')
   })

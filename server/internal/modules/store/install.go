@@ -194,8 +194,13 @@ func uses(d external.Definition) []Use {
 // not.
 func addedCapabilities(cur, next external.Definition) []string {
 	out := []string{}
+	curHosts := make([]string, len(cur.Capabilities.NetworkHosts))
+	for i, u := range cur.Capabilities.NetworkHosts {
+		curHosts[i] = u.Host
+	}
+	// Direct sockets reached every host: named hosts, or a suffix, are less.
 	for _, u := range next.Capabilities.NetworkHosts {
-		if !slices.ContainsFunc(cur.Capabilities.NetworkHosts, func(o modules.Use) bool { return o.Host == u.Host }) {
+		if cur.Capabilities.NetworkRaw == nil && !external.Covers(curHosts, u.Host) {
 			out = append(out, u.Host)
 		}
 	}
@@ -284,7 +289,30 @@ func (s *Store) Check(ctx context.Context) (Overview, error) {
 	s.mu.Lock()
 	s.checked = s.o.Now().UTC()
 	s.mu.Unlock()
-	return s.Overview(), nil
+	o := s.Overview()
+	s.logCheck(ctx, o)
+	return o, nil
+}
+
+// logCheck says each search in one line: where it looked, and the newer versions
+// of installed modules it found, or that there is nothing new. A source that
+// failed has already said why.
+func (s *Store) logCheck(ctx context.Context, o Overview) {
+	ids := make([]string, 0, len(o.Sources))
+	for _, src := range o.Sources {
+		ids = append(ids, src.URL)
+	}
+	var found []string
+	for _, x := range o.Offers {
+		if x.Update {
+			found = append(found, x.ID+" "+x.InstalledVersion+" → "+x.Version)
+		}
+	}
+	if len(found) == 0 {
+		s.o.Log.InfoContext(ctx, "modules: checked, nothing new", slog.Any("sources", ids))
+		return
+	}
+	s.o.Log.InfoContext(ctx, "modules: checked, updates found", slog.Any("sources", ids), slog.Any("updates", found))
 }
 
 // enforceRevocations stops what a revoked key signed, at once: a hostile module

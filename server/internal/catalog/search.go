@@ -52,7 +52,15 @@ func (s *Service) Search(ctx context.Context, p identity.Principal, text, cursor
 	}
 	page := Page{Items: sums}
 	if offset == 0 {
-		if page.People, err = s.searchPeople(ctx, Query{Libraries: libs, AgeLimit: AgeLimitValue(string(p.Policy.AgeLimit))}, text); err != nil {
+		scope := Query{Libraries: libs, AgeLimit: AgeLimitValue(string(p.Policy.AgeLimit))}
+		if page.People, err = s.searchPeople(ctx, scope, text); err != nil {
+			return Page{}, err
+		}
+		if page.Sagas, err = s.searchSagas(ctx, scope, text); err != nil {
+			return Page{}, err
+		}
+		scope.Hidden = s.hiddenTwins(ctx, libs, "")
+		if page.Genres, err = s.searchGenres(ctx, scope, text); err != nil {
 			return Page{}, err
 		}
 	}

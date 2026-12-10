@@ -9,7 +9,8 @@ import { Skeleton } from '../../design/primitives/Skeleton'
 import { Switch } from '../../design/primitives/Switch'
 import { useCatalog } from '../../lib/catalog'
 import type { Catalog, Module, ModuleCategory } from '../../lib/catalog'
-import { useModuleStore } from '../../lib/moduleStore'
+import { updateFor, useModuleStore } from '../../lib/moduleStore'
+import type { ModuleOffer } from '../../lib/moduleStore'
 import { t } from '../../i18n'
 import { CatalogView, Search, SourcesView } from './ModuleCatalog'
 import { Mark, ModuleDetail } from './ModuleDetail'
@@ -53,7 +54,7 @@ const matches = (m: Module, q: string) => !q || [m.name, m.description, category
  * a hand, its state in words under the name. On or off is the switch's
  * alone, in the neutral colour: the module's colour stays in its mark.
  */
-function Row({ m, catalog, selected, onSelect, flow }: { m: Module; catalog: Catalog; selected: boolean; onSelect: () => void; flow: Open }) {
+function Row({ m, catalog, selected, onSelect, flow, update }: { m: Module; catalog: Catalog; selected: boolean; onSelect: () => void; flow: Open; update?: ModuleOffer }) {
   const sw = useToggle(m, catalog, flow)
   const tm = t.server.modules
   const { hue } = lookOf(m)
@@ -68,6 +69,12 @@ function Row({ m, catalog, selected, onSelect, flow }: { m: Module; catalog: Cat
             {m.name}
             {m.installation && !m.installation.official && <span className={parts.badge} data-tone="danger">{tm.thirdParty}</span>}
             {m.support === 'experimental' && <span className={parts.badge}>{tm.experimental}</span>}
+            {/* A newer version, said where the module is: its page installs it. */}
+            {update && (
+              <span className={parts.badge} data-tone="info">
+                {tm.store.updateBadge(update.version)}
+              </span>
+            )}
           </span>
           <span className={styles.rowDesc} id={desc}>
             {m.description}
@@ -215,7 +222,7 @@ function InstalledView({ catalog, chosen, select, flow, store, filter, setFilter
             </h2>
             <ul className={styles.rows}>
               {g.list.map((m) => (
-                <Row key={m.id} m={m} catalog={catalog} selected={m.id === open?.id} onSelect={() => select(m.id)} flow={flow} />
+                <Row key={m.id} m={m} catalog={catalog} selected={m.id === open?.id} onSelect={() => select(m.id)} flow={flow} update={updateFor(store.overview, m.id)} />
               ))}
             </ul>
           </section>
@@ -252,7 +259,8 @@ export function ModulesPage() {
 
 function Modules() {
   const catalog = useCatalog()
-  const store = useModuleStore()
+  // Opening the modules is looking at them: the repositories are read again when what is known is old.
+  const store = useModuleStore({ autoCheck: true })
   const [params, setParams] = useSearchParams()
   const view: View = params.get('vue') === 'catalogue' ? 'catalogue' : params.get('vue') === 'depots' ? 'depots' : 'installes'
   const chosen = params.get('module')

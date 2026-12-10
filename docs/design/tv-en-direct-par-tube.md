@@ -10,7 +10,16 @@
 - **Adresses** : chaque requête suit la règle de la liste, liste maîtresse, segments et clés compris (adresses publiques seulement, sauf si l'administrateur a autorisé le réseau local, ou pour un module, jamais les ports du serveur ni l'adresse de métadonnées du cloud). Avant, seule l'adresse de la chaîne était vérifiée, et FFmpeg suivait ensuite ce qu'elle désignait.
 - **Agent utilisateur** : celui de FFmpeg (`Lavf/…`), pour les serveurs IPTV qui filtrent les lecteurs.
 
-**Pas pris en charge** (la chaîne échoue, ou se lit sans) : SAMPLE-AES et les DRM, les pistes audio ou de sous-titres séparées (`EXT-X-MEDIA` avec URI : FFmpeg pouvait y prendre le son), les parties basse latence (`EXT-X-PART` : on prend les segments entiers). Si la section d'initialisation d'un flux fMP4 change de codec en cours de route, le démultiplexeur MP4 de FFmpeg garde la première.
+**HLS avancée (V2, 2026-12-10).**
+- **`EXT-X-MEDIA`** : le tube ne porte qu'un flux. Le son d'une piste à part (une rendition avec URI) ne peut donc pas y passer. On prend la première variante avec image **dont le son est dans ses propres segments**. Si aucune ne l'a, on prend la première variante avec image, qui se lira muette, comme avant. Pour aller plus loin, il faudrait mêler deux flux TS dans le tube (renuméroter les PID, recaler les PCR) ou donner à FFmpeg une seconde entrée. Cela n'en vaut pas la peine tant qu'aucune chaîne réelle ne le demande.
+- **`EXT-X-PART`** (basse latence) : lue par segments entiers. Les parties et les `EXT-X-PRELOAD-HINT` sont ignorées, et la chaîne se lit avec la latence d'une chaîne HLS ordinaire. Ce cas est couvert par un test.
+- **SAMPLE-AES** : toujours refusé, avec un message clair. Décision : ne pas le faire.
+  - En pratique, il accompagne des systèmes de DRM (FairPlay, clés `skd://`), que ProtoFlix ne contourne pas.
+  - Le SAMPLE-AES avec une simple clé https est rare.
+  - Le déchiffrer demande de réécrire le flux TS : en H.264, les octets d'émulation sont retirés puis remis, ce qui change la longueur des NAL. C'est un remultiplexeur entier, pour presque aucune chaîne.
+  - À rouvrir si un utilisateur montre une chaîne légitime qui en a besoin.
+
+**Pas pris en charge** (la chaîne échoue, ou se lit sans) : SAMPLE-AES et les DRM ; les pistes audio ou de sous-titres séparées quand aucune variante n'a son son dans ses segments. Si la section d'initialisation d'un flux fMP4 change de codec en cours de route, le démultiplexeur MP4 de FFmpeg garde la première.
 
 **Freebox (RTSP).** Inchangé : FFmpeg lit lui-même le multiposte de la box (RTSP puis RTP en UDP, sur des ports qu'il ouvre), donc avec le réseau, toujours lancé ici et non par le service média. L'hôte est celui de la box, vérifié à l'import ; le flux reste sur le réseau local.
 

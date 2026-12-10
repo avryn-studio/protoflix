@@ -19,7 +19,7 @@ import (
 	"protoflix/server/migrations"
 )
 
-func openDB(t *testing.T, name string) *sqlitedb.DB {
+func openDB(t testing.TB, name string) *sqlitedb.DB {
 	t.Helper()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), name+".db")
@@ -40,7 +40,7 @@ func openDB(t *testing.T, name string) *sqlitedb.DB {
 }
 
 // fillLibrary writes films and series as a scan and an analysis would.
-func fillLibrary(t *testing.T, db *sqlitedb.DB, films, series, seasons, episodes int) (lib id.ID) {
+func fillLibrary(t testing.TB, db *sqlitedb.DB, films, series, seasons, episodes int) (lib id.ID) {
 	t.Helper()
 	ctx := context.Background()
 	lib, src := id.New(), id.New()

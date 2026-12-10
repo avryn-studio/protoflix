@@ -1,6 +1,6 @@
 import { ExternalLink, Lock, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { catalogResource } from '../../api/resources/catalog'
+import { browseResource } from '../../api/resources/catalog'
 import { reviewResource } from '../../api/resources/admin'
 import { errorText } from '../../api/errors'
 import { invalidate } from '../../api/store'
@@ -119,7 +119,7 @@ export function EditTitle({ id, kind, onClose }: { id: string; kind: 'movie' | '
     try {
       await api(`/api/v1/admin/items/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch })
       invalidate(titleResource)
-      invalidate(catalogResource)
+      invalidate(browseResource)
       invalidate(reviewResource)
       toast(t.title.edit.saved)
       onClose()

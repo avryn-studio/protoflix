@@ -35,6 +35,34 @@ type Policy struct {
 	Release bool `json:"release"`
 	// ReleaseAhead: how far ahead, within MinReleaseAhead and MaxReleaseAhead.
 	ReleaseAhead time.Duration `json:"release_ahead"`
+	// Budget: the share, in percent, of what each chain holds that this mode
+	// uses (MinBudget to 100; 0: all of it). Where the bench measured each
+	// conversion's cost, of the chain's time; elsewhere, of its places. A
+	// viewer beyond it is refused: what the chain, and the server, consume
+	// follows (ADR 0062). The administrator's count of places is not scaled.
+	Budget int `json:"budget,omitempty"`
+}
+
+// The engine budgets: eco's, and the least one may choose.
+const (
+	EcoBudget = 70
+	MinBudget = 50
+)
+
+// budgetShare: a budget as a share, 1 for 0 (all).
+func budgetShare(percent int) float64 {
+	if percent <= 0 || percent >= 100 {
+		return 1
+	}
+	return float64(max(percent, MinBudget)) / 100
+}
+
+// scaled: n places within a budget's share, one at least where there was one.
+func scaled(n int, share float64) int {
+	if n <= 0 || share >= 1 {
+		return n
+	}
+	return max(int(float64(n)*share+1e-9), 1)
 }
 
 // Estimate is what a policy gives and costs on this machine (ADR 0062 § 3).
@@ -43,6 +71,12 @@ type Estimate struct {
 	// waiting; Viewers1080: "1080p H.264 → 1080p at a lower bitrate".
 	Viewers4K   int `json:"viewers_4k"`
 	Viewers1080 int `json:"viewers_1080"`
+	// Viewers4KTypical, Viewers1080Typical: the same of a typical film
+	// (typical4KRate, typical1080Rate), where Viewers4K and Viewers1080 are
+	// of a heavy one (a 4K remux, heavy4KRate): the range a chain's measured
+	// Cost gives. Equal to them without it.
+	Viewers4KTypical   int `json:"viewers_4k_typical"`
+	Viewers1080Typical int `json:"viewers_1080_typical"`
 	// WattsIdle and WattsBusy: the chains in use, idle and at this mode's
 	// full load.
 	WattsIdle float64 `json:"watts_idle"`
@@ -53,6 +87,10 @@ type Estimate struct {
 	Limits []string `json:"limits,omitempty"`
 	// Measured: from this machine's bench; false, from the kind of card.
 	Measured bool `json:"measured"`
+	// SharingNoGain: the chains, by name, where p gives places back ahead
+	// though the bench measured that it adds no viewer there
+	// (ChainBench.Sharing).
+	SharingNoGain []string `json:"sharing_no_gain,omitempty"`
 	// OverMeasured: the chains, by name, whose MaxEncodes goes beyond the
 	// places the bench measured them holding (ChainBench.MaxPlaces). SetPolicy
 	// brings them back to it.
@@ -101,20 +139,103 @@ type ChainBench struct {
 	// serves when they are given back ahead (parkedShare at most).
 	Speed4K   float64 `json:"speed_4k,omitempty"`
 	Speed1080 float64 `json:"speed_1080,omitempty"`
-	// MaxPlaces: the most conversions the chain held together at 1.2 times
-	// real time or more, of either source, hybrid ones included, never above
-	// a consumer Nvidia card's 8 sessions: the most Placement.MaxEncodes may
+	// MaxPlaces: the most conversions the chain holds together: those it
+	// held of either source, hybrid ones included, or of a typical film by
+	// its Cost, and never fewer than the detection's count; never above a
+	// consumer Nvidia card's 8 sessions. The most Placement.MaxEncodes may
 	// give it. 0 when it converts nothing.
 	MaxPlaces int `json:"max_places"`
+	// Sharing: whether giving places back ahead (Policy.Release) serves
+	// more viewers on this chain: SharingHelps when its count is bound by
+	// something else than its engine's time (sessions, memory) and each
+	// conversion still runs well ahead at that count; SharingNoGain when
+	// the engine's time runs out first (the N100: stopped ahead, a
+	// conversion still needs all its time later). "" when not measured.
+	// SharingViewers: the viewers it adds, at Viewers4K (else Viewers1080).
+	Sharing        string `json:"sharing,omitempty"`
+	SharingViewers int    `json:"sharing_viewers,omitempty"`
+	// HybridMeasured: Hybrid4K was measured, the card full of its own beside
+	// them; the chain then takes no more hybrid ones than that, 0 included.
+	HybridMeasured bool `json:"hybrid_measured,omitempty"`
+	// Most4K, Most1080: what bounds each source's count beside the chain's
+	// time (sessions, memory): the model's counts stay within them.
+	Most4K   int `json:"most_4k,omitempty"`
+	Most1080 int `json:"most_1080,omitempty"`
+	// Cost: what each conversion costs the chain, film by film; nil where
+	// not measured (the processor, a chain without a card decoder's
+	// figures, a bench before 2026-12-10).
+	Cost *CostModel `json:"cost,omitempty"`
 }
 
-// maxPlaces: what ChainBench.MaxPlaces says for a chain of this kind.
-func (cb ChainBench) maxPlaces(kind string) int {
+// ChainBench.Sharing's verdicts.
+const (
+	SharingHelps  = "helps"
+	SharingNoGain = "no_gain"
+)
+
+// sharingOf: the verdict for a chain that held n conversions of a source, at
+// most most, the slowest at speed; costed: its card says what each costs
+// (Hardware.EncodeCost), one engine for all.
+func sharingOf(n, most int, speed float64, costed bool) (string, int) {
+	if n <= 0 {
+		return "", 0
+	}
+	if costed || n < most {
+		return SharingNoGain, 0 // its engine's time ran out before its places
+	}
+	if gain := released(n, speed, false) - n; gain >= 1 {
+		return SharingHelps, gain
+	}
+	return SharingNoGain, 0
+}
+
+// sharingHelps: some chain p uses gains viewers by sharing; known: one at
+// least was measured.
+func sharingHelps(p Policy, chains []ChainState, b *Bench) (helps, known bool) {
+	for _, c := range usedChains(p, chains) {
+		if cb, ok := benchOf(b, c.Hardware.Name); ok && cb.Sharing != "" {
+			known = true
+			helps = helps || cb.Sharing == SharingHelps
+		}
+	}
+	return helps, known
+}
+
+// A heavy 4K remux and a typical film (ADR 0062 § 3, Estimate's range).
+const (
+	heavy4KRate     = 50e6
+	typical4KRate   = 15e6
+	heavy1080Rate   = 20e6
+	typical1080Rate = 8e6
+)
+
+// maxPlaces: what ChainBench.MaxPlaces says for a chain of this kind whose
+// detection counts encodes.
+func (cb ChainBench) maxPlaces(kind string, encodes int) int {
 	n := max(cb.Viewers1080, cb.Viewers4K+cb.Hybrid4K)
+	if n == 0 {
+		return 0
+	}
+	n = max(n, encodes, cb.modelViewers(Bench4K, typical4KRate, keepNoRelease), cb.modelViewers(Bench1080, typical1080Rate, keepNoRelease))
 	if kind == "nvidia" {
 		n = min(n, nvidiaSessions)
 	}
 	return n
+}
+
+// modelViewers: by its Cost, how many conversions of src at rate the chain
+// holds at keep, within what else bounds them (Most4K, Most1080); 0 where
+// the model does not know them.
+func (cb ChainBench) modelViewers(src BenchSource, rate int64, keep float64) int {
+	most := cb.Most4K
+	if src.Codec != Bench4K.Codec {
+		most = cb.Most1080
+	}
+	s, ok := cb.Cost.Share(cb.Cost.spec(src, rate))
+	if !ok || s <= 0 || most <= 0 {
+		return 0
+	}
+	return min(int(1/(s*keep)+costSlack), most)
 }
 
 // MaxPlaces: the places the bench measured a chain holding; 0 when there
@@ -174,10 +295,16 @@ func Preset(mode string, chains []ChainState, b *Bench) Policy {
 			p.Order = []string{c}
 		}
 		p.ReleaseAhead = MinReleaseAhead
+		p.Budget = EcoBudget
 	case ModeMax:
 		p.Mode = ModeMax
 		p.Placement = Placement{AllCards: true, Reserve: true, Processor: true}
 		p.Hybrid = true
+	}
+	if helps, known := sharingHelps(p, chains, b); known && !helps {
+		// Measured: places given back ahead serve nobody more on these
+		// chains, they only delay work (ADR 0062).
+		p.Release = false
 	}
 	return p
 }
@@ -237,6 +364,7 @@ func (m *Manager) Policy() Policy {
 	p.Hybrid = m.hybrid.Load()
 	p.Release = m.release.Load()
 	p.ReleaseAhead = m.ReleaseAhead()
+	p.Budget = int(m.budget.Load())
 	return p
 }
 
@@ -248,6 +376,7 @@ func (m *Manager) SetPolicy(p Policy) {
 	m.mode = p.Mode
 	m.mu.Unlock()
 	m.release.Store(p.Release)
+	m.budget.Store(int32(p.Budget))
 	m.SetReleaseAhead(p.ReleaseAhead)
 	m.hybrid.Store(p.Hybrid)
 	pl := p.Placement
@@ -270,6 +399,10 @@ func (m *Manager) Estimate(p Policy) Estimate {
 func (m *Manager) SetBench(b *Bench) {
 	m.mu.Lock()
 	m.bench = b
+	m.hybridBench.Store(-1)
+	if n, ok := m.benchHybrid(m.hardware.Name); ok {
+		m.hybridBench.Store(int32(n))
+	}
 	if bp, over := Bound(Policy{Placement: m.place}, b); len(over) > 0 {
 		m.place.MaxEncodes = bp.MaxEncodes
 	}
@@ -313,40 +446,73 @@ func estimate(p Policy, chains []ChainState, b *Bench, cpus int) Estimate {
 			} else {
 				cb.Limits = []string{LimitDecoder}
 			}
-			if p.Hybrid && c.Hardware.HybridDecode {
+			if p.Hybrid && c.Hardware.HybridDecode && c.Hardware.EncodeCost == nil {
+				// Not on a card that counts each one's share (the N100): 4K
+				// ones fill its engine's time before its places, and a hybrid
+				// one is let in only while its share still fits (Manager.start),
+				// so none beyond them. Measured, the bench says.
 				cb.Hybrid4K = max(cpus/8, 1)
 				cb.CPUShare = float64(cb.Hybrid4K*4) / float64(max(cpus, 1))
 			}
 		}
-		n4 := cb.Viewers4K
+		n4, n10 := cb.Viewers4K, cb.Viewers1080
+		t4, t10 := n4, n10
+		if measured && cb.Cost != nil {
+			// The chain's own cost, film by film (CostModel): a heavy remux
+			// and a typical film, at the speed admission keeps them.
+			keep := keepNoRelease
+			if p.Release && c.Hardware.EncodeCost == nil {
+				keep = benchKeep
+			}
+			n4 = max(n4, cb.modelViewers(Bench4K, heavy4KRate, keep))
+			n10 = max(n10, cb.modelViewers(Bench1080, heavy1080Rate, keep))
+			t4 = max(n4, cb.modelViewers(Bench4K, typical4KRate, keep))
+			t10 = max(n10, cb.modelViewers(Bench1080, typical1080Rate, keep))
+		}
+		// A card whose places are shared (Hardware.DecodePlaces) puts its
+		// hybrid ones in those places: hybrid adds none beyond them (N100,
+		// 2026-12-10: 8 places, the 9th refused with hybrid on).
+		pooled := c.Hardware.DecodePlaces > 0
 		switch {
-		case !measured && p.Hybrid:
+		case !measured && p.Hybrid && !pooled:
 			n4 += cb.Hybrid4K
+			t4 += cb.Hybrid4K
 			est.CPUShare += cb.CPUShare
-		case measured && p.Hybrid && cb.Hybrid4K > 0:
+		case measured && p.Hybrid && !pooled && cb.Hybrid4K > 0 && (!c.Integrated || hwChains == 1):
+			// With several cards, playback sends no hybrid one to an iGPU.
 			n4 += cb.Hybrid4K
+			t4 += cb.Hybrid4K
 			est.CPUShare += cb.HybridCPUShare
 		case measured:
 			est.CPUShare += cb.CPUShare
 		}
-		n10 := cb.Viewers1080
+		if share := budgetShare(p.Budget); p.MaxEncodes[c.Hardware.Name] <= 0 && share < 1 {
+			// Within the mode's budget of the chain.
+			n4, n10, t4, t10 = scaled(n4, share), scaled(n10, share), scaled(t4, share), scaled(t10, share)
+		}
 		if most := p.MaxEncodes[c.Hardware.Name]; most > 0 {
 			// The administrator's count of places, the bench's at most.
 			if measured && cb.MaxPlaces > 0 && most > cb.MaxPlaces {
 				est.OverMeasured = append(est.OverMeasured, c.Hardware.Name)
 				most = cb.MaxPlaces
 			}
-			n4, n10 = min(n4, most), min(n10, most)
+			n4, n10, t4, t10 = min(n4, most), min(n10, most), min(t4, most), min(t10, most)
 		}
-		if p.Release {
+		if p.Release && measured && cb.Sharing == SharingNoGain {
+			est.SharingNoGain = append(est.SharingNoGain, c.Hardware.Name)
+		} else if p.Release {
 			// Stopped ahead, they hold no place: as many playbacks a place as
 			// times real time the slowest kept, measured, parkedShare at most.
 			shared := c.Hardware.EncodeCost != nil
 			n4 = released(n4, cb.Speed4K, shared)
 			n10 = released(n10, cb.Speed1080, shared)
+			t4 = released(t4, cb.Speed4K, shared)
+			t10 = released(t10, cb.Speed1080, shared)
 		}
 		est.Viewers4K += n4
 		est.Viewers1080 += n10
+		est.Viewers4KTypical += t4
+		est.Viewers1080Typical += t10
 		for _, l := range cb.Limits {
 			limits[l] = true
 		}
@@ -357,6 +523,8 @@ func estimate(p Policy, chains []ChainState, b *Bench, cpus int) Estimate {
 		if cb, ok := benchOf(b, ChainProcessor); ok {
 			est.Viewers4K += cb.Viewers4K
 			est.Viewers1080 += cb.Viewers1080
+			est.Viewers4KTypical += cb.Viewers4K
+			est.Viewers1080Typical += cb.Viewers1080
 			est.CPUShare += cb.CPUShare
 			if cb.WattsMeasured {
 				est.WattsIdle += cb.WattsIdle
@@ -367,6 +535,7 @@ func estimate(p Policy, chains []ChainState, b *Bench, cpus int) Estimate {
 		} else if nUsed == 0 {
 			est.Measured = false
 			est.Viewers1080 += max(cpus/4, 1)
+			est.Viewers1080Typical += max(cpus/4, 1)
 			est.CPUShare = 1
 			est.WattsBusy += 45
 		}
@@ -379,6 +548,7 @@ func estimate(p Policy, chains []ChainState, b *Bench, cpus int) Estimate {
 	}
 	est.CPUShare = min(est.CPUShare, 1)
 	slices.Sort(est.OverMeasured)
+	slices.Sort(est.SharingNoGain)
 	for l := range limits {
 		est.Limits = append(est.Limits, l)
 	}

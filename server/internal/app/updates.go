@@ -21,7 +21,9 @@ func newUpdates(cfg config.Config, log *slog.Logger) *updates.Service {
 		log.Warn("updates: keys of this build ignored", slog.Any("error", err))
 	}
 	layout := ""
-	if cfg.SelfUpdate && cfg.Container {
+	if cfg.UpdateCheckOnly {
+		layout = updates.LayoutManual
+	} else if cfg.SelfUpdate && cfg.Container {
 		layout = updates.LayoutDocker
 	} else if cfg.SelfUpdate {
 		if exe, err := os.Executable(); err == nil {

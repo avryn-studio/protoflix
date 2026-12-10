@@ -3,6 +3,7 @@ package musicplayer
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -541,5 +542,50 @@ func TestTastesWeighOnTheRadio(t *testing.T) {
 	}
 	if after == 0 {
 		t.Errorf("nothing « Souvent écouté après » in %+v", r.Items)
+	}
+}
+
+// A Mix of YouTube Music plays as it is, then goes on in its own order from
+// its last song (module 1.0.11); the radio only when the Mix gives nothing.
+func TestYouTubeMixGoesOn(t *testing.T) {
+	e := newEnv(t)
+	rockLibrary(e)
+	var asked []ytmusicwire.RadioRequest
+	e.yt.radioOf = func(r ytmusicwire.RadioRequest) ytmusicwire.Radio {
+		asked = append(asked, r)
+		if r.Mix == "" {
+			return ytmusicwire.Radio{Video: r.Video}
+		}
+		return ytmusicwire.Radio{Video: r.Video, Items: []ytmusicwire.Item{
+			{Kind: ytmusicwire.KindTrack, ID: "mmmmmmmmmm2", Title: "Deux", Artist: "Y"}, // already here
+			{Kind: ytmusicwire.KindTrack, ID: "mmmmmmmmmm3", Title: "Trois", Artist: "Z"},
+			{Kind: ytmusicwire.KindTrack, ID: "mmmmmmmmmm4", Title: "Quatre", Artist: "W"},
+		}}
+	}
+	e.yt.pages["VLRDAMVMmmmmmmmmmm1"] = ytmusicwire.Page{Item: ytmusicwire.Item{Title: "Mix : Un"}, Tracks: []ytmusicwire.Item{
+		{Kind: ytmusicwire.KindTrack, ID: "mmmmmmmmmm1", Title: "Un", Artist: "X"},
+		{Kind: ytmusicwire.KindTrack, ID: "mmmmmmmmmm2", Title: "Deux", Artist: "Y"},
+	}}
+	v := e.start(e.admin, KindPlaylist, "VLRDAMVMmmmmmmmmmm1")
+	if !v.Context.Mix || !v.Context.Radio {
+		t.Fatalf("a Mix: %+v", v.Context)
+	}
+	if len(asked) == 0 || asked[0].Mix != "RDAMVMmmmmmmmmmm1" || asked[0].Video != "mmmmmmmmmm2" {
+		t.Fatalf("the Mix goes on from its last song: %+v", asked)
+	}
+	var titles []string
+	for _, it := range v.Upcoming {
+		titles = append(titles, it.Title)
+		if it.Part == PartAuto && (it.Reason == nil || it.Reason.Text != "Suite de « Mix : Un »") {
+			t.Errorf("reason: %+v", it.Reason)
+		}
+	}
+	if got := strings.Join(titles, ","); got != "Deux,Trois,Quatre" {
+		t.Errorf("in the Mix's order, nothing twice: %s", got)
+	}
+	// An editorial list (RDCLAK…) is a plain playlist.
+	e.yt.pages["VLRDCLAKxyz"] = e.yt.pages["VLRDAMVMmmmmmmmmmm1"]
+	if v := e.start(e.admin, KindPlaylist, "VLRDCLAKxyz"); v.Context.Mix {
+		t.Errorf("RDCLAK is not a Mix: %+v", v.Context)
 	}
 }

@@ -215,7 +215,7 @@ function Checksums({ ov }: { ov: GuardianOverview }) {
       </header>
       <div className={styles.card}>
         <div className={styles.progress}>
-          <Meter value={share} tone={c.mismatch + c.unreadable > 0 ? 'danger' : 'success'} />
+          <Meter value={share} tone={c.mismatch + c.unreadable > 0 ? 'danger' : 'success'} label={tg.sums} />
           <span className={styles.passState} data-state={pass.paused ? 'paused' : pass.running ? 'running' : 'idle'}>
             {pass.paused ? <Pause size={14} aria-hidden="true" /> : pass.running ? <Play size={14} aria-hidden="true" /> : null}
             {pass.paused ? tg.paused : pass.running ? `${tg.running} · ${formatBytes(pass.read_bytes)}` : tg.idle}
@@ -310,7 +310,7 @@ function Disk({ d, order }: { d: GuardianDisk; order: number }) {
           </code>
           {v.free_bytes != null && v.total_bytes ? (
             <>
-              <Meter value={1 - v.free_bytes / v.total_bytes} />
+              <Meter value={1 - v.free_bytes / v.total_bytes} label={v.mount_point} />
               <span className={low ? styles.lowText : styles.muted}>{tg.freeOf(formatBytes(v.free_bytes), formatBytes(v.total_bytes))}</span>
             </>
           ) : null}

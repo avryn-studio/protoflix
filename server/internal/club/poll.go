@@ -154,6 +154,7 @@ func (p *Poller) protoflix(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	p.S.manifestDue(ctx, m.Expires)
 	var seq uint64
 	var old string
 	_ = p.S.db.Reader().QueryRowContext(ctx, `SELECT version FROM catalog WHERE module = ?`, ProtoFlix).Scan(&old)
@@ -214,4 +215,45 @@ func (s *Service) Released(ctx context.Context, list []Release) error {
 		}
 	}
 	return nil
+}
+
+// manifestWarn: how long before its expiry the team hears that the release
+// manifest was not signed again (audit V1, 8.1). Servers stop believing a newer
+// version from it once it expired.
+const manifestWarn = 7 * 24 * time.Hour
+
+// manifestDue mails the owners, at most once a day, when the release manifest
+// expires within manifestWarn.
+func (s *Service) manifestDue(ctx context.Context, expires time.Time) {
+	now := s.o.Now()
+	if !expires.IsZero() && expires.Sub(now) > manifestWarn {
+		return
+	}
+	s.mu.Lock()
+	if now.Sub(s.manifestWarned) < 24*time.Hour {
+		s.mu.Unlock()
+		return
+	}
+	s.manifestWarned = now
+	s.mu.Unlock()
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT c.email FROM account_roles a JOIN accounts c ON c.id = a.account_id
+		WHERE a.role_id = ? AND c.suspended = 0`, OwnerRole)
+	if err != nil {
+		s.o.Log.WarnContext(ctx, "club: manifest warning", slog.Any("error", err))
+		return
+	}
+	defer rows.Close()
+	when := "sans date d'expiration"
+	if !expires.IsZero() {
+		when = "valable jusqu'au " + expires.UTC().Format("2006-01-02 15:04") + " UTC"
+	}
+	for rows.Next() {
+		var to string
+		if rows.Scan(&to) == nil {
+			s.Mail(to, "Manifeste des mises à jour à signer de nouveau",
+				"Bonjour,\n\nLe manifeste des mises à jour de ProtoFlix est "+when+". Une fois expiré, les serveurs ne croient plus une version plus récente qu'il annoncerait.\n\n"+
+					"Le PC qui garde la clé de versions le signe de nouveau chaque semaine (tâche planifiée « ProtoFlix renew-manifest ») ; s'il est resté éteint : sh deploy/package/renew-manifest.sh\n"+signature)
+		}
+	}
+	s.o.Log.WarnContext(ctx, "club: the release manifest expires soon", slog.Time("expires", expires))
 }

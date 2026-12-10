@@ -21,6 +21,7 @@ import dev.protoflix.mobile.res.reason_container
 import dev.protoflix.mobile.res.reason_hdr_mapped
 import dev.protoflix.mobile.res.reason_hdr_unavailable
 import dev.protoflix.mobile.res.reason_interlaced
+import dev.protoflix.mobile.res.reason_refused_by_device
 import dev.protoflix.mobile.res.reason_limited
 import dev.protoflix.mobile.res.reason_other
 import dev.protoflix.mobile.res.reason_policy
@@ -67,6 +68,7 @@ fun reasonText(r: PlanReason): StringResource = when (r.code) {
     "video_profile_unsupported" -> Res.string.reason_video_profile
     "video_resolution_exceeds_limit" -> Res.string.reason_video_size
     "video_interlaced" -> Res.string.reason_interlaced
+    "video_refused_by_device" -> Res.string.reason_refused_by_device
     "bitrate_exceeds_limit" -> Res.string.reason_bitrate
     "user_requested_quality" -> Res.string.reason_quality
     "user_policy_limit" -> Res.string.reason_policy

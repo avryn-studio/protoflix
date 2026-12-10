@@ -19,12 +19,12 @@ func TestPreferencesFollowTheAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	no, yes := false, true
-	want := identity.PlaybackPreferences{AudioLanguages: []string{}, SubtitleLanguages: []string{}, SubtitleMode: "forced_only", MaxQualityLocal: "original", VoiceBoost: &no}
+	want := identity.PlaybackPreferences{AudioLanguages: []string{}, SubtitleLanguages: []string{}, SubtitleMode: "forced_only", MaxQualityLocal: "original", VoiceBoost: &no, BurnStyledSubtitles: &yes}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("defaults: %+v", got)
 	}
 
-	mine := identity.PlaybackPreferences{AudioLanguages: []string{"fr", "en"}, SubtitleLanguages: []string{"fr-CA"}, SubtitleMode: "always", MaxQualityLocal: "1080p", VoiceBoost: &yes}
+	mine := identity.PlaybackPreferences{AudioLanguages: []string{"fr", "en"}, SubtitleLanguages: []string{"fr-CA"}, SubtitleMode: "always", MaxQualityLocal: "1080p", VoiceBoost: &yes, BurnStyledSubtitles: &no}
 	if err := e.svc.SetPreferences(e.ctx, bob, mine); err != nil {
 		t.Fatal(err)
 	}
@@ -44,12 +44,12 @@ func TestPreferencesFollowTheAccount(t *testing.T) {
 	}
 
 	// Replacing replaces: what is left out goes back to its default, except
-	// the voice, which a client that does not know it cannot send back.
+	// the voice and the styled subtitles, which a client that does not know it cannot send back.
 	if err := e.svc.SetPreferences(e.ctx, bob, identity.PlaybackPreferences{AudioLanguages: []string{"en"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = e.svc.Preferences(e.ctx, bob)
-	if !reflect.DeepEqual(got, identity.PlaybackPreferences{AudioLanguages: []string{"en"}, SubtitleLanguages: []string{}, SubtitleMode: "forced_only", MaxQualityLocal: "original", VoiceBoost: &yes}) {
+	if !reflect.DeepEqual(got, identity.PlaybackPreferences{AudioLanguages: []string{"en"}, SubtitleLanguages: []string{}, SubtitleMode: "forced_only", MaxQualityLocal: "original", VoiceBoost: &yes, BurnStyledSubtitles: &no}) {
 		t.Fatalf("replaced: %+v", got)
 	}
 	if err := e.svc.SetPreferences(e.ctx, bob, identity.PlaybackPreferences{VoiceBoost: &no}); err != nil {
@@ -57,6 +57,12 @@ func TestPreferencesFollowTheAccount(t *testing.T) {
 	}
 	if got, _ = e.svc.Preferences(e.ctx, bob); got.VoiceBoost == nil || *got.VoiceBoost {
 		t.Fatalf("voice off: %+v", got)
+	}
+	if err := e.svc.SetPreferences(e.ctx, bob, identity.PlaybackPreferences{BurnStyledSubtitles: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = e.svc.Preferences(e.ctx, bob); got.BurnStyledSubtitles == nil || !*got.BurnStyledSubtitles || got.VoiceBoost == nil || *got.VoiceBoost {
+		t.Fatalf("styled burned again: %+v", got)
 	}
 
 	eleven := strings.Split("a1 a2 a3 a4 a5 a6 a7 a8 a9 b1 b2", " ")

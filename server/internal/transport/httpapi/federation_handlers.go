@@ -158,7 +158,9 @@ type linkJSON struct {
 	SyncedAt         *time.Time `json:"synced_at"`
 	SyncError        string     `json:"sync_error"`
 	LastSeenAt       *time.Time `json:"last_seen_at"`
-	CreatedAt        time.Time  `json:"created_at"`
+	// Dead: the other server has been silent both ways for three days (links v2).
+	Dead      bool      `json:"dead"`
+	CreatedAt time.Time `json:"created_at"`
 	// Route: how this server reached the other one last, since it started.
 	Route routeJSON `json:"route"`
 }
@@ -186,7 +188,7 @@ func linkView(l federation.Link, p identity.Principal) linkJSON {
 	return linkJSON{ID: id.Encode(id.Link, l.ID), Mine: l.AccountID == p.AccountID, OwnerID: id.Encode(id.Account, l.AccountID),
 		PeerName: l.PeerName, PeerAccount: l.PeerAccount, PeerFingerprint: federation.Fingerprint(l.PeerKey), Addresses: addrs,
 		Label: l.Label, State: l.State, MaxStreams: l.MaxStreams, MaxMbps: l.MaxMbps, TranscodeAllowed: l.Transcode, SyncedAt: l.SyncedAt,
-		SyncError: l.SyncError, LastSeenAt: l.LastSeen, CreatedAt: l.CreatedAt}
+		SyncError: l.SyncError, LastSeenAt: l.LastSeen, Dead: l.Dead(time.Now()), CreatedAt: l.CreatedAt}
 }
 
 func (a *federationAPI) handleLinks(w http.ResponseWriter, r *http.Request, p identity.Principal) {

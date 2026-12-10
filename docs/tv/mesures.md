@@ -325,6 +325,22 @@ Le relais a ensuite été arrêté et supprimé, et la copie d'essai désinstall
 - **Le vérificateur en Kotlin pur sur la TV** : elle est en Android 14 (API 34) et vérifie avec celui d'Android. Le nôtre, pour les versions antérieures à l'API 33, n'est essayé que sur la JVM.
 - **Le changement de réseau** : depuis 3bbd7913, la preuve vaut pour le réseau où elle a été faite, relu à chaque requête. Pas essayé : pas de câble Ethernet pour la TV (2026-12-01). La version 3bbd7913 démarre normalement sur la TV.
 
+## 0.2.18 face à Jellyfin 0.20.2 (2026-12-10)
+
+Même TV, même méthode que pour la 0.2.9 (plus haut) : chaque série alterne les deux applications, arrêtées (`am force-stop`) avant chaque essai, 3 s d'attente avant et 8 s après. ProtoFlix 0.2.18 publiée (vc 20, installée par le propriétaire à 14:41 par sa fenêtre de mise à jour), Jellyfin pour Android TV 0.20.2 (vc 200299, Play Store, mise à jour le matin même). Les deux compilées juste avant par `cmd package compile -m speed-profile -f`. Octets relevés par `ls -l` dans le dossier de chaque paquet ; Mo = 10⁶ octets.
+
+| Mesure | ProtoFlix 0.2.18 | Jellyfin 0.20.2 |
+| --- | --- | --- |
+| Paquet installé, hors compilation du système | **10,9 Mo** : APK 6 814 084 + bibliothèques extraites 4 049 656 octets | **15,7 Mo** : 11 193 428 + parties armeabi-v7a 4 407 835, fr 73 938, xhdpi 65 257 octets |
+| Démarrage à froid, `am start -W`, 5 essais après un premier écarté | 338 à 429 ms, **médiane 354** (338, 344, 354, 357, 429 ; écarté : 383) | 399 à 554 ms, **médiane 405** (399, 403, 405, 475, 554 ; écarté : 626) |
+| Mémoire (PSS, `dumpsys meminfo`) 15 s après l'ouverture, 3 essais | 58 245 à 58 732 Ko, médiane 58 556 | 54 776 à 70 352 Ko, médiane 55 287 |
+
+**Lecture** :
+- Le démarrage reste devant : 354 contre 405 ms de médiane (373 contre 433 ms pour la 0.2.9 face à la 0.20.1). Mêmes réserves : `am start -W` s'arrête à la première image, et les deux applications n'ouvrent pas le même écran.
+- La taille reste celle de la 0.2.12 allégée (APK 6,8 Mo à télécharger). L'ancienne ligne « 10,5 Mo » de Comparer comptait en Mio ; en Mo, c'est 10,9.
+- La mémoire est du même ordre ; ProtoFlix varie moins d'un essai à l'autre.
+- Une série arrêtée plus tôt, la même après-midi, sur la 0.2.17 (compilée en `speed`, Jellyfin en `speed-profile`) : ProtoFlix 419 à 543 ms, médiane 423 sur 5 essais ; Jellyfin 421 à 583 ms, médiane 473 sur 4 essais (la série a été arrêtée par la mise à jour). Les deux plus lents qu'une heure plus tard : la TV varie d'une heure à l'autre (voir la note sur sa vitesse), d'où des séries toujours en alternance.
+
 ## Refaire les mesures
 
 ```bash

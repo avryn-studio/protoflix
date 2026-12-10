@@ -25,11 +25,14 @@ import kotlinx.coroutines.delay
 
 sealed interface Screen {
     data object Home : Screen
-    data class Browse(val kind: String) : Screen
+    /** [genre]: opened on one genre, from the search; the rail's tab has none. */
+    data class Browse(val kind: String, val genre: String? = null) : Screen
     data object Search : Screen
     data object MyList : Screen
     data object Live : Screen
     data object Settings : Screen
+    /** Réglages › Lecture: a room of synced playback, joined by its code (ADR 0064). */
+    data object JoinTogether : Screen
     data class Title(val id: String) : Screen
     /** [atMs]: where to start, sent by the phone (ADR 0044); else the account's resume point, or 0 with [fromStart]. */
     /** [chained]: the next episode in a row, which opens straight in, without the curtain (as on the web). */
@@ -38,6 +41,7 @@ sealed interface Screen {
     /** A file of the server's as it is: a kept trailer, a box recording. */
     data class Clip(val url: String, val title: String? = null, val growing: Boolean = false) : Screen
     data class Person(val id: String, val name: String) : Screen
+    data class Saga(val id: String, val name: String) : Screen
     data object MyLibrary : Screen
     /** A module's page (ADR 0030): from the rail without parameters, or opened by another of its pages. */
     data class Surface(val module: String, val name: String, val label: String, val params: Map<String, String> = emptyMap(), val itemId: String? = null) : Screen
@@ -55,7 +59,7 @@ sealed interface Screen {
     data object YouTubeLink : Screen
     data class Photo(val index: Int) : Screen
 
-    val isTab get() = this is Home || this is Browse || this is Search || this is MyList || this is MyLibrary || (this is Surface && params.isEmpty() && itemId == null) || this is Music || this is Live || this is Settings
+    val isTab get() = this is Home || (this is Browse && genre == null) || this is Search || this is MyList || this is MyLibrary || (this is Surface && params.isEmpty() && itemId == null) || this is Music || this is Live || this is Settings
 }
 
 /** A place in the stack: it keeps its focus and its scroll while covered by the next one. */

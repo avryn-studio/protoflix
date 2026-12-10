@@ -504,8 +504,26 @@ func TestHistory(t *testing.T) {
 		t.Fatalf("removed twice: %v", err)
 	}
 
+	// What each account listened to through the music player (ADR 0057).
+	plays := func(p identity.Principal) int {
+		t.Helper()
+		var n int
+		if err := e.db.Reader().QueryRowContext(e.ctx, `SELECT count(*) FROM music_plays WHERE account_id = ?`, p.AccountID.Bytes()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, p := range []identity.Principal{alice, bob} {
+		if _, err := e.db.Writer().ExecContext(e.ctx, `INSERT INTO music_plays (account_id, song, artist, played_ms, at) VALUES (?, 'trk', 'Nekfeu', 200000, 1)`, p.AccountID.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	if err := e.svc.ClearHistory(e.ctx, alice); err != nil {
 		t.Fatal(err)
+	}
+	if plays(alice) != 0 || plays(bob) != 1 {
+		t.Fatalf("clearing alice's history: her music plays go, bob's stay (%d, %d)", plays(alice), plays(bob))
 	}
 	if p, _ := e.svc.History(e.ctx, alice, "", 0); len(p.Items) != 0 {
 		t.Fatalf("after clearing: %+v", p)

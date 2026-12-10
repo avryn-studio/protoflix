@@ -2,6 +2,7 @@ package dev.protoflix.mobile.screens
 
 import dev.protoflix.mobile.ui.shownTitle
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.drawBehind
 import dev.protoflix.mobile.res.player_credits
@@ -86,7 +87,9 @@ import dev.protoflix.mobile.res.player_back_10
 import dev.protoflix.mobile.res.player_ended
 import dev.protoflix.mobile.res.player_failed
 import dev.protoflix.mobile.res.player_server_slow
+import dev.protoflix.mobile.res.player_lowered
 import dev.protoflix.mobile.res.player_failed_detail
+import dev.protoflix.mobile.res.player_server_full
 import dev.protoflix.mobile.res.player_forced
 import dev.protoflix.mobile.res.retry
 import dev.protoflix.mobile.res.player_forward_10
@@ -148,11 +151,14 @@ import dev.protoflix.mobile.ui.Type
 import dev.protoflix.mobile.ui.VideoSurface
 import dev.protoflix.mobile.ui.errorText
 import kotlinx.coroutines.delay
+import dev.protoflix.core.together.togetherPlayer
+import dev.protoflix.mobile.res.together_title
 import org.jetbrains.compose.resources.stringResource
 
 private sealed interface Sheet {
     data object Tracks : Sheet
     data object Plan : Sheet
+    data object Together : Sheet
 
     /** A module's lines about the moment played (ADR 0030, placement player), read when the panel opens. */
     data class Module(val ref: SurfaceRef, val positionMs: Long) : Sheet
@@ -186,6 +192,16 @@ fun PlayerScreen(route: Route.Player) {
     val behind by playback.serverBehind.collectAsState()
     // The server does not keep up: forecast before the start, or said while the player waited. A wait says why.
     val serverSlow = session.let { s -> s != null && (behind == s.id || s.reasons.any { it.code == "server_too_slow" }) }
+    // « Jamais de pause » lowered the picture: said once per new height, for a few seconds, as on the web.
+    val lowered by playback.lowered.collectAsState()
+    var loweredNote by remember(route) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(lowered) {
+        val l = lowered ?: return@LaunchedEffect
+        if (l.sessionId != session?.id) return@LaunchedEffect
+        loweredNote = l.height
+        delay(LOWERED_NOTE_MS)
+        loweredNote = null
+    }
     var inPip by remember { mutableStateOf(false) }
     // The curtain lifts on the picture: the controls wait for a touch, the picture comes alone.
     var controls by remember { mutableStateOf(false) }
@@ -194,6 +210,25 @@ fun PlayerScreen(route: Route.Player) {
     val overlays = remember(route) { SurfaceOverlayHost(scope) }
     val detail by playback.detail.collectAsState()
     val series by playback.series.collectAsState()
+
+    // Synced playback (ADR 0064): the player follows the room this app is in, and its own moves go there.
+    val together = togetherOn()
+    val notice = remember { dev.protoflix.mobile.ui.Notice() }
+    val follower = remember(playback) {
+        dev.protoflix.core.together.TogetherFollower(
+            dev.protoflix.core.together.TogetherCalls(api), api,
+            playback.togetherPlayer {
+                val d = playback.detail.value ?: return@togetherPlayer null
+                dev.protoflix.core.together.TogetherMedia(d.id, route.parentId ?: d.id, name = d.title)
+            },
+            notify = { n -> scope.launch { notice.show(togetherNoticeText(n)) } },
+            goTo = { m, _ ->
+                goingNext.value = true
+                nav.replace(Route.Player(m.item_id, m.title_id.takeIf { it != m.item_id }, fromStart = false))
+            },
+        )
+    }
+    LaunchedEffect(follower) { follower.run(this) }
 
     // The next episode a few seconds after its closing credits begin (the server's marker), or at its end when they
     // are not known, as on the web; unless the viewer stays for the credits. In the credits it runs only while
@@ -292,7 +327,7 @@ fun PlayerScreen(route: Route.Player) {
 
         if (!inPip && p !is Playback.Phase.Failed && p !is Playback.Phase.Ended) {
             AnimatedVisibility(controls && lifted, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-                Controls(playback, buffering = !pictured || buffering, onSheet = { sheet = it; touched++ }, onTouch = { touched++ })
+                Controls(playback, together, buffering = !pictured || buffering, onSheet = { sheet = it; touched++ }, onTouch = { touched++ })
             }
             SkipIntro(playback)
         }
@@ -320,17 +355,30 @@ fun PlayerScreen(route: Route.Player) {
         when (val open = sheet) {
             Sheet.Tracks -> SideSheet({ sheet = null }) { TracksSheet(playback) }
             Sheet.Plan -> SideSheet({ sheet = null }) { PlanSheet(playback) }
+            Sheet.Together -> SideSheet({ sheet = null }) { TogetherSheet(follower, (series ?: detail)?.title.orEmpty()) }
             is Sheet.Module -> SideSheet({ sheet = null }) {
                 SurfacePanel(open.ref, remember(open) { SurfaceContext(route.id, open.positionMs) }, overlays)
             }
             null -> Unit
         }
+        val note = loweredNote
+        AnimatedVisibility(
+            !inPip && note != null && p !is Playback.Phase.Failed && p !is Playback.Phase.Ended,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = Tok.Sp4),
+        ) {
+            T(
+                stringResource(Res.string.player_lowered, note ?: 0), Type.Small, Tok.Text,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.66f)).padding(horizontal = Tok.Sp4, vertical = Tok.Sp2),
+            )
+        }
         overlays.Host(Modifier.align(Alignment.BottomCenter))
+        notice.Host(Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
-private fun Controls(playback: Playback, buffering: Boolean, onSheet: (Sheet) -> Unit, onTouch: () -> Unit) {
+private fun Controls(playback: Playback, together: Boolean, buffering: Boolean, onSheet: (Sheet) -> Unit, onTouch: () -> Unit) {
     val nav = LocalNav.current
     val detail by playback.detail.collectAsState()
     val series by playback.series.collectAsState()
@@ -358,6 +406,7 @@ private fun Controls(playback: Playback, buffering: Boolean, onSheet: (Sheet) ->
             LocalSession.current.screens.at(Placement.PLAYER).forEach { s ->
                 IconButton(surfaceIcon(s), s.label, { onSheet(Sheet.Module(s, playback.position.value)) })
             }
+            if (together) IconButton(Icons.Users, stringResource(Res.string.together_title), { onSheet(Sheet.Together) })
             IconButton(Icons.Info, stringResource(Res.string.player_plan), { onSheet(Sheet.Plan) })
             IconButton(Icons.Captions, stringResource(Res.string.player_tracks), { onSheet(Sheet.Tracks) })
             // On to the TV, from here (ADR 0044): the phone's player closes, the picker shows over the page.
@@ -465,7 +514,7 @@ private fun SkipIntro(playback: Playback) {
 @Composable
 private fun Failed(error: Throwable, onRetry: () -> Unit, onBack: () -> Unit) {
     Column(Modifier.widthIn(max = 420.dp).padding(Tok.Sp6), horizontalAlignment = Alignment.CenterHorizontally) {
-        T(stringResource(Res.string.player_failed), Type.Heading, align = TextAlign.Center)
+        T(stringResource(if ((error as? ApiError)?.full == true) Res.string.player_server_full else Res.string.player_failed), Type.Heading, align = TextAlign.Center)
         Spacer(Modifier.height(Tok.Sp2))
         T(if (error is Playback.PlayerFailed) stringResource(Res.string.player_failed_detail) else errorText(error), Type.Body, Tok.TextSecondary, align = TextAlign.Center)
         Spacer(Modifier.height(Tok.Sp5))
@@ -494,6 +543,8 @@ private fun Ended(playback: Playback, route: Route.Player) {
 
 /** How long the countdown to the next episode lasts, as on the web. */
 private const val NEXT_IN_MS = 5_000L
+/** How long « Définition réduite » stays up, as on the web. */
+private const val LOWERED_NOTE_MS = 6_000L
 
 /**
  * The next episode, in a corner over the credits: its picture, its name, and a play button that fills as the

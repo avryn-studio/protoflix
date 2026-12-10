@@ -37,6 +37,9 @@ type Supervisor struct {
 	Program  string
 	Args     []string
 	Policy   Policy
+	// Cgroup is the module's own (ModuleCgroup), "" for none: each process
+	// starts in it, and what is left there goes with it.
+	Cgroup string
 
 	// OnStart receives the channel to each new process. It owns the connection.
 	OnStart func(net.Conn)
@@ -148,7 +151,11 @@ func (s *Supervisor) once(ctx context.Context) (int, string, error) {
 	}
 	defer child.Close()
 
-	args := append(append([]string{}, s.Prefix...), s.Policy.args()...)
+	// The launcher joins it before running the module. Not clone3's cgroup
+	// descriptor: systemd's RestrictNamespaces= makes clone3 fail (ENOSYS).
+	pol := s.Policy
+	pol.Cgroup = s.Cgroup
+	args := append(append([]string{}, s.Prefix...), pol.args()...)
 	args = append(args, "--", s.Program)
 	args = append(args, s.Args...)
 	cmd := exec.CommandContext(ctx, s.Launcher, args...)
@@ -178,6 +185,7 @@ func (s *Supervisor) once(ctx context.Context) (int, string, error) {
 	// Whatever it left behind goes with it. The filter stops a module from
 	// leaving its process group, so nothing it started can stay.
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	killCgroup(s.Cgroup)
 	return cmd.ProcessState.ExitCode(), launcherReason(tail.String()), err
 }
 
@@ -255,6 +263,9 @@ func (p Policy) args() []string {
 	}
 	if p.FileMiB > 0 {
 		out = append(out, "-fsize", strconv.FormatUint(p.FileMiB, 10))
+	}
+	if p.Cgroup != "" {
+		out = append(out, "-cgroup", p.Cgroup)
 	}
 	return out
 }

@@ -281,8 +281,7 @@ func (s *Service) findUpload(ctx context.Context, d Download, n int) string {
 func (s *Service) dropUploads(ctx context.Context, d Download) {
 	s.stopEarly(d.ID)
 	for _, dir := range s.stagingDirs(ctx, d.Owner) {
-		removeGlob(filepath.Join(dir, d.ID.String()+".*.up.part"))
-		_ = os.Remove(dir) // only once empty
+		removeStaged(dir, globbed(d.ID.String()+".*.up.part"))
 	}
 }
 
@@ -677,6 +676,8 @@ func (s *Service) runUpload(ctx context.Context, d *Download, prog jobs.Progress
 		}
 	}()
 	var refused []string
+	var videos []placedVideo // those in this time: a resumed one's earlier ones are not known
+	var subs []subtitleFile
 	for i := d.ImportDone; i < len(m.Files); i++ {
 		f := m.Files[i]
 		name := storage.SafeName(path.Base(f.Path))
@@ -691,6 +692,9 @@ func (s *Service) runUpload(ctx context.Context, d *Download, prog jobs.Progress
 					return perr
 				}
 				final, src = placed, where
+				if natureOf(f.Path) != natAudio {
+					videos = append(videos, placedVideo{orig: f.Path, final: placed, src: where})
+				}
 			case errors.As(cerr, &je) && !je.Retryable:
 				refused = append(refused, name) // this one is no film; the others may be
 				keep = false
@@ -698,7 +702,11 @@ func (s *Service) runUpload(ctx context.Context, d *Download, prog jobs.Progress
 				return cerr
 			}
 		}
-		if !keep {
+		if !keep && f.Size >= 0 && isSubtitleFile(f.Path, uint64(f.Size)) {
+			part := parts[i]
+			// Kept until the videos are in: then beside its own, or gone with the rest.
+			subs = append(subs, subtitleFile{path: f.Path, size: uint64(f.Size), take: func(context.Context) (string, error) { return part, nil }})
+		} else if !keep {
 			_ = os.Remove(parts[i])
 		}
 		d.ImportDone, d.UpdatedAt = i+1, s.now()
@@ -711,6 +719,11 @@ func (s *Service) runUpload(ctx context.Context, d *Download, prog jobs.Progress
 		s.publish(*d)
 		if len(m.Files) > 0 {
 			prog(float64(i+1) / float64(len(m.Files)))
+		}
+	}
+	if len(videos) > 0 {
+		if err := s.placeSubtitles(ctx, subs, videos); err != nil {
+			return err
 		}
 	}
 	s.dropUploads(ctx, *d)

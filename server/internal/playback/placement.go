@@ -56,6 +56,10 @@ type ChainView struct {
 	// MaxPlaces: the most conversions the quick bench measured it holding,
 	// the most max_encodes may give it (ADR 0062); 0: not measured.
 	MaxPlaces int `json:"max_places"`
+	// Sharing: the bench's verdict on giving places back ahead here, helps or
+	// no_gain ("": not measured); SharingViewers: the viewers it adds.
+	Sharing        string `json:"sharing,omitempty"`
+	SharingViewers int    `json:"sharing_viewers,omitempty"`
 }
 
 var errBadPlacement = &Error{"bad_request", 400, "placement: at most 16 chains named, of 1 to 128 characters, and 1 to 64 conversions each"}
@@ -161,7 +165,7 @@ func (s *Service) placementView(saved bool) PlacementView {
 			Abilities: nonNil(transcoding.Abilities(c.Hardware)), Exclusives: nonNil(c.Exclusives), MaxRuns: c.MaxRuns,
 			MeasuredMaxEncodes: c.Hardware.MaxEncodes, Load: c.Load, Runs: c.Runs, Hybrid: c.Hybrid, MemoryUsedBytes: c.Memory,
 			MemoryBudgetBytes: c.MemoryBudget, SystemMemory: c.SystemMemory, FreeSystemBytes: c.FreeSystem, Awake: c.Awake,
-			HybridDecode: c.Hardware.HybridDecode, MaxPlaces: c.MaxPlaces}
+			HybridDecode: c.Hardware.HybridDecode, MaxPlaces: c.MaxPlaces, Sharing: c.Sharing, SharingViewers: c.SharingViewers}
 		if c.Room < 1e300 {
 			r := c.Room
 			cv.Capacity = &r

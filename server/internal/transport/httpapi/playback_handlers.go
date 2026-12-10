@@ -52,6 +52,8 @@ func (a *playbackAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/admin/server/transcoding", a.authed(a.handleSetTranscodeSettings))
 	mux.HandleFunc("GET /api/v1/admin/sessions/{sessionId}/events", a.authed(a.handleSessionEvents))
 	mux.HandleFunc("DELETE /api/v1/admin/sessions/{sessionId}", a.authed(a.handleAdminStop))
+	mux.HandleFunc("GET /api/v1/admin/devices/refusals", a.authed(a.handleRefusals))
+	mux.HandleFunc("DELETE /api/v1/admin/devices/{deviceId}/refusals", a.authed(a.handleClearRefusals))
 }
 
 const (
@@ -251,6 +253,37 @@ func (a *playbackAPI) handleAdminStop(w http.ResponseWriter, r *http.Request, p 
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleRefusals lists what each device took and never showed (ADR 0065).
+func (a *playbackAPI) handleRefusals(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	all, err := a.svc.AllRefusals(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	type deviceOut struct {
+		DeviceID string `json:"device_id"`
+		playback.DeviceRefusals
+	}
+	out := make([]deviceOut, len(all))
+	for i, d := range all {
+		out[i] = deviceOut{DeviceID: id.Encode(id.Device, d.DeviceID), DeviceRefusals: d}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+// handleClearRefusals forgets them for a device: it is sent everything again.
+func (a *playbackAPI) handleClearRefusals(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	deviceID, ok := pathID(w, r, "deviceId", id.Device)
+	if !ok {
+		return
+	}
+	if err := a.svc.ClearRefusals(r.Context(), p, deviceID); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *playbackAPI) handleProgress(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	sid, ok := pathID(w, r, "sessionId", id.Session)
 	if !ok {
@@ -264,8 +297,9 @@ func (a *playbackAPI) handleProgress(w http.ResponseWriter, r *http.Request, p i
 		ThroughputBps int64     `json:"throughput_bps"`
 		BufferMs      *int64    `json:"buffer_ms"`
 		Error         *struct {
-			Code   string `json:"code"`
-			Detail string `json:"detail"`
+			Code    string `json:"code"`
+			Detail  string `json:"detail"`
+			Decoder string `json:"decoder"`
 		} `json:"error"`
 	}
 	if !decodeJSON(w, r, &in) {
@@ -274,7 +308,7 @@ func (a *playbackAPI) handleProgress(w http.ResponseWriter, r *http.Request, p i
 	ev := playback.ProgressEvent{PositionMs: in.PositionMs, State: in.State, Seq: in.Seq,
 		ClientEventAt: in.ClientEventAt, ThroughputBps: in.ThroughputBps, BufferMs: in.BufferMs}
 	if in.Error != nil {
-		ev.Error = &playback.ClientError{Code: in.Error.Code, Detail: in.Error.Detail}
+		ev.Error = &playback.ClientError{Code: in.Error.Code, Detail: in.Error.Detail, Decoder: in.Error.Decoder}
 	}
 	reply, err := a.svc.ProgressAdvice(r.Context(), p, sid, ev)
 	if err != nil {

@@ -406,6 +406,16 @@
   }
 }
 
+.card {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.card::before {
+  content: '· ';
+}
+
 .speed[data-slow] {
   color: var(--warning);
   background: var(--warning-soft);

@@ -105,6 +105,7 @@ La fiche est l'écran où ProtoFlix peut le plus clairement dépasser tout le mo
   - Petite collection (moins d'une vingtaine de titres) : un « mur » composé, où chaque titre a une vraie place, au lieu de rangées à moitié vides.
   - Grande collection : les rangées actuelles.
   - Le seuil se calcule sur ce que le serveur renvoie.
+  - **Fait le 2026-12-10** (`features/home/Collection.tsx`) : jusqu'à 16 films et séries, « Votre collection » remplace « Ajoutés récemment » et la sélection 4K. Le plus récent mène sur deux colonnes et deux rangées, les derniers s'élargissent pour finir sur une rangée pleine. Chaque image est cadrée par `focus_x` et arrive sur sa `dominant_color`, qui teinte aussi le bas de la tuile ; chaque film dit comment il sera lu sur ce navigateur (plan-preview, demandé à l'approche de l'écran), en vert s'il garde l'image d'origine, en ambre s'il est converti. Les séries n'ont pas encore de prévision (elle dépend de l'épisode).
 - **Reprendre la lecture** : une seule information de temps par carte (« 1 h 34 restantes »), le même verbe partout (« Reprendre »), et l'image de l'épisode quand c'en est un.
 - **Tuiles de catégorie** : la tuile TV montre les logos des chaînes du moment au lieu d'un fond vide.
 - **Une fin d'accueil composée.** Une ligne calme qui dit la collection (« 9 titres · 86 Go sur ce serveur ») à partir des chiffres du serveur.

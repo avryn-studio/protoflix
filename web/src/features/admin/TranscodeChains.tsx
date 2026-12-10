@@ -256,6 +256,9 @@ function Chain({ c, settings, onSave }: { c: ChainView; settings: Placement; onS
                 ? tp.maxEncodesHintBenched(c.measured_max_encodes, most)
                 : tp.maxEncodesHint(c.measured_max_encodes)}
           </span>
+          {c.sharing && (
+            <span className={own.note}>{c.sharing === 'helps' ? tp.sharingHelps(c.sharing_viewers ?? 0) : tp.sharingNoGain}</span>
+          )}
         </span>
       </div>
     </li>

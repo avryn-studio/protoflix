@@ -362,22 +362,27 @@ func (c *SubtitleCache) evict() {
 	var files []file
 	var total int64
 	for _, d := range entries {
-		if !strings.HasSuffix(d.Name(), ".vtt") {
-			continue
-		}
 		info, err := d.Info()
 		if err != nil {
 			continue
 		}
-		files = append(files, file{d.Name(), info.Size(), info.ModTime()})
-		total += info.Size()
+		switch {
+		case strings.HasSuffix(d.Name(), ".vtt"):
+			files = append(files, file{d.Name(), info.Size(), info.ModTime()})
+			total += info.Size()
+		case strings.HasSuffix(d.Name(), styledSuffix) && d.IsDir():
+			// A styled track: its script and fonts, as one.
+			size := dirSize(filepath.Join(c.o.Dir, d.Name()))
+			files = append(files, file{d.Name(), size, info.ModTime()})
+			total += size
+		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].at.Before(files[j].at) })
 	for _, f := range files {
 		if total <= c.o.MaxTotal {
 			return
 		}
-		if err := os.Remove(filepath.Join(c.o.Dir, f.name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.RemoveAll(filepath.Join(c.o.Dir, f.name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			c.o.Logger.Warn("transcoding: subtitle not removed", slog.Any("error", err))
 			continue
 		}

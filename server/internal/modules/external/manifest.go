@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	stdmaps "maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -60,6 +61,11 @@ type Definition struct {
 	Surfaces []SurfaceDef `json:"surfaces"`
 	// Icons are its own drawings, by name, for its surfaces (icons.go, ADR 0058).
 	Icons map[string][]string `json:"icons,omitempty"`
+	// Text is its words in other languages than French, by language ("en"):
+	// name, description, settings by key, network by declared host (or
+	// network_raw, network_configured, network_public). What it leaves out
+	// stays as written above.
+	Text map[string]modules.ManifestText `json:"text,omitempty"`
 
 	// graph is a described module's graph.json once checked against this manifest
 	// (LoadGraph); never part of the manifest itself.
@@ -100,6 +106,9 @@ type PublicUse struct {
 	// Receives, as for a host (modules.Use).
 	Receives []string `json:"receives,omitempty"`
 }
+
+// RawHost is how direct network access is shown.
+const RawHost = "tout hôte, réseau local et ce serveur compris, sans contrôle"
 
 // PublicHost is how access to any public address is shown.
 const PublicHost = "toute adresse publique d'Internet (jamais votre réseau local ni ce serveur)"
@@ -205,6 +214,21 @@ func (d *Definition) clean() {
 			s.Choices[j].Label = protocol.Text(s.Choices[j].Label)
 		}
 	}
+	for lang, tx := range d.Text {
+		tx.Name, tx.Description = protocol.Text(tx.Name), protocol.Text(tx.Description)
+		for k, st := range tx.Settings {
+			st.Label, st.Help = protocol.Text(st.Label), protocol.Text(st.Help)
+			for v, c := range st.Choices {
+				st.Choices[v] = protocol.Text(c)
+			}
+			tx.Settings[k] = st
+		}
+		for h, u := range tx.Network {
+			u.Why = protocol.Text(u.Why) // the host and the storage are the server's to say: refused by validateText
+			tx.Network[h] = u
+		}
+		d.Text[lang] = tx
+	}
 }
 
 func (d Definition) validate() error {
@@ -285,6 +309,9 @@ func (d Definition) validate() error {
 	if err := d.validateRoles(); err != nil {
 		return err
 	}
+	if err := d.validateText(); err != nil {
+		return err
+	}
 	for _, r := range d.Requires {
 		if !idPattern.MatchString(r) {
 			return fmt.Errorf("manifest: bad requirement %q", r)
@@ -310,6 +337,128 @@ func (d Definition) validate() error {
 	return nil
 }
 
+// The kinds of network use without a host of their own, as Text names them.
+const (
+	textRaw        = "network_raw"
+	textConfigured = "network_configured"
+	textPublic     = "network_public"
+)
+
+// validateText holds the other languages to the limits of the French: a
+// language is two or three letters, other than French, and every word it
+// gives belongs to something declared.
+func (d Definition) validateText() error {
+	if len(d.Text) > 16 {
+		return errors.New("manifest: text: too many languages")
+	}
+	for lang, tx := range d.Text {
+		if !langPattern.MatchString(lang) || lang == "fr" {
+			return fmt.Errorf("manifest: text: %q is not a language (two or three lower-case letters, other than fr)", lang)
+		}
+		if len(tx.Name) > 80 || len(tx.Description) > 1000 {
+			return fmt.Errorf("manifest: text %s: name or description too long", lang)
+		}
+		for key, st := range tx.Settings {
+			i := slices.IndexFunc(d.Settings, func(s SettingDef) bool { return s.Key == key })
+			if i < 0 {
+				return fmt.Errorf("manifest: text %s: no setting %q", lang, key)
+			}
+			if len(st.Label) > 120 || len(st.Help) > 500 {
+				return fmt.Errorf("manifest: text %s: setting %s: label or help", lang, key)
+			}
+			for v, c := range st.Choices {
+				if len(c) > 120 || !slices.ContainsFunc(d.Settings[i].Choices, func(o modules.ChoiceOption) bool { return o.Value == v }) {
+					return fmt.Errorf("manifest: text %s: setting %s: no choice %q", lang, key, v)
+				}
+			}
+		}
+		for host, u := range tx.Network {
+			declared := slices.ContainsFunc(d.Capabilities.NetworkHosts, func(x modules.Use) bool { return x.Host == host }) ||
+				host == textRaw && d.Capabilities.NetworkRaw != nil || host == textConfigured && d.Capabilities.NetworkConfigured != nil ||
+				host == textPublic && d.Capabilities.NetworkPublic != nil
+			if !declared || u.Host != "" || len(u.Why) > maxWhy {
+				return fmt.Errorf("manifest: text %s: network %q: a declared use, and why in %d characters at most", lang, host, maxWhy)
+			}
+		}
+		if len(tx.Storage) > 0 {
+			return fmt.Errorf("manifest: text %s: storage is the server's to say", lang)
+		}
+	}
+	return nil
+}
+
+var langPattern = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+// serverEnglish is what the server itself writes into a module's manifest, in English.
+var serverEnglish = struct {
+	raw, configured, public string
+	localLabel, localHelp   string
+}{
+	raw:        "any host, the local network and this server included, unchecked",
+	configured: "the address you set (on your local network only if you tick it)",
+	public:     "any public address on the Internet (never your local network nor this server)",
+	localLabel: "This address is on my local network",
+	localHelp:  "Tick only if the service runs at your place (a box, a NAS, this server): the module may then reach your local network, at this address only. Leave unticked for a service on the Internet.",
+}
+
+// text is the catalogue's other languages: the module's words, the uses
+// without a host of their own put under the host the server shows, and the
+// server's own words (those hosts, the local network setting) in English.
+func (d Definition) text() map[string]modules.ManifestText {
+	kinds := []struct {
+		key, host, en string
+		on            bool
+	}{
+		{textRaw, RawHost, serverEnglish.raw, d.Capabilities.NetworkRaw != nil},
+		{textConfigured, ConfiguredHost, serverEnglish.configured, d.Capabilities.NetworkConfigured != nil},
+		{textPublic, PublicHost, serverEnglish.public, d.Capabilities.NetworkPublic != nil},
+	}
+	out := stdmaps.Clone(d.Text)
+	if out == nil {
+		out = map[string]modules.ManifestText{}
+	}
+	if _, ok := out["en"]; !ok && slices.ContainsFunc(kinds, func(k struct {
+		key, host, en string
+		on            bool
+	}) bool {
+		return k.on
+	}) {
+		out["en"] = modules.ManifestText{}
+	}
+	for lang, tx := range out {
+		network := stdmaps.Clone(tx.Network)
+		if network == nil {
+			network = map[string]modules.UseText{}
+		}
+		for _, k := range kinds {
+			u := network[k.key]
+			delete(network, k.key)
+			if !k.on {
+				continue
+			}
+			if lang == "en" {
+				u.Host = k.en
+			}
+			if u != (modules.UseText{}) {
+				network[k.host] = u
+			}
+		}
+		tx.Network = network
+		tx.Settings = stdmaps.Clone(tx.Settings)
+		if lang == "en" && d.Capabilities.NetworkConfigured != nil {
+			if tx.Settings == nil {
+				tx.Settings = map[string]modules.SettingText{}
+			}
+			tx.Settings[LocalNetworkKey] = modules.SettingText{Label: serverEnglish.localLabel, Help: serverEnglish.localHelp}
+		}
+		out[lang] = tx
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // defaultFits checks a default as a value given by the administrator would be:
 // the catalogue shows it and hands it to the module without other checks.
 func (s SettingDef) defaultFits() bool {
@@ -333,8 +482,12 @@ func (s SettingDef) defaultFits() bool {
 	return false // a secret has no default
 }
 
-// validHost takes a plain public name: no scheme, port, wildcard or address.
+// validHost takes a plain public name, or "*." and a domain (hostsuffix.go): no
+// scheme, port, other wildcard or address.
 func validHost(h string) error {
+	if domain, ok := hostSuffix(h); ok {
+		return validSuffix(h, domain)
+	}
 	if len(h) > 253 || !hostPattern.MatchString(h) {
 		return fmt.Errorf("manifest: bad host %q (a plain name, in lower case)", h)
 	}
@@ -350,7 +503,7 @@ func (d Definition) Manifest(dataDir string) modules.Manifest {
 		Requires: d.Requires, Network: slices.Clone(d.Capabilities.NetworkHosts), Processes: d.processes(),
 		Storage: []string{dataDir}}
 	if raw := d.Capabilities.NetworkRaw; raw != nil {
-		m.Network = append(m.Network, modules.Use{Host: "tout hôte, réseau local et ce serveur compris, sans contrôle", Why: raw.Why})
+		m.Network = append(m.Network, modules.Use{Host: RawHost, Why: raw.Why})
 	}
 	if c := d.Capabilities.NetworkConfigured; c != nil {
 		m.Network = append(m.Network, modules.Use{Host: ConfiguredHost, Why: c.Why, Receives: c.Receives})
@@ -369,6 +522,7 @@ func (d Definition) Manifest(dataDir string) modules.Manifest {
 			Label: "Cette adresse est sur mon réseau local",
 			Help:  "Cochez seulement si le service tourne chez vous (une box, un NAS, ce serveur) : le module pourra alors joindre votre réseau local, à cette adresse seulement. Laissez décoché pour un service sur Internet."})
 	}
+	m.Text = d.text()
 	return m
 }
 
@@ -391,10 +545,13 @@ func (d Definition) granted() []string {
 	return out
 }
 
+// hosts are the names of network_hosts, without its suffixes (suffixes()).
 func (d Definition) hosts() []string {
-	out := make([]string, len(d.Capabilities.NetworkHosts))
-	for i, u := range d.Capabilities.NetworkHosts {
-		out[i] = u.Host
+	out := make([]string, 0, len(d.Capabilities.NetworkHosts))
+	for _, u := range d.Capabilities.NetworkHosts {
+		if _, ok := hostSuffix(u.Host); !ok {
+			out = append(out, u.Host)
+		}
 	}
 	return out
 }

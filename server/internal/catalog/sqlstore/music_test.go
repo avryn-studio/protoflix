@@ -319,3 +319,73 @@ func TestAlbumCoverFromTheFolderElseTheFile(t *testing.T) {
 		}
 	}
 }
+
+// ReplayGain tags reach the tracks served (lot 4 of the player, ADR 0057).
+func TestMusicReplayGain(t *testing.T) {
+	m := newMusicEnv(t)
+	m.tone("G/1.flac", map[string]string{"title": "Fort", "artist": "G", "album_artist": "G", "album": "Gain", "track": "1",
+		"REPLAYGAIN_TRACK_GAIN": "-7.25 dB", "REPLAYGAIN_ALBUM_GAIN": "-6.10 dB"})
+	m.tone("G/2.flac", map[string]string{"title": "Nu", "artist": "G", "album_artist": "G", "album": "Gain", "track": "2"})
+	m.sync()
+	ctx := context.Background()
+	page, err := m.svc.Albums(ctx, m.admin, catalog.MusicQuery{Sort: "title"}, "")
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("albums: %+v %v", page.Items, err)
+	}
+	albumID, _ := id.Decode(id.Item, page.Items[0].ID)
+	a, err := m.svc.AlbumOf(ctx, m.admin, albumID)
+	if err != nil || len(a.Tracks) != 2 {
+		t.Fatalf("album: %+v %v", a, err)
+	}
+	g := a.Tracks[0].Gain
+	if g == nil || g.TrackDB == nil || *g.TrackDB != -7.25 || g.AlbumDB == nil || *g.AlbumDB != -6.1 {
+		t.Fatalf("tagged gain: %+v", g)
+	}
+	if a.Tracks[1].Gain != nil {
+		t.Fatalf("an untagged track has no gain: %+v", a.Tracks[1].Gain)
+	}
+}
+
+func TestParseReplayGain(t *testing.T) {
+	for in, want := range map[string]float64{"-6.54 dB": -6.54, "+2.1 db": 2.1, "3": 3} {
+		g := catalog.ParseReplayGain(in, "")
+		if g == nil || g.TrackDB == nil || *g.TrackDB != want {
+			t.Errorf("%q: %+v", in, g)
+		}
+	}
+	for _, bad := range []string{"", "loud", "NaN dB", "-99 dB"} {
+		if g := catalog.ParseReplayGain(bad, bad); g != nil {
+			t.Errorf("%q gave %+v", bad, g)
+		}
+	}
+}
+
+// Lyrics beside a song are served; a song without any answers not found (lot 6).
+func TestMusicLyrics(t *testing.T) {
+	m := newMusicEnv(t)
+	m.tone("L/1.flac", map[string]string{"title": "Chanté", "artist": "L", "album_artist": "L", "album": "Paroles", "track": "1"})
+	m.tone("L/2.flac", map[string]string{"title": "Muet", "artist": "L", "album_artist": "L", "album": "Paroles", "track": "2"})
+	if err := os.WriteFile(filepath.Join(m.dir, "L", "1.lrc"), []byte("[00:01.00]Un\n[00:02.50]Deux\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.sync()
+	ctx := context.Background()
+	page, err := m.svc.Albums(ctx, m.admin, catalog.MusicQuery{Sort: "title"}, "")
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("albums: %+v %v", page.Items, err)
+	}
+	albumID, _ := id.Decode(id.Item, page.Items[0].ID)
+	a, err := m.svc.AlbumOf(ctx, m.admin, albumID)
+	if err != nil || len(a.Tracks) != 2 {
+		t.Fatalf("album: %+v %v", a, err)
+	}
+	sung, _ := id.Decode(id.Item, a.Tracks[0].ID)
+	l, err := m.svc.TrackLyrics(ctx, m.admin, sung)
+	if err != nil || !l.Synced || len(l.Lines) != 2 || *l.Lines[1].AtMs != 2500 || l.Lines[1].Text != "Deux" {
+		t.Fatalf("lyrics: %+v %v", l, err)
+	}
+	mute, _ := id.Decode(id.Item, a.Tracks[1].ID)
+	if _, err := m.svc.TrackLyrics(ctx, m.admin, mute); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("a song without lyrics: %v", err)
+	}
+}

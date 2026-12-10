@@ -115,11 +115,14 @@ func TestPlacesBeyondTheBench(t *testing.T) {
 	if _, over := Bound(p, nil); over != nil {
 		t.Fatalf("no bench, bounded: %v", over)
 	}
-	if got := (ChainBench{Viewers4K: 6, Viewers1080: 5, Hybrid4K: 4}).maxPlaces("nvidia"); got != 8 {
+	if got := (ChainBench{Viewers4K: 6, Viewers1080: 5, Hybrid4K: 4}).maxPlaces("nvidia", 3); got != 8 {
 		t.Fatalf("nvidia, beyond its sessions: %d", got)
 	}
-	if got := (ChainBench{Viewers4K: 3, Viewers1080: 5, Hybrid4K: 4}).maxPlaces("vaapi"); got != 7 {
+	if got := (ChainBench{Viewers4K: 3, Viewers1080: 5, Hybrid4K: 4}).maxPlaces("vaapi", 2); got != 7 {
 		t.Fatalf("vaapi, hybrid ones: %d", got)
+	}
+	if got := (ChainBench{Viewers4K: 3, Viewers1080: 5}).maxPlaces("vaapi", 8); got != 8 {
+		t.Fatalf("below the detection's count: %d", got)
 	}
 }
 
@@ -189,5 +192,32 @@ func TestEstimateWithoutBench(t *testing.T) {
 	off.Release = false
 	if est := estimate(off, chains, nil, 16); est.Viewers4K != 8 {
 		t.Fatalf("release off: %+v", est)
+	}
+}
+
+// Before the bench, the estimate adds no hybrid 4K one to a card that counts
+// each conversion's share (the N100): the server lets one in only while its
+// share still fits, and 4K fills the engine's time first. It showed 9 where
+// the server took 8 (2026-12-10).
+func TestNoProvisionalHybridOnACostedCard(t *testing.T) {
+	cost := func(Spec) float64 { return 0.125 }
+	for _, c := range []struct {
+		name  string
+		cost  func(Spec) float64
+		extra int
+	}{{"counted", nil, 1}, {"costed", cost, 0}} {
+		chains := []ChainState{{Chain: Chain{Hardware: Hardware{Name: "vaapi:0", MaxEncodes: 8, HybridDecode: true, EncodeCost: c.cost},
+			Kind: "vaapi", Integrated: true, Capacity: 8}, Room: 8, MaxRuns: 8}}
+		p := Preset(ModeMax, chains, nil)
+		p.Mode, p.Release, p.Processor, p.Hybrid = ModeCustom, false, false, false
+		off := estimate(p, chains, nil, 4)
+		p.Hybrid = true
+		on := estimate(p, chains, nil, 4)
+		if on.Viewers4K != off.Viewers4K+c.extra {
+			t.Errorf("%s: %d with hybrid, %d without, want +%d", c.name, on.Viewers4K, off.Viewers4K, c.extra)
+		}
+		if c.extra == 0 && on.CPUShare != off.CPUShare {
+			t.Errorf("%s: processor %.2f with hybrid, %.2f without", c.name, on.CPUShare, off.CPUShare)
+		}
 	}
 }

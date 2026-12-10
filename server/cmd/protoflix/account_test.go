@@ -16,6 +16,10 @@ func TestResetPasswordWritesACodeForTheServer(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PROTOFLIX_DATA_DIR", dir)
 	t.Setenv("PROTOFLIX_HTTP_ADDR", "192.168.1.5:8097")
+	// On the machine itself: the tests may run in a container, where only the public address is said.
+	was := inContainer
+	inContainer = func() bool { return false }
+	t.Cleanup(func() { inContainer = was })
 	var out, errb bytes.Buffer
 
 	// No database there: the wrong folder, said so.
@@ -59,5 +63,21 @@ func TestTheServiceSettingsFileFillsWhatTheShellLacks(t *testing.T) {
 	}
 	if _, ok := look("PROTOFLIX_NOPE"); ok {
 		t.Fatal("unknown key found")
+	}
+}
+
+// In a container, the command gives no address of its own: they are the container's, not the machine's
+// (V2, seen under Docker on 2026-12-10). The public address, when set, stays.
+func TestResetURLsInAContainer(t *testing.T) {
+	none := func(string) (string, bool) { return "", false }
+	if got := resetURLs(":8097", none, true); len(got) != 0 {
+		t.Fatalf("container: %v", got)
+	}
+	public := func(k string) (string, bool) { return "https://films.example/", k == "PROTOFLIX_PUBLIC_URL" }
+	if got := resetURLs(":8097", public, true); len(got) != 1 || got[0] != "https://films.example" {
+		t.Fatalf("public: %v", got)
+	}
+	if got := resetURLs(":8097", none, false); len(got) == 0 || got[len(got)-1] != "http://localhost:8097" {
+		t.Fatalf("machine: %v", got)
 	}
 }

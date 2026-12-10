@@ -1,5 +1,24 @@
 package dev.protoflix.mobile.screens
 
+import dev.protoflix.mobile.screens.initials
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import org.jetbrains.compose.resources.pluralStringResource
+import dev.protoflix.mobile.res.credits_works
+import dev.protoflix.mobile.res.search_genre_series
+import dev.protoflix.mobile.res.search_genre_movies
+import dev.protoflix.mobile.res.search_sagas
+import dev.protoflix.mobile.res.search_people
+import dev.protoflix.mobile.ui.press
+import dev.protoflix.mobile.ui.artUrl
+import dev.protoflix.mobile.ui.ArtWidth
+import dev.protoflix.mobile.ui.Art
+import dev.protoflix.mobile.ui.Route
+import dev.protoflix.mobile.ui.LocalNav
+import dev.protoflix.core.api.SearchResults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -128,7 +147,7 @@ fun SearchScreen() {
             val load = rememberLoad("search:$settled:$music") {
                 coroutineScope {
                     val sounds = async { if (music) runCatching { api.musicSearch(settled) }.getOrNull() else null }
-                    api.search(settled, limit = 60).items to sounds.await()
+                    api.search(settled, limit = 60) to sounds.await()
                 }
             }
             when (val state = load.state) {
@@ -138,7 +157,7 @@ fun SearchScreen() {
                     // A search that found something is kept among the recent ones, newest first, eight at most.
                     LaunchedEffect(settled) {
                         val (items, sounds) = state.value
-                        if (items.isNotEmpty() || (sounds != null && !sounds.isEmpty)) {
+                        if (items.items.isNotEmpty() || items.people.isNotEmpty() || items.sagas.isNotEmpty() || items.genres.isNotEmpty() || (sounds != null && !sounds.isEmpty)) {
                             recent = (listOf(settled) + recent.filterNot { it.equals(settled, ignoreCase = true) }).take(8)
                             settings[RECENT] = recent.joinToString("\n")
                         }
@@ -151,8 +170,10 @@ fun SearchScreen() {
 }
 
 @Composable
-private fun Results(items: List<Item>, music: MusicSearch?) {
-    if (items.isEmpty() && (music == null || music.isEmpty)) {
+private fun Results(found: SearchResults, music: MusicSearch?) {
+    val items = found.items
+    val catalog = found.people.isNotEmpty() || found.sagas.isNotEmpty() || found.genres.isNotEmpty()
+    if (items.isEmpty() && !catalog && (music == null || music.isEmpty)) {
         T(stringResource(Res.string.search_none), Type.Body, Tok.TextMuted, Modifier.padding(horizontal = Tok.Gutter))
         return
     }
@@ -164,10 +185,74 @@ private fun Results(items: List<Item>, music: MusicSearch?) {
         horizontalArrangement = Arrangement.spacedBy(Tok.Sp3),
         verticalArrangement = Arrangement.spacedBy(Tok.Sp5),
     ) {
+        if (catalog) item(key = "catalog", span = { GridItemSpan(maxLineSpan) }) { CatalogFinds(found) }
         if (music != null && !music.isEmpty) item(key = "music", span = { GridItemSpan(maxLineSpan) }) { MusicResults(music) }
         // Keyed: a title deleted from the results leaves without the grid losing its place (audit V1, zone 13).
         items(items.without(gone).distinctBy { it.id }, key = { it.id }) { PosterCard(it, subtitle = it.year?.toString()) }
     }
+}
+
+/**
+ * Above the titles: the genres found (a chip for its films, one for its series, as on the web), the people by name,
+ * the sagas. Each row only when something was found.
+ */
+@Composable
+private fun CatalogFinds(found: SearchResults) {
+    val nav = LocalNav.current
+    val base = LocalSession.current.server.orEmpty()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tok.Sp4)) {
+        if (found.genres.isNotEmpty()) {
+            val movies = stringResource(Res.string.search_genre_movies)
+            val series = stringResource(Res.string.search_genre_series)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Tok.Sp2)) {
+                for (g in found.genres) {
+                    if (g.movies > 0) item(key = "m:${g.name}") { Chip("${g.name} ($movies)") { nav.open(Route.Genre("movie", g.name)) } }
+                    if (g.series > 0) item(key = "s:${g.name}") { Chip("${g.name} ($series)") { nav.open(Route.Genre("series", g.name)) } }
+                }
+            }
+        }
+        if (found.people.isNotEmpty()) {
+            T(stringResource(Res.string.search_people), Type.Section)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Tok.Sp3)) {
+                items(found.people, key = { it.id }) { p ->
+                    Column(Modifier.width(84.dp).press(p.name) { nav.open(Route.Person(p.id, p.name)) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(72.dp).clip(Tok.RPill).background(Tok.Surface2), contentAlignment = Alignment.Center) {
+                            if (p.photo_url == null) T(initials(p.name), Type.Label, Tok.TextMuted)
+                            else Art(artUrl(base, p.photo_url, ArtWidth.Small), Modifier.fillMaxSize())
+                        }
+                        Spacer(Modifier.height(Tok.Sp2))
+                        T(p.name, Type.Caption, Tok.TextSecondary, maxLines = 2)
+                    }
+                }
+            }
+        }
+        if (found.sagas.isNotEmpty()) {
+            T(stringResource(Res.string.search_sagas), Type.Section)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Tok.Sp3)) {
+                items(found.sagas, key = { it.id }) { c ->
+                    Column(Modifier.width(104.dp).press(c.name) { nav.open(Route.Saga(c.id, c.name)) }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(Tok.RCard).background(Tok.Surface2)) {
+                            Art(artUrl(base, c.poster_url, ArtWidth.Small), Modifier.fillMaxSize(), key = c.id)
+                        }
+                        Spacer(Modifier.height(Tok.Sp2))
+                        T(c.name, Type.Caption, Tok.TextSecondary, maxLines = 2)
+                        if (c.item_count > 0) T(pluralStringResource(Res.plurals.credits_works, c.item_count, c.item_count), Type.Caption, Tok.TextDim, maxLines = 1)
+                    }
+                }
+            }
+        }
+        if (found.genres.isNotEmpty() || found.people.isNotEmpty() || found.sagas.isNotEmpty()) Spacer(Modifier.height(Tok.Sp2))
+    }
+}
+
+@Composable
+private fun Chip(label: String, onClick: () -> Unit) {
+    T(
+        label, Type.Label, Tok.TextSecondary,
+        Modifier.heightIn(min = 40.dp).clip(Tok.RPill).background(Tok.Surface2).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Tok.Sp4, vertical = Tok.Sp2),
+        maxLines = 1,
+    )
 }
 
 /** Where the last searches are kept, on this device. */

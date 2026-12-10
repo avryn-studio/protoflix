@@ -9,11 +9,13 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"path"
+	"protoflix/server/internal/platform/secretbox"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,7 +29,10 @@ import (
 )
 
 // Store implements federation.Store.
-type Store struct{ db *sqlitedb.DB }
+type Store struct {
+	db  *sqlitedb.DB
+	box *secretbox.Box // seals the secrets of invitations and links; nil keeps them clear (tests)
+}
 
 // New returns the store.
 func New(db *sqlitedb.DB) *Store { return &Store{db: db} }
@@ -107,28 +112,44 @@ func (s *Store) ids(ctx context.Context, q string, args ...any) ([]id.ID, error)
 // ---------- Invitations ----------
 
 func (s *Store) CreateInvite(ctx context.Context, inv federation.Invite, secretHash []byte) error {
-	_, err := s.db.Writer().ExecContext(ctx, `INSERT INTO federation_invites (id, account_id, secret_sha256, label, expires_at, created_at)
-VALUES (?, ?, ?, ?, ?, ?)`, inv.ID.Bytes(), inv.AccountID.Bytes(), secretHash, inv.Label, ms(inv.ExpiresAt), ms(inv.CreatedAt))
+	clear, sealed, err := s.sealInvite(inv.ID, secretHash)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Writer().ExecContext(ctx, `INSERT INTO federation_invites (id, account_id, secret_sha256, secret_sealed, label, expires_at, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)`, inv.ID.Bytes(), inv.AccountID.Bytes(), clear, sealed, inv.Label, ms(inv.ExpiresAt), ms(inv.CreatedAt))
 	return err
 }
 
-const inviteCols = `id, account_id, label, expires_at, used_at, link_id, created_at`
+const inviteCols = `id, account_id, label, expires_at, used_at, link_id, created_at, secret_sha256, secret_sealed`
 
-func scanInvite(sc interface{ Scan(...any) error }) (federation.Invite, error) {
+func (s *Store) scanInvite(sc interface{ Scan(...any) error }) (federation.Invite, error) {
 	var inv federation.Invite
-	var idb, acc, link []byte
+	var idb, acc, link, sealed []byte
 	var exp, created int64
 	var used sql.NullInt64
-	if err := sc.Scan(&idb, &acc, &inv.Label, &exp, &used, &link, &created); err != nil {
+	if err := sc.Scan(&idb, &acc, &inv.Label, &exp, &used, &link, &created, &inv.SecretHash, &sealed); err != nil {
 		return inv, err
 	}
 	inv.ID, inv.AccountID = mustID(idb), mustID(acc)
+	if sealed != nil {
+		inv.SecretHash = s.open(sealed, inviteAD(inv.ID))
+	}
 	inv.ExpiresAt, inv.CreatedAt, inv.UsedAt = time.UnixMilli(exp).UTC(), time.UnixMilli(created).UTC(), optMs(used)
 	if link != nil {
 		l := mustID(link)
 		inv.LinkID = &l
 	}
 	return inv, nil
+}
+
+// Invite returns one invitation, its secret's hash with it.
+func (s *Store) Invite(ctx context.Context, inviteID id.ID) (federation.Invite, error) {
+	inv, err := s.scanInvite(s.db.Reader().QueryRowContext(ctx, `SELECT `+inviteCols+` FROM federation_invites WHERE id = ?`, inviteID.Bytes()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return inv, federation.ErrNotFound
+	}
+	return inv, err
 }
 
 func (s *Store) Invites(ctx context.Context, account *id.ID) ([]federation.Invite, error) {
@@ -143,7 +164,7 @@ func (s *Store) Invites(ctx context.Context, account *id.ID) ([]federation.Invit
 	defer rows.Close()
 	var out []federation.Invite
 	for rows.Next() {
-		inv, err := scanInvite(rows)
+		inv, err := s.scanInvite(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -169,16 +190,19 @@ func (s *Store) UseInvite(ctx context.Context, inviteID id.ID, secretHash []byte
 	var inv federation.Invite
 	err := s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		inv, err = scanInvite(tx.QueryRowContext(ctx, `SELECT `+inviteCols+` FROM federation_invites
-WHERE id = ? AND secret_sha256 = ? AND used_at IS NULL AND expires_at > ?`, inviteID.Bytes(), secretHash, ms(now)))
+		inv, err = s.scanInvite(tx.QueryRowContext(ctx, `SELECT `+inviteCols+` FROM federation_invites
+WHERE id = ? AND used_at IS NULL AND expires_at > ?`, inviteID.Bytes(), ms(now)))
 		if errors.Is(err, sql.ErrNoRows) {
 			return federation.ErrInviteUsed
 		}
 		if err != nil {
 			return err
 		}
+		if len(inv.SecretHash) == 0 || subtle.ConstantTimeCompare(inv.SecretHash, secretHash) != 1 {
+			return federation.ErrInviteUsed
+		}
 		l.AccountID = inv.AccountID
-		if err := createLink(ctx, tx, l); err != nil {
+		if err := s.createLink(ctx, tx, l); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE federation_invites SET used_at = ?, link_id = ? WHERE id = ?`, ms(now), l.ID.Bytes(), inviteID.Bytes())
@@ -189,14 +213,18 @@ WHERE id = ? AND secret_sha256 = ? AND used_at IS NULL AND expires_at > ?`, invi
 
 // ---------- Links ----------
 
-func createLink(ctx context.Context, x interface {
+func (s *Store) createLink(ctx context.Context, x interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, l federation.Link) error {
 	addrs, _ := json.Marshal(nonNil(l.Addresses))
-	_, err := x.ExecContext(ctx, `INSERT INTO federation_links (id, account_id, peer_key, peer_link_id, peer_name, peer_account_name, peer_addresses,
-    label, state, max_streams, transcode_allowed, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, l.ID.Bytes(), l.AccountID.Bytes(), []byte(l.PeerKey), l.PeerLinkID.Bytes(), l.PeerName, l.PeerAccount,
-		string(addrs), l.Label, l.State, l.MaxStreams, b2i(l.Transcode), ms(l.CreatedAt), ms(l.CreatedAt))
+	clear, sealed, err := s.sealSeed(l.ID, l.MeetSeed)
+	if err != nil {
+		return err
+	}
+	_, err = x.ExecContext(ctx, `INSERT INTO federation_links (id, account_id, peer_key, peer_link_id, peer_name, peer_account_name, peer_addresses,
+    label, state, max_streams, transcode_allowed, created_at, updated_at, meet_seed, meet_seed_sealed)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, l.ID.Bytes(), l.AccountID.Bytes(), []byte(l.PeerKey), l.PeerLinkID.Bytes(), l.PeerName, l.PeerAccount,
+		string(addrs), l.Label, l.State, l.MaxStreams, b2i(l.Transcode), ms(l.CreatedAt), ms(l.CreatedAt), clear, sealed)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return federation.ErrAlreadyLinked
 	}
@@ -211,31 +239,36 @@ func nonNil(a []string) []string {
 }
 
 func (s *Store) CreateLink(ctx context.Context, l federation.Link) error {
-	return createLink(ctx, s.db.Writer(), l)
+	return s.createLink(ctx, s.db.Writer(), l)
 }
 
 const linkCols = `id, account_id, peer_key, peer_link_id, peer_name, peer_account_name, peer_addresses, label, state, max_streams,
-    max_mbps, transcode_allowed, synced_at, sync_error, last_seen_at, created_at`
+    max_mbps, transcode_allowed, synced_at, sync_error, last_seen_at, created_at, meet_seed, dead_notified_at, meet_seed_sealed`
 
-func scanLink(sc interface{ Scan(...any) error }) (federation.Link, error) {
+func (s *Store) scanLink(sc interface{ Scan(...any) error }) (federation.Link, error) {
 	var l federation.Link
 	var idb, acc, key, plink []byte
 	var addrs string
 	var tr int64
-	var synced, seen sql.NullInt64
+	var synced, seen, dead sql.NullInt64
 	var created int64
+	var sealedSeed []byte
 	if err := sc.Scan(&idb, &acc, &key, &plink, &l.PeerName, &l.PeerAccount, &addrs, &l.Label, &l.State, &l.MaxStreams, &l.MaxMbps, &tr,
-		&synced, &l.SyncError, &seen, &created); err != nil {
+		&synced, &l.SyncError, &seen, &created, &l.MeetSeed, &dead, &sealedSeed); err != nil {
 		return l, err
 	}
 	l.ID, l.AccountID, l.PeerKey, l.PeerLinkID = mustID(idb), mustID(acc), ed25519.PublicKey(key), mustID(plink)
+	if sealedSeed != nil {
+		l.MeetSeed = s.open(sealedSeed, seedAD(l.ID))
+	}
 	_ = json.Unmarshal([]byte(addrs), &l.Addresses)
 	l.Transcode, l.SyncedAt, l.LastSeen, l.CreatedAt = tr == 1, optMs(synced), optMs(seen), time.UnixMilli(created).UTC()
+	l.DeadNotified = optMs(dead)
 	return l, nil
 }
 
 func (s *Store) Link(ctx context.Context, linkID id.ID) (federation.Link, error) {
-	l, err := scanLink(s.db.Reader().QueryRowContext(ctx, `SELECT `+linkCols+` FROM federation_links WHERE id = ?`, linkID.Bytes()))
+	l, err := s.scanLink(s.db.Reader().QueryRowContext(ctx, `SELECT `+linkCols+` FROM federation_links WHERE id = ?`, linkID.Bytes()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, federation.ErrNotFound
 	}
@@ -254,7 +287,7 @@ func (s *Store) Links(ctx context.Context, account *id.ID) ([]federation.Link, e
 	defer rows.Close()
 	var out []federation.Link
 	for rows.Next() {
-		l, err := scanLink(rows)
+		l, err := s.scanLink(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -277,8 +310,21 @@ func (s *Store) UpdateLink(ctx context.Context, l federation.Link, now time.Time
 }
 
 func (s *Store) Seen(ctx context.Context, linkID id.ID, now time.Time) error {
-	_, err := s.db.Writer().ExecContext(ctx, `UPDATE federation_links SET last_seen_at = ? WHERE id = ?`, ms(now), linkID.Bytes())
+	_, err := s.db.Writer().ExecContext(ctx, `UPDATE federation_links SET last_seen_at = ?, dead_notified_at = NULL WHERE id = ?`, ms(now), linkID.Bytes())
 	return err
+}
+
+// DeadNotified keeps when the account was told the other server no longer answers.
+func (s *Store) DeadNotified(ctx context.Context, linkID id.ID, at time.Time) error {
+	_, err := s.db.Writer().ExecContext(ctx, `UPDATE federation_links SET dead_notified_at = ? WHERE id = ?`, ms(at), linkID.Bytes())
+	return err
+}
+
+func nilIfEmpty(b []byte) any {
+	if len(b) == 0 {
+		return nil
+	}
+	return b
 }
 
 func (s *Store) SetPeerName(ctx context.Context, linkID id.ID, name string) error {
@@ -288,6 +334,20 @@ func (s *Store) SetPeerName(ctx context.Context, linkID id.ID, name string) erro
 
 func (s *Store) SetSync(ctx context.Context, linkID id.ID, at time.Time, syncErr string) error {
 	_, err := s.db.Writer().ExecContext(ctx, `UPDATE federation_links SET synced_at = ?, sync_error = ? WHERE id = ?`, ms(at), syncErr, linkID.Bytes())
+	return err
+}
+
+func (s *Store) CatalogTag(ctx context.Context, linkID id.ID) (string, error) {
+	var tag string
+	err := s.db.Reader().QueryRowContext(ctx, `SELECT catalog_tag FROM federation_links WHERE id = ?`, linkID.Bytes()).Scan(&tag)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", federation.ErrNotFound
+	}
+	return tag, err
+}
+
+func (s *Store) SetCatalogTag(ctx context.Context, linkID id.ID, tag string) error {
+	_, err := s.db.Writer().ExecContext(ctx, `UPDATE federation_links SET catalog_tag = ? WHERE id = ?`, tag, linkID.Bytes())
 	return err
 }
 
@@ -842,32 +902,52 @@ type fedLib struct {
 	local, source id.ID
 }
 
-func importCatalog(ctx context.Context, tx *sql.Tx, l federation.Link, c federation.Catalog, now time.Time, st *federation.ImportState, last bool) error {
-	link := l.ID.Bytes()
-	t := ms(now)
-	// What the link brought before.
-	known := map[[2]string]id.ID{}
-	digests := map[[2]string][]byte{} // what an entry was when written
+// priorIDs is what a link brought before a reading: local ids, and what each entry was
+// when written.
+type priorIDs struct {
+	known   map[[2]string]id.ID
+	digests map[[2]string][]byte
+}
+
+func readPrior(ctx context.Context, tx *sql.Tx, link []byte) (*priorIDs, error) {
+	p := &priorIDs{known: map[[2]string]id.ID{}, digests: map[[2]string][]byte{}}
 	rows, err := tx.QueryContext(ctx, `SELECT kind, remote_id, local_id, digest FROM federation_ids WHERE link_id = ?`, link)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var kind string
 		var rem, loc, dg []byte
 		if err := rows.Scan(&kind, &rem, &loc, &dg); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
 		k := [2]string{kind, hex.EncodeToString(rem)}
-		known[k] = mustID(loc)
+		p.known[k] = mustID(loc)
 		if dg != nil {
-			digests[k] = dg
+			p.digests[k] = dg
 		}
 	}
-	rows.Close()
+	return p, rows.Err()
+}
+
+func importCatalog(ctx context.Context, tx *sql.Tx, l federation.Link, c federation.Catalog, now time.Time, st *federation.ImportState, last bool) error {
+	link := l.ID.Bytes()
+	t := ms(now)
+	// What the link brought before this reading: read on the first page, kept over the
+	// others. What a page writes is not added; each page holds whole works, and the
+	// sweep after the last page only looks for what was known before and not seen.
+	prior, ok := st.Prior.(*priorIDs)
+	if !ok {
+		var err error
+		if prior, err = readPrior(ctx, tx, link); err != nil {
+			return err
+		}
+		st.Prior = prior
+	}
+	known, digests := prior.known, prior.digests
 	libs := map[string]fedLib{} // by remote id (hex)
-	rows, err = tx.QueryContext(ctx, `SELECT f.remote_id, f.library_id, s.id FROM federation_libraries f JOIN library_sources s ON s.library_id = f.library_id WHERE f.link_id = ?`, link)
+	rows, err := tx.QueryContext(ctx, `SELECT f.remote_id, f.library_id, s.id FROM federation_libraries f JOIN library_sources s ON s.library_id = f.library_id WHERE f.link_id = ?`, link)
 	if err != nil {
 		return err
 	}

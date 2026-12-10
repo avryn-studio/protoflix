@@ -45,6 +45,9 @@ type Config struct {
 	BoxHost string
 	// ServerName is shown on the box's screen at pairing.
 	ServerName string
+	// Name, when set, gives the name at each pairing instead of ServerName: a name changed since the
+	// start is the one shown (V2, administration).
+	Name       func() string
 	AppVersion string
 
 	// ProgrammeImageDir keeps relayed programme images (regenerable). Empty:
@@ -485,7 +488,7 @@ func (s *Service) StartPairing(ctx context.Context, p identity.Principal) (Freeb
 		release()
 		return FreeboxStatus{}, boxErr(err)
 	}
-	token, track, err := c.RequestAuthorization(ctx, freebox.AppInfo{AppName: "ProtoFlix", AppVersion: s.cfg.AppVersion, DeviceName: s.cfg.ServerName})
+	token, track, err := c.RequestAuthorization(ctx, freebox.AppInfo{AppName: "ProtoFlix", AppVersion: s.cfg.AppVersion, DeviceName: s.deviceName()})
 	if err != nil {
 		release()
 		return FreeboxStatus{}, boxErr(err)
@@ -1364,4 +1367,14 @@ func (s *Service) freeboxLogo(ctx context.Context, service string) ([]byte, erro
 		return nil, ErrNotFound
 	}
 	return b, nil
+}
+
+// deviceName is the server's name as the box shows it at pairing.
+func (s *Service) deviceName() string {
+	if s.cfg.Name != nil {
+		if n := s.cfg.Name(); n != "" {
+			return n
+		}
+	}
+	return s.cfg.ServerName
 }

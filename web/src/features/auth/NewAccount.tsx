@@ -24,6 +24,7 @@ export function NewAccount({
   aside,
   withCode,
   initialName = '',
+  defaultServer,
   submitLabel,
   busyLabel,
   footnote,
@@ -41,6 +42,8 @@ export function NewAccount({
   /** The setup code the server wrote on its machine (first run). */
   withCode?: boolean
   initialName?: string
+  /** The name the server gives itself, « ProtoFlix (machine) »: proposed on the first run. */
+  defaultServer?: string
   submitLabel: string
   busyLabel: string
   footnote: string
@@ -49,8 +52,10 @@ export function NewAccount({
 }) {
   const tf = t.auth.firstRun
   const [code, setCode] = useState('')
-  // The server's name, asked on the first run only: « ProtoFlix » until changed.
-  const [server, setServer] = useState('ProtoFlix') // i18n-ignore: the product's name, the default
+  // The server's name, asked on the first run only: the one it gives itself until changed. Left as is,
+  // none is saved, and the name keeps following the machine's.
+  const proposed = defaultServer || 'ProtoFlix' // i18n-ignore: the product's name, the default
+  const [server, setServer] = useState(proposed)
   const [name, setName] = useState(initialName)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -94,7 +99,7 @@ export function NewAccount({
     if (gap) return point(gap)
     setBusy(true)
     setWrong(null)
-    submit({ code: code.trim(), name: name.trim(), email: email.trim(), password, color: hue, server: server.trim() }).catch((err) => {
+    submit({ code: code.trim(), name: name.trim(), email: email.trim(), password, color: hue, server: server.trim() === proposed ? '' : server.trim() }).catch((err) => {
       setBusy(false)
       point({ field: refusedField(err), text: why(err) })
     })
@@ -127,7 +132,7 @@ export function NewAccount({
   const general = wrong && !wrong.field ? wrong.text : ''
 
   return (
-    <div className={styles.page}>
+    <main className={styles.page}>
       <div className={styles.brand}>
         <Logo />
       </div>
@@ -221,6 +226,6 @@ export function NewAccount({
           </p>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

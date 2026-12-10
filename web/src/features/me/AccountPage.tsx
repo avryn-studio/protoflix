@@ -13,6 +13,7 @@ import { usePlaybackPreferences } from '../../lib/playbackPrefs'
 import { LanguagePrefs } from './LanguagePrefs'
 import { PhoneSignIn } from './PhoneSignIn'
 import { SecondFactorSettings } from './SecondFactor'
+import { DataExport } from './DataExport'
 import type { Prefs } from '../../lib/account'
 import { Segmented } from '../admin/ui'
 import styles from './Me.module.css'
@@ -346,7 +347,7 @@ export function AccountPage() {
                 label={tp.language}
                 value={locale}
                 onChange={(v) => (server ? done(saveAccountLocale(v)) : save('language', v))}
-                options={LOCALES.map((id) => ({ id, label: localeNames[id] }))}
+                options={LOCALES.map((id) => ({ id, label: localeNames[id], lang: id }))}
               />
             </Field>
             {/* On a server, the account's languages (any, in order); the demo keeps its browser choices. */}
@@ -382,7 +383,7 @@ export function AccountPage() {
               </>
             )}
             <Field label={tp.remoteQuality} hint={tp.remoteQualityHint}>
-              <select className={styles.select} value={p.remoteQuality} onChange={(e) => save('remoteQuality', e.target.value as Prefs['remoteQuality'])}>
+              <select className={styles.select} aria-label={tp.remoteQuality} value={p.remoteQuality} onChange={(e) => save('remoteQuality', e.target.value as Prefs['remoteQuality'])}>
                 {Object.entries(qualityLabel()).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
@@ -538,6 +539,13 @@ export function AccountPage() {
               </div>
             )}
           </Section>
+
+          {/* ---------- One's data (audit V1, 7.6) ---------- */}
+          {server && (
+            <Section id="donnees" title={t.account.dataExport.title} hint={t.account.dataExport.hint} order={5}>
+              <DataExport />
+            </Section>
+          )}
         </div>
       </div>
     </div>

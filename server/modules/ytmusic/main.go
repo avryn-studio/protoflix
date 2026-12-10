@@ -1,7 +1,10 @@
 // Command ytmusic is the YouTube Music module: it fetches tracks, albums and
 // playlists of YouTube Music, and videos' sound from YouTube, as tagged Ogg
-// Opus files the server takes into a music library. A confined process with
-// sockets of its own: the audio comes from hosts nobody can name in advance.
+// Opus files the server takes into a music library.
+//
+// It has no socket of its own: every request goes through the server
+// (net.fetch), to the hosts and the suffixes of its manifest (*.googlevideo.com
+// for the sound, whose machines change at each track).
 //
 // It speaks to YouTube as its applications for TV and for the web do, without
 // an account (Opus at about 128 kb/s, the ads' wait before each track), or
@@ -136,6 +139,13 @@ func (m *module) HandleCall(ctx context.Context, method string, params json.RawM
 		}
 		r, err := m.e.c.radioOf(ctx, in)
 		return r, refusal(err)
+	case ytmusicwire.MethodLyrics:
+		var in ytmusicwire.LyricsRequest
+		if err := json.Unmarshal(params, &in); err != nil || !reVideo.MatchString(in.Video) {
+			return nil, bad
+		}
+		l, err := m.e.c.lyrics(ctx, in.Video)
+		return l, refusal(err)
 	case ytmusicwire.MethodLink:
 		var in ytmusicwire.LinkRequest
 		if err := json.Unmarshal(params, &in); err != nil {
@@ -198,6 +208,11 @@ func (m *module) page(locale, subject string) obj {
 			obj{"type": "actions", "items": []any{
 				obj{"label": t("Annuler", "Cancel"), "action": obj{"type": "invoke", "action": "signout"}}}})
 	case saved:
+		if m.e.c.adsSinceSignIn() >= 2 {
+			blocks = append(blocks, obj{"type": "notice", "tone": "warning", "text": t(
+				"Ce compte n'a pas YouTube Premium, ou ne l'a plus : YouTube place des publicités avant les titres. Le module les attend, comme sans compte, et les titres arrivent en Opus à 128 kb/s.",
+				"This account has no YouTube Premium, or no longer has it: YouTube places ads before the tracks. The module waits for them, as without an account, and tracks come as Opus at 128 kb/s.")})
+		}
 		blocks = append(blocks,
 			obj{"type": "notice", "tone": "ok", "text": t(
 				"Un compte YouTube est connecté. Avec YouTube Premium, les titres arrivent en Opus à 256 kb/s, sans attente.",
@@ -279,6 +294,10 @@ func (m *module) act(action, locale, subject string) obj {
 }
 
 func main() {
+	if err := checkSolver(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	conn, err := protocol.Channel()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -302,6 +321,7 @@ func main() {
 	m.mu.Lock()
 	m.peer = p
 	m.mu.Unlock()
+	m.e.c.net.Use(p) // its requests waited for this
 	m.e.acc.useKeeper(peerKeeper{p})
 	go func() {
 		m.e.c.useAccount(m.e.acc.load()) // sealed by the server: read once it answers

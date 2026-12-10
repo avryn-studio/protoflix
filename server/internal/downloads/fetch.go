@@ -39,7 +39,14 @@ func (s *Service) Handlers() []jobs.HandlerSpec {
 	concurrency := s.maxActive
 	s.mu.RUnlock()
 	return []jobs.HandlerSpec{{Type: JobFetch, LocalOnly: true, Concurrency: max(concurrency, 1), Timeout: 24 * time.Hour,
-		Handler: s.handleFetch}}
+		Handler: s.handleFetch},
+		{Type: JobFollows, LocalOnly: true, Timeout: 30 * time.Minute, Handler: func(ctx context.Context, _ jobs.Lease, _ jobs.Progress) (json.RawMessage, error) {
+			n, err := s.SyncFollows(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(map[string]int{"asked": n})
+		}}}
 }
 
 func (s *Service) handleFetch(ctx context.Context, l jobs.Lease, prog jobs.Progress) (json.RawMessage, error) {

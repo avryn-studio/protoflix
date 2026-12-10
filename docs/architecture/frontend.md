@@ -27,7 +27,7 @@ Le client fonctionne en **mode démo** (données factices, aucun serveur) ou en 
 
 - **Composants doublés** : `DashboardPage` → `LiveDashboard` / `DemoDashboard`, `ServerPage` → `LiveServerPage` / `DemoServerPage`, `SessionsPage` → `LiveSessions` / `DemoSessions`, `HomePage` → `ServerHome` / `Home`, `MusicPage` → `NotYet` / `DemoMusicPage`…
 - **Tests en ligne** dans les composants : `useOnServer()`, `session.state === 'signed_in'`, `catalogue === null`.
-- **Hooks qui renvoient `null` sans serveur** : `useServerJobs`, `useServerLibraries`, `useServerDownloads`, `useServerCatalogue`.
+- **Hooks qui renvoient `null` sans serveur** : `useServerJobs`, `useServerLibraries`, `useServerDownloads`, `useHomeCatalogue`.
 - **Données mélangées** : `useCatalog` construit un catalogue de modules factice quand l'API ne répond pas.
 
 **Fichiers qui importent la démo** (`data/*` ou `lib/household`) : **48**. Six d'entre eux sont dans la coquille commune, donc chargés partout : `AppShell`, `SideNav`, `SearchBubble`, `NotificationsPanel`, `UserMenu`, `adminIndex`.
@@ -105,7 +105,7 @@ Le serveur sert désormais les routes que le web attendait : les préférences d
 | Animations réduites | 51 des 58 feuilles prévoient `prefers-reduced-motion` |
 | Langue | toutes les chaînes sont écrites en dur en français ; la langue et les préférences audio et sous-titres sont gardées dans le navigateur et limitées au français et à l'anglais. `PRODUCT.md` exige le français et l'anglais dès la V1, et chaque compte doit pouvoir choisir sa langue (§3.8) : **écart majeur** |
 | Erreurs de rendu | aucun `ErrorBoundary` ni `errorElement` de route : une exception blanchit l'écran entier |
-| Grandes bibliothèques | `useServerCatalogue` charge toutes les œuvres (jusqu'à 20 pages de 200) et les grilles rendent tout, sans pagination ni virtualisation |
+| Grandes bibliothèques | `useServerCatalogue` charge toutes les œuvres (jusqu'à 20 pages de 200) et les grilles rendent tout, sans pagination ni virtualisation. **Corrigé** : les grilles lisent des pages filtrées par le serveur, et depuis le 2026-12-10 la recherche par titre passe par `GET /items?q=` ; `useServerCatalogue` n'existe plus |
 
 ### 1.7 Ce qui est solide (à préserver)
 

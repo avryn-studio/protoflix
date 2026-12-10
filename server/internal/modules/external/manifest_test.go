@@ -29,7 +29,7 @@ func TestManifestRefusals(t *testing.T) {
 		"unknown support":      {`"experimental"`, `"proven"`},
 		"host with scheme":     {`"api.example.org"`, `"https://api.example.org"`},
 		"host with port":       {`"api.example.org"`, `"api.example.org:443"`},
-		"wildcard host":        {`"api.example.org"`, `"*.example.org"`},
+		"wildcard on a TLD":    {`"api.example.org"`, `"*.org"`},
 		"address as host":      {`"api.example.org"`, `"169.254.169.254"`},
 		"single label host":    {`"api.example.org"`, `"localhost"`},
 		"host without why":     {`"the API"`, `""`},

@@ -92,6 +92,9 @@ function ReachNote({ reach }: { reach: Reach }) {
 function RouteLine({ link: l }: { link: Link }) {
   const tx = t.account.links.route
   if (l.state !== 'active') return null
+  if (l.dead) {
+    return <p className={styles.warning}>{tx.dead(formatRelative(l.last_seen_at ?? l.created_at))}</p>
+  }
   const r = l.route
   const down = r.failed_at && (!r.at || Date.parse(r.failed_at) > Date.parse(r.at))
   if (down && r.failed_at) {
@@ -548,7 +551,7 @@ function MeetSection() {
         <span>
           {tx.switch}
           <br />
-          <span className={styles.muted}>{on && m.seen ? tx.seen(m.seen) : tx.privacy}</span>
+          <span className={styles.muted}>{on && (m.seen || m.seen_ipv6) ? tx.seen([m.seen, m.seen_ipv6].filter(Boolean).join(tx.and)) : tx.privacy}</span>
         </span>
         <Switch label={tx.switch} checked={on} disabled={busy} onChange={(v) => void toggle(v)} />
       </div>

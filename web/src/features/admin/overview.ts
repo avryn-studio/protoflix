@@ -1,19 +1,22 @@
 import type { LucideIcon } from 'lucide-react'
-import { AlertTriangle, Blocks, Database, HardDrive, RotateCcw, ScanSearch, Sparkles } from 'lucide-react'
+import { AlertTriangle, Blocks, Database, HardDrive, PackageCheck, RotateCcw, ScanSearch, Sparkles } from 'lucide-react'
 import { jobsByStateResource, optional, serverInfoResource } from '../../api/resources/admin'
+import { useEffect } from 'react'
 import { useResource } from '../../api/store'
 import { health } from '../../data/mock'
 import type { PlaybackMode } from '../../data/types'
 import { formatRelative, t } from '../../i18n'
 import { useAdminSessions } from '../../lib/adminSessions'
 import { useCatalog } from '../../lib/catalog'
+import { checkIfStale, moduleStoreResource } from '../../lib/moduleStore'
+import type { StoreOverview } from '../../lib/moduleStore'
 import { useServerDownloads } from '../../lib/downloads'
 import { jobsApi, librariesApi, recurringTypes, useServerJobs, useServerLibraries } from '../../lib/serverAdmin'
 import type { ApiLibrary, Probe } from '../../lib/serverAdmin'
 import { jobLabel } from '../../lib/jobLabel'
 import { useLiveJobs, useLiveLibraries, useLiveSessions } from './live'
 import { stillFailing } from './jobRuns'
-import { phaseOf, useUpdates } from './updates'
+import { phaseOf, UPDATES_ANCHOR_ROUTE, useUpdates } from './updates'
 import { metadataSourcesResource } from './serverFeatures'
 import type { UpdateStatus } from './updates'
 
@@ -156,7 +159,7 @@ const WEEK = 7 * 86_400_000
 /** A release to install, or a recent installation that came back: said where the admin looks first. */
 export function updateAttention(s: UpdateStatus, now = Date.now()): Attention[] {
   const ta = t.server.updates.attention
-  const to = '/admin/serveur#mises-a-jour' // i18n-ignore: route
+  const to = UPDATES_ANCHOR_ROUTE
   const out: Attention[] = []
   const r = s.last_result
   if (r && !r.ok && now - Date.parse(r.finished_at) < WEEK && (!s.latest || s.latest.version === r.to))
@@ -164,6 +167,15 @@ export function updateAttention(s: UpdateStatus, now = Date.now()): Attention[] 
   else if (s.latest && phaseOf(s) === 'available')
     out.push({ id: 'update', icon: Sparkles, tone: 'info', title: ta.available(s.latest.version), detail: ta.availableDetail, action: { label: t.server.overview.see, to } })
   return out
+}
+
+/** Installed modules with a newer version: one line, to the module itself when it is alone. */
+export function moduleUpdateAttention(o: StoreOverview): Attention[] {
+  const ups = o.offers.filter((x) => x.update)
+  if (!ups.length) return []
+  const ts = t.server.modules.store
+  const to = ups.length === 1 ? `/admin/modules?module=${encodeURIComponent(ups[0].id)}` : '/admin/modules' // i18n-ignore: route
+  return [{ id: 'module-updates', icon: PackageCheck, tone: 'info', title: ts.dashTitle(ups.length, ups[0].name), detail: ts.dashDetail, action: { label: t.server.overview.see, to } }]
 }
 
 const FAILED_STATES = 'failed,dead_letter' // i18n-ignore: job states
@@ -175,6 +187,13 @@ export function useServerOverview(): Overview {
   const downloads = useServerDownloads()
   const info = optional(useResource(serverInfoResource))
   const updates = useUpdates()
+  const store = optional(useResource(moduleStoreResource))
+  // The server checks its repositories every day when its updates are on: an administrator looking brings that forward.
+  const checkOn = updates.state === 'ok' && updates.data.enabled
+  const known = store.state === 'ok' ? store.data : null
+  useEffect(() => {
+    if (checkOn && known) void checkIfStale(known)
+  }, [checkOn, known])
   const sourcesSnap = useResource(metadataSourcesResource)
   // Every failure kept (not only the recent ones), less those a later success made up for: the jobs page counts the same.
   const failedJobs = useResource(jobsByStateResource, FAILED_STATES).data?.items
@@ -200,6 +219,7 @@ export function useServerOverview(): Overview {
   })
 
   if (updates.state === 'ok') attention.unshift(...updateAttention(updates.data))
+  if (known) attention.push(...moduleUpdateAttention(known))
   // A metadata source that is on and cannot work: the posters and records stop coming.
   for (const f of sourcesSnap.data ?? []) {
     if (f.state !== 'error' && f.state !== 'needs_setup') continue

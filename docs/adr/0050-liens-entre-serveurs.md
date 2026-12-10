@@ -61,6 +61,7 @@ Le Pixel 6 (`protoflix-test`, arm64, réseau local) et un portable sous Ubuntu 2
 Corrigé pendant l'essai :
 
 1. **Le nom d'un serveur sous Docker.** Docker donne pour nom d'hôte l'identifiant du conteneur, et l'autre serveur affichait « ProtoFlix (8d553ef5db71) ». Un nom d'hôte de cette forme est maintenant ignoré : le serveur s'appelle « ProtoFlix », et un `hostname:` donné dans compose reste pris. Même chose pour la découverte sur le réseau et la télévision en direct.
+   - **Un seul nom partout (2026-12-10, décidé par le propriétaire).** Tant que l'administrateur n'a pas nommé le serveur, toutes les apps disent « ProtoFlix (machine) » : la découverte, les serveurs liés, la Freebox, mais aussi l'écran de connexion, les invitations et `/api/v1/server/info`. Ces trois derniers disaient seulement « ProtoFlix », et le téléphone affichait deux noms pour le même serveur. Le nom donné par l'administrateur, à l'installation ou dans les réglages, remplace l'autre en entier, sans parenthèses. À la première installation, le web propose « ProtoFlix (machine) ». Si on le garde tel quel, rien n'est enregistré, et le nom suit celui de la machine.
 2. **Une adresse de la machine elle-même (127.0.0.1), envoyée par un serveur sous Docker** qui n'en connaît pas d'autre. L'autre serveur la gardait, et la tentait quand la connexion inverse manquait (`forbidden_address`). Elle n'est plus gardée, sauf si la demande vient de la même machine.
 3. **Un lien défait par un serveur qui ne joint l'autre que par la connexion inverse.** Il ne pouvait pas l'en avertir. L'autre redemandait sa connexion sans fin, et se croyait toujours lié. Un refus signé de cette demande (`peer_unknown`) marque maintenant le lien comme défait par l'autre, et la connexion s'arrête. Un test le couvre (`federation_tunnel_test.go`).
 4. **Les refus d'un serveur lié sont dans les journaux des deux côtés** : chez celui qui refuse (quoi, code), et chez celui qui demandait. L'essai a dû les chercher sans eux.
@@ -75,3 +76,36 @@ Trouvé aussi pour l'image : il manquait meson au Dockerfile depuis que dav1d es
 - Chaque lecture d'un titre reçu passe par B : deux trajets pour un client de B hors de chez lui.
 - Un serveur réinstallé sans sauvegarde de sa clé perd ses liens : il faut de nouvelles invitations.
 - TV et téléphone lisent déjà les titres reçus par B ; leurs rangées « Partagés avec moi » viennent au lot 2.
+
+## Liens v2 (2026-12-10)
+
+Fait après l'audit V1 (6.1, 6.2) et les idées de l'étude (§7, §8), avec l'accord du propriétaire, qui accepte de rompre la compatibilité avec les serveurs 1.1.x. Les liens déjà faits continuent de marcher.
+
+- **Preuve d'invitation** (protocole 2, code de version 3).
+  - Le secret ne voyage plus. Celui qui accepte envoie `HMAC(SHA-256(secret), clé ‖ lien ‖ invitation)`. L'invitant recalcule la preuve avec l'empreinte du secret qu'il garde.
+  - Celui qui répond à une adresse du code ne peut rien en faire : un appareil qui a repris l'adresse de la maison, ou quelqu'un sur le chemin. Une preuve vue en passant ne sert pour aucune autre clé, ni pour aucun autre lien.
+  - Un serveur 1.1.x ne lit pas un code de version 3 : il n'envoie donc jamais le secret pour un tel code. Un code de version 2 est refusé avec `peer_outdated` (« l'autre serveur doit être mis à jour »), et le secret brut aussi.
+  - Test : `TestInvitationProof`.
+- **Graine du lien** : `HMAC(SHA-256(secret), "protoflix-link-seed-v2" ‖ X25519)`, gardée des deux côtés (migration 00069). Les jetons du rendez-vous en viennent (ADR 0052).
+  - Chaque côté envoie à la poignée de main une clé X25519 qui ne sert qu'à elle (`meet_key`), puis l'oublie. Le code seul ne donne donc pas la graine : qui lit un jour un vieux message ne peut pas calculer les jetons (relecture de sécurité, M1).
+  - Un serveur qui n'envoie pas cette clé est refusé avec `peer_outdated`.
+  - Test : `TestInvitationProof`.
+- **HTTPS propre au serveur** (§8 de l'étude) : `PROTOFLIX_FEDERATION_TLS_ADDR` ouvre un port réservé aux serveurs liés.
+  - Le certificat est fait de la clé d'installation. L'autre serveur l'épingle lui-même : la clé du lien, ou, à la poignée de main, celle dont le code porte l'empreinte.
+  - Le lien direct en HTTPS se fait donc sans domaine, sans autorité et sans mandataire. Il suffit d'un port ouvert, ou de l'IPv6.
+  - L'invitation porte ce port aux adresses IPv6 publiques et stables de la machine, et au nom donné par `PROTOFLIX_FEDERATION_TLS_PUBLIC`.
+  - Les adresses du HTTPS propre s'écrivent `https+pin://`. Pour elles, et pour toute adresse IP, seule la clé épinglée est acceptée. Un nom DynDNS ou une adresse IPv6 repris par quelqu'un d'autre ne passent donc plus avec un certificat d'autorité (relecture de sécurité, M2).
+  - À un nom qui n'est pas marqué ainsi, un certificat qui n'est pas la clé épinglée est vérifié comme d'habitude, auprès des autorités du système : l'adresse d'un mandataire marche toujours.
+  - Chaque réponse est vérifiée, pas seulement chaque connexion neuve : une connexion du pool ouverte pour la clé d'un lien ne sert plus un autre lien vers la même adresse (relecture de sécurité, B1).
+  - Tests : `TestAuthorityOnlyAtAName`, et `TestOwnHTTPSIsPinned`, qui échoue sans cette vérification.
+  - Tests : `TestOwnHTTPSIsPinned` et `TestOwnHTTPSLink`, entre deux serveurs complets.
+  - Essai réel (2026-12-10) : serveur d'essai sur le portable Ubuntu de la maison (box Free, IPv6 natif), port 8443. Depuis OVH, `curl` en IPv6 vers `/api/v1/federation/peer/hello` : HTTP/2 200, connexion 22 ms, TLS 1.3 fini à 52 ms, réponse à 76 ms. Sans `-k`, curl refuse le certificat, comme prévu : seul un serveur lié, qui épingle la clé, l'accepte. La box Free laisse entrer l'IPv6 vers le portable ; le Pixel, lui, ne répond pas (son pare-feu).
+- **Lien mort signalé.**
+  - Un lien actif dont l'autre serveur n'a ni répondu ni appelé depuis trois jours est marqué `dead`, et la page des liens le dit.
+  - Le compte du lien reçoit une seule notification (`federation.link_dead`), et une autre seulement si le serveur revient puis se tait de nouveau.
+  - Test : `TestDeadLinkReportedOnce`.
+- **Copie d'une seule saison** : déjà possible depuis le 28 novembre (essai Tulsa King, ci-dessus).
+
+**Décisions du propriétaire (2026-12-10).**
+- **Rotation de la clé : à faire maintenant.** la clé d'installation est aussi épinglée par la TV et le téléphone (audit 6.6) et sert au relais push. La changer demande d'annoncer la nouvelle, signée par l'ancienne, à chaque serveur lié et à chaque appareil. Sans cela, les appareils affichent « Ce n'est plus le même serveur ».
+- **Conversion chez celui qui reçoit : plus tard.** La copie couvre déjà ce cas : on copie, puis on lit chez soi. Choix D inversé : B lirait le fichier de A et le convertirait lui-même. C'est utile quand A est faible, un Pixel par exemple. Le réseau porte alors le fichier entier au lieu du flux converti, et le travail est gros (un lecteur de fichier distant pour le moteur).

@@ -341,6 +341,7 @@ func (s *Service) takeRemote(ctx context.Context, d *Download, r fetcher, files 
 	defer func() { d.Name = album }()
 	var final string
 	var src *library.Source
+	var videos []placedVideo
 	for n, f := range files {
 		name := storage.SafeName(path.Base(f.Path))
 		if name == "" || (s.o.IsMedia != nil && !s.o.IsMedia(name)) {
@@ -372,6 +373,22 @@ func (s *Service) takeRemote(ctx context.Context, d *Download, r fetcher, files 
 			return err
 		}
 		final, src = placed, where
+		if natureOf(f.Path) != natAudio {
+			videos = append(videos, placedVideo{orig: f.Path, final: placed, src: where})
+		}
+	}
+	if len(videos) > 0 {
+		var subs []subtitleFile
+		for n, f := range files {
+			if f.Size >= 0 && isSubtitleFile(f.Path, uint64(f.Size)) {
+				subs = append(subs, subtitleFile{path: f.Path, size: uint64(f.Size), take: func(context.Context) (string, error) {
+					return s.claim(base, f, d.ID, n)
+				}})
+			}
+		}
+		if err := s.placeSubtitles(ctx, subs, videos); err != nil {
+			return err
+		}
 	}
 	s.dropRemote(d, r, true)
 	if src == nil {

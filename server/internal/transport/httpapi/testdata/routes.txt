@@ -3,14 +3,17 @@ account	DELETE /api/v1/accounts/{accountId}/second-factor
 admin	DELETE /api/v1/admin/blueprints/drafts/{draftId}
 admin	DELETE /api/v1/admin/blueprints/drafts/{draftId}/assets/{name}
 account	DELETE /api/v1/admin/catalog/review/{itemId}
+account	DELETE /api/v1/admin/devices/{deviceId}/refusals
 account	DELETE /api/v1/admin/downloads/debrid
 admin	DELETE /api/v1/admin/errors
 account	DELETE /api/v1/admin/federation/accounts/{accountId}
 account	DELETE /api/v1/admin/items/{itemId}
 account	DELETE /api/v1/admin/items/{itemId}/artwork/{kind}
+account	DELETE /api/v1/admin/items/{itemId}/card
 admin	DELETE /api/v1/admin/module-store/sources/{sourceId}
 account	DELETE /api/v1/admin/sessions/history
 account	DELETE /api/v1/admin/sessions/{sessionId}
+admin	DELETE /api/v1/admin/workers/{id}
 public	DELETE /api/v1/devices/current/accounts/{accountId}
 account	DELETE /api/v1/downloads/{downloadId}
 account	DELETE /api/v1/federation/invites/{inviteId}
@@ -31,14 +34,17 @@ account	DELETE /api/v1/me/library/uploads/{uploadId}
 account	DELETE /api/v1/me/list/{itemId}
 account	DELETE /api/v1/me/offline/{copyId}
 account	DELETE /api/v1/me/quick-code
+account	DELETE /api/v1/me/wishes/{wishId}
 account	DELETE /api/v1/music/playlists/{playlistId}
 account	DELETE /api/v1/music/playlists/{playlistId}/tracks/{entryId}
 account	DELETE /api/v1/music/queue/items/{itemId}
 account	DELETE /api/v1/music/queue/upcoming
+limited	DELETE /api/v1/music/youtube/follows/{pageId}
 limited	DELETE /api/v1/music/youtube/link
 account	DELETE /api/v1/playback/sessions/{sessionId}
 account	DELETE /api/v1/remote/devices/current
 account	DELETE /api/v1/remote/devices/current/grants/{accountId}
+account	DELETE /api/v1/together/rooms/{roomId}/members/me
 account	DELETE /api/v1/tv/freebox
 account	DELETE /api/v1/tv/freebox/pairing
 account	DELETE /api/v1/tv/playlists/{playlistId}
@@ -52,6 +58,7 @@ admin	GET /api/v1/admin/blueprints/drafts/{draftId}/assets/{name}
 admin	GET /api/v1/admin/blueprints/drafts/{draftId}/package
 admin	GET /api/v1/admin/blueprints/examples
 account	GET /api/v1/admin/catalog/review
+account	GET /api/v1/admin/devices/refusals
 account	GET /api/v1/admin/downloads/debrid
 admin	GET /api/v1/admin/error-reports
 admin	GET /api/v1/admin/errors
@@ -62,6 +69,7 @@ admin	GET /api/v1/admin/guardian/disks/{diskId}/loss
 admin	GET /api/v1/admin/guardian/files
 admin	GET /api/v1/admin/guardian/sources/{sourceId}/sha256sums
 account	GET /api/v1/admin/items/{itemId}/images
+admin	GET /api/v1/admin/jobs/settings
 admin	GET /api/v1/admin/logging
 admin	GET /api/v1/admin/metadata-sources
 account	GET /api/v1/admin/metadata/image
@@ -80,6 +88,7 @@ account	GET /api/v1/admin/transcoding/placement
 account	GET /api/v1/admin/transcoding/policy
 admin	GET /api/v1/admin/updates
 account	GET /api/v1/admin/welcome/checks
+admin	GET /api/v1/admin/workers
 account	GET /api/v1/artwork/{artworkId}
 account	GET /api/v1/clients/android-mobile
 account	GET /api/v1/clients/android-mobile/apk
@@ -91,6 +100,7 @@ account	GET /api/v1/collections/{collectionId}/artwork/{kind}
 account	GET /api/v1/collections/{collectionId}/parts/{partId}/poster
 public	GET /api/v1/devices/current/accounts
 account	GET /api/v1/downloads
+account	GET /api/v1/downloads/hosters
 account	GET /api/v1/downloads/{downloadId}/files
 account	GET /api/v1/events
 account	GET /api/v1/federation
@@ -122,6 +132,8 @@ account	GET /api/v1/libraries/{libraryId}
 account	GET /api/v1/me
 account	GET /api/v1/me/continue
 account	GET /api/v1/me/devices
+account	GET /api/v1/me/export
+account	GET /api/v1/me/export/archive
 account	GET /api/v1/me/history
 account	GET /api/v1/me/library
 account	GET /api/v1/me/library/photos
@@ -135,6 +147,7 @@ account	GET /api/v1/me/offline/{copyId}
 account	GET /api/v1/me/offline/{copyId}/file
 account	GET /api/v1/me/preferences
 account	GET /api/v1/me/sign-in-links/{linkId}
+account	GET /api/v1/me/wishes
 public	GET /api/v1/media/s/{playbackToken}/file
 public	GET /api/v1/media/s/{playbackToken}/hls/{name}
 public	GET /api/v1/media/s/{playbackToken}/subtitles/{name}
@@ -145,6 +158,7 @@ account	GET /api/v1/music/albums/{albumId}/cover
 account	GET /api/v1/music/artists
 account	GET /api/v1/music/artists/{artistId}
 account	GET /api/v1/music/liked
+account	GET /api/v1/music/mixes
 account	GET /api/v1/music/playlists
 account	GET /api/v1/music/playlists/{playlistId}
 account	GET /api/v1/music/queue
@@ -152,8 +166,11 @@ account	GET /api/v1/music/queues
 account	GET /api/v1/music/radio
 account	GET /api/v1/music/recent
 account	GET /api/v1/music/search
+account	GET /api/v1/music/tracks/{trackId}/lyrics
 limited	GET /api/v1/music/youtube
+limited	GET /api/v1/music/youtube/follows
 limited	GET /api/v1/music/youtube/link
+limited	GET /api/v1/music/youtube/lyrics/{videoId}
 limited	GET /api/v1/music/youtube/pages/{pageId}
 limited	GET /api/v1/music/youtube/passing/{videoId}/audio
 account	GET /api/v1/music/youtube/radio
@@ -172,6 +189,7 @@ account	GET /api/v1/surface-assets/{moduleId}/{asset}
 account	GET /api/v1/surfaces
 account	GET /api/v1/surfaces/{moduleId}/{surface}
 account	GET /api/v1/surfaces/{moduleId}/{surface}/live
+account	GET /api/v1/together/rooms/{roomId}
 account	GET /api/v1/tv/channels
 account	GET /api/v1/tv/channels/{channelId}/logo
 account	GET /api/v1/tv/freebox
@@ -231,6 +249,7 @@ account	POST /api/v1/admin/transcoding/bench
 admin	POST /api/v1/admin/updates/apply
 admin	POST /api/v1/admin/updates/apps/{platform}/take
 admin	POST /api/v1/admin/updates/check
+admin	POST /api/v1/admin/workers
 account	POST /api/v1/auth/confirm-password
 public	POST /api/v1/auth/login
 account	POST /api/v1/auth/logout
@@ -261,6 +280,7 @@ account	POST /api/v1/libraries/test-path
 account	POST /api/v1/libraries/{libraryId}/scan
 account	POST /api/v1/libraries/{libraryId}/sources
 account	POST /api/v1/me/client-errors
+account	POST /api/v1/me/export
 account	POST /api/v1/me/library/uploads
 account	POST /api/v1/me/offline
 account	POST /api/v1/me/offline/progress
@@ -286,6 +306,10 @@ account	POST /api/v1/remote/devices/{deviceId}/commands
 account	POST /api/v1/remote/requests/{requestId}
 public	POST /api/v1/setup
 account	POST /api/v1/surfaces/{moduleId}/{surface}/actions/{action}
+account	POST /api/v1/together/join
+account	POST /api/v1/together/rooms
+account	POST /api/v1/together/rooms/{roomId}/actions
+account	POST /api/v1/together/rooms/{roomId}/heartbeat
 account	POST /api/v1/tv/channels/{channelId}/watch
 account	POST /api/v1/tv/freebox/pairing
 account	POST /api/v1/tv/freebox/refresh
@@ -298,6 +322,8 @@ account	PUT /api/v1/admin/downloads/debrid
 admin	PUT /api/v1/admin/error-reports/settings
 account	PUT /api/v1/admin/federation/accounts/{accountId}
 account	PUT /api/v1/admin/items/{itemId}/artwork/{kind}
+account	PUT /api/v1/admin/items/{itemId}/card
+admin	PUT /api/v1/admin/jobs/settings
 admin	PUT /api/v1/admin/logging
 account	PUT /api/v1/admin/server/default-locale
 account	PUT /api/v1/admin/server/name
@@ -313,9 +339,11 @@ account	PUT /api/v1/me/music-settings
 account	PUT /api/v1/me/password
 account	PUT /api/v1/me/preferences
 account	PUT /api/v1/me/quick-code
+account	PUT /api/v1/me/wishes
 account	PUT /api/v1/music/playlists/{playlistId}/tracks
 account	PUT /api/v1/music/queue/order
 account	PUT /api/v1/music/queue/position
+limited	PUT /api/v1/music/youtube/follows/{pageId}
 account	PUT /api/v1/playback/sessions/{sessionId}/progress
 account	PUT /api/v1/remote/devices/current
 peer	federation.PeerPrefix

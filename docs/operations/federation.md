@@ -32,6 +32,7 @@ La page **Inviter un serveur** dit ce que votre serveur sait de son accès : joi
 
 - Une invitation porte l'adresse publique réglée dans le module **Accueil des proches**, les adresses VPN du serveur (Tailscale, WireGuard…) et l'adresse par laquelle vous ouvrez ProtoFlix.
 - Hors de votre réseau et de votre VPN, l'autre serveur doit être joint en **HTTPS**. Sur le réseau de la maison ou par un VPN, le HTTP simple est accepté.
+- **HTTPS sans nom de domaine** (liens v2, depuis la 1.2) : avec `PROTOFLIX_FEDERATION_TLS_ADDR=:8443`, le serveur ouvre un second port, réservé aux serveurs liés, dont le certificat est fait de sa clé d'installation. L'autre serveur vérifie lui-même cette clé (celle dont le code porte l'empreinte, puis celle du lien) : ni autorité, ni domaine, ni mandataire. L'invitation porte alors `https://` et les adresses IPv6 publiques de la machine (pas les temporaires, qui changent chaque jour). Il suffit que la box laisse entrer ce port, en IPv6 ou par une redirection en IPv4. Dans ce dernier cas, donnez l'adresse vue d'Internet par `PROTOFLIX_FEDERATION_TLS_PUBLIC=nom-ou-ip:8443`. Un navigateur ne sait pas ouvrir ce port : il ne sert qu'aux serveurs.
 - **Sous Docker**, le conteneur ne connaît pas les adresses de la machine qui le fait tourner. Dans **Inviter un serveur**, choisissez **Ajouter une adresse (VPN, Docker…)** et donnez l'adresse de la machine, sur le réseau local ou le VPN, avec le port publié (par exemple `192.168.1.20:8097` ou `100.101.102.103:8097`). Sans elle, le code ne marche pour personne. Plus simple encore : faites-vous inviter, et acceptez depuis le serveur sous Docker. La page la retient pour les fois suivantes. Avec `network_mode: host`, ou Tailscale dans un conteneur voisin, ProtoFlix trouve l'adresse tout seul.
 - Derrière **nginx**, la connexion inversée demande le passage des mises à niveau HTTP, comme pour un WebSocket : voir le bloc `location /api/v1/federation/peer/tunnel` dans le [guide d'installation](deployment.md). Caddy et Traefik n'ont besoin de rien.
 - Une adresse de lien ne peut pas être cette machine elle-même (`localhost`) ni une adresse réservée. Pour essayer deux serveurs sur un même ordinateur, démarrez-les avec `PROTOFLIX_FEDERATION_LOOPBACK=true`.
@@ -80,3 +81,15 @@ La carte du lien dit par où votre serveur a joint l'autre la dernière fois, et
 ## Grandes bibliothèques
 
 Le catalogue partagé passe par pages, et une relecture n'écrit que ce qui a changé. Pour 10 000 films et 3 000 épisodes, la première lecture prend environ 12 secondes sur un PC de bureau, et les suivantes moins d'une seconde. Les chiffres et leurs conditions sont dans `docs/design/federation/README.md`.
+
+## Changer la clé du serveur
+
+La clé d'installation (`push-install.key`, dans le dossier de données) est l'identité du serveur : les serveurs liés, la TV et le téléphone l'épinglent. Pour la changer par précaution, par exemple après qu'une copie du dossier de données a circulé :
+
+1. arrêter le serveur ;
+2. lancer `protoflix key rotate` (sous Docker : `docker compose stop server`, puis `docker compose run --rm server key rotate`) ;
+3. redémarrer.
+
+L'ancienne clé signe la nouvelle. Les serveurs liés à jour la suivent dans la minute qui suit le redémarrage, et la TV et le téléphone à jour la suivent à leur prochaine connexion, sans déconnexion. Le relais des notifications suit aussi. Les invitations pas encore utilisées sont retirées : il faut en refaire. L'ancienne clé est gardée dans `push-install.key.retired-<date>` (sauf `-forget-old`) : on l'efface une fois que tout marche.
+
+Si la clé a été volée, la rotation ne suffit pas, car le voleur peut signer une fausse succession. Il faut alors une nouvelle installation, et refaire les liens et les appareils à la main (ADR 0066).

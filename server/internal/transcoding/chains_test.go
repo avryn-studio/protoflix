@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -237,5 +238,19 @@ func TestAnIGPUsConversionsCountTheirMemoryOnce(t *testing.T) {
 	}
 	if ok != 2 {
 		t.Fatalf("%d placed", ok)
+	}
+}
+
+func TestRextDecodingIsAnAbility(t *testing.T) {
+	hw := transcoding.Hardware{Decodes: func(s transcoding.Source) bool {
+		return s.Codec == "hevc" && (s.PixFmt == "yuv420p12le" || s.PixFmt == "yuv422p10le")
+	}}
+	got := strings.Join(transcoding.Abilities(hw), ",")
+	if got != "decode_hevc12,decode_hevc422" {
+		t.Fatalf("abilities: %s", got)
+	}
+	ex := transcoding.Exclusives([]transcoding.Hardware{hw, {Decodes: func(s transcoding.Source) bool { return s.PixFmt == "yuv420p12le" }}})
+	if strings.Join(ex[0], ",") != "decode_hevc422" || len(ex[1]) != 0 {
+		t.Fatalf("exclusives: %v", ex)
 	}
 }

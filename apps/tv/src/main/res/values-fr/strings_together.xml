@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Regarder ensemble, chacun sur son appareil (ADR 0064). -->
+<resources>
+    <string name="together_title">Regarder ensemble</string>
+    <string name="together_short">Ensemble</string>
+    <string name="together_lead">Ouvrez un salon : vos proches le rejoignent avec le code, depuis leur compte et leur appareil. Pause, saut et reprise valent pour tous.</string>
+    <string name="together_open">Ouvrir un salon</string>
+    <string name="together_code">Code du salon</string>
+    <string name="together_code_where">À entrer dans Réglages › Lecture, sur le téléphone dans Compte, ou sur le web à %1$s</string>
+    <string name="together_members">Dans le salon</string>
+    <string name="together_you">vous</string>
+    <string name="together_creator">a ouvert le salon</string>
+    <string name="together_loading">charge…</string>
+    <string name="together_waiting">On attend %1$s…</string>
+    <string name="together_leave">Quitter le salon</string>
+    <string name="together_failed">Le salon n\'a pas pu s\'ouvrir.</string>
+    <string name="together_off">La lecture synchronisée est éteinte : un administrateur l\'allume dans Modules.</string>
+    <string name="together_paused">%1$s a mis en pause</string>
+    <string name="together_played">%1$s a relancé la lecture</string>
+    <string name="together_seeked">%1$s est allé à %2$s</string>
+    <string name="together_joined">%1$s a rejoint le salon</string>
+    <string name="together_left">%1$s a quitté le salon</string>
+    <string name="together_ready">Tout le monde est prêt</string>
+    <string name="together_and">et</string>
+    <string name="together_join_title">Rejoindre un salon</string>
+    <string name="together_join_detail">Le code que vous a donné la personne qui a ouvert le salon.</string>
+    <string name="together_join_action">Rejoindre</string>
+    <string name="together_join_unknown">Aucun salon avec ce code, ou vous n\'avez pas accès à ce titre.</string>
+    <string name="together_join_full">Ce salon est complet : 16 appareils au plus.</string>
+    <string name="together_join_rate">Trop d\'essais : réessayez dans une minute.</string>
+</resources>

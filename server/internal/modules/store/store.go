@@ -134,6 +134,9 @@ type Options struct {
 	Forgets  external.Forgets
 	// Sealer seals the secrets modules keep (external.Options).
 	Sealer external.Sealer
+	// Confined says whether Landlock keeps modules in their folders; nil asks
+	// this machine. Without it, updates wait for a click (tests replace it).
+	Confined func() bool
 }
 
 // Source is a repository an administrator added.

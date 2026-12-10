@@ -1,17 +1,19 @@
-import { CloudOff, Layers, UserRound } from 'lucide-react'
+import { CloudOff, Download, Heart, Layers, UserRound } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { browseMore, browseQuery, browseResource, collectionResource, personResource } from '../../api/resources/catalog'
+import { browseMore, browseQuery, browseResource, collectionResource, personResource, wishesApi, wishesResource } from '../../api/resources/catalog'
 import type { CollectionPart, Person as PersonData } from '../../api/resources/catalog'
 import { errorText } from '../../api/errors'
-import { useResource } from '../../api/store'
+import { invalidate, useResource } from '../../api/store'
 import { Photo } from '../../components/Photo'
 import { PosterCard } from '../../components/PosterCard'
 import { Sentinel } from '../../components/Sentinel'
 import { VirtualGrid } from '../../components/VirtualGrid'
 import { Button } from '../../design/primitives/Button'
+import { IconButton } from '../../design/primitives/IconButton'
+import { toast } from '../../design/primitives/toast'
 import { buttonClass } from '../../design/primitives/buttonClass'
 import { EmptyState } from '../../design/primitives/EmptyState'
 import { Skeleton } from '../../design/primitives/Skeleton'
@@ -20,7 +22,8 @@ import { ApiError } from '../../lib/api'
 import { useAmbient } from '../../lib/ambient'
 import { artFor, tintFor, toPoster, toSummary } from '../../lib/library'
 import { usePhone } from '../../lib/phone'
-import { useServerSession } from '../../lib/serverSession'
+import { useMe, useServerSession } from '../../lib/serverSession'
+import { useActiveModules } from '../../lib/catalog'
 import { usePageTitle } from '../../lib/title'
 import { NotFoundPage } from '../misc/NotFoundPage'
 import { initials } from './paths'
@@ -300,7 +303,49 @@ function Person({ id }: { id: string }) {
  * The whole saga in release order: the works here as everywhere (a card that opens them), the
  * others greyed with their poster, so one sees what is missing and where it falls.
  */
-function Parts({ parts, works, label }: { parts: CollectionPart[]; works: ReturnType<typeof useWorks>; label: string }) {
+/** A saga's missing work: keep it in one's wishes, or look for it to download (V2). */
+function AbsentActions({ sagaId, part }: { sagaId: string; part: CollectionPart }) {
+  const me = useMe()
+  const mods = useActiveModules()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const ts = t.title.saga
+  // As the downloads page: an administrator, or an adult allowed to download, with a search module on.
+  // i18n-ignore: role names and module id
+  const mayDownload = !!me && (me.role === 'admin' || (me.role === 'adult' && !!me.policy.downloads_allowed)) && mods.has('search.torznab')
+  const toggle = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (part.wished) await wishesApi.remove(`tmdb-${part.id}`) // i18n-ignore: wish id
+      else await wishesApi.add(sagaId, part.id)
+      invalidate(collectionResource)
+      invalidate(wishesResource)
+      toast(part.wished ? ts.unwished(part.title) : ts.wished(part.title))
+    } catch (e) {
+      toast(errorText(e, 'general'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const query = part.year ? `${part.title} ${part.year}` : part.title
+  // i18n-ignore: route
+  const downloadPath = `/telechargements?q=${encodeURIComponent(query)}`
+  return (
+    <span className={styles.absentActions}>
+      <IconButton size="sm" variant="tone" label={part.wished ? ts.unwish : ts.wish} aria-pressed={!!part.wished} disabled={busy} onClick={toggle}>
+        <Heart size={15} aria-hidden="true" fill={part.wished ? 'currentColor' : 'none'} />
+      </IconButton>
+      {mayDownload && (
+        <IconButton size="sm" variant="tone" label={ts.download} onClick={() => navigate(downloadPath)}>
+          <Download size={15} aria-hidden="true" />
+        </IconButton>
+      )}
+    </span>
+  )
+}
+
+function Parts({ sagaId, parts, works, label }: { sagaId: string; parts: CollectionPart[]; works: ReturnType<typeof useWorks>; label: string }) {
   const byId = useMemo(() => new Map(works.posters.map((p) => [p.id, p])), [works.posters])
   if (!works.page.data && works.page.status !== 'error') return <PosterSkeletons />
   return (
@@ -312,15 +357,16 @@ function Parts({ parts, works, label }: { parts: CollectionPart[]; works: Return
             {here ? (
               <PosterCard item={here} sizes={POSTER_SIZES} />
             ) : (
-              <div className={styles.absent} role="img" aria-label={t.title.saga.absentLabel(part.title, part.year)}>
+              <div className={styles.absent}>
                 <Photo name={part.poster_url ?? undefined} kind="poster" sizes={POSTER_SIZES} fallback={artFor(part.title)} absent="veil" className={styles.absentArt} />
-                <span className={styles.absentText} aria-hidden="true">
-                  <b>{part.title}</b>
-                  <small>
+                <span className={styles.absentText} role="img" aria-label={t.title.saga.absentLabel(part.title, part.year)}>
+                  <b aria-hidden="true">{part.title}</b>
+                  <small aria-hidden="true">
                     {part.year ? `${part.year} · ` : ''}
-                    {t.title.saga.absent}
+                    {part.wished ? t.title.saga.inWishes : t.title.saga.absent}
                   </small>
                 </span>
+                {part.id && <AbsentActions sagaId={sagaId} part={part} />}
               </div>
             )}
           </li>
@@ -387,7 +433,7 @@ function Saga({ id }: { id: string }) {
         </div>
       </header>
       {s.parts?.length ? (
-        <Parts parts={s.parts} works={works} label={t.title.saga.worksLabel(s.name)} />
+        <Parts sagaId={s.id} parts={s.parts} works={works} label={t.title.saga.worksLabel(s.name)} />
       ) : (
         <Works works={works} label={t.title.saga.worksLabel(s.name)} />
       )}

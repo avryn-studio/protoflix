@@ -47,7 +47,12 @@ func APKSigners(path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	a, err := readAPK(f, st.Size())
+	return signersOf(f, st.Size())
+}
+
+// signersOf is APKSigners over any reader: the fuzz target feeds it bytes.
+func signersOf(f io.ReaderAt, size int64) ([]string, error) {
+	a, err := readAPK(f, size)
 	if err != nil {
 		return nil, err
 	}

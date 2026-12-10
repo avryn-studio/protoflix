@@ -103,7 +103,13 @@ type entry struct {
 	// no room for one more hybrid (Hardware.HybridMax, Hardware.HybridRoom).
 	cpu bool
 	// cost: its share of the card (Hardware.EncodeCost), 0 when not counted.
-	cost   float64
+	cost float64
+	// ccost: placed on a chain whose card says what each costs
+	// (Hardware.EncodeCost), its share of it; 0 elsewhere.
+	ccost float64
+	// mshare: its share of its chain by the bench's model (CostModel), kept
+	// at keepFor; 0 off the card, +Inf when the model does not know it.
+	mshare float64
 	gen    int
 	dir    string
 	run    Run
@@ -151,6 +157,11 @@ type entry struct {
 	// alts: with every chain, the plans of each card giving the same
 	// picture, its own included, where it may go on (release_pool.go).
 	alts []chainPlan
+	// pace, slow: its speed while it works, and under slowBelow for long
+	// (pace.go); follow: it reads a file still arriving.
+	pace   speedMeter
+	slow   bool
+	follow bool
 }
 
 // Manager owns the runs and their directories, one per playback session.
@@ -165,7 +176,11 @@ type Manager struct {
 	ready     chan struct{}
 	canEncode atomic.Bool
 	hybrid    atomic.Bool // Options.Hybrid, then SetHybrid
-	hardware  Hardware
+	// hybridBench: with one card, the hybrid ones the bench measured it
+	// holding beside its own, the card full (ChainBench.Hybrid4K); -1 when
+	// not measured. Set by SetBench.
+	hybridBench atomic.Int32
+	hardware    Hardware
 	// costed: the card's encodes are counted by Hardware.EncodeCost (its own
 	// MaxEncodes, not the administrator's).
 	costed bool
@@ -174,6 +189,8 @@ type Manager struct {
 	// release: conversions far ahead may stop and give their place back
 	// (Policy.Release, ADR 0062); off, each keeps it to the end.
 	release atomic.Bool
+	// budget: Policy.Budget in force, in percent (0: all).
+	budget atomic.Int32
 	// chains: every hardware chain found (ADR 0061), the first being
 	// hardware's; set before ready, never changed after.
 	chains []*chainRun
@@ -264,6 +281,7 @@ func NewManager(engine Engine, o Options) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{engine: engine, o: o, ctx: ctx, cancel: cancel, sessions: map[id.ID]*entry{}, ready: make(chan struct{}), place: DefaultPlacement(), autoRuns: autoRuns}
 	m.hybrid.Store(o.Hybrid)
+	m.hybridBench.Store(-1)
 	m.ahead.Store(int64(releaseAhead))
 	m.release.Store(true)
 	m.mode = ModeBalanced
@@ -324,7 +342,7 @@ func (m *Manager) detect(autoEncodes, autoRuns bool) {
 	if m.hardware.Name != "" {
 		o.Logger.Info("transcoding: hardware chain", slog.String("name", m.hardware.Name), slog.Bool("tone_map", m.hardware.ToneMap),
 			slog.Bool("tone_filter", m.hardware.ToneFilter), slog.Bool("tone_filter_hlg", m.hardware.ToneFilterHLG), slog.Bool("tone_filter_dynamic", m.hardware.ToneFilterDynamic),
-			slog.Bool("tone_filter_dovi", m.hardware.ToneFilterDoVi), slog.Bool("tone_filter_cuda", m.hardware.ToneFilterCUDA), slog.Bool("tone_filter_vulkan", m.hardware.ToneFilterVulkan), slog.Bool("tone_filter_vulkan_vaapi", m.hardware.ToneFilterVulkanVAAPI), slog.Bool("tone_filter_vulkan_vaapi_direct", m.hardware.ToneFilterVulkanVAAPIDirect), slog.String("va_drivers", m.hardware.VADrivers), slog.Bool("low_power", m.hardware.LowPower), slog.Bool("low_power_hevc", m.hardware.LowPowerHEVC), slog.Bool("deinterlace_card", m.hardware.DeinterlaceCard), slog.Bool("encoder_qsv", m.hardware.EncoderQSV), slog.Bool("card_tone_dovi", m.hardware.CardToneDoVi), slog.Bool("hevc_height16", m.hardware.HEVCHeight16), slog.Int64("hevc_max_bitrate", m.hardware.HEVCMaxBitrate), slog.Bool("encodes_hevc", m.hardware.EncodesHEVC), slog.Bool("keeps_hdr10", m.hardware.KeepsHDR10),
+			slog.Bool("tone_filter_dovi", m.hardware.ToneFilterDoVi), slog.Bool("tone_filter_cuda", m.hardware.ToneFilterCUDA), slog.Bool("tone_filter_vulkan", m.hardware.ToneFilterVulkan), slog.Bool("tone_filter_vulkan_vaapi", m.hardware.ToneFilterVulkanVAAPI), slog.Bool("tone_filter_vulkan_vaapi_direct", m.hardware.ToneFilterVulkanVAAPIDirect), slog.String("va_drivers", m.hardware.VADrivers), slog.Bool("low_power", m.hardware.LowPower), slog.Bool("low_power_hevc", m.hardware.LowPowerHEVC), slog.Bool("deinterlace_card", m.hardware.DeinterlaceCard), slog.Bool("overlay_card", m.hardware.OverlayCard), slog.Bool("styled_subtitles", m.hardware.StyledSubtitles), slog.Bool("encoder_qsv", m.hardware.EncoderQSV), slog.Bool("card_tone_dovi", m.hardware.CardToneDoVi), slog.Bool("hevc_height16", m.hardware.HEVCHeight16), slog.Int64("hevc_max_bitrate", m.hardware.HEVCMaxBitrate), slog.Bool("encodes_hevc", m.hardware.EncodesHEVC), slog.Bool("keeps_hdr10", m.hardware.KeepsHDR10),
 			slog.Bool("decodes", m.hardware.Decodes != nil))
 		m.canEncode.Store(true)
 		if autoEncodes && m.hardware.MaxEncodes > 0 {
@@ -399,7 +417,7 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 			m.o.Logger.InfoContext(ctx, "transcoding: chain refused", slog.String("chain", spec.Chain), slog.String("why", "runs"), slog.Int("max_runs", maxRuns))
 			return ErrChainFull
 		}
-		return ErrBusy
+		return m.refused(ctx, "runs", slog.Int("max_runs", maxRuns))
 	}
 	hybridStart, cpuStart := spec.Hybrid, false
 	var lent *entry // a run far ahead that gives its place to this one (release.go)
@@ -439,7 +457,7 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 		cost = m.encodeCost(spec)
 	}
 	if spec.Chain == "" && spec.Encode != nil && (prev == nil || !prev.encode || prev.released) {
-		card, hybrid, proc, load := 0, 0, 0, 0.0
+		card, hybrid, proc, cpuRuns, load := 0, 0, 0, 0, 0.0
 		for _, e := range m.sessions {
 			if e.released || e.ended() {
 				continue // a run over, or stopped ahead, holds no place (release.go)
@@ -452,12 +470,21 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 				proc++
 			case e.cpu:
 				proc++
+				cpuRuns++
 			case e.encode:
 				card++
 			}
 			load += e.cost
 		}
-		full := card >= m.o.MaxEncodes || load+cost > 1+costSlack
+		b := m.share()
+		full := card >= scaled(m.o.MaxEncodes, b) || load+cost > b+costSlack
+		if full && !m.pooled() && card < scaled(m.singleMost(), b) && m.measuredRoom(spec, nil, card, false) {
+			// The bench measured room for it on this card (CostModel).
+			full = false
+		}
+		if !full && card > 0 && m.cardSlow() {
+			full = true // short of time now, whatever the bench said (pace.go)
+		}
 		if newRelease := m.releases("") && releasable(spec, hybridStart, false, spec.Encode.Hardware == "", m.pooled()); newRelease && prev == nil && m.tooManyParked() {
 			full = true // as many as the card can come back to, or one waiting to
 		} else if full && newRelease {
@@ -470,8 +497,9 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 		}
 		if full && m.pooled() {
 			// Its hybrid ones are in its places: none beyond them.
+			places := m.hardware.DecodePlaces
 			m.mu.Unlock()
-			return ErrBusy
+			return m.refused(ctx, "card_places", slog.Int("card", card), slog.Int("places", places))
 		}
 		if m.pooled() && !hybridStart {
 			// A place, decoded on the card or, hybrid, on the processor.
@@ -479,19 +507,26 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 		}
 		if full {
 			// The card is full. With Options.Hybrid, this one is decoded on the
-			// processor, a quarter of the processors at most; and where the card
-			// counts its share (EncodeCost), only if that still fits.
-			if !m.canHybrid(spec) || proc >= m.hybridMax() || load+cost > 1+costSlack {
-				m.mu.Unlock()
-				return ErrBusy
+			// processor, a quarter of the processors at most (and no more than
+			// the bench saw keep up, hybridCap); and where the card counts its
+			// share (EncodeCost), only if that still fits. Otherwise, all on
+			// the processor where the bench measured it keeps up beside the
+			// card (Placement.Processor, processorKeepsUp), else refused.
+			hybridOK := m.canHybrid(spec) && proc < m.hybridMax() && load+cost <= 1+costSlack
+			memoryFull := false
+			if limit := m.hardware.HybridMax; hybridOK && limit > 0 && hybrid >= limit {
+				// Its memory has no room for another encoder either.
+				hybridOK, memoryFull = false, true
 			}
-			if limit := m.hardware.HybridMax; limit > 0 && hybrid >= limit {
-				// Its memory has no room for another encoder either: all on
-				// the processor, rather than a conversion that fails.
+			if !hybridOK {
+				if !(memoryFull || m.place.Processor) || !m.processorKeepsUp(spec, card, hybrid, cpuRuns) {
+					m.mu.Unlock()
+					return m.refused(ctx, "card_full", slog.Int("card", card), slog.Int("hybrid", hybrid), slog.Int("processor", cpuRuns), slog.Bool("hybrid_memory_full", memoryFull))
+				}
 				s, ok := m.cpuSpec(spec)
 				if !ok {
 					m.mu.Unlock()
-					return ErrBusy
+					return m.refused(ctx, "card_full_no_processor_encoder", slog.Int("card", card))
 				}
 				spec, cpuStart, cost = s, true, 0
 			} else {
@@ -528,7 +563,7 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 		rung = prev.rung
 		spec = withRung(spec, rung)
 	}
-	e := &entry{encode: spec.Encode != nil, soft: soft, hybrid: hybridStart, cpu: cpuStart, cost: cost, softwareFallback: cpuStart,
+	e := &entry{encode: spec.Encode != nil, follow: spec.Follow != nil, soft: soft, hybrid: hybridStart, cpu: cpuStart, cost: cost, mshare: m.entryShare(spec), softwareFallback: cpuStart,
 		gen: gen, dir: filepath.Join(m.o.Dir, sessionID.String(), strconv.Itoa(gen)), rung: rung,
 		chain: spec.Chain, load: spec.Load, mem: spec.Memory, started: time.Now(),
 		releasable: m.releases(spec.Chain) && releasable(spec, hybridStart, cpuStart, soft, m.pooled())}
@@ -537,6 +572,7 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 	}
 	if spec.Chain != "" {
 		e.sys = m.systemCost(spec)
+		e.ccost = m.chainCost(spec)
 	}
 	if placed != nil {
 		placed.used()
@@ -573,7 +609,7 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 					delete(m.sessions, sessionID)
 				}
 				m.mu.Unlock()
-				return ErrBusy
+				return m.refused(ctx, "hybrid_no_card_memory")
 			}
 			m.o.Logger.InfoContext(ctx, "transcoding: no room on the card for a hybrid conversion, all on the processor")
 		}
@@ -804,6 +840,7 @@ func (m *Manager) watch(e *entry, run Run) {
 				since = time.Now()
 			}
 		}
+		m.notePace(e, run, paused)
 		if m.keepUpCheck(e, run, time.Now(), paused) {
 			return // replaced by a part at a lower size, watched in turn
 		}
@@ -1093,7 +1130,13 @@ func (m *Manager) hybridCap() int {
 	if !m.hardware.HybridDecode {
 		return 0
 	}
-	return max(runtime.NumCPU()/4, 1)
+	n := max(runtime.NumCPU()/4, 1)
+	if b := int(m.hybridBench.Load()); b >= 0 {
+		// No more than the bench saw keep up, the card full beside them: on
+		// the N100, a hybrid one slowed every other (2026-12-10).
+		n = min(n, b)
+	}
+	return n
 }
 
 // SetHybrid turns the hybrid conversions on or off (Options.Hybrid). Those
@@ -1114,7 +1157,9 @@ func (m *Manager) HybridState() (on, available bool) {
 	on = m.hybrid.Load()
 	select {
 	case <-m.ready:
-		return on, m.hardware.HybridDecode
+		// Not where the bench saw none keep up beside the card: the switch
+		// would change nothing (hybridCap).
+		return on, m.hybridCap() > 0
 	default:
 		return on, false
 	}
@@ -1148,7 +1193,43 @@ func (m *Manager) cpuSpec(spec Spec) (Spec, bool) {
 	return s, true
 }
 
+// processorCardShare: what a conversion on the card asks of the processor
+// (demuxing, sound, segments), against one all on it; as playback's
+// cardShare. On the laptop beside eight on its cards, one on the processor
+// forecast at 2.2 times ran at 0.7 to 0.8 (2026-11-29).
+const processorCardShare = 0.25
+
+// processorKeepsUp says, under mu, whether one more conversion all on the
+// processor, the card full beside it, keeps the speed a run must keep: no
+// more than the bench saw the processor hold for this size, at the speed it
+// measured there, shared with what the card's runs (processorCardShare) and
+// the hybrid ones (one each) ask of it. Without the bench's figure: no. On
+// the laptop, two on the processor beside five on the RTX ran at 0.87 to
+// 1.07 times (2026-12-01); on the N100, a seventh viewer would (2026-12-10).
+func (m *Manager) processorKeepsUp(spec Spec, card, hybrid, cpuRuns int) bool {
+	cb, ok := benchOf(m.bench, ChainProcessor)
+	if !ok || spec.Encode == nil || m.processorSlow() {
+		return false
+	}
+	n, speed := cb.Viewers1080, cb.Speed1080
+	if spec.Encode.SourceHeight > 1080 {
+		n, speed = cb.Viewers4K, cb.Speed4K
+	}
+	if cpuRuns >= n || speed <= 0 {
+		return false
+	}
+	return speed/(1+processorCardShare*float64(card)+float64(hybrid)) >= keepNoRelease
+}
+
 // canHybrid: this encode may be decoded on the processor instead.
 func (m *Manager) canHybrid(spec Spec) bool {
 	return m.hybridMax() > 0 && spec.Encode != nil && spec.Encode.HWDecode && spec.Encode.BurnSubtitle == nil
+}
+
+// refused logs why a conversion found no room, then gives ErrBusy: before,
+// a viewer turned away left nothing in the journal (N100, 2026-12-10).
+// Called without mu.
+func (m *Manager) refused(ctx context.Context, why string, attrs ...any) error {
+	m.o.Logger.InfoContext(ctx, "transcoding: refused", append([]any{slog.String("why", why)}, attrs...)...)
+	return ErrBusy
 }

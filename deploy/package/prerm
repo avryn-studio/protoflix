@@ -3,6 +3,7 @@ set -e
 # An update restarts the service from postinst: only a removal stops it here.
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	systemctl disable --now protoflix-update.path >/dev/null 2>&1 || true
-	systemctl stop protoflix.service || true
-	systemctl disable protoflix.service >/dev/null 2>&1 || true
+	systemctl disable protoflix-update-recover.service >/dev/null 2>&1 || true
+	systemctl stop protoflix.service protoflix-worker.service || true
+	systemctl disable protoflix.service protoflix-worker.service >/dev/null 2>&1 || true
 fi

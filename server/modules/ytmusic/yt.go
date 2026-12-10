@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"modernc.org/quickjs"
+
+	"protoflix/server/internal/modules/protocol"
 )
 
 // The clients YouTube accepts today. They change: they are all here, together,
@@ -45,7 +47,22 @@ const (
 	playerVariant = "player-plasma-ias-phone-en_US.vflset/base.js"
 )
 
-// yt-dlp's challenge solver (yt-dlp-ejs 0.8.0, solver/README.md).
+// yt-dlp's challenge solver (yt-dlp-ejs 0.9.0, solver/README.md).
+const solverVersion = "0.9.0"
+
+// solverGlue runs it as yt-dlp does since 0.9.0: the core asks for its
+// libraries through require, and its entry point is jsc.default.
+const solverGlue = `
+function require(name) {
+  const result = (lib?.lib ?? lib)[name];
+  if (!result) { throw "Missing library: " + name; }
+  return result;
+}
+if (typeof structuredClone !== "function") {
+  globalThis.structuredClone = x => JSON.parse(JSON.stringify(x));
+}
+`
+
 var (
 	//go:embed solver/lib.min.js
 	solverLib string
@@ -56,7 +73,7 @@ var (
 var (
 	reJS      = regexp.MustCompile(`"jsUrl":"/s/player/([0-9a-zA-Z_-]+)/`)
 	reVisitor = regexp.MustCompile(`"VISITOR_DATA":"([^"]+)"`)
-	reSTS     = regexp.MustCompile(`(?:signatureTimestamp|sts)\s*:\s*([0-9]{5})`)
+	reSTS     = regexp.MustCompile(`(?:signatureTimestamp|sts)\s*:\s*([0-9]{5,8})`) // 8 digits in the *tcl players (yt-dlp 2026.12.06)
 )
 
 // errRefused: YouTube will not give this track (private, removed, not here).
@@ -69,7 +86,13 @@ func (e *errRefused) Error() string { return e.reason }
 // the account's sign-in when there is one.
 type Client struct {
 	http  *http.Client
-	cache string // the data folder: prepared players, sign-in
+	net   *protocol.FetchTransport // the way out: net.fetch, through the server
+	cache string                   // the data folder: prepared players, sign-in
+
+	// preparing lets one track at a time prepare a new player: four at once
+	// took 561 MiB and 57 s each on the Pixel, one alone 159 MiB and 16.5 s.
+	// The others wait for what it saved. Made on first use (slot).
+	preparing chan struct{}
 
 	mu       sync.Mutex
 	playerID string
@@ -80,6 +103,34 @@ type Client struct {
 	// me is the module's own account (tvlogin.go): it fetches the sound.
 	// A listener's account only reads what they listen to (viewers.go).
 	me *tvAccount
+
+	// withAds counts the last sounds of the signed-in account that came
+	// after ads: an account without Premium, or one that lost it. The module
+	// waits for the ads as without an account, and says so (main.go).
+	withAds int
+}
+
+// adsSinceSignIn: how many sounds in a row the signed-in account had to wait
+// for; 0 without an account, or with Premium.
+func (c *Client) adsSinceSignIn() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.withAds
+}
+
+// noteSound keeps whether the account's sound came after ads.
+func (c *Client) noteSound(ads bool) {
+	in := c.me.signedIn() // its own lock, never under c.mu
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case !in:
+		c.withAds = 0
+	case ads:
+		c.withAds++
+	default:
+		c.withAds = 0
+	}
 }
 
 func newClient(cache string) *Client {
@@ -89,11 +140,11 @@ func newClient(cache string) *Client {
 		u, _ := url.Parse(h)
 		jar.SetCookies(u, consent)
 	}
-	// An HTTP/2 connection that stops answering is pinged, then dropped:
-	// without it, every request after it waits for its timeout.
-	t := guardedTransport() // YouTube and Google only (netguard.go)
-	t.HTTP2 = &http.HTTP2Config{SendPingTimeout: 10 * time.Second, PingTimeout: 10 * time.Second}
-	return &Client{http: &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: t, CheckRedirect: checkRedirect}, cache: cache,
+	// The module has no socket: the server makes each request, to the hosts
+	// of the manifest only, never to this machine or the local network
+	// (net.fetch). netguard.go checks the names once more on this side.
+	t := &protocol.FetchTransport{}
+	return &Client{http: &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: t, CheckRedirect: checkRedirect}, net: t, cache: cache,
 		me: &tvAccount{key: "main"}}
 }
 
@@ -325,7 +376,9 @@ func (c *Client) audio(ctx context.Context, videoID string) (Audio, error) {
 	}
 	u.RawQuery = q.Encode()
 	a.URL = u.String()
-	a.NotBefore = at.Add(adWait(raw))
+	wait := adWait(raw)
+	a.NotBefore = at.Add(wait)
+	c.noteSound(wait > 0)
 	return a, nil
 }
 
@@ -357,9 +410,27 @@ func (c *Client) solve(ctx context.Context, n, sig string) (map[string]string, e
 	c.mu.Lock()
 	playerID, player := c.playerID, c.player
 	c.mu.Unlock()
-	cache := filepath.Join(c.cache, "player-"+playerID+"-"+strconv.Itoa(len(player))+".js")
+	// The solver's version is in the name: what one version prepared, the
+	// next may not read.
+	cache := filepath.Join(c.cache, "player-"+playerID+"-"+strconv.Itoa(len(player))+"-ejs"+solverVersion+".js")
+	pre, err := os.ReadFile(cache)
+	if err != nil {
+		// No prepared player: wait for the one track preparing it, then read
+		// what it saved; prepare it here if nobody did.
+		slot := c.slot()
+		select {
+		case slot <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		if pre, err = os.ReadFile(cache); err == nil {
+			<-slot // prepared meanwhile: the place goes to the next
+		} else {
+			defer func() { <-slot }()
+		}
+	}
 	data := map[string]any{"type": "player", "player": string(player), "requests": reqs, "output_preprocessed": true}
-	if pre, err := os.ReadFile(cache); err == nil {
+	if err == nil {
 		data = map[string]any{"type": "preprocessed", "preprocessed_player": string(pre), "requests": reqs}
 	}
 	in, _ := json.Marshal(data)
@@ -372,7 +443,7 @@ func (c *Client) solve(ctx context.Context, n, sig string) (map[string]string, e
 	_ = vm.SetEvalTimeout(solveTime)
 	stop := context.AfterFunc(ctx, vm.Interrupt) // the track was dropped meanwhile
 	defer stop()
-	v, err := vm.Eval(solverLib+"\nObject.assign(globalThis, lib);\n"+solverCore+"\nJSON.stringify(jsc("+string(in)+"));\n", quickjs.EvalGlobal)
+	v, err := vm.Eval(solverLib+"\n"+solverGlue+"\n"+solverCore+"\nJSON.stringify(jsc.default("+string(in)+"));\n", quickjs.EvalGlobal)
 	if err != nil {
 		return nil, fmt.Errorf("solveur : %w", err)
 	}
@@ -408,6 +479,16 @@ func (c *Client) solve(ctx context.Context, n, sig string) (map[string]string, e
 		}
 	}
 	return answers, nil
+}
+
+// slot is the one place to prepare a player.
+func (c *Client) slot() chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.preparing == nil {
+		c.preparing = make(chan struct{}, 1)
+	}
+	return c.preparing
 }
 
 // clearPlayers removes the prepared players of older versions.

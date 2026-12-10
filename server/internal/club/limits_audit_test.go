@@ -53,7 +53,7 @@ func TestABurstOfCodesKeepsToTheChallenge(t *testing.T) {
 	ctx := t.Context()
 	a, _ := s.CreateVerified(ctx, "s@x.test", pw, "S")
 	who, _ := s.WhoOf(ctx, a)
-	secret, _, err := s.StartTOTP(ctx, who)
+	secret, _, err := s.StartTOTP(ctx, who, pw)
 	if err != nil {
 		t.Fatal(err)
 	}

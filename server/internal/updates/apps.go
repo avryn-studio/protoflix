@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -218,6 +219,14 @@ func (s *Service) checkApps(ctx context.Context) {
 		s.o.Log.WarnContext(ctx, "updates: apps not checked", slog.Any("error", err))
 		return
 	}
+	var found []string
+	defer func() {
+		if len(found) == 0 {
+			s.o.Log.InfoContext(ctx, "updates: apps checked, nothing new", slog.String("source", c.URL))
+			return
+		}
+		s.o.Log.InfoContext(ctx, "updates: apps checked, new builds", slog.String("source", c.URL), slog.Any("found", found))
+	}()
 	for _, p := range clientapps.Platforms() {
 		m, err := s.fetchApp(ctx, c.URL, p, keys)
 		s.mu.Lock()
@@ -238,6 +247,9 @@ func (s *Service) checkApps(ctx context.Context) {
 		default:
 			a.err = ""
 			s.judge(p, a, m)
+			if a.latest != nil {
+				found = append(found, p+" "+strconv.FormatInt(a.latest.VersionCode, 10))
+			}
 		}
 		s.mu.Unlock()
 	}

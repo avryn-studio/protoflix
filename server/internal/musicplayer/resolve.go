@@ -50,6 +50,7 @@ func (s *Service) resolve(ctx context.Context, p identity.Principal, ref Context
 			// The user's own plays alone; editorial ones, and those made by
 			// others, are followed by the radio (decided by the user).
 			c.Radio = !owned && ref.ID != "VLLM"
+			c.Mix = ytmusicwire.IsMix(ref.ID)
 		}
 	case KindLiked:
 		c.ID, c.Title = "", "Titres aimés"

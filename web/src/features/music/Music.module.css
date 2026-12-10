@@ -34,6 +34,11 @@
   margin-bottom: 24px;
 }
 
+.resume {
+  margin-left: auto;
+  align-self: center;
+}
+
 .pageTitle {
   font-size: clamp(2.5rem, 3.6vw, 3.5rem);
   font-weight: 700;
@@ -761,4 +766,25 @@
   margin-top: 12px;
   font-size: var(--fs-sm);
   color: var(--danger);
+}
+
+/* Mixes of the day (lot 6): the cover of the artist's album, with the mix's number over it. */
+.mixFrame {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  width: 100%;
+}
+
+.mixBadge {
+  position: absolute;
+  left: var(--sp-2);
+  bottom: var(--sp-2);
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-md);
+  background: rgb(0 0 0 / 0.66);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 700;
 }

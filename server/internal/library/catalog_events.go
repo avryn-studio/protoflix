@@ -19,6 +19,9 @@ const catalogEventEvery = 5 * time.Second
 // The event only names the library: the client reads again, under its own rights
 // and age limit, so nothing about a work reaches an account that may not see it.
 func (s *Service) CatalogChanged(libraryID id.ID) {
+	if s.changeHeard != nil {
+		s.changeHeard(libraryID)
+	}
 	if s.bus == nil {
 		return
 	}
@@ -42,6 +45,10 @@ func (s *Service) CatalogChanged(libraryID id.ID) {
 		s.publishCatalog(libraryID)
 	})
 }
+
+// OnCatalogChange gives who is told of every change at once, before the event goes
+// out and without its bound: what keeps counts of the catalogue forgets them there.
+func (s *Service) OnCatalogChange(f func(libraryID id.ID)) { s.changeHeard = f }
 
 // publishCatalog sends the event and, for administrators, the counts it changed.
 func (s *Service) publishCatalog(libraryID id.ID) {

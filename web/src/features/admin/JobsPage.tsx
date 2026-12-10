@@ -11,6 +11,7 @@ import type { JobView, Row } from './jobRuns'
 import styles from './JobsPage.module.css'
 import { fmtDuration } from './format'
 import { useLiveJobs } from './live'
+import { KeepFailed } from './KeepFailed'
 import { ConfirmActions, JobStatePill, PageHeader, Segmented } from './ui'
 import { errorText } from '../../api/errors'
 import { jobsByStateResource, moreJobs } from '../../api/resources/admin'
@@ -407,9 +408,10 @@ export function JobsPage() {
         </p>
       )}
 
-      {live && filter === 'problems' && (problems.data?.items.length ?? 0) > 0 && (
+      {live && filter === 'problems' && (
         <div className={styles.clearBar}>
-          {confirmClear ? (
+          <KeepFailed />
+          {(problems.data?.items.length ?? 0) === 0 ? null : confirmClear ? (
             <>
               <p role="alert">{tj.clearFailedConfirm}</p>
               <ConfirmActions confirm={tj.clearFailed} onConfirm={clearFailed} onCancel={() => setConfirmClear(false)} back={() => document.getElementById('jobs-clear-failed')} />

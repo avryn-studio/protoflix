@@ -21,6 +21,10 @@ import { RecentlyAdded } from './RecentlyAdded'
 import { PosterCard } from '../../components/PosterCard'
 import { Shelf } from '../../components/Shelf'
 
+// A small collection's wall: its own chunk, as it brings the playback forecast (serverPlayback) along.
+const Collection = lazy(() => import('./Collection').then((m) => ({ default: m.Collection })))
+/** Up to this many titles, the home shows the collection as a wall rather than rows (DESIGN_PLAN.md §1, lot 3). */
+const COLLECTION_MAX = 16
 const HomeSurfaces = lazy(() => import('../surfaces/Placements').then((m) => ({ default: m.HomeSurfaces })))
 // The administrator's line to the first steps: the console's code and text, fetched for them only.
 const FirstStepsStrip = lazy(() => Promise.all([import('../admin/FirstSteps'), loadConsoleText()]).then(([m]) => ({ default: m.FirstStepsStrip })))
@@ -57,9 +61,20 @@ function ServerHome({ c }: { c: HomeCatalogue }) {
     return (pictured.length ? pictured : all).slice(0, n)
   }
   const hero = [...lead(c.movies, 4), ...lead(c.series, 3)].sort((a, b) => Number(!!b.backdrop) - Number(!!a.backdrop)).slice(0, 6)
+  // A small collection of its own (a handful of films and series): one composed wall, where every
+  // title has its place and says how it will play here, instead of rows left half empty.
+  const own = c.counts.movies + c.counts.series
+  const collection =
+    own >= 2 && own <= COLLECTION_MAX
+      ? [...c.movies, ...c.series]
+          .filter((it) => !it.origin)
+          .map(toSummary)
+          .sort((a, b) => Number(!!b.backdrop) - Number(!!a.backdrop))
+      : undefined
   return (
     <Home
       hero={hero}
+      collection={collection}
       resume={started}
       recent={c.ownMovies.slice(0, ROW).map(toPoster)}
       // What linked servers share: a row each, newest first (ADR 0050).
@@ -89,8 +104,11 @@ function Home({
   shared = [],
   fourK,
   tiles,
+  collection,
 }: {
   hero: MediaSummary[]
+  /** A small collection: shown as a wall in place of the newest row and the 4K selection. */
+  collection?: MediaSummary[]
   resume: ResumeEntry[]
   recent?: ReturnType<typeof toPoster>[]
   shared?: SharedRow[]
@@ -121,7 +139,13 @@ function Home({
         )}
         <ContinueWatching items={resume} />
         <CategoryTiles live={tiles} />
-        <RecentlyAdded items={recent} />
+        {collection ? (
+          <Suspense fallback={null}>
+            <Collection items={collection} />
+          </Suspense>
+        ) : (
+          <RecentlyAdded items={recent} />
+        )}
         {shared.map((row) => (
           <Shelf key={row.id} title={t.account.links.card.sharedBy(row.name)} to={`/films?origin=${encodeURIComponent(row.id)}`} columns={7} minItemWidth={140}>
             {row.items.map((item) => (
@@ -130,7 +154,7 @@ function Home({
             ))}
           </Shelf>
         ))}
-        <Showcase title={t.catalog.home.fourK} items={fourK ?? featured.filter((f) => f.badges.includes('4K UHD'))} />
+        {!collection && <Showcase title={t.catalog.home.fourK} items={fourK ?? featured.filter((f) => f.badges.includes('4K UHD'))} />}
         {/* The modules' rows (ADR 0030): their own chunk, after the first paint. */}
         <Suspense fallback={null}>
           <HomeSurfaces />

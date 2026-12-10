@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { adminModulesResource } from '../api/resources/admin'
-import { at, mutate } from '../api/store'
+import { at, invalidate, mutate, resource } from '../api/store'
 import { errorText } from '../api/errors'
 import { api, ApiError, csrfToken } from './api'
 import { t } from '../i18n'
 
 /*
- * What can be installed (ADR 0024). Asking repositories what exists is always the
- * administrator's act: opening this screen calls nobody.
+ * What can be installed (ADR 0024). Asking repositories what exists is the
+ * administrator's act: opening the modules screen is one, and reads them again
+ * when what is known is more than an hour old (useModuleStore's autoCheck).
+ * The dashboard asks only when the server's updates are on: it is the
+ * server's own daily check, brought forward.
  * Shapes follow api/openapi.yaml (ModuleStore, ModuleOffer).
  */
 
@@ -49,6 +52,36 @@ export type StoreOverview = {
 
 const base = '/api/v1/admin/module-store'
 
+/** What the repositories said, read again past this age when the administrator looks. */
+export const STALE_MS = 60 * 60_000
+
+/** Never read, or read more than an hour ago. */
+export const isStale = (o: StoreOverview, now = Date.now()) => !o.checked_at || now - Date.parse(o.checked_at) > STALE_MS
+
+/** The newer version of an installed module, when a repository offers one. */
+export const updateFor = (o: StoreOverview | null | undefined, moduleId: string) => o?.offers.find((x) => x.id === moduleId && x.update)
+
+/** Installed in one click: official, and asking for nothing more than what was accepted. Otherwise the catalogue shows what changes first. */
+export const oneClick = (o: ModuleOffer) => o.official && o.added_capabilities.length === 0
+
+/** What is known, without calling a repository: for the dashboard. Missing where the server has no store. */
+export const moduleStoreResource = resource<[], StoreOverview>({
+  name: 'admin-module-store',
+  fetch: (_, signal) => api<StoreOverview>(base, { signal }),
+  fresh: 60_000,
+  events: { 'modules.updated': 'signal' },
+})
+
+let asked = 0
+/** Reads the repositories again, at most once an hour from this page, whoever asks; the dashboard's resource follows. */
+export async function checkIfStale(o: StoreOverview): Promise<StoreOverview | null> {
+  if (!isStale(o) || Date.now() - asked < STALE_MS) return null
+  asked = Date.now()
+  const fresh = await api<StoreOverview>(`${base}/check`, { method: 'POST' }).catch(() => null)
+  if (fresh) invalidate(moduleStoreResource)
+  return fresh
+}
+
 async function uploadFile(file: File): Promise<ModuleOffer> {
   let res: Response
   try {
@@ -80,8 +113,12 @@ export type ModuleStore = {
   rollback: (moduleId: string) => Promise<boolean>
 }
 
-/** Null overview: the server has no store (the demo, or a role without it). */
-export function useModuleStore(): ModuleStore {
+/**
+ * Null overview: the server has no store (the demo, or a role without it).
+ * autoCheck: what is known is read again from the repositories when stale, as
+ * the « check » button would (the modules screen: the administrator looking).
+ */
+export function useModuleStore({ autoCheck = false }: { autoCheck?: boolean } = {}): ModuleStore {
   const [overview, setOverview] = useState<StoreOverview | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -89,19 +126,28 @@ export function useModuleStore(): ModuleStore {
   useEffect(() => {
     let live = true
     api<StoreOverview>(base)
-      .then((o) => live && setOverview(o))
+      .then(async (o) => {
+        if (!live) return
+        setOverview(o)
+        if (!autoCheck) return
+        setBusy(true)
+        const fresh = await checkIfStale(o)
+        if (!live) return
+        setBusy(false)
+        if (fresh) setOverview(fresh)
+      })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [])
+  }, [autoCheck])
 
   /** One action at a time, its refusal in the interface's language. */
   const run = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
     setError('')
     setBusy(true)
     try {
-      return await mutate(fn, { invalidate: [at(adminModulesResource)] })
+      return await mutate(fn, { invalidate: [at(adminModulesResource), at(moduleStoreResource)] })
     } catch (e) {
       setError(errorText(e, 'modules'))
       return undefined

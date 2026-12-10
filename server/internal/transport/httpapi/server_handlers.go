@@ -23,5 +23,6 @@ func (a *serverAPI) handleReport(w http.ResponseWriter, r *http.Request, p ident
 		writeProblem(w, r, apierror.New(http.StatusForbidden, apierror.CodeForbidden, "not allowed"))
 		return
 	}
-	writeJSON(w, http.StatusOK, a.svc.Report(r.Context()))
+	// Its words (the places' labels) in the admin's language.
+	writeJSON(w, http.StatusOK, a.svc.Report(r.Context()).In(a.textLocale(r, p)))
 }

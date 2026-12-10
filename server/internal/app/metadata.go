@@ -41,6 +41,7 @@ import (
 	"protoflix/server/internal/screensaver"
 	"protoflix/server/internal/subtitles"
 	"protoflix/server/internal/surfaces"
+	"protoflix/server/internal/together"
 	"protoflix/server/internal/updates"
 	"protoflix/server/internal/welcome"
 	welcomesqlstore "protoflix/server/internal/welcome/sqlstore"
@@ -83,6 +84,8 @@ type metadataParts struct {
 	subjects *subject.Keys
 	doctor   *playback.Doctor
 	welcome  *welcome.Service
+	// together is synced playback (ADR 0064); it reads the catalogue once there is one.
+	together *together.Service
 	meet     *meetSwitch // the meeting point of linked servers (ADR 0052)
 	// screensaver makes the TV screensaver's scenes (ADR 0043).
 	screensaver *screensaver.Service
@@ -160,6 +163,8 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 	mods = append(mods, m.doctor.Module())
 	m.welcome = welcome.New(welcomesqlstore.New(cdb.db))
 	mods = append(mods, &welcome.Module{S: m.welcome})
+	m.together = together.New(nil, bus, log.With(slog.String("component", "together")))
+	mods = append(mods, &together.Module{S: m.together})
 	m.screensaver = screensaver.New(screensaver.Options{Log: log.With(slog.String("component", "screensaver"))})
 	mods = append(mods, &screensaver.Module{S: m.screensaver})
 	m.updates = newUpdates(cfg, log)

@@ -19,6 +19,7 @@ import { compareText, formatRelative, t } from '../../i18n'
 import { Segmented } from '../admin/ui'
 import styles from './Me.module.css'
 import { Art, PageHead } from './parts'
+import { Wishes } from './Wishes'
 
 const pointer = pointerVars<HTMLElement>()
 type Kind = 'all' | 'movie' | 'series'
@@ -159,6 +160,7 @@ export function ListPage() {
           }
         />
       )}
+      {onServer && <Wishes />}
     </div>
   )
 }

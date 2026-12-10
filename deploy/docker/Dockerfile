@@ -8,20 +8,24 @@
 # app volume, as root. It reaches the Docker socket only to replace the server's
 # container by a newer signed image (compose.yaml; audit V1, 10.2).
 #
+# Base images are pinned by digest (audit V1, 8.4): the build of a commit is the
+# same each time. deploy/docker/base-images.sh bump takes the latest digest of
+# each tag, with Debian's fixes; publish.sh refuses to publish on stale ones.
+#
 # FFmpeg is GPL (built with x264 and x265). Before distributing this image
 # outside your own server, see "FFmpeg" in docs/architecture/risks.md.
 
 # Web and server are built on the machine's own platform, the server
 # cross-compiled: an arm64 image is then quick to build (only its last stage
 # runs emulated).
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run -s build && rm -rf dist/media
 
-FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:a9a48511c94092783cd3f8021dc1588e1a8c38c7a1a1365dc14014785c9da7bc AS build
 WORKDIR /src
 COPY server/go.mod server/go.sum ./
 RUN go mod download
@@ -45,11 +49,11 @@ RUN for p in protoflix protoflix-engine; do CGO_ENABLED=0 GOOS=linux GOARCH=${TA
 # Debian 12, with its libraries beside it, by deploy/package/ffmpeg.sh's steps.
 # The same packages as deploy/package/ffmpeg.sh (tools, then libraries): keep
 # the two lists alike. dav1d and x264 are built by build.sh (meson, ninja).
-FROM debian:12-slim AS ffmpeg
+FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS ffmpeg
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends  \
       build-essential nasm pkg-config curl ca-certificates xz-utils bzip2 gnupg gpgv patch patchelf  \
       cmake meson ninja-build clang glslang-tools file binutils  \
-      libx265-dev libzimg-dev libva-dev libdrm-dev libmp3lame-dev libvorbis-dev libssl-dev zlib1g-dev >/dev/null
+      libx265-dev libzimg-dev libva-dev libdrm-dev libmp3lame-dev libvorbis-dev libssl-dev zlib1g-dev libass-dev >/dev/null
 COPY engine/ffmpeg/ /src/engine/ffmpeg/
 ARG JOBS=4
 RUN DESTDIR=/root-ffmpeg JOBS=${JOBS} sh /src/engine/ffmpeg/build.sh /work /opt/ffmpeg >/dev/null \
@@ -65,7 +69,7 @@ COPY --from=ffmpeg /bundle /${TARGETARCH}
 # Debian 13: its VA drivers know the newer Intel graphics, and FFmpeg's
 # bundle, built on 12, runs on it. Measured on OVH under Debian 12's Docker
 # (2026-11-10): the same speed as 12.
-FROM debian:13-slim
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # What ProtoFlix's FFmpeg takes from the system (engine/ffmpeg/bundle.sh), the
 # VA drivers, Intel (iHD) and AMD (Mesa), for a card handed to the container,
 # and fonts for the subtitles drawn on the picture. Intel's from non-free: the
@@ -101,7 +105,14 @@ ENV PROTOFLIX_HTTP_ADDR=0.0.0.0:8097 \
     PROTOFLIX_CONTAINER=true
 VOLUME ["/var/lib/protoflix", "/opt/protoflix/app"]
 EXPOSE 8097
-USER protoflix:protoflix
-HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD ["/usr/local/bin/protoflix", "version"]
+# Numeric, so that the updater reads the account from the image's configuration
+# and gives the server's folder to it before the server starts (audit V1, 10.2).
+# UID 1000 is the first user of most hosts: it moves to a system account (with
+# ContainerUID in internal/updates) in the release AFTER the first one that
+# carries this updater, never in the same one, or the old updater would start
+# the server on a folder it cannot write.
+USER 1000:1000
+# Asks the running server (/livez), not just the binary (audit V1, 10.2).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/usr/local/bin/protoflix", "health"]
 ENTRYPOINT ["/usr/local/bin/protoflix"]
 CMD ["launch"]

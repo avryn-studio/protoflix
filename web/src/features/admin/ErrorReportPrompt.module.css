@@ -24,6 +24,12 @@
   background: color-mix(in oklab, var(--danger) 16%, transparent);
 }
 
+/* The same window offering a new version (UpdatePrompt): news, not a fault. */
+.icon[data-tone='info'] {
+  color: var(--info);
+  background: var(--info-soft);
+}
+
 .title {
   font-size: var(--fs-xl);
   color: var(--text);

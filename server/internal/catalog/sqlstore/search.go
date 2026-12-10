@@ -139,3 +139,39 @@ func (s *Store) Search(ctx context.Context, q catalog.Query, text string, offset
 	items, err := toItems(list)
 	return items, more, err
 }
+
+// genreRowsAtMost bounds the works read to count a search's genres.
+const genreRowsAtMost = 5000
+
+// SearchGenres lists the kind and genres of the top-level works within q's
+// rights whose genres hold every word of text, the last one a prefix.
+func (s *Store) SearchGenres(ctx context.Context, q catalog.Query, text string) ([]catalog.GenreRow, error) {
+	words := ftsQuery(text)
+	if words == "" {
+		return nil, nil
+	}
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT i.kind, i.genres FROM search_words sw JOIN media_items i ON i.id = sw.item_id
+WHERE search_words MATCH @match AND i.parent_id IS NULL
+  AND i.id NOT IN (SELECT unhex(value) FROM json_each(@hidden))
+  AND `+visibleWork+`
+LIMIT @limit`,
+		sql.Named("match", "genres : ("+words+")"), sql.Named("hidden", libsArg(q.Hidden)), sql.Named("libs", libsArg(q.Libraries)),
+		sql.Named("age", q.AgeLimit), sql.Named("limit", genreRowsAtMost))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []catalog.GenreRow
+	for rows.Next() {
+		var kind, genres string
+		if err := rows.Scan(&kind, &genres); err != nil {
+			return nil, err
+		}
+		r := catalog.GenreRow{Kind: catalog.Kind(kind)}
+		if err := json.Unmarshal([]byte(genres), &r.Genres); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

@@ -1,7 +1,7 @@
 import { Check, Lock, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { catalogResource } from '../../api/resources/catalog'
+import { browseResource } from '../../api/resources/catalog'
 import { errorText } from '../../api/errors'
 import { invalidate } from '../../api/store'
 import { Button } from '../../design/primitives/Button'
@@ -55,7 +55,7 @@ export function EditImages({ id, onClose }: { id: string; onClose: () => void })
 
   const after = (text: string) => {
     invalidate(titleResource)
-    invalidate(catalogResource)
+    invalidate(browseResource)
     toast(text)
     setBusy(null)
     setK((n) => n + 1)

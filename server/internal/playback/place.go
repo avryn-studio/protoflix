@@ -152,8 +152,12 @@ func place(in Input, chains []transcoding.ChainState, pol transcoding.Placement)
 		if processor && !pol.Processor {
 			continue
 		}
+		name := c.Hardware.Name
+		if processor {
+			name = transcoding.ChainProcessor
+		}
 		in := in
-		in.Hardware = c.Hardware
+		in.Hardware, in.Chain = c.Hardware, name
 		p := Decide(in)
 		t := videoTranscode(p)
 		if t == nil {
@@ -169,10 +173,6 @@ func place(in Input, chains []transcoding.ChainState, pol transcoding.Placement)
 		// to 0.3 times real time on the laptop (2026-11-29).
 		if processor && !keepsUp(procHW, *v, t, busy) {
 			continue
-		}
-		name := c.Hardware.Name
-		if processor {
-			name = transcoding.ChainProcessor
 		}
 		mem := int64(0)
 		switch {

@@ -102,6 +102,7 @@ type Module struct {
 	failure  string             // why the last run ended for good
 	refused  string             // why this program will not be run again
 	closed   bool               // ended for good: an update starts a new Module
+	halted   string             // why the disk guard stopped it (diskguard.go)
 
 	local     *outbound.Client // for the addresses in a setting
 	localFor  string           // the setting's text it was made for
@@ -126,17 +127,18 @@ func New(d Definition, execDir string, o Options) *Module {
 	m := &Module{def: d, execDir: execDir, dir: filepath.Dir(execDir), o: o,
 		dataDir: filepath.Join(o.DataDir, "modules", d.ID, "data"),
 		log:     o.Log.With(slog.String("module", d.ID))}
+	live.Store(m, struct{}{})
 	switch {
 	case o.FetchClient != nil:
 		m.client = o.FetchClient
 	case len(d.Capabilities.NetworkHosts) > 0:
-		m.client = outbound.New(outbound.Options{Hosts: d.hosts(), Timeout: fetchTimeout, MaxBody: protocol.MaxFetchBody,
-			MaxHeaderBytes: maxHeaderBytes, UserAgent: "ProtoFlix-module/" + d.ID})
+		m.client = outbound.New(outbound.Options{Hosts: d.hosts(), Suffixes: d.suffixes(), Timeout: fetchTimeout, MaxBody: protocol.MaxFetchBody,
+			MaxHeaderBytes: maxHeaderBytes, UserAgent: "ProtoFlix-module/" + d.ID, KeepUserAgent: true})
 	}
 	// Any public address: redirects followed between public hosts only.
 	if d.Capabilities.NetworkPublic != nil && o.FetchClient == nil {
 		m.public = outbound.New(outbound.Options{AnyHost: true, Timeout: fetchTimeout, MaxBody: protocol.MaxFetchBody,
-			MaxHeaderBytes: maxHeaderBytes, UserAgent: "ProtoFlix-module/" + d.ID})
+			MaxHeaderBytes: maxHeaderBytes, UserAgent: "ProtoFlix-module/" + d.ID, KeepUserAgent: true})
 	}
 	return m
 }
@@ -191,7 +193,7 @@ func (m *Module) fetchClient(u *url.URL) (client *outbound.Client, restricted bo
 			return local, false
 		}
 	}
-	if m.public != nil && !slices.Contains(m.def.hosts(), strings.ToLower(u.Hostname())) {
+	if m.public != nil && !m.def.declares(u.Hostname()) {
 		return m.public, true
 	}
 	return m.client, true
@@ -237,6 +239,9 @@ func (m *Module) Notices() []modules.Notice {
 	if c := sandbox.Current(); !c.Files {
 		out = append(out, modules.Notice{Code: "no_confinement", Detail: c.Reason})
 	}
+	if r := sandbox.CgroupState(); r != "" && sandbox.Supported {
+		out = append(out, modules.Notice{Code: "no_limits", Detail: r})
+	}
 	return out
 }
 
@@ -267,7 +272,7 @@ func (m *Module) begin() {
 	ctx, cancel := context.WithCancel(context.Background())
 	previous := m.finished
 	finished := make(chan struct{})
-	m.stop, m.finished, m.failure = cancel, finished, ""
+	m.stop, m.finished, m.failure, m.halted = cancel, finished, "", ""
 	go func() {
 		defer close(finished)
 		if previous != nil {
@@ -281,7 +286,11 @@ func (m *Module) begin() {
 		m.mu.Unlock()
 		failure := m.run(ctx)
 		m.mu.Lock()
-		m.failure = failure
+		if m.halted != "" && m.stop == nil {
+			failure = "" // said already, by halt
+		} else {
+			m.failure = failure
+		}
 		m.mu.Unlock()
 		if failure != "" {
 			m.log.Warn("module stopped", slog.String("reason", failure))
@@ -529,6 +538,7 @@ func openDirs(dir string) {
 // Close ends the program for good, at server shutdown or before an update, and
 // waits for it to be gone.
 func (m *Module) Close() {
+	live.Delete(m)
 	m.mu.Lock()
 	m.closed = true
 	m.offer(false)

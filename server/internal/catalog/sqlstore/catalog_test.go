@@ -96,6 +96,8 @@ func newEnv(t *testing.T) *env {
 		}
 		return out, err
 	})
+	// As the server: a change heard drops the totals kept.
+	e.libs.OnCatalogChange(func(id.ID) { e.svc.ForgetTotals() })
 	for name, kind := range map[string]library.Kind{"Films": library.Movies, "Séries": library.Series, "Perso": library.Personal} {
 		dir := filepath.Join(t.TempDir(), name)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -137,6 +139,7 @@ func (e *env) sync(lib string) catalog.IdentifyCounters {
 	if err != nil {
 		e.t.Fatal("identify:", err)
 	}
+	e.libs.CatalogChanged(src.LibraryID) // as the server's jobs do
 	return c
 }
 

@@ -88,3 +88,40 @@ func TestVulkanVAAPITonesDirect(t *testing.T) {
 		t.Errorf("no option before:\n%s", a)
 	}
 }
+
+// HEVC Main 10 SDR (Q-10) through Vulkan: end to end on AMD, between VAAPI's
+// decoder and encoder on Intel, with and without the copy.
+func TestVulkanSDR10(t *testing.T) {
+	base := transcoding.VideoEncode{Hardware: vaapiName("/dev/dri/renderD128"), Width: 1920, Height: 800, Bitrate: 8e6,
+		HWDecode: true, ToneMap: true, SoftToneMap: true, ToneFilter: true, ToneDynamic: true, TonePeakNits: 1000,
+		CardTones: true, HEVC: true, SDR10: true, CardTonesP010: true}
+	args := func(e transcoding.VideoEncode) string {
+		return strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1, Encode: &e}), " ")
+	}
+	if a := args(base); !strings.Contains(a, "tonemap_protoflix_vulkan=peak=1000:dynamic=1:p010=1 -c:v hevc_vulkan -profile:v main10") {
+		t.Errorf("end to end:\n%s", a)
+	}
+	copied := base
+	copied.CardTonesVAAPI = true
+	if a := args(copied); !strings.Contains(a, "tonemap_protoflix_vulkan=peak=1000:dynamic=1:p010=1,hwdownload,format=p010le,hwupload=derive_device=vaapi -c:v hevc_vaapi -profile:v main10") {
+		t.Errorf("copied:\n%s", a)
+	}
+	direct := copied
+	direct.CardTonesVAAPIDirect = true
+	if a := args(direct); !strings.Contains(a, "tonemap_protoflix_vulkan=peak=1000:dynamic=1:p010=1:vaapi_out=1,hwmap=derive_device=vaapi -c:v hevc_vaapi -profile:v main10") {
+		t.Errorf("direct:\n%s", a)
+	}
+	// Not asked, not able, or not our tones: 8 bits as before.
+	for name, f := range map[string]func(*transcoding.VideoEncode){
+		"client":   func(e *transcoding.VideoEncode) { e.SDR10 = false },
+		"filter":   func(e *transcoding.VideoEncode) { e.CardTonesP010 = false },
+		"no tones": func(e *transcoding.VideoEncode) { e.CardTones = false },
+	} {
+		for _, e := range []transcoding.VideoEncode{base, copied, direct} {
+			f(&e)
+			if a := args(e); strings.Contains(a, "p010=1") || strings.Contains(a, "main10") {
+				t.Errorf("%s: 10 bits where it should not:\n%s", name, a)
+			}
+		}
+	}
+}

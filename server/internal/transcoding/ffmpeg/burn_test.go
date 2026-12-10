@@ -111,14 +111,20 @@ func isRed(r, g, b byte) bool { return r > 150 && g < 90 && b < 90 }
 
 func runBurn(t *testing.T, ff, dir string, w, h int, seek time.Duration) string {
 	t.Helper()
+	return runBurnWith(t, ff, dir, transcoding.VideoEncode{Width: w, Height: h}, seek)
+}
+
+// runBurnWith: the same with an encode's chain (its size in enc).
+func runBurnWith(t *testing.T, ff, dir string, enc transcoding.VideoEncode, seek time.Duration) string {
+	t.Helper()
 	m, err := transcoding.NewManager(Engine{Path: ff}, transcoding.Options{Dir: filepath.Join(t.TempDir(), "t")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Shutdown)
 	sid, sub := id.New(), 1
-	spec := transcoding.Spec{Root: dir, RelPath: "film.mkv", VideoIndex: 0, VideoCodec: "h264", AudioIndex: -1, Seek: seek,
-		Encode: &transcoding.VideoEncode{Width: w, Height: h, Bitrate: 5e5, BurnSubtitle: &sub}}
+	enc.Bitrate, enc.BurnSubtitle = 5e5, &sub
+	spec := transcoding.Spec{Root: dir, RelPath: "film.mkv", VideoIndex: 0, VideoCodec: "h264", AudioIndex: -1, Seek: seek, Encode: &enc}
 	if err := m.Start(context.Background(), sid, spec); err != nil {
 		t.Fatal(err)
 	}
@@ -244,4 +250,66 @@ func TestBurnInStartsAtOnceWithoutSubtitleYet(t *testing.T) {
 	if d := time.Since(start); d > 20*time.Second {
 		t.Fatalf("first segment after %v", d)
 	}
+}
+
+// The same subtitles drawn by the card (cardburn.go), where this machine's
+// card and FFmpeg can: the picture never leaves it.
+func TestBurnInOnTheCard(t *testing.T) {
+	ff, _ := tools(t)
+	hw := Engine{Path: ff}.Hardware(context.Background())
+	if !hw.OverlayCard {
+		t.Skipf("no card that draws subtitles here (%q)", hw.Name)
+	}
+	on := func(w, h int) transcoding.VideoEncode {
+		return transcoding.VideoEncode{Width: w, Height: h, Hardware: hw.Name, HWDecode: true, CardOverlay: true, FrameQueue1: hw.FrameQueue1}
+	}
+	if e := on(640, 360); !cardBurn(func() transcoding.VideoEncode { s := 1; e.BurnSubtitle = &s; return e }()) {
+		t.Fatal("not drawn on the card")
+	}
+	check := func(t *testing.T, playlist string, at time.Duration, x, y int, want bool) {
+		t.Helper()
+		if r, g, b := pixel(t, ff, playlist, at, x, y); isRed(r, g, b) != want {
+			t.Errorf("at %v, pixel (%d,%d) = %d,%d,%d: box shown should be %v", at, x, y, r, g, b, want)
+		}
+	}
+	t.Run("PGS, same size", func(t *testing.T) {
+		dir := burnFixture(t, ff, 640, 360, 640, 360, 220, 300, 200, 40, "copy")
+		p := runBurnWith(t, ff, dir, on(640, 360), 0)
+		check(t, p, 3*time.Second, 320, 320, true)
+		check(t, p, 1*time.Second, 320, 320, false)
+		check(t, p, 10*time.Second, 320, 320, false)
+		check(t, p, 21*time.Second, 320, 320, true)
+		check(t, p, 25*time.Second, 320, 320, false)
+		check(t, p, 3*time.Second, 50, 50, false)
+	})
+	t.Run("PGS after a seek keeps its time", func(t *testing.T) {
+		dir := burnFixture(t, ff, 640, 360, 640, 360, 220, 300, 200, 40, "copy")
+		p := runBurnWith(t, ff, dir, on(640, 360), 18*time.Second)
+		check(t, p, 0, 320, 320, false)
+		check(t, p, 3*time.Second, 320, 320, true)
+		check(t, p, 6*time.Second, 320, 320, false)
+	})
+	t.Run("PGS canvas on a cropped and smaller film", func(t *testing.T) {
+		dir := burnFixture(t, ff, 1920, 800, 1920, 1080, 660, 900, 600, 120, "copy")
+		p := runBurnWith(t, ff, dir, on(960, 400), 0)
+		check(t, p, 3*time.Second, 480, 370, true)
+		check(t, p, 3*time.Second, 480, 100, false)
+		check(t, p, 10*time.Second, 480, 370, false)
+	})
+	// A disc's 2160p canvas, scaled by the card on VA-API: the box lands
+	// where the 1080p canvas puts it.
+	t.Run("PGS 2160p canvas on a cropped and smaller film", func(t *testing.T) {
+		dir := burnFixture(t, ff, 1920, 800, 3840, 2160, 1320, 1800, 1200, 240, "copy")
+		p := runBurnWith(t, ff, dir, on(960, 400), 0)
+		check(t, p, 3*time.Second, 480, 370, true)
+		check(t, p, 3*time.Second, 480, 100, false)
+		check(t, p, 3*time.Second, 300, 370, false)
+		check(t, p, 10*time.Second, 480, 370, false)
+	})
+	t.Run("SD canvas fills the picture", func(t *testing.T) {
+		dir := burnFixture(t, ff, 720, 576, 720, 576, 260, 500, 200, 40, "copy")
+		p := runBurnWith(t, ff, dir, on(1024, 576), 0)
+		check(t, p, 3*time.Second, 512, 520, true)
+		check(t, p, 3*time.Second, 200, 520, false)
+	})
 }

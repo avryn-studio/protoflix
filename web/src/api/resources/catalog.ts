@@ -2,7 +2,9 @@ import { api } from '../../lib/api'
 import type { ApiItem } from '../../lib/library'
 import { peek, put, resource } from '../store'
 
-export type ItemPage = { items: ApiItem[]; next_cursor: string | null; people?: PersonHit[] }
+export type ItemPage = { items: ApiItem[]; next_cursor: string | null; people?: PersonHit[]; sagas?: Collection[]; genres?: GenreHit[] }
+/** A genre a search found by name (first page only), with the films and series of it the account sees. */
+export type GenreHit = { name: string; movies: number; series: number }
 /** A person a search found (first page only, 8 at most), with the works of theirs the account sees. */
 export type PersonHit = { id: string; name: string; photo_url: string | null; work_count?: number }
 
@@ -28,43 +30,10 @@ export const searchResource = resource<[string], ItemPage>({
 
 export const searchPage = (q: string, cursor: string) => api<ItemPage>(searchUrl(q, cursor))
 
-/*
- * The whole catalogue of one kind, as the server orders it (latest addition
- * first). Read page by page: the first page shows at once and the rest
- * fills in behind (`complete` false meanwhile), so a large library opens
- * as fast as a small one. It serves only the search by title within a kind
- * (GET /items has no text search); the home and the catalogue pages read
- * what they show, filtered on the server (browseResource).
- */
 export type CatalogKind = 'movie' | 'series' | 'personal_video'
-export type CatalogIndex = { items: ApiItem[]; complete: boolean }
-
-const INDEX_PAGE = 200
-
-export const catalogResource = resource<[CatalogKind], CatalogIndex>({
-  name: 'catalog',
-  fetch: async ([kind], signal) => {
-    const items: ApiItem[] = []
-    // A re-read keeps the complete list on screen until the new one is whole.
-    const showPartial = peek(catalogResource, kind)?.complete !== true
-    let cursor: string | null = null
-    for (;;) {
-      // i18n-ignore: API path
-      const page: ItemPage = await api<ItemPage>(`/api/v1/items?kind=${kind}&limit=${INDEX_PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { signal })
-      items.push(...page.items)
-      cursor = page.next_cursor
-      if (!cursor) break
-      if (showPartial && !signal.aborted) put(catalogResource, [kind], { items: [...items], complete: false })
-    }
-    return { items, complete: true }
-  },
-  fresh: 60_000,
-  // What a library lists changed (scan, identification, correction, source offline…): read again under this account's rights.
-  events: { 'catalog.changed': 'signal' },
-})
 
 /*
- * One kind of the catalogue, filtered and sorted by the server (GET /items):
+ * One kind of the catalogue, filtered, searched and sorted by the server (GET /items):
  * the first page carries the total under those filters, further pages are
  * appended as the grid scrolls. The choices left under the other filters
  * come from GET /items/facets, so a filter that would empty the page is
@@ -83,6 +52,8 @@ export type BrowseFilters = {
   /** mine, shared, or a link's id (ADR 0050). */
   origin?: string | null
   sort?: 'added_desc' | 'title_asc' | 'year_desc'
+  /** Text searched as GET /search does: words (the last one a prefix) or a fragment of a title. */
+  q?: string | null
 }
 export type BrowsePage = ItemPage & { total?: number }
 export type Facets = {
@@ -104,6 +75,8 @@ export function browseQuery(f: BrowseFilters, withSort = true) {
   }
   if (f.quality) q.set('quality', f.quality)
   if (f.origin) q.set('origin', f.origin)
+  const text = f.q?.trim()
+  if (text) q.set('q', text)
   if (withSort && f.sort && f.sort !== 'added_desc') q.set('sort', f.sort)
   return q.toString()
 }
@@ -179,7 +152,26 @@ export type Person = {
   credits?: { item_id: string; role: CreditRole; character?: string }[]
 }
 /** A work of the saga, here or not (item_id null: not on this server), in release order. */
-export type CollectionPart = { title: string; year: number | null; poster_url: string | null; item_id: string | null }
+export type CollectionPart = { id: string; title: string; year: number | null; poster_url: string | null; item_id: string | null; wished?: boolean }
+
+/** A film the account would like and does not have yet, picked among a saga's missing works (V2). */
+export type Wish = { id: string; title: string; year: number | null; poster_url: string | null; collection_id: string | null; item_id: string | null; added_at: string }
+
+export const wishesResource = resource<[], Wish[]>({
+  name: 'me.wishes',
+  // i18n-ignore: API path
+  fetch: (_, signal) => api<{ items: Wish[] }>('/api/v1/me/wishes', { signal }).then((p) => p.items),
+  fresh: 30_000,
+  // A wished work may have arrived.
+  events: { 'catalog.changed': 'signal' },
+})
+
+export const wishesApi = {
+  // i18n-ignore: API path
+  add: (collectionId: string, partId: string) => api<void>('/api/v1/me/wishes', { method: 'PUT', body: { collection_id: collectionId, part_id: partId } }),
+  // i18n-ignore: API path
+  remove: (wishId: string) => api<void>(`/api/v1/me/wishes/${encodeURIComponent(wishId)}`, { method: 'DELETE' }),
+}
 export type Collection = { id: string; name: string; poster_url: string | null; backdrop_url: string | null; item_count: number; parts?: CollectionPart[] }
 
 export const personResource = resource<[string], Person>({

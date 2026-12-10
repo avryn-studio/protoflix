@@ -9,6 +9,7 @@ import { useServerSession } from '../../lib/serverSession'
 import { useParams } from 'react-router-dom'
 import { GuardianPage } from './GuardianPage'
 import { ErrorsPage } from './ErrorsPage'
+import { WorkersPage } from './WorkersPage'
 import { LiveServerPage } from './LiveServerPage'
 import styles from './ServerPage.module.css'
 import { supportMeta } from './status'
@@ -74,6 +75,8 @@ export function ServerPage() {
   if (sub === 'gardien' && live) return <GuardianPage />
   // Gestion › Serveur › Erreurs récentes (ADR 0053): a real server's only.
   if (sub === 'erreurs' && live) return <ErrorsPage />
+  // Gestion › Serveur › Workers distants (ADR 0020): a real server's only.
+  if (sub === 'workers' && live) return <WorkersPage />
   return live ? <LiveServerPage /> : <DemoServerPage />
 }
 

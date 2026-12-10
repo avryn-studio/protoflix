@@ -143,11 +143,12 @@ export function Stat({
   )
 }
 
-export function Meter({ value, tone }: { value: number; tone?: 'auto' | Tone }) {
+/** `label` names what is measured, for a screen reader: a meter without one is announced as a bare number. */
+export function Meter({ value, tone, label }: { value: number; tone?: 'auto' | Tone; label?: string }) {
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100)
   const tn = tone && tone !== 'auto' ? tone : pct >= 90 ? 'danger' : pct >= 75 ? 'warning' : 'info'
   return (
-    <div className={styles.meter} role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <div className={styles.meter} role="meter" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
       <div className={`${styles.meterFill} ${styles[`bg_${tn}`]}`} style={{ transform: `scaleX(${pct / 100})` }} />
     </div>
   )

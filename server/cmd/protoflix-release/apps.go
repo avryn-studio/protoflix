@@ -144,3 +144,29 @@ func writeApp(key ed25519.PrivateKey, m updates.AppManifest, out string, stdout 
 		m.MinServer, m.Expires.Format(time.DateOnly))
 	return nil
 }
+
+// apkCheck refuses an APK that is not signed by the project's certificate for its platform
+// (audit V1, 8.3): the package script takes the APKs from any folder it is given.
+//
+//	protoflix-release apk-check -platform android-tv -apk tv-release.apk
+func apkCheck(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("apk-check", flag.ContinueOnError)
+	platform := fs.String("platform", "", "android-tv or android-mobile")
+	apk := fs.String("apk", "", "the signed APK")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	app, ok := clientapps.Apps[*platform]
+	if !ok || *apk == "" {
+		return fmt.Errorf("apk-check: -platform (%s) and -apk are required", strings.Join(clientapps.Platforms(), " or "))
+	}
+	signers, err := updates.APKSigners(*apk)
+	if err != nil {
+		return fmt.Errorf("apk-check: %s: %w", *apk, err)
+	}
+	if !slices.Contains(signers, app.Signer) {
+		return fmt.Errorf("apk-check: %s is signed by %s, not by the certificate of %s (%s)", *apk, strings.Join(signers, ", "), app.Name, app.Signer)
+	}
+	fmt.Fprintf(stdout, "%s: signed by the %s certificate\n", *apk, app.Name)
+	return nil
+}

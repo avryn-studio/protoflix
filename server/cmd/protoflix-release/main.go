@@ -8,6 +8,8 @@
 //	protoflix-release app-manifest -key release.key -platform android-tv -apk tv.apk -metadata output-metadata.json \
 //	    -min-server 1.1.0 -base-url https://…/stable/apps/android-tv/19 [-previous android-tv.json] -o android-tv.json
 //	protoflix-release renew -key release.key -i latest.json   (or -app android-tv -i android-tv.json)
+//	protoflix-release sums -key release.key -o SHA256SUMS file…   (signed, for hand downloads)
+//	protoflix-release pubkey -key release.key   (the public half, PEM)
 //
 // The private key stays out of the repository, and off the machines that serve
 // the releases. Publish latest.json, latest.json.sig and the files of dist.
@@ -41,7 +43,7 @@ func main() {
 
 func run(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: protoflix-release keygen|manifest|app-manifest|renew|image|serverkeys|serve")
+		return fmt.Errorf("usage: protoflix-release keygen|manifest|app-manifest|renew|image|serverkeys|serve|sums|pubkey|apk-check")
 	}
 	switch args[0] {
 	case "keygen":
@@ -58,6 +60,12 @@ func run(args []string, stdout io.Writer) error {
 		return serverKeys(args[1:], stdout)
 	case "serve":
 		return serveCmd(args[1:], stdout)
+	case "sums":
+		return sums(args[1:], stdout)
+	case "pubkey":
+		return pubkey(args[1:], stdout)
+	case "apk-check":
+		return apkCheck(args[1:], stdout)
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }

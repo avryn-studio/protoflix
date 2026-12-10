@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import dev.protoflix.core.api.Album
 import dev.protoflix.core.api.AlbumArtist
 import dev.protoflix.core.api.Api
+import dev.protoflix.core.api.PlaySong
 import dev.protoflix.core.api.MusicTrack
 import dev.protoflix.core.api.ytPass
 import dev.protoflix.core.api.ytPassing
@@ -335,7 +336,13 @@ private fun rememberGet(): Getter {
         if (api != null) {
             val list = songs?.filter { it.kind == YtKind.TRACK && it.link != null }
             val queue = if (!add && music != null && list != null && item in list) YtQueue(api, platform.settings, music, account, list, list.indexOf(item)) else null
-            YtGetting.get(api, platform.settings, music, account, item, add, { nav.top == here && YtGetting.open == tab }, queue, at)
+            val before = { YtGetting.get(api, platform.settings, music, account, item, add, { nav.top == here && YtGetting.open == tab }, queue, at) }
+            if (!add && music != null && item.kind == YtKind.TRACK && at == null) {
+                // With the server's queue (ADR 0057): the song passes, and its radio « mêmes goûts » follows it; with an
+                // older server, the song comes into the library and the songs of its row follow (ADR 0051).
+                val song = PlaySong(item.id, item.title, item.artist ?: item.subtitle.orEmpty(), item.album, item.seconds?.let { it * 1000L }, item.image)
+                ServerMusic.start(api, music, "${session.server}|$account", "track", item.id, song = song, fallback = before)
+            } else before()
         }
     }
 }

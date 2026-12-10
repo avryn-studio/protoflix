@@ -150,6 +150,8 @@ export type Engine = {
   lowered: number
   /** Position in the film, seconds. */
   position: number
+  /** The same, read from the <video> at this instant (position follows timeupdate, a few times a second). */
+  positionNow: () => number
   playing: boolean
   /**
    * Played or paused from outside the page (a headset's or keyboard's media key, the system's
@@ -698,6 +700,7 @@ export function useServerPlayback(o: Options): Engine {
 
   return {
     video,
+    positionNow: () => live.current.offset + (video.current?.currentTime ?? 0),
     session,
     serverBehind,
     lowered,

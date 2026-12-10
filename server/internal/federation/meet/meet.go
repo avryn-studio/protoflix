@@ -9,10 +9,12 @@
 package meet
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"net/netip"
+	"time"
 )
 
 // Kinds of packets.
@@ -27,6 +29,7 @@ const (
 const (
 	TokenSize   = 16
 	CookieSize  = 16
+	NonceSize   = 16
 	MaxTokens   = 64
 	MinRegister = 256 // a register is padded to this: no answer is bigger than its question
 	headerSize  = 5
@@ -43,34 +46,63 @@ type Token [TokenSize]byte
 // All zeros: none yet.
 type Cookie [CookieSize]byte
 
-// LinkToken is the token of a link: each server's key with the id it gave
-// the link, in the order of the keys. The ids were sent only to the other
-// server, in signed answers: knowing the two public keys is not enough to
-// make the token (security review, 2026-11-29, P3).
-func LinkToken(aKey, aLink, bKey, bLink []byte) Token {
+// Nonce is drawn by a server for each register, and the service sends it back
+// in seen: a seen forged under the service's address, by someone who did not
+// read the register on its way, is told apart (audit V1, 6.2). All zeros: a
+// service of before, which sends none.
+type Nonce [NonceSize]byte
+
+// Tokens change every hour (links v2, audit V1, 6.2): the meeting point, or
+// someone on the way, sees an hour's token, never one that follows a link
+// from hour to hour. A server announces the token of this hour and of the
+// one before: two clocks a few minutes apart still meet on one of them.
+
+// Hour is the period of a token.
+func Hour(t time.Time) int64 { return t.Unix() / 3600 }
+
+// LinkToken is the token of a link for an hour. With a seed (a link made
+// from a code of version 3: both servers draw it from the invitation's
+// secret, which never travels), only the two servers can make it. Without one
+// (a link made before), from each server's key with the id it gave the link,
+// in the order of the keys: the ids were sent only to the other server, in
+// signed answers (security review, 2026-11-29, P3).
+func LinkToken(seed, aKey, aLink, bKey, bLink []byte, hour int64) Token {
+	var t Token
+	var h [8]byte
+	binary.BigEndian.PutUint64(h[:], uint64(hour))
+	if len(seed) > 0 {
+		m := hmac.New(sha256.New, seed)
+		m.Write([]byte("protoflix-meet-link-v3"))
+		m.Write(h[:])
+		copy(t[:], m.Sum(nil))
+		return t
+	}
 	if string(aKey) > string(bKey) {
 		aKey, aLink, bKey, bLink = bKey, bLink, aKey, aLink
 	}
-	h := sha256.New()
-	h.Write([]byte("protoflix-meet-link-v2"))
+	d := sha256.New()
+	d.Write([]byte("protoflix-meet-link-v3-ids"))
 	for _, b := range [][]byte{aKey, aLink, bKey, bLink} {
-		h.Write([]byte{byte(len(b))})
-		h.Write(b)
+		d.Write([]byte{byte(len(b))})
+		d.Write(b)
 	}
-	var t Token
-	copy(t[:], h.Sum(nil))
+	d.Write(h[:])
+	copy(t[:], d.Sum(nil))
 	return t
 }
 
-// InviteToken is the token of an invitation: the inviter's key hash and the
-// invitation's id, both in the code only.
-func InviteToken(keyHash, inviteID []byte) Token {
-	h := sha256.New()
-	h.Write([]byte("protoflix-meet-invite-v1"))
-	h.Write(keyHash)
-	h.Write(inviteID)
+// InviteToken is the token of an invitation for an hour, made of the SHA-256
+// of its secret: the inviter keeps it, the invited server has the code. The
+// parts of a code a meeting point could guess (key hash, invitation id) are
+// not enough.
+func InviteToken(secretHash []byte, hour int64) Token {
+	var h [8]byte
+	binary.BigEndian.PutUint64(h[:], uint64(hour))
+	m := hmac.New(sha256.New, secretHash)
+	m.Write([]byte("protoflix-meet-invite-v2"))
+	m.Write(h[:])
 	var t Token
-	copy(t[:], h.Sum(nil))
+	copy(t[:], m.Sum(nil))
 	return t
 }
 
@@ -86,6 +118,7 @@ type Packet struct {
 	Token  Token          // intro, probe
 	Addr   netip.AddrPort // seen, intro
 	Cookie Cookie         // seen, register
+	Nonce  Nonce          // seen, register
 }
 
 var errBad = errors.New("meet: bad packet")
@@ -95,8 +128,9 @@ func header(kind byte) []byte {
 }
 
 // Register asks the service to introduce these tokens' other ends, with the
-// cookie its last seen gave (zeros the first time: then only seen comes back).
-func Register(tokens []Token, c Cookie) []byte {
+// cookie its last seen gave (zeros the first time: then only seen comes back)
+// and a nonce the seen sends back.
+func Register(tokens []Token, c Cookie, n Nonce) []byte {
 	if len(tokens) > MaxTokens {
 		tokens = tokens[:MaxTokens]
 	}
@@ -105,16 +139,17 @@ func Register(tokens []Token, c Cookie) []byte {
 		b = append(b, t[:]...)
 	}
 	b = append(b, c[:]...)
+	b = append(b, n[:]...)
 	for len(b) < MinRegister {
 		b = append(b, 0)
 	}
 	return b
 }
 
-// Seen tells a server its address as the service sees it, and the cookie to
-// send back.
-func Seen(addr netip.AddrPort, c Cookie) []byte {
-	return append(appendAddr(header(KindSeen), addr), c[:]...)
+// Seen tells a server its address as the service sees it, the cookie to
+// send back, and the nonce of the register it answers.
+func Seen(addr netip.AddrPort, c Cookie, n Nonce) []byte {
+	return append(append(appendAddr(header(KindSeen), addr), c[:]...), n[:]...)
 }
 
 // Intro tells a server where the other end of a token is.
@@ -180,6 +215,9 @@ func Parse(b []byte) (Packet, error) {
 		}
 		if tail := rest[1+n*TokenSize:]; len(tail) >= CookieSize {
 			copy(p.Cookie[:], tail)
+			if len(tail) >= CookieSize+NonceSize {
+				copy(p.Nonce[:], tail[CookieSize:])
+			}
 		}
 	case KindSeen:
 		a, tail, err := readAddr(rest)
@@ -189,6 +227,9 @@ func Parse(b []byte) (Packet, error) {
 		p.Addr = a
 		if len(tail) >= CookieSize {
 			copy(p.Cookie[:], tail)
+			if len(tail) >= CookieSize+NonceSize {
+				copy(p.Nonce[:], tail[CookieSize:])
+			}
 		}
 	case KindIntro, KindProbe:
 		if len(rest) < TokenSize {

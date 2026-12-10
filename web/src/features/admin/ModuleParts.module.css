@@ -292,6 +292,13 @@
   background: var(--success-soft);
 }
 
+/* A newer version: news, not a fault. */
+.badge[data-tone='info'] {
+  color: var(--info);
+  background: var(--info-soft);
+  box-shadow: none;
+}
+
 .state {
   display: inline-flex;
   align-items: center;

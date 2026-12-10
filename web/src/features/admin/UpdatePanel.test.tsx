@@ -68,7 +68,17 @@ describe('the apps of the updates panel (ADR 0063)', () => {
   it('says nothing of the apps while updates are off', async () => {
     status = { ...status, enabled: false }
     const { findByText, queryByText } = render(<UpdatePanel />)
-    await findByText('Mises à jour désactivées')
+    await findByText('Recherche des mises à jour coupée')
     expect(queryByText('Applications')).toBeNull()
+  })
+})
+
+describe('a server installed by hand', () => {
+  it('announces the version and says how, with no install button', async () => {
+    status = { ...status, manual_install: true, latest: { version: '1.2.0', released_at: '2026-12-10T10:00:00Z', size_bytes: 30_000_000 } }
+    const { findByText, queryByRole } = render(<UpdatePanel />)
+    await findByText('ProtoFlix 1.2.0 est disponible')
+    await findByText(/installé à la main/)
+    expect(queryByRole('button', { name: 'Installer' })).toBeNull()
   })
 })

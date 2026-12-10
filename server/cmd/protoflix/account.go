@@ -56,11 +56,18 @@ func accountCmd(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	fmt.Fprintf(stdout, "Code pour un nouveau mot de passe de %s : %s\n", strings.TrimSpace(args[1]), res.Code)
-	fmt.Fprintf(stdout, "Il sert une fois, jusqu'à %s. Ouvrez l'une de ces adresses :\n", res.ExpiresAt.Local().Format("15:04"))
-	for _, u := range resetURLs(cfg.HTTPAddr, lookup) {
-		fmt.Fprintf(stdout, "  %s%s#%s\n", u, identity.ResetPagePath, res.Code)
+	urls := resetURLs(cfg.HTTPAddr, lookup, inContainer())
+	if len(urls) == 0 {
+		// In a container, its own addresses are not the machine's: only the person knows those (V2).
+		fmt.Fprintf(stdout, "Il sert une fois, jusqu'à %s. Sur la page de connexion du serveur (l'adresse de cette machine,\n", res.ExpiresAt.Local().Format("15:04"))
+		fmt.Fprintln(stdout, "au port publié, 8097 par défaut) : « Mot de passe oublié ? », puis le code.")
+	} else {
+		fmt.Fprintf(stdout, "Il sert une fois, jusqu'à %s. Ouvrez l'une de ces adresses :\n", res.ExpiresAt.Local().Format("15:04"))
+		for _, u := range urls {
+			fmt.Fprintf(stdout, "  %s%s#%s\n", u, identity.ResetPagePath, res.Code)
+		}
+		fmt.Fprintln(stdout, "ou, sur la page de connexion : « Mot de passe oublié ? », puis le code.")
 	}
-	fmt.Fprintln(stdout, "ou, sur la page de connexion : « Mot de passe oublié ? », puis le code.")
 	fmt.Fprintln(stdout, "Le serveur peut rester allumé. Une nouvelle commande remplace ce code.")
 	return exitOK
 }
@@ -93,11 +100,15 @@ func envWithFile(env config.Lookup, file string) config.Lookup {
 }
 
 // resetURLs gives where the web interface answers: the public address if set, the address listened on if
-// it is one, else the machine's home-network addresses at that port.
-func resetURLs(httpAddr string, lookup config.Lookup) []string {
+// it is one, else the machine's home-network addresses at that port. In a container, only the public
+// address: the container's own addresses and port are not the machine's (Docker publishes another).
+func resetURLs(httpAddr string, lookup config.Lookup, container bool) []string {
 	var out []string
 	if v, ok := lookup("PROTOFLIX_PUBLIC_URL"); ok && strings.TrimSpace(v) != "" {
 		out = append(out, strings.TrimRight(strings.TrimSpace(v), "/"))
+	}
+	if container {
+		return out
 	}
 	host, port, err := net.SplitHostPort(httpAddr)
 	if err != nil {
@@ -127,4 +138,15 @@ func resetURLs(httpAddr string, lookup config.Lookup) []string {
 		}
 	}
 	return append(out, "http://"+net.JoinHostPort("localhost", port))
+}
+
+// inContainer says whether the command runs in a container (Docker, Podman). A variable: a test of the
+// machine's own case sets it, since the tests themselves often run in one (golang image).
+var inContainer = func() bool {
+	for _, f := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(f); err == nil {
+			return true
+		}
+	}
+	return false
 }

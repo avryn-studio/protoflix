@@ -1,5 +1,8 @@
 package dev.protoflix.mobile.android
 
+import dev.protoflix.mobile.music.Sleep
+import dev.protoflix.core.api.MusicTrack
+import dev.protoflix.mobile.music.Start
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Intent
@@ -136,17 +139,36 @@ class AndroidMusic(
     private var opening: Job? = null
     private var idle: Job? = null
 
+    /** The song after this one, its session opened and in the player's list (lot 4): it starts without a blank. */
+    private class Ready(val album: Album, val index: Int, val session: PlaybackSession, val viaQueue: Boolean)
+    private var ready: Ready? = null
+    /** The track a next song was asked for: once per track. */
+    private var readyFor: String? = null
+    private var readying: Job? = null
+
+    private val _sleep = MutableStateFlow<Sleep?>(null)
+    override val sleep: StateFlow<Sleep?> = _sleep.asStateFlow()
+    private var sleeping: Job? = null
+    /** The volume the song plays at, out of a fade: the fade comes back to it. */
+    private var level = 1f
+
     init {
         instance = this
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 update { it.copy(playing = isPlaying) }
                 report(if (isPlaying) "playing" else "paused")
+                // At a pause, the queue's position: another device resumes there.
+                if (!isPlaying && exo.playbackState == Player.STATE_READY) queue?.position(exo.currentPosition.coerceAtLeast(0))
             }
 
             override fun onPlaybackStateChanged(s: Int) {
                 update { it.copy(waiting = s == Player.STATE_BUFFERING) }
-                if (s == Player.STATE_ENDED) next()
+                if (s == Player.STATE_ENDED) ended()
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) movedOn()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -157,16 +179,68 @@ class AndroidMusic(
             }
         })
         scope.launch {
+            // Some 30 seconds before the end, the next song is made ready.
+            while (true) {
+                delay(1_000)
+                val left = exo.duration - exo.currentPosition
+                if (exo.isPlaying && exo.duration != C.TIME_UNSET && left in 1..READY_BEFORE_MS) getReady()
+            }
+        }
+        scope.launch {
             var beat = 0
             while (true) {
                 delay(10_000)
                 beat++
                 // Playing: every 10 seconds. Paused: once a minute, so the server keeps the session (it ends one
                 // that says nothing for 5 minutes) and the track resumes where it was instead of being skipped.
-                if (exo.isPlaying) report("playing")
-                else if (playback != null && beat % 6 == 0) report("paused")
+                if (exo.isPlaying) {
+                    report("playing")
+                    queue?.position(exo.currentPosition.coerceAtLeast(0))
+                } else if (playback != null && beat % 6 == 0) report("paused")
             }
         }
+    }
+
+    /**
+     * The sleep timer (lot 5): at its time the music fades out over 8 seconds and pauses, the volume coming back for
+     * next time; « À la fin du titre » lets the song end and nothing more starts.
+     */
+    override fun setSleep(s: Sleep?) {
+        sleeping?.cancel()
+        exo.volume = level
+        _sleep.value = s
+        when (s) {
+            is Sleep.At -> sleeping = scope.launch {
+                delay((s.epochMs - System.currentTimeMillis() - SLEEP_FADE_MS).coerceAtLeast(0))
+                val t0 = System.currentTimeMillis()
+                while (true) {
+                    val k = (1f - (System.currentTimeMillis() - t0).toFloat() / SLEEP_FADE_MS).coerceAtLeast(0f)
+                    exo.volume = level * k
+                    if (k <= 0f) break
+                    delay(100)
+                }
+                exo.pause()
+                exo.volume = level
+                _sleep.value = null
+            }
+            // The next song made ready would start by itself: taken out.
+            Sleep.EndOfSong -> dropReady()
+            null -> Unit
+        }
+    }
+
+    /** The song is at its end and the timer says to stop there: true when it did. */
+    private fun sleepsNow(): Boolean {
+        if (_sleep.value != Sleep.EndOfSong) return false
+        _sleep.value = null
+        halt()
+        return true
+    }
+
+    /** The song's gain (ReplayGain), the volume from now on. */
+    private fun setLevel(v: Float) {
+        level = v
+        if (sleeping?.isActive != true) exo.volume = v
     }
 
     private fun update(f: (NowPlaying) -> NowPlaying) {
@@ -208,9 +282,17 @@ class AndroidMusic(
         }
     }
 
-    override fun playPassing(api: Api, song: Album, url: String, queue: MusicQueue?) {
+    /** The player takes [next] as its queue: the one it had is left, unless both drive the same listening. */
+    private fun follow(next: MusicQueue?) {
+        val was = queue
+        if (was != null && !was.sameAs(next)) was.left()
+        queue = next
+    }
+
+    override fun playPassing(api: Api, song: Album, url: String, queue: MusicQueue?, at: Start) {
         this.api = api
-        this.queue = queue
+        follow(queue)
+        dropReady()
         val track = song.tracks.firstOrNull() ?: return
         state.value = NowPlaying(song, false, 0, playing = false, waiting = true, failed = false)
         bind()
@@ -220,36 +302,38 @@ class AndroidMusic(
             // The song before it, if it was the library's, ends its session; this one has none.
             close()
             val meta = MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album_title ?: song.title).build()
-            exo.setMediaItem(MediaItem.Builder().setUri(Uri.parse(url)).setMimeType(MimeTypes.AUDIO_OGG).setMediaMetadata(meta).build())
+            setLevel(dev.protoflix.core.api.gainFactor(track.replaygain?.db(inAlbum = false)))
+            exo.setMediaItem(MediaItem.Builder().setUri(Uri.parse(url)).setMimeType(MimeTypes.AUDIO_OGG).setMediaMetadata(meta).build(), at.ms)
             exo.prepare()
-            exo.playWhenReady = true
+            exo.playWhenReady = !at.paused
         }
     }
 
-    override fun play(api: Api, album: Album, index: Int, fromPlaylist: Boolean, queue: MusicQueue?) {
+    override fun play(api: Api, album: Album, index: Int, fromPlaylist: Boolean, queue: MusicQueue?, at: Start) {
         origin = album.id
-        start(api, album, index, fromPlaylist, queue)
+        start(api, album, index, fromPlaylist, queue, at)
     }
 
-    private fun start(api: Api, album: Album, index: Int, fromPlaylist: Boolean, queue: MusicQueue?) {
+    private fun start(api: Api, album: Album, index: Int, fromPlaylist: Boolean, queue: MusicQueue?, at: Start = Start()) {
         this.api = api
-        this.queue = queue
+        follow(queue)
         val n = state.value
         if (n != null && n.album.id == album.id && n.album.tracks.map { it.id } == album.tracks.map { it.id }) {
-            if (n.index != index || n.failed) open(index)
+            if (n.index != index || n.failed) open(index, at)
             else if (!exo.isPlaying) resume()
             return
         }
         state.value = NowPlaying(album, fromPlaylist, index, playing = false, waiting = true, failed = false)
         bind()
-        open(index)
+        open(index, at)
         watchIdle()
     }
 
-    /** From this track; tracks the server lost are passed over. */
-    private fun open(from: Int) {
+    /** From this track ([at] its place, or its start); tracks the server lost are passed over. */
+    private fun open(from: Int, at: Start = Start()) {
         val n = state.value ?: return
         val api = api ?: return
+        dropReady()
         val target = (from until n.album.tracks.size).firstOrNull { n.album.tracks[it].available } ?: return
         val track = n.album.tracks[target]
         state.value = n.copy(index = target, failed = false, waiting = true)
@@ -271,23 +355,107 @@ class AndroidMusic(
                 }
                 playback = s
                 seq = 0
-                val meta = MediaMetadata.Builder()
-                    .setTitle(track.title)
-                    .setArtist(track.artist)
-                    .setAlbumTitle(track.album_title ?: n.album.title)
-                    .setTrackNumber(track.number.takeIf { it > 0 })
-                    .build()
-                val item = MediaItem.Builder().setUri(Uri.parse(api.absolute(s.delivery.url))).setMediaMetadata(meta)
-                if (s.delivery.protocol.startsWith("hls")) item.setMimeType(MimeTypes.APPLICATION_M3U8)
-                exo.setMediaItem(item.build())
+                // Every song as loud as the others, never louder than chosen (ReplayGain, lot 4); within an album, its gain.
+                setLevel(dev.protoflix.core.api.gainFactor(track.replaygain?.db(inAlbum = true)))
+                exo.setMediaItem(itemFor(api, s, track, n.album), at.ms)
                 exo.prepare()
-                exo.playWhenReady = true
+                exo.playWhenReady = !at.paused
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 update { it.copy(failed = true, waiting = false) }
             }
         }
+    }
+
+    private fun itemFor(api: Api, s: PlaybackSession, track: MusicTrack, album: Album): MediaItem {
+        val meta = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album_title ?: album.title)
+            .setTrackNumber(track.number.takeIf { it > 0 })
+            .build()
+        val item = MediaItem.Builder().setUri(Uri.parse(api.absolute(s.delivery.url))).setMediaMetadata(meta)
+        if (s.delivery.protocol.startsWith("hls")) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        return item.build()
+    }
+
+    /**
+     * The next song, its session opened now and put after this one in the player's list: the queue's next song of the
+     * library, or the album's next track. Nothing for a song only passing, nor at the end of an album.
+     */
+    private fun getReady() {
+        val api = api ?: return
+        val n = state.value ?: return
+        val current = n.track?.id ?: return
+        if (readyFor == current || exo.mediaItemCount != 1 || _sleep.value == Sleep.EndOfSong) return
+        readyFor = current
+        val q = queue
+        val album: Album
+        val index: Int
+        if (q != null) {
+            album = q.upcoming() ?: return
+            index = 0
+        } else {
+            index = (n.index + 1 until n.album.tracks.size).firstOrNull { n.album.tracks[it].available } ?: return
+            album = n.album
+        }
+        val track = album.tracks[index]
+        readying = scope.launch {
+            val asked = closer.async { api.startSession(SessionRequest(item_id = track.id, capabilities = caps())) }
+            val s = try {
+                asked.await()
+            } catch (e: CancellationException) {
+                // Dropped meanwhile: a session the server made anyway is closed once it comes.
+                closer.launch { runCatching { api.endSession(asked.await().id) } }
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (state.value?.track?.id != current || exo.mediaItemCount != 1 || ready != null) {
+                closer.launch { runCatching { api.endSession(s.id) } }
+                return@launch
+            }
+            ready = Ready(album, index, s, q != null)
+            exo.addMediaItem(itemFor(api, s, track, album))
+        }
+    }
+
+    /** What was made ready no longer follows (a jump, another album, a stop): taken out, its session closed. */
+    private fun dropReady() {
+        readying?.cancel()
+        readying = null
+        readyFor = null
+        val r = ready ?: return
+        ready = null
+        val at = exo.currentMediaItemIndex
+        if (exo.mediaItemCount > at + 1) exo.removeMediaItems(at + 1, exo.mediaItemCount)
+        api?.let { a -> closer.launch { runCatching { a.endSession(r.session.id) } } }
+    }
+
+    /** The player went on by itself to the song made ready: the one before ends its session, told as played whole. */
+    private fun movedOn() {
+        val r = ready ?: return
+        ready = null
+        readyFor = null
+        val before = playback
+        val played = state.value?.track?.duration_ms ?: 0
+        playback = r.session
+        seq = 0
+        if (exo.currentMediaItemIndex > 0) exo.removeMediaItems(0, exo.currentMediaItemIndex)
+        val track = r.album.tracks[r.index]
+        setLevel(dev.protoflix.core.api.gainFactor(track.replaygain?.db(inAlbum = true)))
+        val n = state.value
+        state.value = NowPlaying(r.album, if (r.viaQueue) false else n?.fromPlaylist ?: false, r.index, playing = exo.isPlaying, waiting = false, failed = false)
+        val a = api
+        if (before != null && a != null) {
+            val last = ProgressReport(played, "paused", seq + 1, Instant.now().toString())
+            closer.launch {
+                runCatching { a.reportProgress(before.id, last) }
+                runCatching { a.endSession(before.id) }
+            }
+        }
+        if (r.viaQueue) queue?.movedOn(r.album, played)
     }
 
     override fun toggle() {
@@ -306,6 +474,20 @@ class AndroidMusic(
             if (q.hasNext()) q.next() else halt()
             return
         }
+        afterTrack()
+    }
+
+    /** The track came to its end: the queue's next song, told as played whole; or the album's next track. */
+    private fun ended() {
+        if (sleepsNow()) return
+        queue?.let { q ->
+            if (q.hasNext()) q.ended() else halt()
+            return
+        }
+        afterTrack()
+    }
+
+    private fun afterTrack() {
         val n = state.value ?: return
         val after = (n.index + 1 until n.album.tracks.size).firstOrNull { n.album.tracks[it].available }
         if (after != null) open(after) else followOn(n)
@@ -344,13 +526,15 @@ class AndroidMusic(
     }
 
     /** Nothing follows: the player waits in pause at the end. */
-    private fun halt() {
+    override fun halt() {
         update { it.copy(waiting = false) }
         exo.pause()
         report("paused")
     }
 
     override fun previous() {
+        // Within the first 3 seconds, the queue's song before; after them, this one from its start.
+        if (exo.currentPosition <= 3000 && queue?.previous() == true) return
         val n = state.value ?: return
         if (exo.currentPosition > 3000 || n.index == 0) exo.seekTo(0) else open(n.index - 1)
     }
@@ -361,7 +545,9 @@ class AndroidMusic(
     }
 
     override fun stop() {
-        queue = null
+        setSleep(null)
+        dropReady()
+        follow(null)
         idle?.cancel()
         opening?.cancel()
         val s = playback
@@ -419,6 +605,11 @@ class AndroidMusic(
     }
 
     internal companion object {
+        /** How long before the end of a song the next one is made ready. */
+        const val READY_BEFORE_MS = 30_000L
+        /** How long the music fades out when the sleep timer ends. */
+        const val SLEEP_FADE_MS = 8_000L
+
         /** The one player of the app, for the service Android starts. */
         var instance: AndroidMusic? = null
     }

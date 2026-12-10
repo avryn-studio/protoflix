@@ -17,12 +17,24 @@ type TranscodePlacementView = components['schemas']['TranscodePlacementView']
  * - modules.updated carries nothing usable: a signal.
  */
 
+/**
+ * jobs.removed: a failure the admin dismissed ({id}), or all of them ({state: 'failed', type}; type '' for
+ * every type), so that a second open page drops them too (V2, administration).
+ */
+export function dropRemovedJobs(list: ApiJob[], payload: unknown): ApiJob[] {
+  const p = payload as { id?: string; state?: string; type?: string } | undefined
+  if (p?.id) return removeById<ApiJob>()(list, p)
+  if (p?.state !== 'failed') return list
+  const gone = (j: ApiJob) => (j.state === 'failed' || j.state === 'dead_letter') && (!p.type || j.type === p.type)
+  return list.some(gone) ? list.filter((j) => !gone(j)) : list
+}
+
 /** Recent jobs, newest first (the queue keeps 200 visible). */
 export const jobsResource = resource<[], ApiJob[]>({
   name: 'jobs',
   fetch: (_, signal) => api<{ items: ApiJob[] }>('/api/v1/jobs?limit=200', { signal }).then((p) => p.items), // i18n-ignore: API path
   fresh: 30_000,
-  events: { 'jobs.updated': upsertById<ApiJob>() },
+  events: { 'jobs.updated': upsertById<ApiJob>(), 'jobs.removed': dropRemovedJobs },
 })
 
 /** Scans and the analysis that follows each one, for the libraries' progress. */
@@ -35,7 +47,7 @@ export const scansResource = resource<[], ApiJob[]>({
       api<{ items: ApiJob[] }>('/api/v1/jobs?limit=200&type=media.analyze', { signal }), // i18n-ignore: API path
     ]).then(([a, b]) => [...a.items, ...b.items]),
   fresh: 30_000,
-  events: { 'jobs.updated': upsertById<ApiJob>((j) => scanTypes.has(j.type)) },
+  events: { 'jobs.updated': upsertById<ApiJob>((j) => scanTypes.has(j.type)), 'jobs.removed': dropRemovedJobs },
 })
 
 /** Jobs whose end changes what a library holds (its counters). */
@@ -166,7 +178,13 @@ export const jobsByStateResource = resource<[string], JobsByState>({
     }
   },
   fresh: 30_000,
-  events: { 'jobs.updated': 'signal' },
+  events: {
+    'jobs.updated': 'signal',
+    'jobs.removed': (view, payload) => {
+      const items = dropRemovedJobs(view.items, payload)
+      return items === view.items ? view : { ...view, items }
+    },
+  },
 })
 
 /** The next page of every state that has one, merged into the list. */
@@ -289,6 +307,21 @@ export const historyApi = {
   clear: () => api<{ deleted: number }>('/api/v1/admin/sessions/history', { method: 'DELETE', headers: { 'X-Confirm-Delete': 'history' } }), // i18n-ignore: API path and confirmation word
 }
 
+/** How long failures stay in the queue (GET/PUT /admin/jobs/settings). */
+export type JobSettings = { keep_failed_days: number; default_keep_failed_days: number }
+
+export const jobSettingsResource = resource<[], JobSettings>({
+  name: 'admin.job-settings',
+  fetch: (_, signal) => api('/api/v1/admin/jobs/settings', { signal }), // i18n-ignore: API path
+  fresh: 300_000,
+})
+
+export const jobSettingsApi = {
+  /** A shorter span sets the older failures aside at once (say so before). */
+  setKeepFailed: (days: number) =>
+    api<JobSettings & { removed: number }>('/api/v1/admin/jobs/settings', { method: 'PUT', body: { keep_failed_days: days } }), // i18n-ignore: API path
+}
+
 /** Transcoding on several cards at once (ADR 0061 § 6): the owner's choices and every chain found, with its load. */
 export const transcodePlacementResource = resource<[], TranscodePlacementView>({
   name: 'admin.transcode-placement',
@@ -312,6 +345,20 @@ export const transcodePolicyApi = {
   save: (p: TranscodePolicy) => api<TranscodePolicyView>('/api/v1/admin/transcoding/policy', { method: 'PUT', body: p }), // i18n-ignore: API path
   /** Measures this machine again ("Remesurer"): the job, one at a time; it waits while someone watches. */
   bench: () => api<{ job_id: string }>('/api/v1/admin/transcoding/bench', { method: 'POST' }), // i18n-ignore: API path
+}
+
+export type DeviceRefusals = components['schemas']['DeviceRefusals']
+
+/** What each device took and never showed (ADR 0065): not sent to it again. */
+export const deviceRefusalsResource = resource<[], { items: DeviceRefusals[] }>({
+  name: 'admin.device-refusals',
+  fetch: (_, signal) => api('/api/v1/admin/devices/refusals', { signal }), // i18n-ignore: API path
+  fresh: 30_000,
+})
+
+export const deviceRefusalsApi = {
+  /** The device is sent everything again; a refusal seen again is learnt again. */
+  clear: (deviceId: string) => api<void>(`/api/v1/admin/devices/${encodeURIComponent(deviceId)}/refusals`, { method: 'DELETE' }), // i18n-ignore: API path
 }
 
 export const transcodePlacementApi = {

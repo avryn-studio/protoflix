@@ -1,5 +1,22 @@
 package dev.protoflix.mobile.music
 
+import dev.protoflix.mobile.res.music_mix_failed
+import dev.protoflix.mobile.res.music_mix_play
+import dev.protoflix.mobile.res.music_mix_seed
+import dev.protoflix.mobile.res.music_mix_badge
+import dev.protoflix.mobile.res.music_mix_name
+import dev.protoflix.mobile.res.music_mixes
+import dev.protoflix.core.api.dailyMixes
+import dev.protoflix.core.api.DailyMix
+import dev.protoflix.core.api.Api
+import dev.protoflix.mobile.res.lyrics_title
+import dev.protoflix.mobile.res.queue_title
+import dev.protoflix.mobile.res.music_sleep_off
+import dev.protoflix.mobile.res.music_sleep_left
+import dev.protoflix.mobile.res.music_sleep_song_set
+import dev.protoflix.mobile.res.music_sleep_song
+import dev.protoflix.mobile.res.music_sleep_minutes
+import dev.protoflix.mobile.res.music_sleep
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,6 +78,9 @@ import dev.protoflix.mobile.res.music_playlists
 import dev.protoflix.mobile.res.music_previous
 import dev.protoflix.mobile.res.music_recent
 import dev.protoflix.mobile.res.music_stop
+import dev.protoflix.mobile.res.music_like
+import dev.protoflix.mobile.res.music_not_this
+import dev.protoflix.mobile.res.music_unlike
 import dev.protoflix.mobile.res.music_tracks
 import dev.protoflix.mobile.res.player_pause
 import dev.protoflix.mobile.res.player_play
@@ -108,7 +128,7 @@ import dev.protoflix.mobile.ui.press
  * What plays goes on in the background; a bar above the tabs says it, and opens the whole player.
  */
 
-private class MusicHomeData(val recent: List<Album>, val playlists: List<Album>, val albums: List<Album>)
+private class MusicHomeData(val recent: List<Album>, val playlists: List<Album>, val albums: List<Album>, val mixes: List<DailyMix> = emptyList())
 
 private const val COVER = 320
 
@@ -117,7 +137,7 @@ private fun cover(url: String?): String? = artUrl(LocalSession.current.server.or
 
 /** What plays: a song only passing from YouTube Music shows its YouTube image, loaded as its pages load it (ADR 0051). */
 @Composable
-private fun art(a: Album): String? = if (a.id.startsWith(YT_SONG)) a.cover_url else cover(a.cover_url)
+private fun art(a: Album): String? = if (a.id.startsWith(YT_SONG) || a.cover_url?.startsWith("https://") == true) a.cover_url else cover(a.cover_url)
 
 /** The tab: what was heard lately, the account's playlists, then every album. */
 @Composable
@@ -129,12 +149,16 @@ fun MusicScreen() {
         YouTubeView()
         return
     }
+    val platform = LocalPlatform.current
     val load = rememberLoad("music:home") {
         coroutineScope {
             val recent = async { runCatching { api.recentAlbums() }.getOrDefault(emptyList()) }
+            // Minutes east of UTC: the mixes change at the listener's own midnight.
+            val offset = platform.utcOffsetMinutes()
+            val mixes = async { runCatching { api.dailyMixes(offset) }.getOrDefault(emptyList()) }
             val lists = async { runCatching { api.playlists() }.getOrDefault(emptyList()) }
             val all = api.albums(null, limit = 120).items
-            MusicHomeData(recent.await(), lists.await().filter { it.track_count > 0 }.map { it.asAlbum() }, all)
+            MusicHomeData(recent.await(), lists.await().filter { it.track_count > 0 }.map { it.asAlbum() }, all, mixes.await())
         }
     }
     val nav = LocalNav.current
@@ -161,9 +185,13 @@ fun MusicScreen() {
                 Column {
                     T(stringResource(Res.string.tab_music), Type.Hero, modifier = Modifier.padding(top = Tok.Sp4, bottom = Tok.Sp3))
                     if (yt) MusicSwitch(Modifier.padding(bottom = Tok.Sp2))
+                    // Nothing plays here: another device's music can be taken up (lot 3).
+                    val playingHere by (LocalPlatform.current.music?.now ?: remember { kotlinx.coroutines.flow.MutableStateFlow<NowPlaying?>(null) }).collectAsState()
+                    if (playingHere == null) Devices()
                 }
             }
             val d = s.value
+            if (d.mixes.isNotEmpty()) item(key = "mixes", span = { GridItemSpan(maxLineSpan) }) { MixRow(api, d.mixes) }
             if (d.recent.isNotEmpty()) item(key = "recent", span = { GridItemSpan(maxLineSpan) }) {
                 AlbumRow(stringResource(Res.string.music_recent), d.recent) { nav.open(Route.Album(it.id, playlist = false)) }
             }
@@ -179,6 +207,37 @@ fun MusicScreen() {
             items(d.albums, key = { it.id }) { a -> AlbumTile(a, Modifier.fillMaxWidth()) { nav.open(Route.Album(a.id, playlist = false)) } }
         }
         }
+    }
+}
+
+/** « Mixes du jour » (lot 6): the radio of an artist listened to lately, one per mix, drawn by the server each day. */
+@Composable
+private fun MixRow(api: Api, mixes: List<DailyMix>) {
+    val session = LocalSession.current
+    val music = LocalPlatform.current.music
+    var failed by remember { mutableStateOf(false) }
+    Column {
+        T(stringResource(Res.string.music_mixes), Type.Section)
+        Spacer(Modifier.height(Tok.Sp3))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(Tok.Sp3)) {
+            items(mixes, key = { "mix:" + it.artist.id }) { m ->
+                val name = stringResource(Res.string.music_mix_name, m.n)
+                Column(Modifier.width(132.dp).press(stringResource(Res.string.music_mix_play, m.n, m.artist.name)) {
+                    failed = false
+                    if (music != null) ServerMusic.start(api, music, "${session.server}|${session.account?.id}", "radio", m.artist.id, fallback = { failed = true })
+                }) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).shadow(10.dp, Tok.RCard).clip(Tok.RCard)) {
+                        Art(cover(m.album.cover_url), Modifier.fillMaxSize(), key = "mix:" + m.album.id)
+                        T(stringResource(Res.string.music_mix_badge, m.n), Type.Label, Tok.Text,
+                            Modifier.align(Alignment.BottomStart).padding(Tok.Sp2).clip(Tok.RCard).background(Tok.Bg.copy(alpha = 0.72f)).padding(horizontal = Tok.Sp2, vertical = Tok.Sp1), maxLines = 1)
+                    }
+                    Spacer(Modifier.height(Tok.Sp2))
+                    T(name, Type.Label, Tok.Text, maxLines = 1)
+                    T(stringResource(Res.string.music_mix_seed, m.artist.name), Type.Caption, Tok.TextMuted, maxLines = 1)
+                }
+            }
+        }
+        if (failed) T(stringResource(Res.string.music_mix_failed), Type.Caption, Tok.Warning, Modifier.padding(top = Tok.Sp2))
     }
 }
 
@@ -206,7 +265,9 @@ private fun AlbumTile(a: Album, modifier: Modifier, open: () -> Unit) {
 /** An album, or a playlist shown as one: its cover, what it is, its tracks; a touch plays from that track. */
 @Composable
 fun AlbumScreen(id: String, playlist: Boolean) {
-    val api = LocalSession.current.api ?: return
+    val session = LocalSession.current
+    val api = session.api ?: return
+    val key = "${session.server}|${session.account?.id}"
     val nav = LocalNav.current
     val music = LocalPlatform.current.music
     val load = rememberLoad(if (playlist) "playlist:$id" else "album:$id") { if (playlist) api.playlist(id).asAlbum() else api.album(id) }
@@ -253,7 +314,7 @@ fun AlbumScreen(id: String, playlist: Boolean) {
                             Spacer(Modifier.height(Tok.Sp4))
                             if (music != null && a.tracks.any { it.available }) {
                                 Button(
-                                    stringResource(Res.string.music_play), { music.play(api, a, 0, playlist) },
+                                    stringResource(Res.string.music_play), { ServerMusic.startAlbum(api, music, key, a, 0, playlist) },
                                     Modifier.fillMaxWidth(), kind = ButtonKind.Contrast, icon = Icons.Play,
                                 )
                             }
@@ -262,8 +323,9 @@ fun AlbumScreen(id: String, playlist: Boolean) {
                     }
                     a.tracks.forEachIndexed { i, t ->
                         item(key = "t$i") {
-                            val here = now?.let { it.album.id == a.id && it.index == i } == true
-                            TrackRow(t, trackLabel(t, discs), here, playlist) { music?.play(api, a, i, playlist) }
+                            // The track playing: in this album, or the song of the server's queue that is this track.
+                            val here = now?.let { (it.album.id == a.id && it.index == i) || (it.album.id.startsWith(QUEUE) && it.track?.id == t.id) } == true
+                            TrackRow(t, trackLabel(t, discs), here, playlist) { music?.let { m -> ServerMusic.startAlbum(api, m, key, a, i, playlist) } }
                         }
                     }
                 }
@@ -367,6 +429,10 @@ fun NowPlayingSheet(music: MusicPlayer, close: () -> Unit) {
         }
     }
     val tone by rememberTone(art(n.album), n.album.id)
+    var choosingSleep by remember { mutableStateOf(false) }
+    var showingQueue by remember { mutableStateOf(false) }
+    var showingLyrics by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     Box(
         Modifier
             .fillMaxSize()
@@ -378,8 +444,16 @@ fun NowPlayingSheet(music: MusicPlayer, close: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(Icons.ArrowLeft, stringResource(Res.string.back), close)
                 Spacer(Modifier.weight(1f))
-                T(stringResource(if (n.playing) Res.string.music_now else Res.string.music_paused), Type.Caption, Tok.TextMuted)
+                val sleep by music.sleep.collectAsState()
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    T(stringResource(if (n.playing) Res.string.music_now else Res.string.music_paused), Type.Caption, Tok.TextMuted)
+                    sleep?.let { s -> T(sleepLine(s, position), Type.Caption, Tok.TextDim) }
+                }
                 Spacer(Modifier.weight(1f))
+                // A song of the library may have lyrics beside it; a song only passing has none.
+                if (n.track?.id != null) IconButton(Icons.MicVocal, stringResource(Res.string.lyrics_title), { showingLyrics = true })
+                if (ServerMusic.state.collectAsState().value != null) IconButton(Icons.ListMusic, stringResource(Res.string.queue_title), { showingQueue = true })
+                IconButton(Icons.Moon, stringResource(Res.string.music_sleep), { choosingSleep = true }, ground = if (sleep != null) Tok.Text.copy(alpha = 0.2f) else Color.Transparent)
                 IconButton(Icons.X, stringResource(Res.string.music_stop), { music.stop(); close() })
             }
             Spacer(Modifier.weight(0.5f))
@@ -396,10 +470,28 @@ fun NowPlayingSheet(music: MusicPlayer, close: () -> Unit) {
             T(
                 listOfNotNull(t?.artist?.takeIf { it.isNotBlank() }, t?.album_title ?: n.album.title).joinToString(" · "),
                 Type.Body, Tok.TextSecondary,
-                Modifier.clip(Tok.RSm).clickable(role = Role.Button) { close(); nav.open(Route.Album(n.album.id, n.fromPlaylist)) }.padding(Tok.Sp1),
+                Modifier.clip(Tok.RSm).clickable(role = Role.Button) {
+                    // A song of the server's queue opens the album it belongs to; a song only passing has none.
+                    val albumId = if (n.album.id.startsWith(QUEUE)) t?.album_id?.takeIf { it.isNotBlank() } else n.album.id
+                    if (albumId != null) { close(); nav.open(Route.Album(albumId, n.fromPlaylist)) }
+                }.padding(Tok.Sp1),
                 align = TextAlign.Center, maxLines = 2,
             )
             if (n.failed) T(stringResource(Res.string.music_failed), Type.Small, Tok.Danger)
+            // A song of the server's queue: why the radio chose it, « J'aime » and « Pas ce titre ».
+            val queue by ServerMusic.state.collectAsState()
+            val cur = queue?.current?.takeIf { n.album.id == QUEUE + it.id }
+            if (cur != null) {
+                Spacer(Modifier.height(Tok.Sp2))
+                cur.reason?.text?.takeIf { it.isNotBlank() }?.let { T(it, Type.Caption, Tok.TextMuted, align = TextAlign.Center, maxLines = 2) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tok.Sp4)) {
+                    IconButton(
+                        Icons.Heart, stringResource(if (cur.liked) Res.string.music_unlike else Res.string.music_like), { ServerMusic.like() },
+                        ground = if (cur.liked) Tok.Text.copy(alpha = 0.2f) else Color.Transparent,
+                    )
+                    if (cur.part == "auto") IconButton(Icons.ThumbsDown, stringResource(Res.string.music_not_this), { ServerMusic.notThis() })
+                }
+            }
             Spacer(Modifier.height(Tok.Sp5))
             SeekBar(position, length, onSeek = { music.seekTo(it); position = it }, onScrub = {})
             Row(Modifier.fillMaxWidth()) {
@@ -421,6 +513,45 @@ fun NowPlayingSheet(music: MusicPlayer, close: () -> Unit) {
                 IconButton(Icons.SkipForward, stringResource(Res.string.music_next), { music.next() })
             }
             Spacer(Modifier.weight(1f))
+        }
+    }
+    if (choosingSleep) SleepSheet(music) { choosingSleep = false }
+    if (showingQueue) QueueSheet { showingQueue = false }
+    val lyricsApi = LocalSession.current.api
+    val lyricsOf = n.track?.id
+    if (showingLyrics && lyricsApi != null && lyricsOf != null) LyricsSheet(lyricsApi, music, lyricsOf) { showingLyrics = false }
+    }
+}
+
+/** What the timer says under « En cours »; [position] changes twice a second, so the minutes count down with it. */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+private fun sleepLine(s: Sleep, position: Long): String = when (s) {
+    Sleep.EndOfSong -> stringResource(Res.string.music_sleep_song_set)
+    is Sleep.At -> {
+        val left = ((s.epochMs - kotlin.time.Clock.System.now().toEpochMilliseconds()) / 60_000 + 1).coerceAtLeast(1).toInt()
+        stringResource(Res.string.music_sleep_left, left)
+    }
+}
+
+/** The sleep timer's choices (lot 5): 15, 30 or 60 minutes, the end of the song, or off. */
+@Composable
+private fun SleepSheet(music: MusicPlayer, close: () -> Unit) {
+    val now = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
+    dev.protoflix.mobile.screens.BottomSheet(close) {
+        T(stringResource(Res.string.music_sleep), Type.Heading)
+        Spacer(Modifier.height(Tok.Sp4))
+        for (min in listOf(15, 30, 60)) {
+            dev.protoflix.mobile.ui.Button(stringResource(Res.string.music_sleep_minutes, min), { music.setSleep(Sleep.At(now() + min * 60_000L)); close() },
+                Modifier.fillMaxWidth(), kind = dev.protoflix.mobile.ui.ButtonKind.Secondary)
+            Spacer(Modifier.height(Tok.Sp2))
+        }
+        dev.protoflix.mobile.ui.Button(stringResource(Res.string.music_sleep_song), { music.setSleep(Sleep.EndOfSong); close() },
+            Modifier.fillMaxWidth(), kind = dev.protoflix.mobile.ui.ButtonKind.Secondary)
+        if (music.sleep.value != null) {
+            Spacer(Modifier.height(Tok.Sp2))
+            dev.protoflix.mobile.ui.Button(stringResource(Res.string.music_sleep_off), { music.setSleep(null); close() },
+                Modifier.fillMaxWidth(), kind = dev.protoflix.mobile.ui.ButtonKind.Ghost)
         }
     }
 }

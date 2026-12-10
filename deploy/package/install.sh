@@ -9,6 +9,8 @@ BIN=/usr/local/bin/protoflix
 SHARE=/usr/local/share/protoflix
 FFMPEG=/usr/local/lib/protoflix/ffmpeg
 UNIT=/etc/systemd/system/protoflix.service
+WORKER_UNIT=/etc/systemd/system/protoflix-worker.service
+WORKER_ENV=/etc/protoflix/worker.env
 UPDATER=/etc/systemd/system/protoflix-update
 ENVFILE=/etc/protoflix/protoflix.env
 
@@ -17,8 +19,9 @@ ENVFILE=/etc/protoflix/protoflix.env
 
 if [ "${1:-}" = --remove ]; then
 	systemctl disable --now protoflix-update.path 2>/dev/null || true
-	systemctl disable --now protoflix.service 2>/dev/null || true
-	rm -f "$BIN" "$BIN-engine" "$UNIT" "$UPDATER.service" "$UPDATER.path"
+	systemctl disable protoflix-update-recover.service 2>/dev/null || true
+	systemctl disable --now protoflix.service protoflix-worker.service 2>/dev/null || true
+	rm -f "$BIN" "$BIN-engine" "$UNIT" "$WORKER_UNIT" "$UPDATER.service" "$UPDATER.path" "$UPDATER-recover.service"
 	rm -rf "$SHARE" "$FFMPEG" /var/cache/protoflix-update /var/lib/protoflix-update
 	systemctl daemon-reload
 	echo "ProtoFlix est retiré. Restent /var/lib/protoflix (base, réglages) et $ENVFILE, à effacer à la main si vous le voulez."
@@ -58,18 +61,46 @@ chmod 644 "$UNIT"
 sed "s#^ExecStart=.*#ExecStart=$BIN update-apply#" "$HERE/protoflix-update.service" >"$UPDATER.service"
 cp "$HERE/protoflix-update.path" "$UPDATER.path"
 chmod 644 "$UPDATER.service" "$UPDATER.path"
+# An archive from before 2026-12-11 has no recovery unit: the update then
+# installs it at the next one.
+if [ -f "$HERE/protoflix-update-recover.service" ]; then
+	sed "s#^ExecStart=.*#ExecStart=$BIN update-recover#" "$HERE/protoflix-update-recover.service" >"$UPDATER-recover.service"
+	chmod 644 "$UPDATER-recover.service"
+fi
 if [ ! -f "$ENVFILE" ]; then
 	install -d -m 755 "$(dirname "$ENVFILE")"
 	sed "s#^PROTOFLIX_WEB_DIR=.*#PROTOFLIX_WEB_DIR=$SHARE/web#" "$HERE/protoflix.env" >"$ENVFILE"
 fi
 chown root:protoflix "$ENVFILE"
 chmod 640 "$ENVFILE"
+# The remote worker (ADR 0020): installed, enabled by its administrator only.
+if [ -f "$HERE/protoflix-worker.service" ]; then
+	sed "s#^ExecStart=.*#ExecStart=$BIN worker#" "$HERE/protoflix-worker.service" >"$WORKER_UNIT"
+	chmod 644 "$WORKER_UNIT"
+	if [ ! -f "$WORKER_ENV" ]; then
+		install -m 640 "$HERE/worker.env" "$WORKER_ENV"
+		chown root:protoflix "$WORKER_ENV"
+	fi
+fi
 
+# A machine that only works for another server: the server stays off.
+WORKER_ONLY=
+if systemctl is-enabled --quiet protoflix-worker.service 2>/dev/null && ! systemctl is-enabled --quiet protoflix.service 2>/dev/null; then
+	WORKER_ONLY=1
+fi
 systemctl daemon-reload
+systemctl enable --now protoflix-update.path >/dev/null 2>&1
+[ -f "$UPDATER-recover.service" ] && systemctl enable protoflix-update-recover.service >/dev/null 2>&1
+if systemctl is-enabled --quiet protoflix-worker.service 2>/dev/null; then
+	systemctl restart protoflix-worker.service
+fi
+if [ -n "$WORKER_ONLY" ]; then
+	echo "Le worker ProtoFlix est à jour."
+	exit 0
+fi
 systemctl enable protoflix.service >/dev/null 2>&1
 START=$(date "+%Y-%m-%d %H:%M:%S")
 systemctl restart protoflix.service
-systemctl enable --now protoflix-update.path >/dev/null 2>&1
 
 PORT=$(sed -n 's/^PROTOFLIX_HTTP_ADDR=.*:\([0-9]*\)$/\1/p' "$ENVFILE" | head -n 1)
 echo "ProtoFlix est installé. Ouvrez http://$(hostname -I 2>/dev/null | cut -d' ' -f1):${PORT:-8097} pour créer le compte administrateur."

@@ -18,6 +18,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -65,6 +66,7 @@ func LayoutOf(exe string) string {
 
 const (
 	serviceName  = "protoflix.service"
+	workerName   = "protoflix-worker.service" // ADR 0020: a machine that works for another server
 	maxExtracted = 4 << 30
 	healthWait   = 5 * time.Minute
 )
@@ -77,8 +79,11 @@ type Applier struct {
 	Keys    []ed25519.PublicKey
 	// Root signs the list of release keys; State keeps, out of the server's
 	// reach, the highest list version seen.
-	Root   ed25519.PublicKey
-	State  string
+	Root  ed25519.PublicKey
+	State string
+	// Keep is root's folder that outlives an update: the journal of the one
+	// under way and the .deb of the version in place (journal.go). "" for none.
+	Keep   string
 	Layout string
 	Arch   string
 	Binary string
@@ -102,6 +107,9 @@ type Applier struct {
 	// Stop and Start the server: systemd when nil, the app volume's hold
 	// file in a container (docker.go).
 	Stop, Start func(ctx context.Context) error
+	// Units are the services stopped and started around the installation:
+	// those enabled here, the server, a remote worker, or both. nil: the server.
+	Units []string
 	// installing is the version being put in place; imageVersion, in a
 	// container, the image's own.
 	installing, imageVersion string
@@ -114,7 +122,7 @@ type Applier struct {
 // NewApplier returns the applier of this machine.
 func NewApplier(dataDir, version string, keys []ed25519.PublicKey, exe, addr string) *Applier {
 	layout := LayoutOf(exe)
-	a := &Applier{Work: "/var/cache/protoflix-update", State: "/var/lib/protoflix-update/keys-version", DataDir: dataDir, Version: version, Keys: keys,
+	a := &Applier{Work: "/var/cache/protoflix-update", State: "/var/lib/protoflix-update/keys-version", Keep: "/var/lib/protoflix-update", DataDir: dataDir, Version: version, Keys: keys,
 		Layout: layout, Arch: runtime.GOARCH, Now: time.Now,
 		Binary: layouts[layout].Binary, Web: layouts[layout].Web, FFmpeg: layouts[layout].FFmpeg,
 		Engine: engineBeside(layouts[layout].Binary),
@@ -127,8 +135,21 @@ func NewApplier(dataDir, version string, keys []ed25519.PublicKey, exe, addr str
 			}
 			return nil
 		},
-		Healthy: func(ctx context.Context, want string) error { return waitHealthy(ctx, addr, want) },
-		Owner:   serverAccount,
+		Owner: serverAccount,
+	}
+	a.Units = enabledUnits()
+	a.Healthy = func(ctx context.Context, want string) error {
+		// The server answers in its version; a worker has no address: it must
+		// stay up, and the binary's version is checked beside (Installed).
+		if slices.Contains(a.Units, serviceName) {
+			if err := waitHealthy(ctx, addr, want); err != nil {
+				return err
+			}
+		}
+		if slices.Contains(a.Units, workerName) {
+			return waitActive(ctx, a.Run, workerName)
+		}
+		return nil
 	}
 	if layout != LayoutDocker {
 		a.Installed = func(ctx context.Context) (string, error) { return binaryVersion(ctx, a.Binary) }
@@ -140,14 +161,61 @@ func (a *Applier) stop(ctx context.Context) error {
 	if a.Stop != nil {
 		return a.Stop(ctx)
 	}
-	return a.Run(ctx, "systemctl", "stop", serviceName)
+	return a.Run(ctx, "systemctl", append([]string{"stop"}, a.units()...)...)
 }
 
 func (a *Applier) start(ctx context.Context) error {
 	if a.Start != nil {
 		return a.Start(ctx)
 	}
-	return a.Run(ctx, "systemctl", "start", serviceName)
+	return a.Run(ctx, "systemctl", append([]string{"start"}, a.units()...)...)
+}
+
+func (a *Applier) units() []string {
+	if len(a.Units) == 0 {
+		return []string{serviceName}
+	}
+	return a.Units
+}
+
+// enabledUnits are the package's services enabled on this machine: the
+// server, unless only a remote worker is (a machine that works for another).
+func enabledUnits() []string {
+	var out []string
+	for _, u := range []string{serviceName, workerName} {
+		if exec.Command("systemctl", "is-enabled", "--quiet", u).Run() == nil {
+			out = append(out, u)
+		}
+	}
+	if len(out) == 0 {
+		return []string{serviceName}
+	}
+	return out
+}
+
+// workerSteady is how long a worker must stay up to be taken as healthy: one
+// that cannot start is restarted by systemd and falls back within seconds.
+var workerSteady = 15 * time.Second
+
+// waitActive waits for unit to stay active workerSteady in a row.
+func waitActive(ctx context.Context, run func(ctx context.Context, name string, args ...string) error, unit string) error {
+	ctx, cancel := context.WithTimeout(ctx, healthWait)
+	defer cancel()
+	var since time.Time
+	for {
+		if err := run(ctx, "systemctl", "is-active", "--quiet", unit); err != nil {
+			since = time.Time{}
+		} else if since.IsZero() {
+			since = time.Now()
+		} else if time.Since(since) >= workerSteady {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%s not running steadily", unit)
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func lastLine(b []byte) string {
@@ -269,6 +337,10 @@ func (a *Applier) Main(ctx context.Context) error {
 	if a.Layout == "" {
 		return errors.New("updates: this installation is not one this service can replace")
 	}
+	// An update cut short is finished first, whatever was asked since.
+	if _, err := a.Recover(ctx); err != nil {
+		return err
+	}
 	req, err := a.takeRequest()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // already handled: the trigger fires on existence
@@ -323,7 +395,10 @@ func (a *Applier) Main(ctx context.Context) error {
 		root.Close()
 		data.Close()
 	}
-	_ = os.RemoveAll(a.Work)
+	// The copies stay while a journal does: they are what going back needs.
+	if _, pending, _ := a.readJournal(); !pending {
+		_ = os.RemoveAll(a.Work)
+	}
 	if err != nil {
 		r.Error = err.Error()
 		return err
@@ -422,6 +497,10 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 		_ = a.start(ctx)
 		return fmt.Errorf("updates: nothing changed, the copy of the current state failed: %w", err)
 	}
+	if err := a.writeJournal(m.Version); err != nil {
+		_ = a.start(ctx)
+		return fmt.Errorf("updates: nothing changed, the journal could not be written: %w", err)
+	}
 	err := a.replace(ctx, file)
 	if err == nil && a.Installed != nil && a.Layout != LayoutDocker {
 		if v, verr := a.Installed(ctx); verr != nil {
@@ -434,12 +513,21 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 		err = a.Healthy(ctx, m.Version)
 	}
 	if err == nil {
-		return nil
+		// The new package is the one to go back to next time; a failure to keep
+		// it only costs dpkg's records on a later rollback.
+		if kerr := a.keepDeb(file, m.Version); kerr != nil {
+			fmt.Fprintln(os.Stderr, "updates: keeping the package:", kerr)
+		}
+		return a.clearJournal()
 	}
 	if rerr := a.rollBack(ctx); rerr != nil {
+		// The journal stays: the next start tries again.
 		return fmt.Errorf("%w; going back also failed: %v", err, rerr)
 	}
 	r.RolledBack = true
+	if cerr := a.clearJournal(); cerr != nil {
+		fmt.Fprintln(os.Stderr, "updates: journal:", cerr)
+	}
 	return err
 }
 
@@ -543,7 +631,16 @@ func (a *Applier) rollBack(ctx context.Context) error {
 	if err := a.stop(ctx); err != nil {
 		return err
 	}
-	if a.Layout == LayoutDocker {
+	if kept := a.keptDebOf(a.Version); kept != "" {
+		// Through dpkg: the files of the old version, and its records with them.
+		if err := a.Run(ctx, "apt-get", "install", "-y", "--reinstall", "--allow-downgrades",
+			"-o", "Dpkg::Options::=--force-confold", kept); err != nil {
+			return err
+		}
+		if err := a.stop(ctx); err != nil { // apt started the old server on the new base
+			return err
+		}
+	} else if a.Layout == LayoutDocker {
 		if err := a.restoreApp(); err != nil {
 			return err
 		}
@@ -618,6 +715,11 @@ func installExecutable(src, dst string) error {
 
 // restoreDB puts back the database saveDB copied.
 func (a *Applier) restoreDB() error {
+	// Without the copy (lost with root's cache), the base in place stays: an
+	// old server refuses a newer schema, which says so, but nothing is lost.
+	if st, err := os.Stat(a.saved("db")); err != nil || !st.IsDir() {
+		return errors.New("updates: no copy of the database to go back to")
+	}
 	data, err := os.OpenRoot(a.DataDir)
 	if err != nil {
 		return err

@@ -41,6 +41,7 @@ export function Showcase({ title, items }: { title: string; items: MediaSummary[
                 fallback={item.artwork}
                 focusX={item.focusX}
                 focusY={0.2}
+                tint={item.tint}
                 className={styles.art}
               />
             </span>

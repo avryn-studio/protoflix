@@ -25,7 +25,17 @@ beforeEach(() => {
   resetStore()
 })
 
-const est = (n: number, w: number, limits: TranscodeEstimate['limits'] = []) => ({ viewers_4k: n, viewers_1080: n * 3, watts_idle: 2, watts_busy: w, cpu_share: 0.1, limits, measured: false })
+const est = (n: number, w: number, limits: TranscodeEstimate['limits'] = [], typical = n) => ({
+  viewers_4k: n,
+  viewers_1080: n * 3,
+  viewers_4k_typical: typical,
+  viewers_1080_typical: n * 3,
+  watts_idle: 2,
+  watts_busy: w,
+  cpu_share: 0.1,
+  limits,
+  measured: false,
+})
 const settings = (mode: TranscodePolicyView['settings']['mode']) => ({
   mode,
   all_cards: mode === 'max',
@@ -37,6 +47,7 @@ const settings = (mode: TranscodePolicyView['settings']['mode']) => ({
   hybrid: mode === 'max',
   release: true,
   release_ahead_minutes: 10,
+  budget_percent: mode === 'eco' ? 70 : 100,
 })
 const view = (mode: TranscodePolicyView['settings']['mode']): TranscodePolicyView => ({
   settings: settings(mode),
@@ -44,7 +55,7 @@ const view = (mode: TranscodePolicyView['settings']['mode']): TranscodePolicyVie
   modes: [
     { mode: 'eco', settings: settings('eco'), estimate: est(3, 15) },
     { mode: 'balanced', settings: settings('balanced'), estimate: est(4, 75, ['decoder']) },
-    { mode: 'max', settings: settings('max'), estimate: est(9, 140, ['decoder', 'cpu']) },
+    { mode: 'max', settings: settings('max'), estimate: est(9, 140, ['decoder', 'cpu'], 14) },
   ],
   chains: [],
   default_order: [],
@@ -68,7 +79,9 @@ describe('the power modes (ADR 0062)', () => {
       return all
     })
     expect(radios[1].getAttribute('aria-checked')).toBe('true')
-    expect(r.getByText(/9 lectures 4K HDR|9 4K HDR playbacks/)).toBeTruthy()
+    // Max: a range, heavy remux to typical film (the bench measured each chain's cost).
+    expect(r.getByText(/9 à 14 lectures 4K HDR|9 to 14 4K HDR playbacks/)).toBeTruthy()
+    expect(r.getByText(/^4 lectures 4K HDR|^4 4K HDR playbacks/)).toBeTruthy()
     expect(r.getAllByText(/Limité par|Limited by/).length).toBe(2)
     expect(r.getByText(/estimés|Estimated from/)).toBeTruthy()
     expect(r.getAllByText(/^(Estimé|Estimated)$/)).toHaveLength(3)
@@ -87,6 +100,25 @@ describe('the power modes (ADR 0062)', () => {
     await waitFor(() => {
       const sent = calls.find((c) => c.body && (c.body as { release?: boolean }).release === false)
       expect(sent?.body).toMatchObject({ mode: 'custom', release: false, release_ahead_minutes: 10 })
+    })
+  })
+
+  it('says, in custom, where sharing stays off because the bench measured it adds nobody', async () => {
+    const v = view('custom')
+    v.estimate = { ...v.estimate, sharing_no_gain: ['vaapi:/dev/dri/renderD128'] }
+    answer = (path) => (path === '/api/v1/admin/transcoding/policy' ? v : {})
+    const r = render(<PowerModes />)
+    await waitFor(() => expect(r.getByText(/reste éteint sur vaapi|stays off on vaapi/)).toBeTruthy())
+  })
+
+  it('says the share of each chip eco uses, and sets it by hand as custom', async () => {
+    answer = (path) => (path === '/api/v1/admin/transcoding/policy' ? view('balanced') : {})
+    const r = render(<PowerModes />)
+    await waitFor(() => expect(r.getByText(/utilisée à 70 %|used at 70 %/)).toBeTruthy())
+    fireEvent.change(r.getByRole('combobox'), { target: { value: '80' } })
+    await waitFor(() => {
+      const sent = calls.find((c) => c.body && (c.body as { budget_percent?: number }).budget_percent === 80)
+      expect(sent?.body).toMatchObject({ mode: 'custom', budget_percent: 80 })
     })
   })
 

@@ -108,6 +108,18 @@ func TestTheQuickBenchIsKeptAndBounds(t *testing.T) {
 	if _, err := svc.SetPolicySettings(e.ctx, admin, over); err != nil {
 		t.Fatalf("within the bench: %v", err)
 	}
+	// The share of each chain the mode uses (ADR 0062): 50 to 100 %.
+	over.BudgetPercent = 40
+	if _, err := svc.SetPolicySettings(e.ctx, admin, over); !errors.As(err, &perr) || perr.Status != 422 {
+		t.Fatalf("budget 40 %%: %v", err)
+	}
+	over.BudgetPercent = 80
+	if v, err := svc.SetPolicySettings(e.ctx, admin, over); err != nil || v.Settings.BudgetPercent != 80 {
+		t.Fatalf("budget 80 %%: %+v, %v", v.Settings, err)
+	}
+	if v, err := svc.SetPolicySettings(e.ctx, admin, playback.PolicySettings{Mode: transcoding.ModeEco}); err != nil || v.Settings.BudgetPercent != transcoding.EcoBudget {
+		t.Fatalf("eco's budget: %+v, %v", v.Settings, err)
+	}
 	// Another FFmpeg or driver: due again.
 	f.fp = "ffmpeg 9.2 | cpu test ×8 | nvidia"
 	if due, err := svc.BenchDue(e.ctx); err != nil || !due {

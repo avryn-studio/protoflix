@@ -59,6 +59,8 @@ const account = {
     pick: 'Ajouter une langue…',
     voice: 'Voix renforcée',
     voiceHint: 'Quand le serveur ramène un son 5.1 ou 7.1 en stéréo, les dialogues passent 3 dB plus fort que le reste. Sans effet sur le son envoyé tel quel à un ampli ou une barre de son.',
+    styled: 'Sous-titres stylés',
+    styledHint: 'Les sous-titres qui viennent avec leurs propres polices, souvent dans les animés, sont dessinés dans l’image : panneaux traduits, karaoké et placement gardés. Désactivé, ils s’affichent en texte simple en bas et la vidéo reste telle quelle.',
   },
   /** Viewing preferences of this browser (lib/account.ts). */
   prefs: {
@@ -160,6 +162,24 @@ const account = {
     fileHeader: 'ProtoFlix : codes de secours de la double authentification. Chacun ne sert qu’une fois.',
     noted: 'Je les ai notés en lieu sûr',
   },
+  /** « Mon compte › Vos données »: the archive of the account (audit V1, 7.6). */
+  dataExport: {
+    title: 'Vos données',
+    hint: 'Une archive ZIP de ce que le serveur garde sur votre compte (profil, historique, listes, réglages) et des fichiers de votre espace privé. Elle est gardée 7 jours ; une nouvelle demande remplace la précédente.',
+    ask: 'Télécharger mes données',
+    again: 'Préparer une nouvelle archive',
+    askPassword: 'Votre mot de passe, pour préparer l’archive.',
+    prepare: 'Préparer l’archive',
+    checking: 'Vérification…',
+    passwordWrong: 'Mot de passe incorrect.',
+    busy: 'Une archive est déjà en préparation.',
+    preparing: 'Archive en préparation… Vous pouvez quitter la page : elle sera prête à votre retour.',
+    ready: (size: string) => `Archive prête · ${size}`,
+    expires: (when: string) => `Disponible jusqu’au ${when}`,
+    download: 'Télécharger',
+    failed: 'L’archive n’a pas pu être préparée. Réessayez ; si cela recommence, prévenez l’administrateur.',
+    failedRoom: 'L’archive n’a pas pu être préparée : le serveur manque de place. Prévenez l’administrateur.',
+  },
   quickCode: {
     notAllowed: 'Non autorisé',
     newCode: 'Nouveau code à 4 chiffres',
@@ -207,6 +227,15 @@ const account = {
     demoClearQuestion: 'Tout effacer ? Les reprises seront perdues.',
     demoEmptyText: 'Ce que vous regardez apparaîtra ici, avec l’endroit où vous vous êtes arrêté.',
   },
+  /** Wishes (V2): films not here yet, kept from a saga's missing works. */
+  wishes: {
+    title: 'Mes envies',
+    sub: 'Les films d’une saga que vous n’avez pas encore. Ceux arrivés depuis mènent à leur page.',
+    arrived: 'Arrivé',
+    waiting: 'Pas encore là',
+    remove: (title: string) => `Retirer « ${title} » de mes envies`,
+    removed: (title: string) => `« ${title} » retiré de vos envies`,
+  },
   list: {
     title: 'Ma liste',
     count: (n: number) => `${count('fr', n, 'titre', 'titres')} à regarder`,
@@ -249,6 +278,7 @@ const account = {
       switch: 'Se retrouver par protoflix.club',
       privacy: 'Envoie toutes les 25 secondes des jetons de rendez-vous, qui ne disent ni qui est ce serveur ni à qui il est lié.',
       seen: (address: string) => `protoflix.club voit ce serveur à ${address}.`,
+      and: ' et à ',
     },
     allowed: {
       title: 'Qui peut créer des liens',
@@ -261,6 +291,16 @@ const account = {
     also: {
       here: 'Aussi sur ce serveur',
       shared: (peer: string, level: string) => (level ? `Aussi partagé par ${peer} (${level.toLowerCase()})` : `Aussi partagé par ${peer}`),
+      /** A film held twice here: the copy the lists show (V2, administrators). */
+      card: {
+        shownAuto: 'Cette copie s’affiche dans les listes (meilleure image)',
+        shownChosen: 'Cette copie s’affiche dans les listes (choisie à la main)',
+        hidden: 'Les listes affichent l’autre copie',
+        choose: 'Afficher celle-ci',
+        auto: 'Revenir au choix automatique',
+        chosenDone: 'Les listes affichent désormais cette copie',
+        autoDone: 'Les listes affichent de nouveau la meilleure image',
+      },
     },
     route: {
       direct: (address: string, when: string) => `Joint à ${address} ${when}`,
@@ -268,6 +308,7 @@ const account = {
       punched: (when: string) => `Joint ${when}, à travers vos deux box, par le point de rendez-vous`,
       back: 'Votre serveur garde une connexion ouverte chez lui',
       down: (when: string) => `Ne répond pas depuis ${when} : il est peut-être éteint, ou son adresse a changé.`,
+      dead: (when: string) => `Aucune nouvelle de ce serveur depuis ${when}, ni dans un sens ni dans l’autre. Il est peut-être éteint, ou son adresse a changé : demandez à la personne, ou défaites le lien.`,
     },
     browse: {
       origin: 'Origine des titres',
@@ -397,6 +438,7 @@ const account = {
       unreachable: 'L’autre serveur ne répond pas. S’il n’est pas joignable de l’extérieur, inversez : créez une invitation ici et envoyez-la-lui ; son serveur se reliera au vôtre.',
       localOnly: 'L’autre serveur n’est joignable que chez lui. Inversez : créez une invitation ici et envoyez-la-lui ; en l’acceptant, son serveur se reliera au vôtre et le lien marchera dans les deux sens. Si le vôtre n’est pas joignable non plus, allumez « Rendez-vous protoflix.club » des deux côtés, plus bas sur cette page.',
       punchFailed: 'Les deux serveurs se sont trouvés par protoflix.club, mais leurs box n’ont pas laissé passer la connexion (certaines changent de port à chaque destination, comme chez des opérateurs mobiles). Un VPN commun, comme Tailscale, marchera.',
+      outdated: 'L’autre serveur n’est pas à jour : depuis la version 1.2, une invitation ne transmet plus son secret. Faites mettre à jour le serveur qui n’est pas à jour, puis refaites une invitation.',
       meetOff: 'Aucune adresse de l’autre serveur ne répond. Allumez « Rendez-vous protoflix.club » sur ce serveur et sur le sien, puis réessayez.',
       used: 'Ce code a expiré, a été retiré ou a déjà servi.',
       bad: 'Ce n’est pas un code d’invitation de ProtoFlix.',

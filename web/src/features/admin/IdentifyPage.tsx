@@ -1,7 +1,7 @@
 import { Check, ImageOff, ScanSearch, Search } from 'lucide-react'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { catalogResource } from '../../api/resources/catalog'
+import { browseResource } from '../../api/resources/catalog'
 import { librariesResource, reviewResource } from '../../api/resources/admin'
 import type { ReviewCandidate, ReviewEntry } from '../../api/resources/admin'
 import { errorText } from '../../api/errors'
@@ -32,7 +32,7 @@ const sized = (url: string, w: number) => `${url}${url.includes('?') ? '&' : '?'
 /** After a decision: the queue, the libraries' counters, the catalogue and the title's page change. */
 const touched = () => {
   invalidate(librariesResource)
-  invalidate(catalogResource)
+  invalidate(browseResource)
   invalidate(titleResource)
 }
 

@@ -106,13 +106,21 @@ func TestHostersListsTheDomains(t *testing.T) {
 		}
 		w.Write([]byte(`{"response_code":"ok","hosters":[
 			{"name":"turbobit","url":"Turbobit","img":"x","domains":["turbobit.net","trbt.cc","turb.to"],"status":"up","regexps":["#x#"],"type":"hoster"},
-			{"name":"acast","domains":["acast.com"],"status":"up","type":"stream"}]}`))
+			{"name":"acast","domains":["acast.com"],"status":"up","type":"stream"},
+			{"name":"rapidgator","url":"Rapidgator","domains":["rapidgator.net"],"status":"down","type":"hoster"},
+			{"name":"unfichier","url":"1Fichier","domains":["1fichier.com"],"status":"Maintenance","type":"hoster"},
+			{"name":"older","domains":["older.example"]}]}`))
 	})
 	hs, err := c.Hosters(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hs) != 1 || hs[0].Name != "turbobit" || len(hs[0].Domains) != 3 || hs[0].Domains[1] != "trbt.cc" {
+	if len(hs) != 4 || hs[0].Name != "Turbobit" || len(hs[0].Domains) != 3 || hs[0].Domains[1] != "trbt.cc" || hs[0].Down {
+		t.Fatalf("%+v", hs)
+	}
+	// Any state but "up" is a host Mega-Debrid does not serve now; none at all
+	// (an older answer) is one it does. The name shown is its "url" field.
+	if !hs[1].Down || !hs[2].Down || hs[2].Name != "1Fichier" || hs[3].Down || hs[3].Name != "older" {
 		t.Fatalf("%+v", hs)
 	}
 }

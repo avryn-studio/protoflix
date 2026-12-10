@@ -1,5 +1,8 @@
 package dev.protoflix.tv.ui.screens
 
+import dev.protoflix.core.api.sendWelcomeSpeed
+import dev.protoflix.core.api.measureLink
+import dev.protoflix.core.api.WelcomeSpeed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +89,7 @@ fun SettingsScreen() {
                 Section.Display -> displaySection()
                 Section.Playback -> {
                     playbackSection()
+                    item(key = "link") { LinkTest() }
                     languagesSection()
                 }
                 Section.Account -> {
@@ -158,6 +162,12 @@ private fun LazyListScope.effectRow(label: Int, detail: Int, id: String, get: (E
 }
 
 private fun LazyListScope.playbackSection() {
+    if (dev.protoflix.tv.ui.player.togetherOn()) item {
+        val nav = dev.protoflix.tv.ui.LocalNav.current
+        SettingRow(stringResource(R.string.together_join_title), detail = stringResource(R.string.together_join_detail), key = "play:together") {
+            nav.push(dev.protoflix.tv.ui.Screen.JoinTogether)
+        }
+    }
     item {
         val store = LocalContext.current.app.store
         var on by remember { mutableStateOf(store.autoplayNext) }
@@ -306,6 +316,8 @@ private fun LazyListScope.aboutSection() {
         val caps = remember { DeviceCaps.detect(context) }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             T(stringResource(R.string.about_version, BuildConfig.VERSION_NAME), Type.Title)
+            // The commit it was built from (audit V1, 8.3), short as git shows it.
+            T(BuildConfig.COMMIT.take(12), Type.Small, Tok.TextMuted)
             UpdateRow()
             T(stringResource(R.string.about_caps_title), Type.H2, modifier = Modifier.padding(top = 16.dp))
             T(stringResource(R.string.about_caps_detail), Type.Body, Tok.TextMuted)
@@ -315,3 +327,49 @@ private fun LazyListScope.aboutSection() {
         }
     }
 }
+
+/** What a link test found, or why it failed. */
+private sealed interface LinkSaid {
+    data class Found(val mbps: Long, val rttMs: Long, val allows: Int) : LinkSaid
+    data class Failed(val error: Throwable) : LinkSaid
+}
+
+/**
+ * « Tester ma connexion » (ADR 0040): what the link to the server allows, in words; kept by the server when its welcome
+ * module is on, for the administrator to see.
+ */
+@Composable
+private fun LinkTest() {
+    val api = LocalSession.current.api ?: return
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<LinkSaid?>(null) }
+    val detail = when (val s = said) {
+        null -> stringResource(if (busy) R.string.link_testing else R.string.link_detail)
+        is LinkSaid.Found -> stringResource(R.string.link_result, s.mbps, s.rttMs, stringResource(s.allows))
+        is LinkSaid.Failed -> errorText(s.error)
+    }
+    SettingRow(stringResource(R.string.link_test), detail = detail, key = "play:link") {
+        if (busy) return@SettingRow
+        busy = true
+        said = null
+        scope.launch {
+            said = try {
+                val m = api.measureLink()
+                runCatching { api.sendWelcomeSpeed(WelcomeSpeed(m.downBps, m.rttMs, "tv")) }
+                LinkSaid.Found(m.downBps / 1_000_000, m.rttMs, when {
+                    m.downBps >= 40_000_000 -> R.string.link_4k
+                    m.downBps >= 12_000_000 -> R.string.link_fhd
+                    m.downBps >= 5_000_000 -> R.string.link_hd
+                    else -> R.string.link_low
+                })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LinkSaid.Failed(e)
+            }
+            busy = false
+        }
+    }
+}
+

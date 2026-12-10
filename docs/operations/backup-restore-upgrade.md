@@ -9,7 +9,7 @@
 | Base SQLite `protoflix.db` (catalogue, corrections manuelles, comptes, appareils, progression, « Ma liste », historique, jobs, audit) | **Oui** | copie cohérente à chaud par `VACUUM INTO` ou par l'API de sauvegarde en ligne de SQLite |
 | Bibliothèques privées des comptes (`PRIVATE_DIR`) | **À décider** : volume potentiellement important ; proposé : exclues par défaut comme les médias, avec option d'inclusion | archive séparée si incluse |
 | Reste de `DATA_DIR` (clé de chiffrement des secrets, artwork d'origine, configuration locale, sous-titres gardés dans `subtitles/`), **hors** `protoflix.db`, `-wal`, `-shm` et `backups/` | **Oui** | archive de fichiers |
-| Clé de chiffrement `DATA_DIR/protoflix.key` | **Oui, à copier avec la base** : `protoflix backup create` ne copie aujourd'hui que la base, sauvegardez ce fichier vous-même en attendant l'archive de `DATA_DIR`. Sans lui, les secrets scellés en base sont perdus et le serveur ne le signale pas au démarrage. Il faut alors réassocier la Freebox, ressaisir les jetons de débrideur, la clé TMDB, le jeton Home Assistant et les secrets des modules. Les téléphones doivent aussi se réinscrire aux notifications. La double authentification ne peut plus être lue : le compte reçoit `second_factor_unreadable`, et un administrateur la retire avec `protoflix account reset-password`. Gardez aussi `push-install.key` : sans elle, les liens entre serveurs et les notifications doivent être refaits. | copie manuelle, permissions 600 |
+| Clé de chiffrement `DATA_DIR/protoflix.key` | **Oui, à copier avec la base** : `protoflix backup create` ne copie aujourd'hui que la base, sauvegardez ce fichier vous-même en attendant l'archive de `DATA_DIR`. Sans lui, les secrets scellés en base sont perdus. Le serveur refuse alors de démarrer et dit combien de secrets sont touchés : remettez la clé depuis sa sauvegarde, ou démarrez une fois avec `PROTOFLIX_NEW_SECRETS_KEY=1` pour repartir avec une clé neuve. Il faut alors réassocier la Freebox, ressaisir les jetons de débrideur, la clé TMDB, le jeton Home Assistant et les secrets des modules. Les téléphones doivent aussi se réinscrire aux notifications. La double authentification ne peut plus être lue : le compte reçoit `second_factor_unreadable`, et un administrateur la retire avec `protoflix account reset-password`. Gardez aussi `push-install.key` : sans elle, les liens entre serveurs et les notifications doivent être refaits. Pour changer de clé (fuite supposée) : `protoflix secrets rotate`, serveur arrêté (voir `docs/security/secrets-and-privacy.md` §2). | copie manuelle, permissions 600 |
 | Fichier de configuration et fichiers de secrets | **Oui**, séparément et protégés | copie chiffrée par l'administrateur |
 | `CACHE_DIR`, `TRANSCODE_DIR` | Non | régénérables |
 | **Médias originaux** | **Non** | Responsabilité de l'administrateur (leur volume rend une sauvegarde applicative irréaliste). ProtoFlix ne prétend jamais les sauvegarder. |
@@ -61,7 +61,7 @@ sudo -u protoflix protoflix backup restore /var/backups/protoflix/protoflix-2026
    La commande (**implémentée**) :
    - refuse de s'exécuter si un serveur utilise le répertoire de données (verrou d'instance) ;
    - vérifie l'intégrité de la sauvegarde **avant** de toucher quoi que ce soit ;
-   - **conserve** la base actuelle et ses fichiers `-wal` et `-shm`, renommés avec le suffixe `.before-restore-<horodatage>` (rien n'est supprimé) ;
+   - **conserve** la base actuelle et ses fichiers `-wal` et `-shm`, renommés avec le suffixe `.before-restore-<horodatage>`. Seules les copies des **3 dernières** restaurations restent : chacune est une base entière, avec les données des comptes supprimés depuis (audit V1, 7.1) ;
    - copie la sauvegarde à la place, puis vérifie de nouveau le résultat.
 
 4. Restaurer le reste de `DATA_DIR` et vérifier propriétaire et permissions (`0750` pour le répertoire, `0600` pour `protoflix.db` et la clé).
@@ -102,10 +102,17 @@ Le module « Mises à jour » (ADR 0027) fait tout cela en un clic dans l'admini
 
 ## 6. Provenance des binaires
 
-À définir avant la première publication (phase 6) :
+**Vérifier un paquet téléchargé à la main** (depuis la version qui suit le 2026-12-10). Chaque dossier de version (`https://updates.protoflix.club/stable/<version>/`) porte `SHA256SUMS` et sa signature `SHA256SUMS.sig`, faite par la clé de versions. La clé publique est dans ce dépôt : `deploy/package/release-key.pem`. Prenez-la sur GitHub, pas sur le serveur des mises à jour :
 
-- sommes SHA-256 publiées pour chaque archive et image ;
-- signature des artefacts (outil à choisir : signatures détachées, Sigstore/cosign ou équivalent) ;
+```bash
+openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+`compose.yaml` y est aussi, couvert par la signature. L'image reste prise par son étiquette `:latest` à la première installation : la mise à jour automatique remplace ensuite le conteneur par l'empreinte que signe chaque version, et un compose épinglé ramènerait l'ancienne image au prochain `docker compose up` (audit V1, 8.1).
+
+Restent à faire :
+
 - SBOM incluant le binaire FFmpeg distribué et ses options de compilation ;
 - builds reproductibles à évaluer (Go les facilite ; FFmpeg et l'image de base les compliquent).
 

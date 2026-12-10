@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"protoflix/server/internal/catalog"
@@ -206,7 +207,8 @@ func (s *Store) TracksByID(ctx context.Context, q catalog.MusicQuery, tracks []i
 		return out, nil
 	}
 	args := append(rightsArgs(q), libsJSON(tracks))
-	rows, err := s.db.Reader().QueryContext(ctx, trackSelect+`
+	// The album's title comes by the join (it was one more read per album).
+	rows, err := s.db.Reader().QueryContext(ctx, strings.Replace(trackSelect, "\nFROM media_items t", ", i.title\nFROM media_items t", 1)+`
 JOIN media_items i ON i.id = t.parent_id
 WHERE `+albumRights+` AND t.kind = 'track' AND t.id IN (SELECT unhex(value) FROM json_each(?))
 ORDER BY t.id, f.presence = 'present' DESC, coalesce(an.bit_rate, 0) DESC`, args...)
@@ -214,30 +216,15 @@ ORDER BY t.id, f.presence = 'present' DESC, coalesce(an.bit_rate, 0) DESC`, args
 		return nil, fmt.Errorf("playlist tracks: %w", err)
 	}
 	defer rows.Close()
-	albums := map[id.ID]string{}
 	for rows.Next() {
-		t, err := scanTrack(rows)
+		var album string
+		t, err := scanTrack(rows, &album)
 		if err != nil {
 			return nil, err
 		}
 		if _, seen := out[t.ID]; !seen {
-			out[t.ID] = catalog.PlaylistTrack{Track: t}
-			albums[t.AlbumID] = ""
+			out[t.ID] = catalog.PlaylistTrack{Track: t, AlbumTitle: album}
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for a := range albums {
-		var title string
-		if err := s.db.Reader().QueryRowContext(ctx, `SELECT title FROM media_items WHERE id = ?`, a.Bytes()).Scan(&title); err != nil {
-			return nil, err
-		}
-		albums[a] = title
-	}
-	for k, v := range out {
-		v.AlbumTitle = albums[v.Track.AlbumID]
-		out[k] = v
-	}
-	return out, nil
+	return out, rows.Err()
 }

@@ -30,6 +30,12 @@ async function play(page: Page, title: string, query = '') {
 /** The film's position as the player shows it (the scrubber), in seconds. */
 const position = async (page: Page) => Number(await page.getByRole('slider', { name: 'Position' }).getAttribute('aria-valuenow'))
 
+/** The controls hide by themselves once the picture is there (842231c4): the pointer moves first, as a hand would. */
+async function showControls(page: Page) {
+  await page.mouse.move(400, 300)
+  await page.mouse.move(420, 320)
+}
+
 /** The <video> really moves forward (not only a number on screen). */
 async function expectPlaying(page: Page) {
   const video = page.locator('video')
@@ -116,6 +122,7 @@ test('reprise : un film quitté en cours revient dans « Reprendre » et repart 
   await expectPlaying(page)
   await expect.poll(() => position(page), { timeout: 30_000 }).toBeGreaterThan(8)
   // Leaving through the application: the last position is sent on the way out.
+  await showControls(page)
   await page.getByRole('button', { name: /Retour|Revenir/ }).first().click()
   await page.goto('/')
   const card = page.getByRole('link', { name: /^Reprendre Essai Réassemblage/ })
@@ -169,6 +176,7 @@ test('qualité automatique : les signaux portent la mesure, et un conseil du ser
   await expect.poll(() => beats.some((b) => b.state === 'playing' && (b.throughput_bps ?? 0) > 0), { timeout: 30_000 }).toBe(true)
 
   // « Automatique » says what it chose.
+  await showControls(page)
   await page.getByRole('button', { name: 'Qualité et vitesse' }).click()
   await expect(page.getByText(/selon votre connexion/)).toBeVisible()
 })

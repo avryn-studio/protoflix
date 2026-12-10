@@ -71,22 +71,26 @@ type Service struct {
 	cleanup func(ctx context.Context, accountID id.ID) error
 	// policyChanged hears an account's new rights (audit V1, 11.1).
 	policyChanged func(ctx context.Context, accountID id.ID)
-	setupToken    string
-	onSetup       func()
-	store         Store
-	hasher        *Hasher
-	throttle      *Throttle
-	now           func() time.Time
-	cfg           Config
-	log           *slog.Logger
-	failures      metric.Int64Counter
-	libsOK        func(ctx context.Context, ids []id.ID) (bool, error)
-	pairings      pairingBook
-	signInLinks   signInLinkBook
+	// serverRenamed hears the server's new name, given at setup or in the settings (V2, administration).
+	serverRenamed func(name string)
+	// defaultName is the name of a server nobody named (SetDefaultServerName).
+	defaultName func() string
+	setupToken  string
+	onSetup     func()
+	store       Store
+	hasher      *Hasher
+	throttle    *Throttle
+	now         func() time.Time
+	cfg         Config
+	log         *slog.Logger
+	failures    metric.Int64Counter
+	libsOK      func(ctx context.Context, ids []id.ID) (bool, error)
+	pairings    pairingBook
+	signInLinks signInLinkBook
 	// challenges: password sign-ins waiting for their second factor (ADR 0060).
 	challenges challengeBook
-	// passwordResets: codes given by an administrator; localResetFile: the command's (ADR 0056).
-	passwordResets passwordResetBook
+	// localResetFile: where the command writes its code (ADR 0056); an administrator's codes are in the
+	// database.
 	localResetFile string
 }
 
@@ -204,6 +208,9 @@ func (s *Service) Setup(ctx context.Context, in NewAccount, dev DeviceInfo, devi
 	})
 	if err == nil && s.onSetup != nil {
 		s.onSetup()
+	}
+	if err == nil && serverName != "" && s.serverRenamed != nil {
+		s.serverRenamed(serverName)
 	}
 	return grant, err
 }

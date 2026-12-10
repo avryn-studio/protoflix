@@ -409,6 +409,12 @@ button.inline {
   color: var(--warning);
 }
 
+.settingsNote[data-tone='info'] {
+  /* What looking does: to know, not to fix. */
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 .settingsNote[data-tone='down'] {
   color: var(--danger);
 }

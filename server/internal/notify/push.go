@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"protoflix/server/internal/installkey"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,6 +49,8 @@ type Pusher struct {
 	client  *http.Client
 	log     *slog.Logger
 	now     func() time.Time
+	// succession: the acts of succession of the installation key, as a header (ADR 0066).
+	succession string
 
 	mu   sync.Mutex
 	last map[string]time.Time // device/kind → last push, for the ten-minute pause
@@ -156,6 +159,10 @@ func (p *Pusher) send(ctx context.Context, t Target, plain []byte) error {
 	req.Header.Set("X-Protoflix-Install", base64.StdEncoding.EncodeToString(p.install.Public().(ed25519.PublicKey)))
 	req.Header.Set("X-Protoflix-Time", stamp)
 	req.Header.Set("X-Protoflix-Signature", base64.StdEncoding.EncodeToString(ed25519.Sign(p.install, SignedBytes(stamp, body))))
+	if p.succession != "" {
+		// The relay ties a phone bound to an older key to this one (ADR 0066).
+		req.Header.Set("X-Protoflix-Succession", p.succession)
+	}
 	res, err := p.client.Do(req)
 	if err != nil {
 		return err
@@ -176,10 +183,17 @@ func (p *Pusher) send(ctx context.Context, t Target, plain []byte) error {
 // relay ties each phone to the first installation that writes to it: a new
 // key means phones register again.
 func LoadOrCreateInstallKey(dir string) (ed25519.PrivateKey, error) {
+	if err := installkey.CheckPending(dir); err != nil {
+		return nil, err
+	}
 	// As the secrets key: written whole then put in place, readable by the server only (audit V1, 7.2).
-	seed, err := secretbox.LoadOrCreateFile(dir, "push-install.key", ed25519.SeedSize)
+	seed, err := secretbox.LoadOrCreateFile(dir, installkey.File, ed25519.SeedSize)
 	if err != nil {
 		return nil, fmt.Errorf("push: installation key: %w", err)
 	}
 	return ed25519.NewKeyFromSeed(seed), nil
 }
+
+// SetSuccession gives the acts of succession of the installation key, in
+// the form of the header (installkey.Header), sent with each push.
+func (p *Pusher) SetSuccession(h string) { p.succession = h }

@@ -77,9 +77,13 @@ type world struct {
 
 const pw = "correct horse battery"
 
-func newWorld(t *testing.T) *world {
+// newWorld opens a service where any checked account may become an author, as
+// with PFCLUB_AUTHORS=open: these tests are about what authors submit.
+func newWorld(t *testing.T) *world { return newWorldAuthors(t, true) }
+
+func newWorldAuthors(t *testing.T, open bool) *world {
 	w := &world{t: t, mail: &mails{}}
-	c, err := club.New(t.Context(), club.Options{Dir: t.TempDir(), SiteURL: "https://protoflix.club", Mailer: w.mail,
+	c, err := club.New(t.Context(), club.Options{Dir: t.TempDir(), SiteURL: "https://protoflix.club", Mailer: w.mail, AuthorsOpen: open,
 		Key: bytes.Repeat([]byte{1}, 32), Hasher: identity.NewHasher(identity.Argon2Params{MemoryKiB: 64, Iterations: 1, Parallelism: 1}, 4)})
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +116,7 @@ func (w *world) staff(email string, roles ...string) *club.Who {
 		w.t.Fatal(err)
 	}
 	who, _ := w.c.WhoOf(ctx, a)
-	secret, _, err := w.c.StartTOTP(ctx, who)
+	secret, _, err := w.c.StartTOTP(ctx, who, pw)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -208,6 +212,20 @@ func (w *world) upload(c *http.Client, file []byte, origin string) (int, *Submis
 	var sub Submission
 	_ = json.NewDecoder(res.Body).Decode(&sub)
 	return res.StatusCode, &sub
+}
+
+// Until third-party modules open (2.0), an account outside the team does not
+// become an author, so it cannot submit (PFCLUB_AUTHORS=team, the default).
+func TestAuthorsClosed(t *testing.T) {
+	w := newWorldAuthors(t, false)
+	ada := w.author("ada@example.org", false)
+	res, body := w.call(ada, "", "POST", "/api/account/author", map[string]string{"name": "ada", "terms_version": "2026-11-10"}, nil)
+	if res != http.StatusForbidden || !strings.Contains(body, "authors_closed") {
+		t.Fatalf("%d %s", res, body)
+	}
+	if got, _ := w.upload(ada, module(t, "x.rss", true), w.srv.URL); got == http.StatusCreated || got == http.StatusOK {
+		t.Fatalf("a non-author submitted: %d", got)
+	}
 }
 
 func TestSubmitReviewAccept(t *testing.T) {

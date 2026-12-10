@@ -39,6 +39,9 @@ if [ -n "$(git -C "$(host "$ROOT")" status --porcelain -- server web deploy engi
 	echo "note: uncommitted changes are not in the release (it is built from HEAD)" >&2
 fi
 
+# 0. The image's bases are pinned; a release is not built on ones that missed a fix.
+sh "$ROOT/deploy/docker/base-images.sh" check
+
 # 1. Packages: .deb and .tar.gz, amd64 and arm64, and the FFmpeg sources.
 PROTOFLIX_UPDATE_URL=$SITE_URL/$CHANNEL/latest.json PROTOFLIX_UPDATE_KEYS= \
 	sh "$ROOT/deploy/package/build.sh" "$VERSION" amd64 arm64
@@ -73,6 +76,10 @@ for f in "protoflix_${VERSION}_amd64.deb" "protoflix_${VERSION}_arm64.deb" \
 	cp "$ROOT/dist/$f" "$PUB/site/$CHANNEL/$VERSION/"
 done
 cp "$LIST" "$PUB/site/$CHANNEL/keys.json"
+# For hand downloads (audit V1, 8.1): the compose file of this version, and SHA256SUMS signed by
+# the release key, checked against deploy/package/release-key.pem (docs/operations/installation.md).
+cp "$ROOT/deploy/docker/compose.yaml" "$PUB/site/$CHANNEL/$VERSION/compose.yaml"
+(cd "$ROOT/server" && go run ./cmd/protoflix-release sums -key "$(host "$KEYS")/versions.key" 	-o "$(host "$PUB/site/$CHANNEL/$VERSION")/SHA256SUMS" 	$(for f in "$PUB/site/$CHANNEL/$VERSION"/*; do printf '%s ' "$(host "$(dirname "$f")")/$(basename "$f")"; done))
 NOTES=""
 [ -n "${PUBLISH_NOTES:-}" ] && NOTES="-notes $(host "$(dirname "$PUBLISH_NOTES")")/$(basename "$PUBLISH_NOTES")"
 # shellcheck disable=SC2086
@@ -102,6 +109,6 @@ curl -fsS "$SITE_URL/$CHANNEL/latest.json" | grep -q "\"version\": \"$VERSION\""
 # scripts of this version, and the libraries this release carries. Skipped where it is not installed.
 if ssh -i "$SSH_KEY" "$HOST" "test -d /srv/protoflix-watch/protoflix"; then
 	git archive HEAD engine/ffmpeg/watch.sh engine/ffmpeg/watch-run.sh engine/ffmpeg/watch-mail.sh engine/ffmpeg/build.sh apps/ffmpeg-audio/build.sh |
-		ssh -i "$SSH_KEY" "$HOST" "sudo tar --no-same-owner -x -C /srv/protoflix-watch/protoflix && sudo tar -xzOf $REMOTE/$CHANNEL/$VERSION/protoflix-$VERSION-linux-amd64.tar.gz protoflix-$VERSION-linux-amd64/ffmpeg/BUNDLED.txt | sudo tee /srv/protoflix-watch/BUNDLED.txt > /dev/null" &&
+		ssh -i "$SSH_KEY" "$HOST" "sudo -u protoflix-updates tar --no-same-owner -x -C /srv/protoflix-watch/protoflix && sudo -u protoflix-updates tar -xzOf $REMOTE/$CHANNEL/$VERSION/protoflix-$VERSION-linux-amd64.tar.gz protoflix-$VERSION-linux-amd64/ffmpeg/BUNDLED.txt | sudo -u protoflix-updates tee /srv/protoflix-watch/BUNDLED.txt > /dev/null" &&
 		echo "watch: pins of $VERSION"
 fi

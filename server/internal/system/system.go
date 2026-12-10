@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -163,6 +164,31 @@ func (s *Service) engineInfo(ctx context.Context) Engine {
 		}
 	})
 	return s.engine
+}
+
+// storageEnglish is each place's label and note in English; French, above, is the reference.
+var storageEnglish = map[string][2]string{
+	"data":      {"Database and settings", "Back this up: accounts, catalog, history."},
+	"artwork":   {"Posters and pictures", "Cache, downloaded again if erased."},
+	"subtitles": {"Extracted subtitles", "Cache, trimmed beyond the quota."},
+	"transcode": {"Conversions in progress", "Emptied at start-up; one conversion can take up to 40 GB."},
+	"downloads": {"Downloads in progress", "Partial files, filed in a library once finished."},
+}
+
+// In is the report with its words in this language (a locale, "en-GB"):
+// English, else French. The sizes, measured once a minute, are shared: copied.
+func (r Report) In(locale string) Report {
+	if !strings.HasPrefix(strings.ToLower(locale), "en") {
+		return r
+	}
+	st := slices.Clone(r.Storage)
+	for i := range st {
+		if w, ok := storageEnglish[st[i].ID]; ok {
+			st[i].Label, st[i].Note = w[0], w[1]
+		}
+	}
+	r.Storage = st
+	return r
 }
 
 func (s *Service) storage() []Storage {

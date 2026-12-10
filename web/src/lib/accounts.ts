@@ -65,6 +65,23 @@ export const meApi = {
   revokeDevice: (id: string) => api<void>(`/api/v1/me/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }
 
+/* ---------- A copy of one's data (audit V1, 7.6) ---------- */
+
+export type ExportState = {
+  state: 'none' | 'preparing' | 'ready' | 'failed'
+  size?: number
+  ready_at?: string
+  expires_at?: string
+  reason?: 'no_room' | 'error'
+}
+
+export const exportApi = {
+  status: () => api<ExportState>('/api/v1/me/export'),
+  start: (password: string) => api<ExportState>('/api/v1/me/export', { method: 'POST', body: { password } }),
+  // i18n-ignore: an API path
+  archiveUrl: '/api/v1/me/export/archive',
+}
+
 /* ---------- Double authentication (ADR 0060) ---------- */
 
 type RecoveryCodesView = { recovery_codes: string[] }

@@ -9,7 +9,7 @@ interface MediaPlayer {
 
     sealed interface Failure {
         /** A decoder that claimed this stream and could not: the sound's ([audio]) or the picture's. */
-        data class Decoder(val audio: Boolean = false) : Failure
+        data class Decoder(val audio: Boolean = false, val detail: String? = null) : Failure
         /** The app's own decoder (ADR 0042) could not keep up with this picture: the server converts it instead. */
         data object TooSlow : Failure
         /** The connection, or an HTTP refusal: a new session may do. */
@@ -28,6 +28,8 @@ interface MediaPlayer {
         fun onSeeked() {}
         /** The audio tracks of the file are known: the chosen one can now be picked in it. */
         fun onAudioTracks() {}
+        /** Something the player did on its own that the server keeps for the administrator (a sound tried again here). */
+        fun onReport(code: String, detail: String) {}
         fun onFailure(failure: Failure) {}
     }
 
@@ -55,6 +57,9 @@ interface MediaPlayer {
     /** How far behind the live edge a broadcast plays; null for anything else, or where the platform cannot say. */
     val liveLagMs: Long? get() = null
 
+    /** The picture's decoder now, as it names itself (OMX.realtek.video.decoder); null where unknown. */
+    val videoDecoder: String? get() = null
+
     /** Reads the current address again, after a [Failure.Stuck]. */
     fun retry()
 
@@ -67,6 +72,9 @@ interface MediaPlayer {
 
     fun seekTo(ms: Long)
 
+    /** Plays faster or slower, sound pitch kept: synced playback closes small gaps with it (ADR 0064). */
+    fun setSpeed(speed: Float) {}
+
     /** On the player's own timeline. */
     val positionMs: Long
 
@@ -76,10 +84,19 @@ interface MediaPlayer {
     val bufferedMs: Long
 
     /**
-     * In a file sent whole, which holds every audio track: plays the one at [index] in the file's order, or failing
-     * that the first in [language].
+     * In a file sent whole, which holds every audio track: plays the one at [index] in the file's order (when the
+     * player lists [count] tracks, as the server), or failing that the first in [language].
      */
-    fun selectAudio(index: Int, language: String?)
+    fun selectAudio(index: Int, count: Int, language: String?)
+
+    /**
+     * After the sound's decoder or output failed: tries it again here (in stereo, by another decoder), and says how,
+     * or null when nothing is left to try here (then the server converts it). The default tries nothing.
+     */
+    fun retryAudioHere(): String? = null
+
+    /** Another title begins: what the player learnt for the last one's sound is forgotten. */
+    fun newTitle() {}
 
     /** What the link carried since the last call, in bits per second; null until enough has been read to say. */
     fun takeThroughput(): Long?

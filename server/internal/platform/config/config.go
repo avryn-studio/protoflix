@@ -72,12 +72,34 @@ type Config struct {
 	// AutoMigrate applies pending migrations at startup (after a backup)
 	// instead of refusing to start. Default false; the Docker image sets it.
 	AutoMigrate bool
+	// PlainPasswordFromOutside lets a password come from outside the home
+	// over plain HTTP (audit V1, 10.3). Off: refused, the owner's choice of
+	// 2026-12-10; the administrator turns it on for a server not yet behind HTTPS.
+	PlainPasswordFromOutside bool
 	// FederationLoopback lets a linked server be on this very machine (two
 	// servers side by side, for a trial). Default false (ADR 0050).
 	FederationLoopback bool
+	// FederationTLSAddr opens this server's own HTTPS for linked servers
+	// (host:port), its certificate made of the installation key and pinned
+	// by the other server: a direct link without a domain or a proxy. Off
+	// by default (links v2).
+	FederationTLSAddr string
+	// FederationTLSPublic: the name or address, and port, at which that
+	// HTTPS is reached from the Internet (a port open in the box). Optional:
+	// the global IPv6 addresses of the machine are given anyway.
+	FederationTLSPublic string
 	// AdminAddr enables the admin listener (/metrics, /debug/pprof) when
 	// set. Empty by default. Never expose it through the public proxy.
 	AdminAddr string
+	// InternalAddr opens the internal API for remote workers (host:port, ADR
+	// 0020), in TLS with the installation key. Empty by default: no worker.
+	// Never behind the public proxy.
+	InternalAddr string
+	// RemoteJobs are the jobs this server leaves to its remote workers
+	// (offline.convert, media.analyze, media.previews, media.markers,
+	// music.loudness): its own worker role skips them.
+	// Empty by default: it does everything itself as well.
+	RemoteJobs []string
 	// OTLPEndpoint enables trace export (OTLP/HTTP) when set. Empty by
 	// default: no telemetry leaves the machine without consent.
 	OTLPEndpoint string
@@ -89,6 +111,9 @@ type Config struct {
 	// LocalNetworks classify client addresses as home (local) or remote:
 	// remote access rights and quick codes depend on it.
 	LocalNetworks []netip.Prefix
+	// LocalNetworksSet: PROTOFLIX_LOCAL_NETWORKS was given. In a container, the
+	// gateway is then counted as the administrator says (audit V1, 10.3).
+	LocalNetworksSet bool
 	// AllowedOrigins are extra browser origins allowed to call the API with
 	// cookies (e.g. http://localhost:5173 for the web dev server). The
 	// server's own origin is always allowed.
@@ -109,6 +134,9 @@ type Config struct {
 	// SelfUpdate: the units that install updates are here (ADR 0027). Set by the
 	// service's unit, not meant to be set by hand.
 	SelfUpdate bool
+	// UpdateCheckOnly (PROTOFLIX_SELF_UPDATE=check): no unit installs updates
+	// here, but the server looks and announces them; its administrator installs.
+	UpdateCheckOnly bool
 	// Container: the server runs in ProtoFlix's image, through its launcher;
 	// with SelfUpdate, the updater container installs the updates (ADR 0027).
 	Container bool
@@ -289,6 +317,7 @@ func Load(lookup Lookup) (Config, error) {
 	}
 	if v, ok := get("SELF_UPDATE"); ok {
 		cfg.SelfUpdate = v == "1" || v == "true"
+		cfg.UpdateCheckOnly = v == "check"
 	}
 	if v, ok := get("CONTAINER"); ok {
 		cfg.Container = v == "1" || v == "true"
@@ -413,6 +442,30 @@ func Load(lookup Lookup) (Config, error) {
 			cfg.AdminAddr = v
 		}
 	}
+	if v, ok := get("INTERNAL_ADDR"); ok {
+		if _, port, err := net.SplitHostPort(v); err != nil || port == "" {
+			errs = append(errs, fmt.Errorf("%sINTERNAL_ADDR %q: expected host:port", Prefix, v))
+		} else {
+			cfg.InternalAddr = v
+		}
+	}
+	if v, ok := get("REMOTE_JOBS"); ok {
+		for _, part := range strings.Split(v, ",") {
+			part = strings.TrimSpace(part)
+			switch part {
+			case "":
+			case "offline.convert", "media.analyze", "media.previews", "media.markers", "music.loudness":
+				if !slices.Contains(cfg.RemoteJobs, part) {
+					cfg.RemoteJobs = append(cfg.RemoteJobs, part)
+				}
+			default:
+				errs = append(errs, fmt.Errorf("%sREMOTE_JOBS: %q is not a job remote workers take (offline.convert, media.analyze, media.previews, media.markers, music.loudness)", Prefix, part))
+			}
+		}
+		if len(cfg.RemoteJobs) > 0 && cfg.InternalAddr == "" {
+			errs = append(errs, fmt.Errorf("%sREMOTE_JOBS needs %sINTERNAL_ADDR: without it no worker can take them", Prefix, Prefix))
+		}
+	}
 
 	if v, ok := get("OTLP_ENDPOINT"); ok {
 		u, err := url.Parse(v)
@@ -450,6 +503,7 @@ func Load(lookup Lookup) (Config, error) {
 			nets = append(nets, p)
 		}
 		cfg.LocalNetworks = nets
+		cfg.LocalNetworksSet = true
 	}
 
 	if v, ok := get("ALLOWED_ORIGINS"); ok {
@@ -475,6 +529,16 @@ func Load(lookup Lookup) (Config, error) {
 			cfg.FederationLoopback = b
 		}
 	}
+	if v, ok := get("FEDERATION_TLS_ADDR"); ok && v != "" {
+		if _, port, err := net.SplitHostPort(v); err != nil || port == "" {
+			errs = append(errs, fmt.Errorf("%sFEDERATION_TLS_ADDR %q: expected host:port", Prefix, v))
+		} else {
+			cfg.FederationTLSAddr = v
+		}
+	}
+	if v, ok := get("FEDERATION_TLS_PUBLIC"); ok {
+		cfg.FederationTLSPublic = strings.TrimSpace(v)
+	}
 	if v, ok := get("TRANSCODE_HYBRID"); ok {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -489,6 +553,14 @@ func Load(lookup Lookup) (Config, error) {
 			errs = append(errs, fmt.Errorf("%sAUTO_MIGRATE %q: expected true or false", Prefix, v))
 		} else {
 			cfg.AutoMigrate = b
+		}
+	}
+	if v, ok := get("PLAIN_PASSWORD_FROM_OUTSIDE"); ok {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%sPLAIN_PASSWORD_FROM_OUTSIDE %q: expected true or false", Prefix, v))
+		} else {
+			cfg.PlainPasswordFromOutside = b
 		}
 	}
 
@@ -545,28 +617,31 @@ func (c Config) Redacted() map[string]string {
 	}
 	proxies := joinPrefixes(c.TrustedProxies)
 	return map[string]string{
-		"http_addr":             c.HTTPAddr,
-		"database_path":         c.DatabasePath(),
-		"auto_migrate":          strconv.FormatBool(c.AutoMigrate),
-		"local_networks":        joinPrefixes(c.LocalNetworks),
-		"allowed_origins":       strings.Join(c.AllowedOrigins, ","),
-		"admin_addr":            orUnset(c.AdminAddr),
-		"otlp_endpoint":         orUnset(redactURL(c.OTLPEndpoint)),
-		"error_reports_url":     orUnset(c.ErrorReportsURL),
-		"data_dir":              c.DataDir,
-		"cache_dir":             c.CacheDir,
-		"transcode_dir":         c.TranscodeDir,
-		"playback_experimental": strconv.FormatBool(c.PlaybackExperimental),
-		"transcode_hybrid":      strconv.FormatBool(c.TranscodeHybrid),
-		"readahead_mib":         strconv.Itoa(c.ReadAheadMiB),
-		"log_level":             c.LogLevel.String(),
-		"log_format":            orUnset(c.LogFormat),
-		"roles":                 strings.Join(roles, ","),
-		"trusted_proxies":       proxies,
-		"shutdown_timeout":      c.ShutdownTimeout.String(),
-		"ffmpeg_path":           orUnset(c.FFmpegPath),
-		"ffprobe_path":          orUnset(c.FFprobePath),
-		"modules_dev_dir":       orUnset(c.ModulesDevDir),
+		"http_addr":                   c.HTTPAddr,
+		"database_path":               c.DatabasePath(),
+		"auto_migrate":                strconv.FormatBool(c.AutoMigrate),
+		"plain_password_from_outside": strconv.FormatBool(c.PlainPasswordFromOutside),
+		"local_networks":              joinPrefixes(c.LocalNetworks),
+		"allowed_origins":             strings.Join(c.AllowedOrigins, ","),
+		"admin_addr":                  orUnset(c.AdminAddr),
+		"internal_addr":               orUnset(c.InternalAddr),
+		"remote_jobs":                 orUnset(strings.Join(c.RemoteJobs, ",")),
+		"otlp_endpoint":               orUnset(redactURL(c.OTLPEndpoint)),
+		"error_reports_url":           orUnset(c.ErrorReportsURL),
+		"data_dir":                    c.DataDir,
+		"cache_dir":                   c.CacheDir,
+		"transcode_dir":               c.TranscodeDir,
+		"playback_experimental":       strconv.FormatBool(c.PlaybackExperimental),
+		"transcode_hybrid":            strconv.FormatBool(c.TranscodeHybrid),
+		"readahead_mib":               strconv.Itoa(c.ReadAheadMiB),
+		"log_level":                   c.LogLevel.String(),
+		"log_format":                  orUnset(c.LogFormat),
+		"roles":                       strings.Join(roles, ","),
+		"trusted_proxies":             proxies,
+		"shutdown_timeout":            c.ShutdownTimeout.String(),
+		"ffmpeg_path":                 orUnset(c.FFmpegPath),
+		"ffprobe_path":                orUnset(c.FFprobePath),
+		"modules_dev_dir":             orUnset(c.ModulesDevDir),
 	}
 }
 

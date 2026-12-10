@@ -213,5 +213,25 @@ Elle a été faite sur ordinateur et sur téléphone, au clavier, et avec des r�
 - L'anglais des pages de tous les jours : ce qui reste en français, ce sont les données (titres de films et d'épisodes).
 
 **Pas fait :**
-- Les pages de gestion en anglais : il faudrait un administrateur de test en anglais.
-- Un vrai lecteur d'écran (NVDA) : seule la structure a été lue.
+- ~~Les pages de gestion en anglais : il faudrait un administrateur de test en anglais.~~ Fait le 2026-12-10 (V2, interface web), voir 7.13 à 7.16.
+- Un vrai lecteur d'écran (NVDA) : seule la structure a été lue. Le 2026-12-10, l'arbre d'accessibilité (ce que lit NVDA) a été audité page par page ; NVDA lui-même n'est pas installé sur la tour.
+
+#### Suite du 2026-12-10 : la gestion en anglais, l'arbre d'accessibilité
+
+Sur un serveur jetable local, avec un administrateur créé en anglais : les onze pages de gestion, plus l’installation et la connexion, passées au crible d'un script. Il cherche le français restant à l'écran et dans les attributs, et dans l'arbre d'accessibilité : les champs sans étiquette, les commandes sans nom, les images sans `alt`, les sauts de titres, les dialogues et jauges sans nom, les identifiants en double, les `aria-*` qui pointent dans le vide.
+
+| # | Écran | Q | Constat | Suite |
+|---|---|---|---|---|
+| 7.13 | Modules, Bibliothèques (sources) | 4 | En anglais, les textes que le serveur écrit pour ses modules intégrés restaient en français : l'économiseur d'écran, les archives et MusicBrainz entiers, ainsi que, pour tous, les adresses jointes et leur raison, les dossiers écrits et les choix d'un réglage. | corrigé : le dictionnaire des modules couvre ces modules, et `translateModule` traduit les adresses (par hôte), les dossiers et les choix (par valeur) |
+| 7.14 | Serveur › Stockage | 4 | Les cinq dossiers du serveur (« Base de données et réglages »…) et leurs notes restaient en français. | corrigé : nommés par leur identifiant dans le dictionnaire |
+| 7.15 | Connexion, premier compte, invitation, mot de passe oublié | 1 | Ni `main` ni `h1` sur l'écran de connexion : un lecteur d'écran ne pouvait pas sauter au contenu. Les pastilles de couleur s'annonçaient « Couleur #e0645a ». | corrigé : `main` sur les quatre pages d'entrée, le nom de la personne en `h1` et « Connexion » en `h2` ; les couleurs ont un nom (« Couleur corail ») |
+| 7.16 | Gardien, erreurs récentes | 1 | Les jauges du gardien n'avaient pas de nom ; les erreurs repliées pointaient `aria-controls` vers un panneau absent. | corrigé |
+| 7.17 | Bibliothèques (TMDB) | 4 | En anglais, les choix de langue des fiches TMDB restaient « Français (France) », « Français (Canada) ». | corrigé : traduits par valeur dans le dictionnaire des modules |
+| 7.18 | Utilisateurs, Mon compte | 1 | Trois listes déroulantes sans nom : la qualité à distance (Utilisateurs et Mon compte) et l'espace privé (Utilisateurs). | corrigé : `aria-label` repris du libellé de la ligne |
+| 7.19 | Serveur, Mon compte, Connexion | 1 | Le nom « Français », écrit dans sa langue, n'était pas marqué comme français : lu avec l'accent anglais. | corrigé : `lang` sur l'option (`Segmented`) |
+
+**Vérifié sans défaut :** une seule `h1` et un seul `main` par page, aucune commande ni aucun champ sans nom, aucun saut de titre, sur les onze pages de gestion et sur l’accueil, les films, le compte et Ma bibliothèque. Les tâches, la vue d'ensemble, les utilisateurs, la migration, le gardien et les erreurs étaient déjà entièrement en anglais.
+
+**Test à chaque changement (2026-12-10, accord du propriétaire) :** `web/e2e/anglais-accessibilite.e2e.ts` (`npm run e2e:audit`, job `audit` de `.github/workflows/web.yml`). Il passe en anglais un administrateur du serveur jetable des tests de bout en bout, puis parcourt les onze pages de gestion, Mon compte et la page de chaque module. Il échoue sur du français restant (hors données : titres, noms de bibliothèques) et sur ce qui gêne un lecteur d'écran : pas un seul `main`, pas de `h1`, une commande ou une jauge sans nom, une image sans `alt`, une référence ARIA vers un identifiant absent. Sa première passe a trouvé 7.17 à 7.19.
+
+**Reste :** une écoute réelle avec NVDA (il faut l'installer sur la tour).

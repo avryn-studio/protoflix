@@ -544,7 +544,12 @@ func (h *Handler) deleteSelf(w http.ResponseWriter, r *http.Request, who *Who) {
 }
 
 func (h *Handler) totpStart(w http.ResponseWriter, r *http.Request, who *Who) {
-	secret, uri, err := h.S.StartTOTP(r.Context(), who)
+	var in struct{ Password string }
+	if err := Decode(r, &in); err != nil {
+		h.Fail(w, err)
+		return
+	}
+	secret, uri, err := h.S.StartTOTP(r.Context(), who, in.Password)
 	if err != nil {
 		h.Fail(w, err)
 		return

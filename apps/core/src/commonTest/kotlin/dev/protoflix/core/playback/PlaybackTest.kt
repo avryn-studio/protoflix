@@ -1,5 +1,6 @@
 package dev.protoflix.core.playback
 
+import kotlin.concurrent.Volatile
 import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.AudioCap
 import dev.protoflix.core.api.Capabilities
@@ -28,16 +29,23 @@ class PlaybackTest {
     /** A server that answers by route, and remembers what it was asked. */
     private class Server(val session: String, val detail: String = FILM) : Http {
         val asked = mutableListOf<Pair<String, String>>()
-        val bodies = mutableListOf<String>()
+        /** Replaced whole on each request: progress is sent from another thread while a test reads. */
+        @Volatile var bodies: List<String> = emptyList()
+        /** How long a new session takes to come, as a server converting (virtual time). */
+        var sessionDelayMs = 0L
+        /** The session given from the second ask on (a server that learnt); the first one otherwise. */
+        var later: String? = null
+        private var posts = 0
 
         override suspend fun open(request: HttpRequest): HttpResponse {
             val path = request.url.substringAfter("http://srv").substringBefore('?')
+            if (request.method == "POST" && path == "/api/v1/playback/sessions" && sessionDelayMs > 0) delay(sessionDelayMs)
             asked += request.method to path
-            request.body?.let { bodies += it.decodeToString() }
+            request.body?.let { bodies = bodies + it.decodeToString() }
             val body = when {
                 request.method == "GET" && path == "/api/v1/items/itm_1" -> detail
                 path == "/api/v1/me/preferences" -> "{}"
-                request.method == "POST" && path == "/api/v1/playback/sessions" -> session
+                request.method == "POST" && path == "/api/v1/playback/sessions" -> if (posts++ > 0) later ?: session else session
                 request.method == "PATCH" -> session.replace("\"timeline_offset_ms\":0", "\"timeline_offset_ms\":3600000")
                 else -> ""
             }
@@ -65,14 +73,20 @@ class PlaybackTest {
         override var listener: MediaPlayer.Listener? = null
         override fun load(url: String, hls: Boolean, growing: Boolean, startMs: Long) { loads += url to startMs }
         override fun retry() {}
+        override var videoDecoder: String? = null
         override var playWhenReady = false
-        override val isPlaying get() = playWhenReady
+        /** Set: the player holds (on its last picture, say) whatever it was asked. */
+        var playing: Boolean? = null
+        override val isPlaying get() = playing ?: playWhenReady
         override val state = MediaPlayer.State.Ready
         override fun seekTo(ms: Long) { seeks += ms }
         override var positionMs = 0L
         override var knownDurationMs: Long? = 0L
-        override val bufferedMs = 0L
-        override fun selectAudio(index: Int, language: String?) {}
+        override var bufferedMs = 0L
+        /** What [retryAudioHere] answers: a step tried here, or null for the server. */
+        var retryStep: String? = null
+        override fun retryAudioHere(): String? = retryStep
+        override fun selectAudio(index: Int, count: Int, language: String?) {}
         override fun takeThroughput(): Long? = throughput
         override fun setToken(token: String?) {}
         override fun release() {}
@@ -97,8 +111,30 @@ class PlaybackTest {
         audio = listOf(AudioCap("truehd", 8), AudioCap("aac", 8)).filter { it.codec !in without },
     )
 
-    private fun TestScope.directPlayback(server: Server, player: Player, probe: (suspend () -> Long?)? = null) =
-        Playback(Api("http://srv", { "t" }, { null }, server, "mobile"), player, ::declared, backgroundScope, { testScheduler.currentTime }, measureLink = probe)
+    private fun TestScope.directPlayback(server: Server, player: Player, probe: (suspend () -> Long?)? = null, options: Playback.Options = Playback.Options()) =
+        Playback(Api("http://srv", { "t" }, { null }, server, "mobile"), player, ::declared, backgroundScope, { testScheduler.currentTime }, measureLink = probe, options = options)
+
+    private fun Server.sessionsAsked() = bodies.count { "capabilities" in it }
+
+    /** « Jamais de pause » already lowered the picture when the session is given: the player says it, with its height. */
+    @Test
+    fun aLoweredSessionIsSaidWithItsHeight() = runTest {
+        val lowered = DIRECT.replace("\"mode\":\"direct_play\"", "\"mode\":\"transcode\",\"lowered\":{\"width\":960,\"height\":540}")
+        val p = directPlayback(Server(lowered), Player())
+        assertEquals(null, p.lowered.value)
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        assertEquals(Lowered("ps_1", 540), p.lowered.value)
+    }
+
+    /** The heartbeat's reply carries the size « Jamais de pause » lowered to; an older server leaves it out. */
+    @Test
+    fun aHeartbeatReplyReadsLowered() {
+        val wire = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val r = wire.decodeFromString(dev.protoflix.core.api.ProgressReply.serializer(), """{"lowered":{"width":1280,"height":534}}""")
+        assertEquals(534, r.lowered?.height)
+        assertEquals(null, wire.decodeFromString(dev.protoflix.core.api.ProgressReply.serializer(), "{}").lowered)
+    }
 
     /** The server converts into H.264: a failing H.264 stream loses its 10 bits, never the codec (which left nothing to convert to). */
     @Test
@@ -201,9 +237,9 @@ class PlaybackTest {
             }
         }
         val player = Player()
-        val p = Playback(Api("http://srv", { "t" }, { null }, ended, "mobile"), player, ::declared, backgroundScope, { testScheduler.currentTime })
+        // No probe: it reads on Dispatchers.IO in real time, which the virtual clock below would race.
+        val p = Playback(Api("http://srv", { "t" }, { null }, ended, "mobile"), player, ::declared, backgroundScope, { testScheduler.currentTime }, measureLink = null)
         p.start("itm_1", null, fromStart = true)
-        // The link is measured first (no probe here): the session comes once that is given up.
         while (p.session.value == null && testScheduler.currentTime < 30_000) advanceTimeBy(500)
         assertEquals(60000L, p.session.value?.renew_after_ms, "renewal planned")
         player.positionMs = 1_234_000
@@ -306,5 +342,160 @@ class PlaybackTest {
         val first = server.bodies.first { "capabilities" in it }
         assertTrue("\"max_bitrate_bps\":3000000" in first, first)
         assertEquals(1, probes)
+    }
+
+    /** A film picked up again offers to start over; the offer goes with a jump, and a place given by another device makes none. */
+    @Test
+    fun aResumeOffersToStartOver() = runTest {
+        val player = Player()
+        val p = directPlayback(Server(DIRECT), player)
+        p.start("itm_1", null, fromStart = false)
+        runCurrent()
+        assertEquals(600_000L, p.resumedFrom.value)
+        assertEquals(600_000L, player.loads.last().second)
+        p.startOver()
+        assertEquals(null, p.resumedFrom.value)
+        assertEquals(0L, player.seeks.last())
+
+        val other = Player()
+        val q = directPlayback(Server(DIRECT), other)
+        q.start("itm_1", null, fromStart = false, atMs = 5_000)
+        runCurrent()
+        assertEquals(null, q.resumedFrom.value)
+        assertEquals(5_000L, other.loads.last().second)
+    }
+
+    /** The sound is tried again here first, told to the server; only when nothing is left here does the server convert it. */
+    @Test
+    fun theSoundIsTriedHereBeforeTheServer() = runTest {
+        val server = Server(DIRECT, TEN_BIT)
+        val player = Player()
+        val p = directPlayback(server, player)
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        player.retryStep = "stereo"
+        player.listener!!.onFailure(MediaPlayer.Failure.Decoder(audio = true, detail = "AUDIO_TRACK_INIT_FAILED"))
+        runCurrent()
+        assertEquals(1, server.sessionsAsked(), "no new session while it is tried here")
+        withContext(Dispatchers.Default) { delay(200) }
+        assertTrue(server.bodies.any { "tried again here: stereo" in it }, server.bodies.toString())
+        player.retryStep = null
+        player.listener!!.onFailure(MediaPlayer.Failure.Decoder(audio = true))
+        runCurrent()
+        assertEquals(2, server.sessionsAsked())
+        assertTrue("\"codec\":\"truehd\"" !in server.bodies.last { "capabilities" in it })
+    }
+
+    /** A remux copies the picture: the TV avoids a failing decoder there too; the phone, as before, only in direct play. */
+    @Test
+    fun aRemuxAvoidsAFailingDecoderWhenAsked() = runTest {
+        val remux = DIRECT.replace("\"mode\":\"direct_play\"", "\"mode\":\"remux\"")
+        for (tv in listOf(false, true)) {
+            val server = Server(remux, TEN_BIT)
+            val player = Player()
+            val p = directPlayback(server, player, options = Playback.Options(retryInRemux = tv))
+            p.start("itm_1", null, fromStart = true)
+            runCurrent()
+            player.listener!!.onFailure(MediaPlayer.Failure.Decoder(audio = false))
+            runCurrent()
+            assertEquals(if (tv) 2 else 1, server.sessionsAsked(), "retryInRemux=$tv")
+        }
+    }
+
+    /** 3 s of film in hand and no picture 4 s on: the picture is asked of the server, said as no_picture with its decoder. */
+    @Test
+    fun noPictureAsksTheServer() = runTest {
+        val server = Server(DIRECT, TEN_BIT)
+        val player = Player().also { it.bufferedMs = 5_000; it.videoDecoder = "OMX.realtek.video.decoder" }
+        directPlayback(server, player, options = Playback.Options(watchNoPicture = true)).start("itm_1", null, fromStart = true)
+        runCurrent()
+        advanceTimeBy(3_000)
+        assertEquals(1, server.sessionsAsked())
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(2, server.sessionsAsked())
+        withContext(Dispatchers.Default) { delay(200) }
+        assertTrue(server.bodies.any { "no_picture" in it && "\"decoder\":\"OMX.realtek.video.decoder\"" in it }, server.bodies.toString())
+    }
+
+    /** A slow link or a server behind keeps the buffer short: however long without a picture, that is no refusal. */
+    @Test
+    fun noPictureOnAShortBufferIsNoRefusal() = runTest {
+        val server = Server(DIRECT, TEN_BIT)
+        val player = Player().also { it.bufferedMs = 1_500 }
+        directPlayback(server, player, options = Playback.Options(watchNoPicture = true)).start("itm_1", null, fromStart = true)
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, server.sessionsAsked())
+        assertTrue(server.bodies.none { "no_picture" in it })
+    }
+
+    /**
+     * A conversion the set never shows (AMD HEVC on the reference TV): said to the server first, which learns it and
+     * sends another chain (ADR 0065), the declaration unchanged; the same again, and its codec goes, once.
+     */
+    @Test
+    fun aConversionWithNoPictureIsToldThenDropped() = runTest {
+        val hevc = DIRECT.replace("\"mode\":\"direct_play\"", "\"mode\":\"transcode\",\"output\":{\"video_codec\":\"hevc\"}")
+        val server = Server(hevc, TEN_BIT)
+        val player = Player().also { it.bufferedMs = 5_000 }
+        directPlayback(server, player, options = Playback.Options(watchNoPicture = true)).start("itm_1", null, fromStart = true)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(2, server.sessionsAsked())
+        assertTrue("\"codec\":\"hevc\"" in server.bodies.last { "capabilities" in it }, "the server chooses again first")
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(3, server.sessionsAsked())
+        assertTrue("\"codec\":\"hevc\"" !in server.bodies.last { "capabilities" in it })
+        withContext(Dispatchers.Default) { delay(200) }
+        assertTrue(server.bodies.count { "no_picture" in it && "conversion to hevc" in it } == 2, server.bodies.toString())
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(3, server.sessionsAsked(), "not again")
+    }
+
+    /** The new session takes a moment to come: the watch says it once, not again on the next tick (seen on the TV). */
+    @Test
+    fun noPictureIsSaidOncePerSession() = runTest {
+        val hevc = DIRECT.replace("\"mode\":\"direct_play\"", "\"mode\":\"transcode\",\"output\":{\"video_codec\":\"hevc\"}")
+        val h264 = DIRECT.replace("\"mode\":\"direct_play\"", "\"mode\":\"transcode\",\"output\":{\"video_codec\":\"h264\"}")
+        val server = Server(hevc, TEN_BIT).also { it.sessionDelayMs = 3_000; it.later = h264 }
+        val player = Player().also { it.bufferedMs = 5_000 }
+        directPlayback(server, player, options = Playback.Options(watchNoPicture = true)).start("itm_1", null, fromStart = true)
+        runCurrent()
+        advanceTimeBy(20_000)
+        runCurrent()
+        withContext(Dispatchers.Default) { delay(200) }
+        assertEquals(1, server.bodies.count { "no_picture" in it }, server.bodies.toString())
+        assertTrue(server.bodies.filter { "capabilities" in it }.all { "\"codec\":\"hevc\"" in it }, "hevc still declared: the server chooses")
+    }
+
+    /** Converted to H.264 already, nothing is left to convert to: the watch leaves it. */
+    @Test
+    fun aConversionToH264IsLeftAlone() = runTest {
+        val h264 = DIRECT.replace("\"mode\":\"direct_play\"", "\"mode\":\"transcode\",\"output\":{\"video_codec\":\"h264\"}")
+        val server = Server(h264, TEN_BIT)
+        val player = Player().also { it.bufferedMs = 5_000 }
+        directPlayback(server, player, options = Playback.Options(watchNoPicture = true)).start("itm_1", null, fromStart = true)
+        runCurrent()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(1, server.sessionsAsked())
+    }
+
+    /** Held on the last picture at the very end without the player saying so: after 6 s, that is the end. */
+    @Test
+    fun aStallAtTheEndIsTheEnd() = runTest {
+        val player = Player().also { it.playing = false; it.positionMs = 7_199_000 }
+        val p = directPlayback(Server(DIRECT), player, options = Playback.Options(watchStallAtEnd = true))
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        advanceTimeBy(5_000)
+        assertTrue(p.phase.value is Playback.Phase.Playing)
+        advanceTimeBy(2_000)
+        assertEquals(Playback.Phase.Ended, p.phase.value)
     }
 }

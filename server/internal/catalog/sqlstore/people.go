@@ -44,20 +44,27 @@ FROM people p WHERE p.id = @id AND EXISTS (
 }
 
 // SearchPeople finds people by name, credited on a work within q's rights:
-// the one with the most works first.
+// whole words first (the last one a prefix), then a fragment of the name
+// from 3 characters ("ohans" finds Johansson); the one with the most works
+// first within each.
 func (s *Store) SearchPeople(ctx context.Context, q catalog.Query, text string, limit int) ([]catalog.Person, error) {
-	words := ftsQuery(text)
-	if words == "" {
+	words, tri := ftsQuery(text), trigramQuery(text)
+	if words == "" && tri == "" {
 		return nil, nil
 	}
-	rows, err := s.db.Reader().QueryContext(ctx, `WITH found AS MATERIALIZED (
-  SELECT person_id, rank FROM people_words WHERE people_words MATCH @words ORDER BY rank LIMIT 200),
-works AS (SELECT f.person_id, min(f.rank) AS rank, count(DISTINCT i.id) AS n
+	rows, err := s.db.Reader().QueryContext(ctx, `WITH byWords AS MATERIALIZED (
+  SELECT person_id, rank FROM people_words WHERE @words IS NOT NULL AND people_words MATCH @words ORDER BY rank LIMIT 200),
+byFragment AS MATERIALIZED (
+  SELECT person_id FROM people_trigrams WHERE @tri IS NOT NULL AND people_trigrams MATCH @tri LIMIT 200),
+found AS (SELECT person_id, min(grp) AS grp, min(rank) AS rank FROM (
+    SELECT person_id, 0 AS grp, rank FROM byWords UNION ALL SELECT person_id, 1 AS grp, 0 AS rank FROM byFragment)
+  GROUP BY person_id),
+works AS (SELECT f.person_id, f.grp, f.rank, count(DISTINCT i.id) AS n
   FROM found f JOIN item_credits c ON c.person_id = f.person_id JOIN media_items i ON i.id = c.item_id
   WHERE `+visibleWork+` GROUP BY f.person_id)
 SELECT p.id, p.name, p.source, p.photo_path, w.n FROM works w JOIN people p ON p.id = w.person_id
-ORDER BY w.n DESC, w.rank, p.name, p.id LIMIT @limit`,
-		sql.Named("words", words), sql.Named("libs", libsArg(q.Libraries)), sql.Named("age", q.AgeLimit), sql.Named("limit", limit))
+ORDER BY w.grp, w.n DESC, w.rank, p.name, p.id LIMIT @limit`,
+		sql.Named("words", narg(words)), sql.Named("tri", narg(tri)), sql.Named("libs", libsArg(q.Libraries)), sql.Named("age", q.AgeLimit), sql.Named("limit", limit))
 	if err != nil {
 		return nil, err
 	}

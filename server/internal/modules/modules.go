@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -79,6 +80,39 @@ type Manifest struct {
 	// modules, with the same guarantees (off until the administrator says yes,
 	// hosts shown first, secrets sealed). Its settings keep their keys.
 	Core bool
+	// On makes a core module on until the administrator turns it off: looking
+	// for updates is (owner's decision of 2026-12-10, ADR 0024). Only an
+	// explicit « off » is kept, so a server that never chose starts looking.
+	On bool
+	// Text is its words in other languages than French, by language ("en"):
+	// shown to an administrator who reads that language (View.In).
+	Text map[string]ManifestText
+}
+
+// ManifestText is a manifest's words in one language. What it leaves out stays in
+// French, the reference.
+type ManifestText struct {
+	Name        string                 `json:"name,omitempty"`
+	Description string                 `json:"description,omitempty"`
+	Settings    map[string]SettingText `json:"settings,omitempty"`
+	// Network is each declared use, by its host as declared.
+	Network map[string]UseText `json:"network,omitempty"`
+	// Storage replaces the storage lines, when it has as many.
+	Storage []string `json:"storage,omitempty"`
+}
+
+// SettingText is one setting's words; Choices by value.
+type SettingText struct {
+	Label   string            `json:"label,omitempty"`
+	Help    string            `json:"help,omitempty"`
+	Choices map[string]string `json:"choices,omitempty"`
+}
+
+// UseText is a use's words: the host as said (when the declared one is a
+// description, not a name) and why it is reached.
+type UseText struct {
+	Host string `json:"host,omitempty"`
+	Why  string `json:"why,omitempty"`
 }
 
 // Module is a built-in feature.
@@ -276,7 +310,7 @@ func (s *Service) config(ctx context.Context, m Module) (bool, map[string]any, m
 	if err != nil {
 		return false, nil, nil, err
 	}
-	var enabled bool
+	enabled := man.On
 	if v, ok := raw[key(man.ID, "enabled")]; ok {
 		_ = json.Unmarshal(v, &enabled)
 	}
@@ -385,6 +419,57 @@ type View struct {
 	Notices      []Notice       `json:"notices,omitempty"`
 	// Installation is set for a module installed rather than built in.
 	Installation *Installation `json:"installation,omitempty"`
+
+	text map[string]ManifestText // the manifest's other languages, for In
+}
+
+// In is the view in this language (a locale: "en-GB"), from its manifest's
+// Text for that language; as it is otherwise. Nothing of v is changed.
+func (v View) In(locale string) View {
+	lang, _, _ := strings.Cut(strings.ToLower(locale), "-")
+	tx, ok := v.text[lang]
+	if !ok {
+		return v
+	}
+	v.Name, v.Description = or(tx.Name, v.Name), or(tx.Description, v.Description)
+	settings := slices.Clone(v.Settings)
+	for i := range settings {
+		st, ok := tx.Settings[settings[i].Key]
+		if !ok {
+			continue
+		}
+		settings[i].Label, settings[i].Help = or(st.Label, settings[i].Label), or(st.Help, settings[i].Help)
+		if len(st.Choices) > 0 {
+			choices := slices.Clone(settings[i].Choices)
+			for j := range choices {
+				choices[j].Label = or(st.Choices[choices[j].Value], choices[j].Label)
+			}
+			settings[i].Choices = choices
+		}
+	}
+	v.Settings = settings
+	caps := maps.Clone(v.Capabilities)
+	if uses, ok := caps["network"].([]Use); ok && len(tx.Network) > 0 {
+		uses = slices.Clone(uses)
+		for i := range uses {
+			if u, ok := tx.Network[uses[i].Host]; ok {
+				uses[i].Host, uses[i].Why = or(u.Host, uses[i].Host), or(u.Why, uses[i].Why)
+			}
+		}
+		caps["network"] = uses
+	}
+	if lines, ok := caps["storage"].([]string); ok && len(tx.Storage) == len(lines) && len(lines) > 0 {
+		caps["storage"] = slices.Clone(tx.Storage)
+	}
+	v.Capabilities = caps
+	return v
+}
+
+func or(s, otherwise string) string {
+	if s != "" {
+		return s
+	}
+	return otherwise
 }
 
 // SettingView is one setting; a secret only says whether it is set.
@@ -410,7 +495,7 @@ func (s *Service) view(ctx context.Context, m Module) (View, error) {
 	v := View{ID: man.ID, Name: man.Name, Description: man.Description, Category: man.Category, Support: man.Support,
 		Requires: nonNil(man.Requires), RequiredBy: []string{}, Settings: []SettingView{},
 		Capabilities: map[string]any{"network": nonNilUse(man.Network), "listens": nonNilUse(man.Listens),
-			"processes": nonNil(man.Processes), "storage": nonNil(man.Storage)}}
+			"processes": nonNil(man.Processes), "storage": nonNil(man.Storage)}, text: man.Text}
 	if n, ok := m.(Noticer); ok {
 		v.Notices = n.Notices()
 	}
@@ -704,6 +789,10 @@ func (s *Service) Purge(ctx context.Context, moduleID, confirm string, by *id.ID
 	// The key of its pseudonyms (internal/modules/subject) goes too: a module put
 	// back cannot link anyone to what it knew.
 	writes := map[string]json.RawMessage{key(man.ID, "enabled"): nil, key(man.ID, "_subject"): nil, key(man.ID, "_forget"): nil}
+	if man.On {
+		// On by default: erased, it would turn itself back on; the « off » it was erased in stays.
+		writes[key(man.ID, "enabled")] = json.RawMessage("false")
+	}
 	for _, st := range man.Settings {
 		writes[key(man.ID, st.Key)] = nil
 	}

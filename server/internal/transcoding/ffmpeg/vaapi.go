@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -159,11 +160,21 @@ func (e Engine) vaapiOn(ctx context.Context, dev string) transcoding.Hardware {
 	// that do not depend on one another run together, in two rounds, or the
 	// whole detection overran its 30 s at a server's startup (seen on the
 	// UHD 750 at low priority).
-	var h264, hevc, hevc10, hdrMade, bareMade, av1, mpeg2, vp9, vp9p2 bool
+	var h264, hevc, hevc10, hdrMade, bareMade, av1, mpeg2, vp9, vp9p2, hevc12Made, hevc422Made bool
 	sample := func(name string, b []byte) bool {
 		return os.WriteFile(filepath.Join(dir, name), b, 0o600) == nil && decodes(name, toGPU)
 	}
+	// HEVC Main 12 and Main 4:2:2 10, which the card decodes but does not
+	// encode: x265 makes them, as HDR10, so that the tones are tried on them
+	// too (rextPasses). Without libx265 in this FFmpeg, none.
+	rext := func(name, format string) bool {
+		return e.selfTestIn(ctx, dir, []string{"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24", "-frames:v", "12", "-vf", "format=" + format,
+			"-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:" +
+				"master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400"}, "-y", name) == nil
+	}
 	together(
+		func() { hevc12Made = rext("hevc12.mkv", "yuv420p12le") },
+		func() { hevc422Made = rext("hevc422.mkv", "yuv422p10le") },
 		// MPEG-2 (DVD, TNT) and VP9, which the cards decode (an Intel N100 does,
 		// 2026-11-28): samples made elsewhere.
 		func() { mpeg2 = sample("mpeg2.mkv", mpeg2Sample) },
@@ -239,6 +250,10 @@ func (e Engine) vaapiOn(ctx context.Context, dev string) transcoding.Hardware {
 		enc.CardTonesVAAPIDirect = false
 		hw.ToneFilterVulkanVAAPI = hw.ToneFilterVulkanVAAPIDirect || e.vulkanVAAPITonesTry(ctx, dir, dev, "hevc10.mkv", hw.EncodesHEVC, enc)
 	}
+	// Those tones in 10 bits, encoded as HEVC Main 10 SDR (VideoEncode.SDR10).
+	if hw.EncodesHEVC && (hw.ToneFilterVulkan || hw.ToneFilterVulkanVAAPI) {
+		hw.ToneFilterP010 = e.vulkanSDR10(ctx, dir, dev, "hevc10.mkv", hw)
+	}
 	// Our curve over Intel's where it costs no speed: without the copy, as
 	// fast as tonemap_vaapi, and far closer to libplacebo (on Forrest 45.6
 	// to 47.1 dB against 27.9 to 28.7, N100, 2026-11-28).
@@ -249,9 +264,62 @@ func (e Engine) vaapiOn(ctx context.Context, dev string) transcoding.Hardware {
 	// Deinterlacing on the card, on a stream the card made: auto=1 treats only
 	// the frames marked interlaced, as the processor's bwdif (deint=interlaced).
 	hw.DeinterlaceCard = h264 && decodes("h264.mkv", vaapiDeinterlace+","+toGPU)
+	// Bitmap subtitles drawn on the card (cardburn.go), before QSV is tried:
+	// the graph takes VAAPI's encoder here.
+	hw.OverlayCard = h264 && e.overlayCardWorks(ctx, dir, transcoding.VideoEncode{Hardware: hw.Name, LowPower: hw.LowPower})
 	// QSV after the chains that will hand it their pictures: our tones on the
 	// card, Intel's, the deinterlacing. One that fails leaves VAAPI's encoder
 	// everywhere: QSV is only a few per cent faster.
+	// HEVC Main 12 and Main 4:2:2 10 (Rext): decoded on the card when each
+	// chain this card was found to run takes their pictures, not only the
+	// scaler to 8 bits. An Intel N100 does (iHD, 2026-12-10,
+	// engine/ffmpeg/README.md).
+	rextPasses := func(sample string) bool {
+		var tries []func() bool
+		tries = append(tries, func() bool { return decodes(sample, toGPU) })
+		if hw.KeepsHDR10 {
+			tries = append(tries, func() bool {
+				return e.selfTestIn(ctx, dir, append(append(vaapiDeviceArgs(dev),
+					"-hwaccel", "vaapi", "-hwaccel_device", vaapiDeviceName, "-hwaccel_output_format", "vaapi",
+					"-i", sample, "-frames:v", "5", "-vf", strings.Join(vaapiFilters(keep), ",")), vaapiCodec(keep)...), "-f", "null", "-") == nil
+			})
+		}
+		if hw.DecodesBeforeSoftToneMap {
+			tries = append(tries, func() bool { return decodes(sample, vaapiScaleAndDownload(test)+",format=nv12,hwupload") })
+		}
+		if hw.ToneMap {
+			tries = append(tries, func() bool { return lit(sample) })
+		}
+		if hw.ToneFilterVulkan {
+			tries = append(tries, func() bool { return e.vulkanTones(ctx, dir, dev, sample, hw.EncodesHEVC) })
+		}
+		if hw.ToneFilterVulkanVAAPI {
+			tries = append(tries, func() bool {
+				enc := transcoding.VideoEncode{LowPower: hw.LowPower, LowPowerHEVC: hw.LowPowerHEVC, CardTonesVAAPIDirect: hw.ToneFilterVulkanVAAPIDirect}
+				return e.vulkanVAAPITonesTry(ctx, dir, dev, sample, hw.EncodesHEVC, enc)
+			})
+		}
+		if hw.DeinterlaceCard {
+			tries = append(tries, func() bool { return decodes(sample, vaapiDeinterlace+","+toGPU) })
+		}
+		if hw.OverlayCard {
+			tries = append(tries, func() bool {
+				return e.overlayCardWorksOn(ctx, dir, sample, transcoding.VideoEncode{Hardware: hw.Name, LowPower: hw.LowPower})
+			})
+		}
+		ok := make([]bool, len(tries))
+		fns := make([]func(), len(tries))
+		for i, try := range tries {
+			fns[i] = func() { ok[i] = try() }
+		}
+		together(fns...)
+		return !slices.Contains(ok, false)
+	}
+	var hevc12, hevc422 bool
+	together(
+		func() { hevc12 = hevc10 && hevc12Made && rextPasses("hevc12.mkv") },
+		func() { hevc422 = hevc10 && hevc422Made && rextPasses("hevc422.mkv") },
+	)
 	if hw.EncoderQSV {
 		q := test
 		q.QSV, q.HWDecode = true, true
@@ -278,29 +346,44 @@ func (e Engine) vaapiOn(ctx context.Context, dev string) transcoding.Hardware {
 		keepMesaCache(dir) // the shaders those chains compiled (mesacache.go)
 	}
 	if h264 || hevc || av1 || mpeg2 || vp9 {
-		hw.Decodes = func(s transcoding.Source) bool {
-			if s.Interlaced && !hw.DeinterlaceCard {
-				return false
-			}
-			profile := strings.ToLower(s.Profile)
-			switch s.Codec {
-			case "h264":
-				return h264 && s.BitDepth <= 8 && (s.PixFmt == "" || s.PixFmt == "yuv420p")
-			case "hevc":
-				return (hevc && profile == "main" && (s.PixFmt == "" || s.PixFmt == "yuv420p")) ||
-					(hevc10 && profile == "main 10" && (s.PixFmt == "" || s.PixFmt == "yuv420p10le"))
-			case "av1":
-				return av1 && profile == "main" && (s.PixFmt == "" || s.PixFmt == "yuv420p" || s.PixFmt == "yuv420p10le")
-			case "mpeg2video":
-				return mpeg2 && (profile == "main" || profile == "simple") && (s.PixFmt == "" || s.PixFmt == "yuv420p")
-			case "vp9":
-				return (vp9 && profile == "profile 0" && (s.PixFmt == "" || s.PixFmt == "yuv420p")) ||
-					(vp9p2 && profile == "profile 2" && (s.PixFmt == "" || s.PixFmt == "yuv420p10le"))
-			}
-			return false
-		}
+		hw.Decodes = vaapiDecoders{h264: h264, hevc: hevc, hevc10: hevc10, hevc12: hevc12, hevc422: hevc422,
+			av1: av1, mpeg2: mpeg2, vp9: vp9, vp9p2: vp9p2, deinterlace: hw.DeinterlaceCard}.decodes
 	}
 	return hw
+}
+
+// vaapiDecoders: what a VAAPI card was seen decoding on the card, each
+// stream through the chains it runs.
+type vaapiDecoders struct {
+	h264, hevc, hevc10, av1, mpeg2, vp9, vp9p2 bool
+	// hevc12, hevc422: HEVC Main 12 (yuv420p12le) and Main 4:2:2 10
+	// (yuv422p10le), which ffprobe names "Rext" alike: told by their pixels.
+	hevc12, hevc422 bool
+	deinterlace     bool // Hardware.DeinterlaceCard
+}
+
+func (d vaapiDecoders) decodes(s transcoding.Source) bool {
+	if s.Interlaced && !d.deinterlace {
+		return false
+	}
+	profile := strings.ToLower(s.Profile)
+	switch s.Codec {
+	case "h264":
+		return d.h264 && s.BitDepth <= 8 && (s.PixFmt == "" || s.PixFmt == "yuv420p")
+	case "hevc":
+		return (d.hevc && profile == "main" && (s.PixFmt == "" || s.PixFmt == "yuv420p")) ||
+			(d.hevc10 && profile == "main 10" && (s.PixFmt == "" || s.PixFmt == "yuv420p10le")) ||
+			(d.hevc12 && profile == "rext" && s.PixFmt == "yuv420p12le") ||
+			(d.hevc422 && profile == "rext" && s.PixFmt == "yuv422p10le")
+	case "av1":
+		return d.av1 && profile == "main" && (s.PixFmt == "" || s.PixFmt == "yuv420p" || s.PixFmt == "yuv420p10le")
+	case "mpeg2video":
+		return d.mpeg2 && (profile == "main" || profile == "simple") && (s.PixFmt == "" || s.PixFmt == "yuv420p")
+	case "vp9":
+		return (d.vp9 && profile == "profile 0" && (s.PixFmt == "" || s.PixFmt == "yuv420p")) ||
+			(d.vp9p2 && profile == "profile 2" && (s.PixFmt == "" || s.PixFmt == "yuv420p10le"))
+	}
+	return false
 }
 
 // litLuma: a mean luma above this (8 bits, video range: black is 16) is a
@@ -358,10 +441,11 @@ func vaapiDeviceArgs(dev string) []string {
 }
 
 // vaapiGPUFrames: the picture stays on the card from the decoder to the encoder.
-// Drawing subtitles or mapping tones needs it in memory.
+// Mapping tones needs it in memory, and so does drawing subtitles, unless the
+// card draws them (cardBurn).
 func vaapiGPUFrames(e transcoding.VideoEncode) bool {
 	_, ok := vaapiDevice(e.Hardware)
-	return ok && e.HWDecode && !e.SoftToneMap && e.BurnSubtitle == nil && (!e.Deinterlace || e.CardDeinterlace)
+	return ok && e.HWDecode && !e.SoftToneMap && burnOnCard(e) && (!e.Deinterlace || e.CardDeinterlace)
 }
 
 // vaapiHardTones: HDR tones mapped on the card.
@@ -450,6 +534,9 @@ func vaapiCodec(e transcoding.VideoEncode) []string {
 	switch {
 	case e.KeepHDR:
 		// The hvc1 tag: Safari plays HEVC in fMP4 only with it.
+		codec = []string{"-c:v", "hevc_vaapi", "-profile:v", "main10", "-tag:v", "hvc1"}
+	case vulkanVAAPITones(e) && sdr10(e):
+		// Our tones in 10 bits between VAAPI's decoder and encoder (vulkan.go).
 		codec = []string{"-c:v", "hevc_vaapi", "-profile:v", "main10", "-tag:v", "hvc1"}
 	case e.HEVC:
 		codec = []string{"-c:v", "hevc_vaapi", "-profile:v", "main", "-tag:v", "hvc1"}

@@ -122,7 +122,7 @@ func (m *Manager) onto(spec Spec, p chainPlan) (Spec, bool) {
 	if enc.Width != spec.Encode.Width || enc.Height != spec.Encode.Height {
 		return spec, false // Hardware.HEVCHeight16 would crop it
 	}
-	if spec.Encode.CardTones && !enc.CardTones {
+	if spec.Encode.CardTones && !enc.CardTones || spec.Encode.BurnSubtitle != nil && spec.Encode.CardOverlay && !enc.CardOverlay {
 		// The same picture, but its tones on the processor: slower, beside
 		// the cards' other conversions.
 		return spec, false

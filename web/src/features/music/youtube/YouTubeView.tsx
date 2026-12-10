@@ -47,7 +47,8 @@ export function YtShelfView({ s, lead }: { s: YtShelf; lead?: boolean }) {
   )
 }
 
-function Results({ q }: { q: string }) {
+/** What YouTube Music finds for q: also under the library's results in the music search. */
+export function YtResults({ q }: { q: string }) {
   const r = useResource(ytSearchResource, q)
   const ty = t.catalog.music.youtube
   if (r.status === 'error') return <p className={styles.note}>{ty.failed}</p>
@@ -182,7 +183,7 @@ export function YouTubeView() {
           </button>
         )}
       </form>
-      {q ? <Results q={q} /> : <Home />}
+      {q ? <YtResults q={q} /> : <Home />}
     </div>
   )
 }

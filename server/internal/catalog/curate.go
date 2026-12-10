@@ -261,6 +261,8 @@ type AdminDetail struct {
 	MatchState   MatchState        `json:"match_state"`
 	ManualFields []string          `json:"manual_fields"`
 	ExternalIDs  map[string]string `json:"external_ids"`
+	// Card: a work held twice here, whether it makes the card (V2).
+	Card *CardChoice `json:"card,omitempty"`
 }
 
 func (s *Service) adminDetail(ctx context.Context, it Item) (*AdminDetail, error) {

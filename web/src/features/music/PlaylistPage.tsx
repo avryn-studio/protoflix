@@ -122,7 +122,7 @@ function PlaylistView({ d }: { d: ApiPlaylistDetail }) {
             >
               {current ? (p.playing ? t.catalog.music.pause : t.catalog.music.resume) : t.catalog.music.listen}
             </Button>
-            <IconButton size="lg" label={t.catalog.music.shuffleLabel} disabled={empty} onClick={() => p.play(a, Math.floor(Math.random() * a.tracks.length))}>
+            <IconButton size="lg" label={t.catalog.music.shuffleLabel} disabled={empty} onClick={() => p.play(a, Math.floor(Math.random() * a.tracks.length), { shuffle: true })}>
               <Shuffle size={18} aria-hidden="true" />
             </IconButton>
             {!empty && (

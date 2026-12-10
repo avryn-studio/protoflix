@@ -22,10 +22,11 @@ func (a *downloadsAPI) register(mux *http.ServeMux) {
 	a.registerUploads(mux)
 	mux.HandleFunc("POST /api/v1/downloads/pause-all", a.authed(a.handleAll(true)))
 	mux.HandleFunc("POST /api/v1/downloads/resume-all", a.authed(a.handleAll(false)))
+	mux.HandleFunc("GET /api/v1/downloads/hosters", a.authed(a.handleHosters))
 	mux.HandleFunc("GET /api/v1/admin/downloads/debrid", a.authed(a.handleDebrid))
 	mux.HandleFunc("PUT /api/v1/admin/downloads/debrid", a.authed(a.handleRoutes))
 	mux.HandleFunc("DELETE /api/v1/admin/downloads/debrid", a.authed(a.handleUnlink))
-	mux.HandleFunc("POST /api/v1/admin/downloads/debrid/connect", a.authed(a.handleConnect))
+	mux.HandleFunc("POST /api/v1/admin/downloads/debrid/connect", a.withPassword(a.authed(a.handleConnect)))
 }
 
 func (a *downloadsAPI) handleList(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -172,6 +173,11 @@ func (a *downloadsAPI) handleAll(pause bool) func(http.ResponseWriter, *http.Req
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// handleHosters: the debrid provider's file hosts and their state, for the page.
+func (a *downloadsAPI) handleHosters(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+	writeJSON(w, http.StatusOK, a.svc.Hosters(r.Context()))
 }
 
 func (a *downloadsAPI) handleDebrid(w http.ResponseWriter, r *http.Request, p identity.Principal) {

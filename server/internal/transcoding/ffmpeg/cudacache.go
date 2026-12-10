@@ -60,6 +60,11 @@ func (e Engine) warmCUDACache() {
 	}
 	// The tone filter's module too, where this FFmpeg has it.
 	_ = run("format=p010le,hwupload,scale_cuda=32:32:format=p010le,tonemap_protoflix_cuda=dynamic=1")
+	// And picture subtitles drawn on the card (cardburn.go), in the shape they
+	// run: the driver keeps scale_cuda once per pixel format and scaler, and
+	// the overlay apart. Without it, the first picture of a playback with PGS
+	// came after 7 s instead of 0.5 s (RTX 3050, 2026-12-10).
+	_ = run("format=yuv420p,hwupload,scale_cuda=32:32:format=yuv420p:interp_algo=lanczos,split[a][b];[a][b]overlay_cuda")
 	if old := cudaCache.Swap(&dir); old != nil {
 		_ = os.RemoveAll(*old)
 	}

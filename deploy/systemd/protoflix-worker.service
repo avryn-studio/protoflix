@@ -1,0 +1,78 @@
+# ProtoFlix remote worker (ADR 0020): this machine does jobs for a ProtoFlix
+# server elsewhere, the coordinator. Installed with the package, not enabled:
+#   1. enrol the worker in the coordinator's administration
+#      (Gestion › Serveur › Workers distants), put the token in
+#      /etc/protoflix/secrets/worker-token (root:protoflix, 0640);
+#   2. fill /etc/protoflix/worker.env;
+#   3. sudo systemctl disable --now protoflix   (unless this machine is a server too)
+#      sudo systemctl enable --now protoflix-worker
+#
+# It never opens a database: it reads the media through its own mounts and
+# sends back what it made. It updates itself to the coordinator's version,
+# between two jobs, through protoflix-update.path (ADR 0027).
+#
+# Media libraries are read-only for the service; the protoflix user must be
+# able to read them.
+
+[Unit]
+Description=ProtoFlix remote worker
+Documentation=https://protoflix.invalid/docs/operations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=protoflix
+Group=protoflix
+# The package's settings (FFmpeg, data folder), then the worker's own.
+EnvironmentFile=/etc/protoflix/protoflix.env
+EnvironmentFile=/etc/protoflix/worker.env
+Environment=PROTOFLIX_SELF_UPDATE=1
+ExecStart=/usr/local/bin/protoflix worker
+# A revoked token stops the worker (exit 1): it is started again and stops
+# again, slowly, until its administrator gives it a new token.
+Restart=on-failure
+RestartSec=30s
+# A conversion the kernel kills for want of memory is that conversion only.
+OOMPolicy=continue
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+
+# Its work folder and the updates folder the root service reads.
+StateDirectory=protoflix
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/protoflix
+
+# Hardening, as the server's unit, without what only the server needs (modules).
+TasksMax=4096
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-nvidia-frontend rw
+DeviceAllow=char-nvidia-uvm rw
+DeviceAllow=char-drm rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateIPC=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

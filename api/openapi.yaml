@@ -68,6 +68,7 @@ paths:
         porte `proof` : la signature Ed25519 de `protoflix-server-proof-v1` et d'un saut de ligne, suivis du nonce. Une
         application épingle `key` à la première connexion. Avant de renvoyer un mot de passe ou un
         jeton à la même adresse, elle vérifie `proof` sur un nonce neuf (audit V1, 6.6).
+        Après une rotation de la clé (`protoflix key rotate`), `key_history` mène de l'ancienne clé à la nouvelle (ADR 0066).
       security: []
       parameters:
         - name: nonce
@@ -154,7 +155,7 @@ paths:
                       description: Code du fichier `setup-code` du dossier de données (et des journaux du serveur) tant qu'aucun compte n'existe. Tirets, espaces et casse sont ignorés.
                     server_name:
                       $ref: '#/components/schemas/ServerName'
-                      description: 'Facultatif : le nom du serveur, mêmes règles que `PUT /admin/server/name`. Absent ou vide : aucun nom donné, `/server/info` dit « ProtoFlix ». Un nom refusé refuse l''installation (422, `errors.server_name`) et ne crée aucun compte.'
+                      description: 'Facultatif : le nom du serveur, mêmes règles que `PUT /admin/server/name`. Absent ou vide : aucun nom donné, `/server/info` dit « ProtoFlix (machine) », comme la découverte. Un nom refusé refuse l''installation (422, `errors.server_name`) et ne crée aucun compte.'
                   required: [setup_token]
       responses:
         '201': { $ref: '#/components/responses/SessionCreated' }
@@ -396,6 +397,36 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/AlbumSummary' } }
                 required: [items]
+  /api/v1/music/mixes:
+    get:
+      tags: [music]
+      summary: Les mixes du jour de ce compte (lot 6 du lecteur, ADR 0057)
+      description: "Trois au plus : la radio d'un artiste écouté dernièrement, un artiste par mix, jamais deux fois, pris parmi les six derniers et tournant chaque jour. Les compilations n'en lancent aucun. Un mix se joue par POST /music/queue, contexte `radio` et l'`id` de son artiste. Les mêmes pour tous les appareils du compte, le même jour."
+      parameters:
+        - { name: tz_offset, in: query, schema: { type: integer, minimum: -840, maximum: 840, default: 0 }, description: "Minutes à l'est d'UTC : les mixes changent à minuit chez l'auditeur" }
+      responses:
+        '200':
+          description: Les mixes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mixes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        n: { type: integer, description: "Son numéro, de 1 à 3" }
+                        artist:
+                          type: object
+                          properties:
+                            id: { $ref: '#/components/schemas/Id' }
+                            name: { type: string }
+                          required: [id, name]
+                        album: { $ref: '#/components/schemas/AlbumSummary' }
+                      required: [n, artist, album]
+                required: [mixes]
   /api/v1/music/search:
     get:
       tags: [music]
@@ -425,6 +456,33 @@ paths:
                           required: [album_title, cover_url]
                 required: [artists, albums, tracks]
         '400': { $ref: '#/components/responses/Problem' }
+  /api/v1/music/tracks/{trackId}/lyrics:
+    parameters:
+      - { name: trackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [music]
+      summary: Les paroles d'un titre (lot 6 du lecteur, ADR 0057)
+      description: "Lues dans un fichier posé à côté du titre, du même nom : `.lrc` (synchronisées ligne à ligne ; `[offset:]` appliqué, les horodatages de mots ignorés), sinon `.txt` (texte brut). Rien n'est cherché ailleurs. `404` quand le titre n'en a pas, ou n'est pas visible pour ce compte."
+      responses:
+        '200':
+          description: Les paroles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  synced: { type: boolean, description: "Chaque ligne a son moment (`at_ms`)" }
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        at_ms: { type: integer, description: "Absent des paroles non synchronisées" }
+                        text: { type: string, description: "Vide pour une ligne blanche entre deux couplets" }
+                      required: [text]
+                  source: { enum: [lrc, txt] }
+                required: [synced, lines, source]
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/music/youtube:
     get:
       tags: [music]
@@ -511,6 +569,66 @@ paths:
         '206': { description: Une partie du fichier }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/music/youtube/follows:
+    get:
+      tags: [music]
+      summary: Les playlists YouTube Music que suit ce compte
+      description: "Une playlist suivie reste dans la bibliothèque : le serveur la relit toutes les 6 h et télécharge ses titres nouveaux, 50 par jour au plus pour un compte, le reste les jours suivants. Un titre déjà demandé ne l'est plus jamais, même retiré de la bibliothèque. Mêmes droits que les autres routes YouTube Music."
+      responses:
+        '200':
+          description: Les playlists suivies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  follows: { type: array, items: { $ref: '#/components/schemas/YouTubeFollow' } }
+                required: [follows]
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/music/youtube/follows/{pageId}:
+    parameters:
+      - { name: pageId, in: path, required: true, schema: { type: string, maxLength: 64 }, description: "Une playlist (`VL…`), pas un Mix" }
+    put:
+      tags: [music]
+      summary: Suivre une playlist
+      description: "Ses titres arrivent dans la bibliothèque (première synchro aussitôt, derrière la réponse), puis ses nouveaux. 20 playlists au plus par compte (`409`). Suivre une playlist déjà suivie la rend telle quelle."
+      responses:
+        '200':
+          description: La playlist suivie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/YouTubeFollow' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [music]
+      summary: Ne plus suivre une playlist ; ce qui est venu reste
+      responses:
+        '204': { description: Plus suivie }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/music/youtube/lyrics/{videoId}:
+    parameters:
+      - { name: videoId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' } }
+    get:
+      tags: [music]
+      summary: Les paroles que YouTube Music montre pour un titre (module 1.0.11)
+      description: "Texte brut, ligne par ligne, une ligne vide entre deux couplets ; `source` nomme qui les fournit. `404` quand YouTube n'en a pas, `501` avec un module plus ancien. Mêmes droits que les autres routes YouTube Music."
+      responses:
+        '200':
+          description: Les paroles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lines: { type: array, items: { type: string } }
+                  source: { type: string, description: "Le fournisseur, comme « LyricFind » ou « Musixmatch »" }
+                required: [lines]
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '501': { $ref: '#/components/responses/Problem' }
   /api/v1/music/youtube/link:
     get:
       tags: [music]
@@ -1338,6 +1456,129 @@ paths:
               schema: { $ref: '#/components/schemas/WelcomeCheck' }
         '403': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/together/rooms:
+    post:
+      tags: [playback]
+      summary: Ouvre un salon de lecture synchronisée (ADR 0064) — implémenté
+      description: |
+        Sur ce que l'appareil lit, à sa position. Le serveur vérifie que le compte voit l'élément et son titre. Un appareil est dans un seul salon : en ouvrir un autre le fait quitter le premier. 403 `module_disabled` quand le module est éteint, 503 quand 64 salons sont ouverts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TogetherMedia' }
+      responses:
+        '201':
+          description: Le salon, avec son code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TogetherReply' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/together/join:
+    post:
+      tags: [playback]
+      summary: Rejoint un salon par son code (ADR 0064) — implémenté
+      description: |
+        Le code de 6 caractères, sans tenir compte des majuscules ni des espaces autour. Un code inconnu, ou un salon sur un titre que ce compte ne voit pas : 404. 10 essais par minute et par compte, puis 429. 409 `room_full` à 16 membres.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 16 }
+      responses:
+        '200':
+          description: Le salon
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TogetherReply' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /api/v1/together/rooms/{roomId}:
+    parameters: [ { $ref: '#/components/parameters/TogetherRoomId' } ]
+    get:
+      tags: [playback]
+      summary: L'état d'un salon, pour un appareil membre (ADR 0064) — implémenté
+      responses:
+        '200':
+          description: Le salon
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TogetherReply' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/together/rooms/{roomId}/actions:
+    parameters: [ { $ref: '#/components/parameters/TogetherRoomId' } ]
+    post:
+      tags: [playback]
+      summary: Une commande d'un membre, pour tous (ADR 0064) — implémenté
+      description: |
+        `play` et `pause` (à `position_ms` s'il est donné, sinon à la position du salon), `seek` (`position_ms` exigé), `item` (un autre élément : l'épisode suivant ; vérifié comme à l'ouverture, depuis le début sauf `position_ms`). Tous les membres commandent. 10 commandes par seconde et par appareil, puis 429.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/TogetherMedia' }
+                - type: object
+                  required: [type]
+                  properties:
+                    type: { enum: [play, pause, seek, item] }
+      responses:
+        '200':
+          description: Le salon après la commande
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TogetherReply' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /api/v1/together/rooms/{roomId}/heartbeat:
+    parameters: [ { $ref: '#/components/parameters/TogetherRoomId' } ]
+    post:
+      tags: [playback]
+      summary: Le battement d'un membre (ADR 0064) — implémenté
+      description: |
+        Toutes les 3 s, et dès que l'appareil commence ou cesse d'attendre des données (depuis plus d'une seconde). Un membre muet depuis 20 s quitte le salon. Quand un membre attend pendant la lecture, le salon se met en pause et le nomme dans `waiting_for` ; quand plus personne n'attend, la lecture reprend 800 ms plus tard pour tous.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [position_ms]
+              properties:
+                position_ms: { type: integer, minimum: 0 }
+                buffering: { type: boolean }
+      responses:
+        '200':
+          description: Le salon
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TogetherReply' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/together/rooms/{roomId}/members/me:
+    parameters: [ { $ref: '#/components/parameters/TogetherRoomId' } ]
+    delete:
+      tags: [playback]
+      summary: Quitte le salon (ADR 0064) — implémenté
+      description: Le dernier membre qui part ferme le salon.
+      responses:
+        '204': { description: Parti }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/devices/current/accounts:
     get:
       tags: [auth]
@@ -1676,6 +1917,51 @@ paths:
       tags: [me]
       summary: Retire de ma liste (idempotent) — implémenté
       responses: { '204': { description: Retiré } }
+  /api/v1/me/wishes:
+    get:
+      tags: [me]
+      summary: Mes envies — implémenté
+      description: |
+        V2 (catalogue) : les films que le compte n'a pas encore et garde de côté, choisis parmi les
+        œuvres absentes d'une saga ; le plus récent d'abord, 500 au plus. Privées au compte comme sa
+        liste. `item_id` : une œuvre de même identifiant arrivée depuis et visible du compte.
+      responses:
+        '200':
+          description: Les envies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Wish' } }
+    put:
+      tags: [me]
+      summary: Garde une œuvre absente d'une saga dans mes envies (idempotent) — implémenté
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [collection_id, part_id]
+              properties:
+                collection_id: { $ref: '#/components/schemas/Id' }
+                part_id: { type: string, maxLength: 32, description: '`parts[].id` de GET /collections/{id}' }
+      responses:
+        '204': { description: Gardée }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/wishes/{wishId}:
+    parameters:
+      - { name: wishId, in: path, required: true, schema: { type: string }, description: '`id` d''une envie (« tmdb-693134 »)' }
+    delete:
+      tags: [me]
+      summary: Retire une envie (idempotent) — implémenté
+      responses:
+        '204': { description: Retirée }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/me/history:
     get:
       tags: [me]
@@ -1697,7 +1983,7 @@ paths:
     delete:
       tags: [me]
       summary: Efface mon historique — implémenté
-      description: "Efface l'historique, et avec lui la position et la marque « vu » des œuvres qu'il contenait : elles quittent « Reprendre ». Une œuvre commencée et jamais finie n'est pas dans l'historique et garde sa place."
+      description: "Efface l'historique, et avec lui la position et la marque « vu » des œuvres qu'il contenait : elles quittent « Reprendre ». Une œuvre commencée et jamais finie n'est pas dans l'historique et garde sa place. L'historique d'écoute de la musique (ce que la radio et les mixes pèsent) part aussi ; les « J'aime » et les « Pas ce titre » restent."
       responses: { '204': { description: Effacé } }
   /api/v1/me/history/{entryId}:
     parameters:
@@ -1736,6 +2022,52 @@ paths:
         '204': { description: Enregistrées }
         '401': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/me/export:
+    get:
+      tags: [me]
+      summary: Où en est l'archive des données du compte — implémenté
+      responses:
+        '200':
+          description: État
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountExportState' }
+    post:
+      tags: [me]
+      summary: Prépare une archive des données du compte (droit d'accès, audit V1 7.6) — implémenté
+      description: >-
+        Demande le mot de passe. L'archive (ZIP) contient ce que la base garde sur le compte (data.json),
+        sans ce qui prouve son identité, et les fichiers de son espace privé. Faite en tâche de fond,
+        gardée 7 jours ; une nouvelle demande remplace la précédente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties: { password: { type: string } }
+      responses:
+        '202':
+          description: En préparation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountExportState' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/export/archive:
+    get:
+      tags: [me]
+      summary: Télécharge l'archive prête — implémenté
+      responses:
+        '200':
+          description: L'archive
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Problem' }
 
   # ---------- Comptes (admin) ----------
   /api/v1/accounts:
@@ -1785,8 +2117,9 @@ paths:
       tags: [accounts]
       summary: Code d'un nouveau mot de passe pour un membre qui a oublié le sien (admin, ADR 0056)
       description: >-
-        Sert une fois, 24 h. Un nouveau code remplace le précédent du compte. Gardé en mémoire : un
-        redémarrage l'annule. 403 si le compte est désactivé. L'administrateur le transmet comme il veut ;
+        Sert une fois, 24 h. Un nouveau code remplace le précédent du compte. Gardé en base : un
+        redémarrage ne l'annule pas. 403 si le compte est désactivé, ou si c'est celui du propriétaire et
+        que l'appelant ne l'est pas (un administrateur en donne à un autre). L'administrateur le transmet comme il veut ;
         `path` est la page du web qui l'ouvre, le code après `#` pour qu'aucun journal ne le garde.
       responses:
         '201':
@@ -2044,6 +2377,7 @@ paths:
         - $ref: '#/components/parameters/Quality'
         - { name: person_id, in: query, description: Œuvres où cette personne est créditée, schema: { $ref: '#/components/schemas/Id' } }
         - { name: collection_id, in: query, description: Œuvres de cette saga, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: q, in: query, description: "Texte cherché comme dans /search (mots du titre, du titre original, des genres ou des crédits, le dernier en préfixe ; fragment de titre dès 3 caractères), 200 caractères au plus", schema: { type: string, maxLength: 200 } }
         - { name: sort, in: query, schema: { enum: [added_desc, title_asc, year_desc], default: added_desc } }
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -2068,6 +2402,7 @@ paths:
         - $ref: '#/components/parameters/Quality'
         - { name: person_id, in: query, description: Œuvres où cette personne est créditée, schema: { $ref: '#/components/schemas/Id' } }
         - { name: collection_id, in: query, description: Œuvres de cette saga, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: q, in: query, description: "Texte cherché comme dans /search (mots du titre, du titre original, des genres ou des crédits, le dernier en préfixe ; fragment de titre dès 3 caractères), 200 caractères au plus", schema: { type: string, maxLength: 200 } }
       responses:
         '200':
           description: Choix et nombre d'œuvres
@@ -2270,6 +2605,66 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/workers:
+    get:
+      tags: [admin]
+      summary: Les workers distants (ADR 0020) — implémenté
+      description: |
+        `internal_api` dit si l'API interne écoute (`PROTOFLIX_INTERNAL_ADDR`) : sans elle, un worker enrôlé
+        n'a encore nulle part où se connecter.
+      responses:
+        '200':
+          description: Workers enrôlés, du plus ancien au plus récent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workers, internal_api]
+                properties:
+                  workers: { type: array, items: { $ref: '#/components/schemas/Worker' } }
+                  internal_api: { type: boolean }
+    post:
+      tags: [admin]
+      summary: Enrôle un worker distant ; son jeton n'est montré qu'ici — implémenté
+      description: |
+        Le jeton (`pfw1_…`) porte l'empreinte de la clé d'installation, que le worker exige du certificat de
+        l'API interne, et un secret dont le serveur ne garde que le SHA-256. Il se met dans le fichier
+        `PROTOFLIX_WORKER_TOKEN_FILE` du worker. Inscrit au journal d'audit (`worker.enrolled`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '201':
+          description: Worker enrôlé, avec son jeton
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [worker, token, internal_api]
+                properties:
+                  worker: { $ref: '#/components/schemas/Worker' }
+                  token: { type: string }
+                  internal_api: { type: boolean }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/workers/{id}:
+    delete:
+      tags: [admin]
+      summary: Révoque un worker distant — implémenté
+      description: |
+        Son jeton est refusé dès la requête suivante ; les tâches qu'il tenait reviennent dans la file à la
+        fin de leur bail. Inscrit au journal d'audit (`worker.revoked`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Révoqué }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/updates/check:
     post:
       tags: [admin]
@@ -2503,6 +2898,29 @@ paths:
                               year: { type: [integer, 'null'] }
                               score: { type: number, minimum: 0, maximum: 1 }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/items/{itemId}/card:
+    parameters: [ { $ref: '#/components/parameters/ItemId' } ]
+    put:
+      tags: [catalog]
+      summary: Fait de cette copie la carte d'un film en double (admin) — implémenté
+      description: |
+        V2 : un film que ce serveur a dans deux bibliothèques ne se montre qu'une fois. Sans choix, la
+        meilleure image l'emporte (définition, puis Dolby Vision avant HDR10, puis HDR10 avant SDR) ;
+        choisie à la main, cette copie passe devant, et le choix d'une autre copie du même film est
+        oublié. Une série garde la copie qui a le plus d'épisodes. `422` pour une œuvre en un seul exemplaire.
+      responses:
+        '204': { description: Choisie }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [catalog]
+      summary: Revient au choix automatique pour les copies de ce film (admin) — implémenté
+      responses:
+        '204': { description: Choix automatique }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/items/{itemId}:
     parameters: [ { $ref: '#/components/parameters/ItemId' } ]
     patch:
@@ -2735,14 +3153,20 @@ paths:
         - Les guillemets et opérateurs saisis sont du texte ordinaire.
         - Ordre stable : pertinence (titre d'abord), puis titre, puis identifiant.
         - `people`, sur la première page seulement : jusqu'à 8 personnes trouvées par leur nom (mêmes
-          règles de mots), créditées sur une œuvre visible ; celle qui a le plus d'œuvres d'abord.
+          règles de mots, puis un fragment d'au moins 3 caractères : « ohans » trouve Johansson),
+          créditées sur une œuvre visible ; les mots d'abord, puis celle qui a le plus d'œuvres.
+        - `sagas`, sur la première page seulement : jusqu'à 8 sagas visibles dont le nom contient
+          chaque mot (fragments, accents ignorés) ; celles dont le nom commence par le texte d'abord.
+        - `genres`, sur la première page seulement : jusqu'à 6 genres dont le nom contient chaque
+          mot (le dernier en préfixe), avec le nombre de films et de séries visibles de ce genre ;
+          `GET /items?genre=` les liste.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: Page d'œuvres, et les personnes trouvées
+          description: Page d'œuvres, et les personnes, sagas et genres trouvés
           content:
             application/json:
               schema:
@@ -2751,6 +3175,16 @@ paths:
                   - properties:
                       items: { type: array, items: { $ref: '#/components/schemas/ItemSummary' } }
                       people: { type: array, items: { $ref: '#/components/schemas/Person' } }
+                      sagas: { type: array, items: { $ref: '#/components/schemas/Collection' } }
+                      genres:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, movies, series]
+                          properties:
+                            name: { type: string }
+                            movies: { type: integer, minimum: 0 }
+                            series: { type: integer, minimum: 0 }
 
   # ---------- Lecture ----------
   /api/v1/playback/plan-preview:
@@ -3155,6 +3589,11 @@ paths:
         démarrage, à chaque changement d'état, et toutes les 10 s environ pendant la lecture pour la position.
         `sessions.ended` (admins) porte `{id, state}`, avec `state` à `stopped`, `completed` ou `expired`.
 
+        `jobs.removed` dit qu'un échec a été écarté : `{id}` pour un seul (`DELETE /jobs/{jobId}`, à qui voyait
+        ce job), `{state: failed, type}` pour tous ceux d'un type, ou de tous les types quand `type` est vide
+        (`DELETE /jobs?state=failed`, à tout compte : il ne dit rien de personne). Une page ouverte les retire
+        sans relire la file.
+
         `catalog.changed` porte `{library_id}` et va à tout compte qui voit cette bibliothèque : ce qu'elle liste a
         changé (scan, analyse, identification, fiche corrigée, source hors ligne ou revenue, bibliothèque
         supprimée). Il ne dit rien des œuvres : le client relit sous ses droits. Une rafale donne un événement tout
@@ -3168,6 +3607,9 @@ paths:
         `remote.*` (ADR 0044) : `remote.command` (`RemoteCommand` avec `id`, `at`, `from`) et `remote.request`
         (`{id, from, expires_at}`) ne vont qu'à l'appareil visé ; `remote.state` (`RemoteTarget`, plus `gone`)
         et `remote.answer` (`{request_id, device_id, accepted}`) aux comptes concernés.
+
+        `together.state` (ADR 0064) : `TogetherReply`, à chaque appareil membre d'un salon, chacun avec son
+        propre `you`, à chaque changement du salon.
       parameters:
         - { name: topics, in: query, schema: { type: string, examples: ['jobs,libraries'] } }
         - { name: last_event_id, in: query, schema: { type: string } }
@@ -4406,6 +4848,74 @@ paths:
               schema: { $ref: '#/components/schemas/PlaybackHistorySettings' }
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/devices/refusals:
+    get:
+      tags: [admin]
+      summary: Ce que chaque appareil n'a jamais montré (admin, ADR 0065) — implémenté
+      description: |
+        Une image que l'appareil a acceptée, reçue, et dont il n'a sorti aucune image (no_picture du lecteur) : par qui elle
+        était faite (`chain`, vide pour l'image du fichier lue telle quelle ou remuxée), son codec, ses bits et son HDR, le
+        décodeur, la dernière fois et combien de fois. Elle n'est plus envoyée à cet appareil : une autre carte, un autre
+        codec, ou une conversion. L'appareil vu refuser en dernier vient en premier.
+      responses:
+        '200':
+          description: Les appareils et leurs refus
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/DeviceRefusals' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/devices/{deviceId}/refusals:
+    parameters: [ { name: deviceId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } } ]
+    delete:
+      tags: [admin]
+      summary: Oublie ce qu'un appareil a refusé (admin, ADR 0065) — implémenté
+      description: L'appareil reçoit de nouveau tout ce qu'il déclare ; un refus revu est appris de nouveau.
+      responses:
+        '204': { description: Oublié }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/jobs/settings:
+    get:
+      tags: [jobs]
+      summary: Combien de jours les échecs restent dans la file (admin) — implémenté
+      responses:
+        '200':
+          description: Réglage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobSettings' }
+        '403': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [jobs]
+      summary: Change combien de jours les échecs restent (admin) — implémenté
+      description: "De 1 à 365 jours (30 par défaut). Les échecs plus anciens partent aussitôt (`removed`), puis à la purge de chaque jour. Les réussites et annulations gardent leur semaine. Hors bornes : 422 `validation_failed`, `error_codes.keep_failed_days` = `keep_failed_days_out_of_range`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keep_failed_days]
+              properties:
+                keep_failed_days: { type: integer, minimum: 1, maximum: 365 }
+      responses:
+        '200':
+          description: Enregistré
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/JobSettings'
+                  - properties:
+                      removed: { type: integer, description: Échecs retirés aussitôt }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/transcoding/placement:
     get:
       tags: [admin]
@@ -5286,6 +5796,22 @@ paths:
       parameters:
         - { name: account_id, in: query, schema: { $ref: '#/components/schemas/Id' }, description: Admin uniquement ; défaut = compte courant }
       responses: { '204': { description: Repris } }
+  /api/v1/downloads/hosters:
+    get:
+      tags: [downloads]
+      summary: Hébergeurs du débrideur et leur état
+      description: |
+        La liste publique des hébergeurs de fichiers que le débrideur prend en charge (Mega-Debrid :
+        `getHostersList`, sans compte), relue au plus une fois par heure ; les indisponibles en premier.
+        Un lien passe par le débrideur seulement si son hébergeur y figure et est disponible ; sinon,
+        téléchargement normal. Vide sans le module de débridage, ou tant que le débrideur n'a jamais répondu
+        (`checked_at` nul).
+      responses:
+        '200':
+          description: Hébergeurs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DebridHosters' }
   /api/v1/admin/downloads/debrid:
     get:
       tags: [downloads]
@@ -5956,6 +6482,7 @@ components:
     SurfaceName: { name: surface, in: path, required: true, schema: { type: string, pattern: '^[a-z][a-z0-9_]{0,31}$' } }
     PlaybackToken: { name: playbackToken, in: path, required: true, schema: { type: string }, description: 'Jeton de lecture court, lié à une session de lecture ; masqué dans les journaux (ADR 0009)' }
     AccountId: { name: accountId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    TogetherRoomId: { name: roomId, in: path, required: true, schema: { type: string, maxLength: 64 } }
     LibraryId: { name: libraryId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     ItemId: { name: itemId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     SessionId: { name: sessionId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
@@ -6190,6 +6717,14 @@ components:
         detail: { type: string }
         code: { $ref: '#/components/schemas/ErrorCode' }
         correlation_id: { type: string }
+        errors:
+          type: object
+          additionalProperties: { type: string }
+          description: "Avec validation_failed : le refus de chaque champ, en anglais"
+        error_codes:
+          type: object
+          additionalProperties: { type: string }
+          description: "Le code stable du refus d'un champ, quand il en a un : ce qu'un client traduit (server_name : server_name_empty, server_name_invalid_utf8, server_name_too_long, server_name_control_characters)"
       required: [title, status, code, correlation_id]
     ErrorCode:
       description: Codes stables ; la liste ne fait que s'allonger.
@@ -6218,6 +6753,7 @@ components:
         - quick_code_locked
         - quick_code_not_allowed
         - remote_access_denied
+        - https_required
         - age_restricted
         - last_admin
         - media_unavailable
@@ -6353,7 +6889,7 @@ components:
     ServerInfo:
       type: object
       properties:
-        name: { type: string, description: 'Le nom donné par l''administrateur, « ProtoFlix » sinon' }
+        name: { type: string, description: 'Le nom donné par l''administrateur, sinon « ProtoFlix (machine) » (ou « ProtoFlix » sans nom de machine utile), le même que la découverte' }
         version: { type: string }
         api_version: { const: v1 }
         roles: { type: array, items: { enum: [api, worker, scanner] } }
@@ -6362,6 +6898,21 @@ components:
         key: { type: string, description: 'Clé publique d''installation, `ed25519:` puis base64 (audit V1, 6.6)' }
         fingerprint: { type: string, description: '16 premiers octets du SHA-256 de la clé, en hexadécimal ; aussi annoncés en mDNS (`fp=`)' }
         proof: { type: string, description: 'Signature du nonce demandé, en base64url ; absente sans nonce' }
+        key_history:
+          type: array
+          maxItems: 8
+          description: >-
+            Les actes de succession de la clé, du plus ancien au plus récent ; absent si la clé n'a jamais changé
+            (ADR 0066). Une application qui a épinglé une clé plus ancienne suit la chaîne : chaque acte part de la
+            clé courante et est signé par elle. Si la chaîne mène à `key`, elle épingle `key` à la place.
+          items:
+            type: object
+            required: [from, to, at, sig]
+            properties:
+              from: { type: string, description: '"ed25519:" et la clé qui cède sa place, en base64' }
+              to: { type: string, description: '"ed25519:" et la clé suivante, en base64' }
+              at: { type: integer, description: 'Date de la rotation, en secondes Unix (pour information)' }
+              sig: { type: string, description: "Ed25519 de `from`, en base64, sur `protoflix-key-succession-v1`, un saut de ligne, from (32 octets), to (32 octets) et at (8 octets, gros-boutiste)" }
       required: [version, api_version]
     Role: { enum: [admin, adult, child] }
     FolderReason:
@@ -6379,6 +6930,19 @@ components:
         browsable: { type: boolean, description: Peut être ouvert dans le sélecteur }
         media_hint: { type: integer, description: Médias au premier niveau }
         hint_capped: { type: boolean, description: Au moins ce nombre }
+        disk:
+          type: object
+          description: |
+            V2 : un point de départ qui est un disque ou un partage monté, avec son nom et sa taille.
+            Sur Linux, la racine puis les disques montés (lus dans /proc/self/mountinfo) ; /mnt et /media
+            ne sont plus proposés quand un disque y est monté. Sur Windows, les lecteurs.
+          properties:
+            label: { type: string, description: 'Nom du volume ; vide sans nom' }
+            total_bytes: { type: integer }
+            free_bytes: { type: integer, description: Ce que le compte du serveur peut encore écrire }
+            network: { type: boolean, description: Partage d'une autre machine (NFS, SMB…) }
+            system: { type: boolean, description: Le disque du système }
+          required: [label, total_bytes, free_bytes]
       required: [name, path, refused, browsable]
     AgeLimit: { enum: [all, '10', '12', '16', none] }
     AgeRating:
@@ -6394,6 +6958,12 @@ components:
         offset_bytes: { type: integer }
         updated_at: { type: string, format: date-time }
       required: [id, filename, size_bytes, offset_bytes, updated_at]
+    ReplayGain:
+      type: object
+      description: "Le gain que donnent les étiquettes ReplayGain du fichier, en dB (lot 4 du lecteur) : ce qui amène le titre, ou tout son album, au même volume que les autres. Sans étiquettes, le serveur mesure le volume du fichier en tâche de fond (EBU R128, cible −18 LUFS comme ReplayGain 2.0) et sert le gain qui en vient ; `album_db` n'arrive qu'une fois tout l'album mesuré. Absent tant que rien n'est connu : le lecteur joue le titre tel quel. Dans son album, le lecteur prend `album_db` (une intro douce reste douce) ; ailleurs `track_db`."
+      properties:
+        track_db: { type: number }
+        album_db: { type: number }
     AudioFormat:
       type: object
       description: Ce qu'est réellement le fichier, tel qu'analysé.
@@ -6466,6 +7036,18 @@ components:
         album: { type: string, maxLength: 300 }
         duration_ms: { type: integer }
         image: { type: string, description: "https seulement" }
+    YouTubeFollow:
+      type: object
+      properties:
+        page_id: { type: string }
+        title: { type: string }
+        image: { type: string }
+        since: { type: string, format: date-time }
+        synced_at: { type: string, format: date-time, description: "Absent avant la première synchro" }
+        added: { type: integer, description: "Titres demandés depuis qu'elle est suivie" }
+        waiting: { type: integer, description: "Titres de la liste pas encore demandés : la limite du jour est atteinte" }
+        error: { type: string, description: "Pourquoi la dernière synchro n'a pas abouti" }
+      required: [page_id, title, since, added, waiting]
     MusicQueueContext:
       type: object
       properties:
@@ -6473,6 +7055,7 @@ components:
         id: { type: string }
         title: { type: string }
         radio: { type: boolean, description: "La radio peut suivre (pas une playlist de l'utilisateur)" }
+        mix: { type: boolean, description: "Un Mix de YouTube Music (VLRD…) : il se poursuit dans son propre ordre, la radio ne suivant que s'il ne donne plus rien" }
       required: [kind, id, radio]
     MusicQueueItem:
       type: object
@@ -6490,6 +7073,7 @@ components:
         duration_ms: { type: integer }
         cover_url: { type: string }
         format: { $ref: '#/components/schemas/AudioFormat' }
+        replaygain: { $ref: '#/components/schemas/ReplayGain' }
         reason:
           type: object
           description: "Pourquoi la radio l'a choisi, prêt à afficher"
@@ -6572,6 +7156,7 @@ components:
         number: { type: integer, description: "0 si le fichier n'en donne pas." }
         duration_ms: { type: integer }
         format: { $ref: '#/components/schemas/AudioFormat' }
+        replaygain: { $ref: '#/components/schemas/ReplayGain' }
         available: { type: boolean }
       required: [id, album_id, title, artist, disc, number, duration_ms, available]
     Photo:
@@ -6716,7 +7301,7 @@ components:
           type: string
           description: |
             `guardian.alert` (`kind`, `severity` : warning ou critical), `job.failed` (`label`),
-            `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`).
+            `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`).
             Des sortes peuvent s'ajouter.
           examples: [guardian.alert]
         params: { type: object, additionalProperties: { type: string } }
@@ -6801,6 +7386,15 @@ components:
         last_device_name: { type: [string, 'null'], description: Nom de l'appareil de la dernière activité (diagnostic et sécurité ; jamais le contenu regardé) }
         second_factor: { type: boolean, description: La double authentification est active pour ce compte (ADR 0060) }
         owner: { type: boolean, description: "Le compte maître, celui qui a créé le serveur (ou, s'il n'est plus administrateur actif, le plus ancien qui l'est). Lui seul agit sur le compte d'un autre administrateur : mot de passe, rôle, état, droits, suppression. Un seul compte l'a." }
+    AccountExportState:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [none, preparing, ready, failed] }
+        size: { type: integer, format: int64 }
+        ready_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        reason: { type: string, enum: [no_room, error], description: Pourquoi elle a échoué }
     PlaybackPreferences:
       type: object
       properties:
@@ -6809,6 +7403,7 @@ components:
         subtitle_mode: { enum: ['off', forced_only, always, hearing_impaired], default: forced_only }
         max_quality_local: { enum: [original, 2160p, 1080p, 720p], default: original }
         voice_boost: { type: boolean, default: false, description: 'Dialogues 3 dB plus forts quand le serveur ramène un son 5.1 ou 7.1 en stéréo. Absent d''un PUT : gardé tel quel (les clients qui ne le connaissent pas ne l''effacent pas)' }
+        burn_styled_subtitles: { type: boolean, default: true, description: 'Les sous-titres stylés (ASS/SSA) qui viennent avec leurs polices sont dessinés dans l''image par le serveur : places, polices et effets gardés, au prix d''une conversion de la vidéo. Faux : envoyés en texte simple (WebVTT), l''image laissée telle quelle. Absent d''un PUT : gardé tel quel' }
     SourceState: { enum: [online, unavailable, permission_denied, io_error] }
     Library:
       type: object
@@ -6862,6 +7457,26 @@ components:
         height: { type: integer }
         dominant_color: { type: string, description: "#rrggbb. Connue une fois l'image téléchargée par le serveur ; absente avant, ou si le fichier est illisible" }
         focus_x: { type: number, minimum: 0, maximum: 1, description: "Où se rassemblent les contrastes, pour cadrer sur écran étroit : une estimation. Absent comme dominant_color" }
+    DeviceRefusals:
+      type: object
+      required: [device_id, device_name, client, refusals]
+      properties:
+        device_id: { $ref: '#/components/schemas/Id' }
+        device_name: { type: string }
+        client: { type: string }
+        refusals:
+          type: array
+          items:
+            type: object
+            required: [chain, codec, seen_at, times]
+            properties:
+              chain: { type: string, description: "La chaîne qui faisait l'image (nvidia, vaapi:/dev/dri/renderD128, processor) ; vide : l'image du fichier." }
+              codec: { type: string }
+              bit_depth: { type: integer }
+              hdr: { type: string, description: "hdr10, hlg, dolby_vision ; absent : SDR." }
+              decoder: { type: string }
+              seen_at: { type: string, format: date-time }
+              times: { type: integer, minimum: 1 }
     TranscodePlacement:
       type: object
       description: Les choix de l'administrateur pour plusieurs cartes (ADR 0061 § 6).
@@ -6887,18 +7502,26 @@ components:
         hybrid: { type: boolean, description: Décodé sur le processeur, encodé par la carte, au-delà de sa place }
         release: { type: boolean, description: "Une conversion très en avance s'arrête et rend sa place ; faux : chacune la garde jusqu'au bout" }
         release_ahead_minutes: { type: integer, minimum: 2, maximum: 30 }
+        budget_percent:
+          type: integer
+          minimum: 50
+          maximum: 100
+          description: "La part de ce que chaque puce tient (mesuré par le banc) que ce mode s'autorise ; au-delà, un spectateur est refusé. Économie : 70. Absent ou 100 : tout. Le nombre de places donné par l'administrateur n'est pas réduit (ADR 0062)."
     TranscodeEstimate:
       type: object
-      required: [viewers_4k, viewers_1080, watts_idle, watts_busy, cpu_share, measured]
+      required: [viewers_4k, viewers_1080, viewers_4k_typical, viewers_1080_typical, watts_idle, watts_busy, cpu_share, measured]
       properties:
-        viewers_4k: { type: integer, description: "Lectures « 4K HDR10 HEVC → 1080p » servies ensemble sans attente" }
-        viewers_1080: { type: integer, description: "Lectures « 1080p H.264 → 1080p à plus bas débit »" }
+        viewers_4k: { type: integer, description: "Lectures « 4K HDR10 HEVC → 1080p » servies ensemble sans attente, d'un remux lourd (50 Mb/s)" }
+        viewers_1080: { type: integer, description: "Lectures « 1080p H.264 → 1080p à plus bas débit », à 20 Mb/s" }
+        viewers_4k_typical: { type: integer, description: "Les mêmes d'un film courant (4K à 15 Mb/s), d'après le coût que le banc a mesuré à chaque chaîne ; égal à viewers_4k sans lui" }
+        viewers_1080_typical: { type: integer, description: "Les mêmes d'un film 1080p courant (8 Mb/s) ; égal à viewers_1080 sans coût mesuré" }
         watts_idle: { type: number }
         watts_busy: { type: number }
         cpu_share: { type: number, minimum: 0, maximum: 1 }
         limits: { type: array, items: { enum: [decoder, nvenc_sessions, cpu, memory, vram, chains] } }
         measured: { type: boolean, description: Mesuré par le banc de cette machine ; faux, d'après la sorte de carte }
         over_measured: { type: array, items: { type: string }, description: "Les chaînes dont max_encodes dépasse ce que le banc les a mesurées tenir ; comptées au nombre mesuré" }
+        sharing_no_gain: { type: array, items: { type: string }, description: "Les chaînes où ce réglage rend les places alors que le banc a mesuré que cela n'y ajoute personne ; non comptées" }
     TranscodePolicyView:
       type: object
       required: [settings, estimate, modes, chains, default_order, hybrid_available, bench_at, bench_running, bench_due]
@@ -6954,6 +7577,11 @@ components:
               awake: { type: boolean }
               hybrid_decode: { type: boolean }
               max_places: { type: integer, description: "Le plus de conversions que le banc rapide l'a mesurée tenir ensemble, la borne de max_encodes ; 0 : pas mesurée." }
+              sharing:
+                type: string
+                enum: [helps, no_gain]
+                description: "Ce que le partage des places (rendu, prêt) apporte ici, d'après le banc : helps quand le nombre de la chaîne est borné par autre chose que son temps moteur (sessions, mémoire) et que chacune y garde de l'avance ; no_gain quand son temps moteur s'épuise d'abord (le N100). Absent : pas mesuré."
+              sharing_viewers: { type: integer, description: "Les spectateurs que le partage ajoute sur cette chaîne (helps)" }
     TranscodeSettings:
       type: object
       required: [hybrid_decode, hybrid_available, when_too_slow, release_ahead_minutes]
@@ -6990,6 +7618,12 @@ components:
       required: [retention_days]
       properties:
         retention_days: { type: [integer, 'null'], minimum: 1, maximum: 3650, description: "Jours de conservation des lectures terminées. null : sans limite, le réglage par défaut" }
+    JobSettings:
+      type: object
+      required: [keep_failed_days, default_keep_failed_days]
+      properties:
+        keep_failed_days: { type: integer, minimum: 1, maximum: 365, description: Jours pendant lesquels un échec reste dans la file }
+        default_keep_failed_days: { type: integer, description: 'La valeur par défaut, 30' }
     ItemSummary:
       type: object
       properties:
@@ -7066,12 +7700,25 @@ components:
             `item_id` : l'œuvre détenue et visible, nul pour une œuvre absente.
           items:
             type: object
-            required: [title, year, poster_url, item_id]
+            required: [id, title, year, poster_url, item_id]
             properties:
+              id: { type: string, description: "L'œuvre dans la saga (`part_id` de PUT /me/wishes)" }
               title: { type: string }
               year: { type: [integer, 'null'] }
               poster_url: { type: [string, 'null'], description: 'GET /collections/{id}/parts/{partId}/poster' }
               item_id: { type: [string, 'null'] }
+              wished: { type: boolean, description: "Œuvre absente que le compte garde dans ses envies ; absent sinon" }
+    Wish:
+      type: object
+      required: [id, title, year, poster_url, collection_id, item_id, added_at]
+      properties:
+        id: { type: string, description: "« <fournisseur>-<id> », pour DELETE /me/wishes/{wishId}" }
+        title: { type: string }
+        year: { type: [integer, 'null'] }
+        poster_url: { type: [string, 'null'] }
+        collection_id: { type: [string, 'null'], description: La saga d'où vient l'envie, nulle si elle n'existe plus }
+        item_id: { type: [string, 'null'], description: L'œuvre arrivée depuis, visible du compte }
+        added_at: { type: string, format: date-time }
     ItemDetail:
       allOf:
         - $ref: '#/components/schemas/ItemSummary'
@@ -7188,6 +7835,13 @@ components:
                 match_state: { enum: [unmatched, auto, pending_review, manual] }
                 manual_fields: { type: array, items: { type: string }, description: 'Champs corrigés à la main, nommés comme dans le PATCH de la fiche : title, age_rating…' }
                 external_ids: { type: object, additionalProperties: { type: string }, description: 'Par fournisseur : tmdb, imdb, tvdb' }
+                card:
+                  type: object
+                  description: 'V2 : une œuvre que ce serveur a en double ; absent sinon. `shown` : c''est elle que les listes montrent ; `chosen` : choisie à la main (PUT /admin/items/{itemId}/card).'
+                  properties:
+                    shown: { type: boolean }
+                    chosen: { type: boolean }
+                  required: [shown, chosen]
             next_episode_id:
               type: [string, 'null']
               description: 'Séries et saisons — prochain épisode à regarder pour le compte courant, même règle que `/me/continue` ; une série pas commencée part de la saison 1 ; null quand il n''y a plus rien à voir'
@@ -7329,7 +7983,7 @@ components:
     PlanReason:
       type: object
       properties:
-        code: { type: string, examples: [video_codec_unsupported, video_interlaced, audio_track_selection, hdr_tone_mapped, subtitle_converted, subtitle_style_lost, subtitle_burn_in_required, subtitle_burn_in_unavailable, subtitle_not_yet_supported, file_arriving, not_arrived_yet, server_too_slow], description: 'server_too_slow : le processeur seul ne convertira pas à temps (params.speed, fois le temps réel prévu) ; la lecture se lance quand même. file_arriving : fichier encore en téléchargement, lu par le serveur. not_arrived_yet : position ramenée à ce qui est arrivé, params.reachable_ms (ADR 0048)' }
+        code: { type: string, examples: [video_codec_unsupported, video_refused_by_device, video_interlaced, audio_track_selection, hdr_tone_mapped, subtitle_converted, subtitle_style_lost, subtitle_burn_in_required, subtitle_burn_in_unavailable, subtitle_not_yet_supported, file_arriving, not_arrived_yet, server_too_slow], description: 'server_too_slow : le processeur seul ne convertira pas à temps (params.speed, fois le temps réel prévu) ; la lecture se lance quand même. file_arriving : fichier encore en téléchargement, lu par le serveur. not_arrived_yet : position ramenée à ce qui est arrivé, params.reachable_ms (ADR 0048)' }
         track: { enum: [container, video, audio, subtitle] }
         params: { type: object, additionalProperties: true, description: Paramètres structurés du code (playback-decision.md §8) }
         message: { type: string, description: Texte localisé, simplifié, sans information sensible }
@@ -7348,7 +8002,7 @@ components:
             renditions: { type: integer, const: 1, description: Une seule rendition en V1 (ADR 0011) }
             subtitles:
               type: array
-              description: 'Pistes texte servies en WebVTT sur l''horloge du lecteur : celles du fichier (avec FFmpeg) et les fichiers posés à côté (`docs/media/naming.md` §8). Les pistes bitmap (PGS, VobSub) n''y figurent pas : elles sont dans `versions[].subtitles` de la fiche (`subtitle_format: bitmap`), et s''incrustent dans l''image si on crée une session avec leur `subtitle_track_id` (`subtitle_delivery: burn_in`) : réencodage de la vidéo, donc nouvelle session pour en changer ou les retirer. Sans encodeur, ou sur une vidéo HDR sans chaîne matérielle : lecture sans elles, raison `subtitle_burn_in_unavailable` (`cause`).'
+              description: 'Pistes texte servies en WebVTT sur l''horloge du lecteur : celles du fichier (avec FFmpeg) et les fichiers posés à côté (`docs/media/naming.md` §8). Les pistes bitmap (PGS, VobSub) n''y figurent pas : elles sont dans `versions[].subtitles` de la fiche (`subtitle_format: bitmap`), et s''incrustent dans l''image si on crée une session avec leur `subtitle_track_id` (`subtitle_delivery: burn_in`) : réencodage de la vidéo, donc nouvelle session pour en changer ou les retirer. Sans encodeur, ou sur une vidéo HDR sans chaîne matérielle : lecture sans elles, raison `subtitle_burn_in_unavailable` (`cause`). Une piste ASS/SSA du fichier qui vient avec ses polices (fichiers joints) est incrustée de même par libass, styles et polices compris, quand le FFmpeg du serveur l''a (`subtitle_burn_in_required`, `format: ass`) ; sinon elle est servie en WebVTT, styles perdus (`subtitle_style_lost`).'
               items:
                 type: object
                 properties:
@@ -7399,6 +8053,7 @@ components:
           properties:
             code: { enum: [decoder_failed, audio_failed, no_picture, player_error] }
             detail: { type: string, description: "Les mots du lecteur, par exemple « hevc Main 10 3840x2160: 4003 ». Coupé à 200 caractères." }
+            decoder: { type: string, maxLength: 100, description: "Le décodeur d'image de l'appareil, tel qu'il se nomme (OMX.realtek.video.decoder). Avec no_picture, le serveur retient ce que cet appareil n'a jamais montré et ne le lui envoie plus (ADR 0065)." }
           required: [code]
       required: [position_ms, state, seq, client_event_at]
     AdaptAdvice:
@@ -7448,6 +8103,7 @@ components:
                   stream: { type: integer }
                   action: { enum: [copy, transcode, extract, convert, burn_in, none] }
                   codec: { type: string }
+                  fonts: { type: array, items: { type: integer }, description: 'Piste ASS/SSA incrustée : les polices jointes au fichier (numéros de flux), dessinées avec elle par libass.' }
                   out_codec: { type: string }
                   out_channels: { type: integer }
                   in_sample_rate: { type: integer, description: Samples a second of the source, for a transcoded audio track; above 48 kHz the AAC is made at 48 kHz. }
@@ -7763,6 +8419,55 @@ components:
         installed_version: { type: string }
         update: { type: boolean }
         token: { type: string, description: Pour un fichier en attente }
+    TogetherMedia:
+      type: object
+      description: "Ce qui joue dans un salon. `title_id` est le titre dont la page porte l'élément (vide : l'élément lui-même)."
+      properties:
+        item_id: { type: string }
+        title_id: { type: string }
+        season: { type: integer, minimum: 0 }
+        episode: { type: integer, minimum: 0 }
+        position_ms: { type: integer, minimum: 0 }
+        playing: { type: boolean, description: "À l'ouverture seulement : le lecteur de qui ouvre joue, le salon part en lecture à sa position. Absent : en pause." }
+    TogetherRoom:
+      type: object
+      required: [id, code, media, playing, position_ms, at_ms, version, waiting_for, members, last_by]
+      properties:
+        id: { type: string }
+        code: { type: string, description: "6 caractères, sans 0, O, 1, I ni L" }
+        media:
+          type: object
+          required: [item_id, title_id, name]
+          properties:
+            item_id: { type: string }
+            title_id: { type: string }
+            season: { type: integer }
+            episode: { type: integer }
+            name: { type: string }
+        playing: { type: boolean }
+        position_ms: { type: integer, description: "La position à `at_ms` ; pendant la lecture, elle court depuis cet instant" }
+        at_ms: { type: integer, description: "Instant de l'horloge du serveur (ms Unix) ; peut être un peu dans le futur à une reprise" }
+        version: { type: integer }
+        waiting_for: { type: array, items: { type: string }, description: "Les membres que le salon attend (en pause par le serveur)" }
+        members:
+          type: array
+          items:
+            type: object
+            required: [id, name, creator, buffering, position_ms, you]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              creator: { type: boolean }
+              buffering: { type: boolean }
+              position_ms: { type: integer }
+              you: { type: boolean, description: "Ce membre est l'appareil qui lit la réponse" }
+        last_by: { type: string, description: "Qui a fait le dernier changement ; vide : le serveur (attente, reprise, départ)" }
+    TogetherReply:
+      type: object
+      required: [room, server_time_ms]
+      properties:
+        room: { $ref: '#/components/schemas/TogetherRoom' }
+        server_time_ms: { type: integer, description: "L'horloge du serveur à la réponse, pour caler la sienne" }
     Welcome:
       type: object
       required: [public_url, message]
@@ -7834,12 +8539,12 @@ components:
         required_by: { type: array, items: { type: string }, description: Modules actifs qui dépendent de celui-ci }
         notices:
           type: array
-          description: Ce que l'administrateur doit savoir sur ce module (ADR 0024). `development` module de développement, sans signature ; `no_confinement` Landlock absent de cette machine, le module peut lire et modifier les fichiers du compte du serveur ; `unofficial` il ne vient pas du dépôt officiel et n'a pas été relu, `detail` nomme sa source.
+          description: Ce que l'administrateur doit savoir sur ce module (ADR 0024). `development` module de développement, sans signature ; `no_confinement` Landlock absent de cette machine, le module peut lire et modifier les fichiers du compte du serveur ; `no_limits` le service n'a pas de cgroup délégué (systemd `Delegate=`), le processeur et la mémoire du module ne sont bornés que par sa priorité basse et ses limites de processus, `detail` dit pourquoi ; `unofficial` il ne vient pas du dépôt officiel et n'a pas été relu, `detail` nomme sa source.
           items:
             type: object
             required: [code]
             properties:
-              code: { enum: [development, no_confinement, unofficial] }
+              code: { enum: [development, no_confinement, no_limits, unofficial] }
               detail: { type: string, description: La raison, pour l'administrateur }
         installation:
           type: object
@@ -8249,6 +8954,21 @@ components:
         route_hosters: { type: boolean, description: Les liens d'hébergeurs de fichiers sont débridés }
         last_error: { type: [object, 'null'], properties: { code: { type: string }, message: { type: string } } }
       required: [provider, connected, route_torrents, route_hosters]
+    DebridHosters:
+      type: object
+      required: [provider, checked_at, hosters]
+      properties:
+        provider: { enum: [megadebrid] }
+        checked_at: { type: [string, 'null'], format: date-time, description: Dernière réponse du débrideur }
+        hosters:
+          type: array
+          items:
+            type: object
+            required: [name, domains, available]
+            properties:
+              name: { type: string, description: Le nom que donne le débrideur }
+              domains: { type: array, items: { type: string } }
+              available: { type: boolean, description: "Faux : le débrideur ne sert pas cet hébergeur en ce moment ; ses liens partent en téléchargement normal" }
     SurfaceList:
       type: object
       description: Voir `api/surfaces/schema.json` (`SurfaceList`)
@@ -8383,12 +9103,23 @@ components:
               max: { type: integer }
               choices: { type: array, items: { type: object, properties: { value: { type: string }, label: { type: string } } } }
             required: [key, label, type]
+    Worker:
+      type: object
+      required: [id, name, created_at, last_seen_at, version, types]
+      properties:
+        id: { type: string, description: 'wrk_…' }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time, nullable: true }
+        version: { type: string, description: 'Version annoncée par le worker à sa dernière connexion' }
+        types: { type: array, items: { type: string }, description: 'Types de tâches que le serveur lui confie' }
     UpdateStatus:
       type: object
       required: [current_version, managed, enabled, policy, state, latest, progress, last_check, last_result, feature]
       properties:
         current_version: { type: string }
         managed: { type: boolean, description: Ce serveur peut se mettre à jour seul. Faux pour une image Docker ou un lancement manuel. }
+        manual_install: { type: boolean, description: "Installé à la main (`PROTOFLIX_SELF_UPDATE=check`) : il cherche et annonce les versions, son administrateur les installe. `apply` répond alors `update_manual`." }
         feature: { $ref: '#/components/schemas/ServerFeature' }
         enabled: { type: boolean, description: Les mises à jour sont activées (`feature.state` dit si elles marchent) }
         policy: { enum: [notify, auto, ''] }
@@ -8485,7 +9216,7 @@ components:
         created_at: { type: string, format: date-time }
     FederationLink:
       type: object
-      required: [id, mine, owner_id, peer_name, peer_account, peer_fingerprint, addresses, label, state, max_streams, max_mbps, transcode_allowed, synced_at, sync_error, last_seen_at, created_at, route]
+      required: [id, mine, owner_id, peer_name, peer_account, peer_fingerprint, addresses, label, state, max_streams, max_mbps, transcode_allowed, synced_at, sync_error, last_seen_at, dead, created_at, route]
       properties:
         route:
           type: object
@@ -8512,6 +9243,7 @@ components:
         synced_at: { type: string, format: date-time, nullable: true }
         sync_error: { type: string }
         last_seen_at: { type: string, format: date-time, nullable: true }
+        dead: { type: boolean, description: "L'autre serveur n'a ni répondu ni appelé depuis trois jours ; le compte du lien en est averti une fois (notification federation.link_dead)" }
         created_at: { type: string, format: date-time }
     FederationGrant:
       type: object
@@ -8545,6 +9277,7 @@ components:
       properties:
         'on': { type: boolean, description: "Allumé et son socket UDP ouvert" }
         seen: { type: string, description: "ip:port sous lequel le point de rendez-vous voit ce serveur" }
+        seen_ipv6: { type: string, description: "[ip]:port sous lequel il le voit en IPv6, quand ce serveur en a une adresse publique" }
         seen_at: { type: string, format: date-time }
         feature: { $ref: '#/components/schemas/ServerFeature' }
     FederationReach:

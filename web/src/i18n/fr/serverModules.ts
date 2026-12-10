@@ -1,5 +1,18 @@
 import { count, word } from '../plural'
 
+/**
+ * A built-in module in the interface's language (lib/moduleText.ts). `network` is keyed by the
+ * host the server declares, `choices` by value; `storage` replaces the server's lines only when
+ * it has as many.
+ */
+export type ModuleText = {
+  name: string
+  description: string
+  settings: Record<string, { label: string; help?: string; choices?: Record<string, string> }>
+  network?: Record<string, { host?: string; why: string }>
+  storage?: string[]
+}
+
 /* Interface text of the modules' pages and the graph studio (admin console), apart from server.ts: a chunk of its own, fetched with it (dict.ts). French is the reference. */
 const serverModules = {
   modules: {
@@ -20,6 +33,13 @@ const serverModules = {
       unofficial: 'Non officiel',
       versionFrom: (version: string, source: string) => `Version ${version}, ${source}`,
       installedVersion: (version: string) => `installée : ${version}`,
+      updateBadge: (version: string) => `${version} disponible`,
+      updateTitle: (version: string, current: string) => `La version ${version} est disponible (vous avez la ${current})`,
+      updateOne: 'Elle vient du dépôt officiel et ne demande rien de plus : elle s’installe en un clic, et la version actuelle reste gardée pour revenir en arrière.',
+      updateWider: 'Elle demande davantage que la version actuelle, ou vient d’un autre dépôt : voyez ce qui change avant de l’installer.',
+      seeChanges: 'Voir ce qui change',
+      dashTitle: (n: number, name: string) => (n === 1 ? `Mise à jour de ${name} disponible` : `${n} modules ont une mise à jour`),
+      dashDetail: 'Chaque module le dit sur sa fiche, avec de quoi l’installer.',
       size: (mb: number) => `${mb} Mo`,
       confirmTitle: (name: string) => `Installer ${name} ?`,
       mayDo: 'Ce que ce module pourra faire',
@@ -88,6 +108,8 @@ const serverModules = {
       noLandlock: 'le noyau Linux de cette machine n’a pas Landlock',
       noConfinement: (reason: string) =>
         `Ce serveur ne peut pas confiner les modules (raison : ${reason}). Un module pourra lire et modifier la base, les secrets et les fichiers du compte. Installez uniquement des modules de confiance : vous êtes responsable de ce que vous téléchargez en dehors du dépôt officiel.`,
+      noLimits:
+        'Ce serveur ne borne pas le processeur ni la mémoire de chaque module : il tourne hors d’un service systemd qui les lui délègue (Docker, lancement à la main). Le module garde une priorité basse et ses limites de processus.',
       development: 'Module de développement : il n’est pas signé et n’a pas été relu.',
       unofficial: (source: string) => `Non officiel (${source}) : ce module ne vient pas du dépôt officiel et n’a pas été relu.`,
       unofficialWarning:
@@ -95,6 +117,7 @@ const serverModules = {
     },
     capabilities: {
       contacts: (host: string) => `Contacte ${host}`,
+      subdomains: (domain: string) => `tout nom en .${domain}`,
       opens: (port: string | number) => `Ouvre : ${port}`,
       runs: (process: string) => `Lance ${process}`,
       writes: (place: string) => `Écrit : ${place}`,
@@ -112,6 +135,7 @@ const serverModules = {
       'debrid.megadebrid': { text: 'Collez un lien d’hébergeur ou un magnet dans Téléchargements : Mega-Debrid s’en charge.', label: 'Ouvrir les téléchargements' },
       'livetv.freebox': { text: 'Les chaînes et le guide arrivent dans TV en direct.', label: 'Ouvrir la TV' },
       'livetv.iptv': { text: 'Les chaînes de vos listes arrivent dans TV en direct.', label: 'Ouvrir la TV' },
+      'playback.together': { text: 'Pendant une lecture, ouvrez Infos puis « Ouvrir un salon » : vos proches rejoignent avec le code, ou sur /ensemble.', label: 'Rejoindre un salon' },
       'playback.doctor': { text: 'Pendant une lecture, ouvrez Infos puis « Pourquoi ça saccade ? ». Les lectures en cours et l’historique ont aussi leur diagnostic.', label: 'Voir les lectures' },
       welcome: { text: 'Créez une invitation : elle porte le lien, le QR code et votre mot d’accueil.', label: 'Inviter quelqu’un' },
     } as Record<string, { text: string; label: string }>,
@@ -289,6 +313,21 @@ const serverModules = {
     },
   },
 
+  refusals: {
+    title: 'Ce que les appareils ne montrent pas',
+    hint: 'Une image qu’un appareil a reçue sans jamais l’afficher, le son seul sous le rideau. Elle ne lui est plus envoyée : une autre carte, un autre format, ou une conversion.',
+    none: 'Aucun appareil n’a refusé d’image.',
+    file: 'Le fichier tel quel',
+    sdr: 'SDR',
+    bits: (n: number) => `${n} bits`,
+    times: (n: number) => (n === 1 ? 'une fois' : `${n} fois`),
+    decoder: (d: string) => `décodeur ${d}`,
+    seen: (when: string) => `vu ${when}`,
+    clear: 'Oublier',
+    clearLabel: (device: string) => `Oublier ce que ${device} a refusé`,
+    cleared: 'Oublié : l’appareil reçoit de nouveau tout ce qu’il déclare.',
+  },
+
   placement: {
     title: 'Conversions sur plusieurs cartes',
     hint: 'Quelle carte fait chaque conversion, quand le serveur en a plusieurs.',
@@ -324,6 +363,8 @@ const serverModules = {
     maxEncodes: 'Conversions au plus',
     maxEncodesHint: (n: number) => `Vide : sa place mesurée (${n}).`,
     maxEncodesBad: 'Un nombre de 1 à 64, ou vide.',
+    sharingHelps: (n: number) => (n === 1 ? 'Partage des places : +1 spectateur.' : `Partage des places : +${n} spectateurs.`),
+    sharingNoGain: "Partage des places : n'ajoute personne ici, la puce est limitée par son débit.",
     maxEncodesHintBenched: (n: number, most: number) => `Vide : sa place mesurée (${n}). Au plus ${most}, ce que la mesure a vu tenir.`,
     maxEncodesBadBenched: (most: number) => `Un nombre de 1 à ${most}, ce que la mesure a vu tenir, ou vide.`,
     orderTitle: 'L’ordre de préférence, à image égale',
@@ -349,6 +390,7 @@ const serverModules = {
       keep_hdr10: 'Garde le HDR10',
       card_tones: 'Adapte les tons',
       card_tones_dovi: 'Adapte les tons du Dolby Vision',
+      card_tones_10bit: 'Adapte les tons en SDR 10 bits',
       encode_hevc: 'Encode en HEVC',
       encode_hevc_any_rate: 'Encode en HEVC à tout débit',
     } as Record<string, string>,
@@ -358,6 +400,12 @@ const serverModules = {
    * setting key. French repeats the server's text; a module or field missing here keeps the server's.
    */
   moduleTexts: {
+    'playback.together': {
+      name: 'Lecture synchronisée',
+      description:
+        'Regarder ensemble, chacun sur son appareil : un salon s’ouvre depuis le lecteur, les proches le rejoignent par un code, et une pause, un saut ou une reprise valent pour tous. Le salon attend celui qui charge. Rien n’est gardé : les salons vivent en mémoire.',
+      settings: {},
+    },
     'playback.doctor': {
       name: 'Docteur de lecture',
       description:
@@ -408,10 +456,14 @@ const serverModules = {
         'Complète les films et séries identifiés localement : titres, résumés, genres, classifications, affiches et images de fond. Nécessite votre propre clé API TMDB (gratuite) et l’acceptation de leurs conditions. Les NFO restent prioritaires. This product uses the TMDB API but is not endorsed or certified by TMDB.',
       settings: {
         api_key: { label: 'Clé API TMDB', help: 'Clé API (v3) ou jeton d’accès en lecture (v4), depuis les paramètres de votre compte TMDB.' },
-        language: { label: 'Langue des fiches', help: 'Titres, résumés et affiches dans cette langue quand TMDB les a.' },
+        language: {
+          label: 'Langue des fiches',
+          help: 'Titres, résumés et affiches dans cette langue quand TMDB les a.',
+          choices: { 'fr-FR': 'Français (France)', 'fr-CA': 'Français (Canada)', 'en-US': 'Anglais (États-Unis)', 'en-GB': 'Anglais (Royaume-Uni)', 'de-DE': 'Allemand', 'es-ES': 'Espagnol', 'it-IT': 'Italien' },
+        },
       },
     },
-  } as Record<string, { name: string; description: string; settings: Record<string, { label: string; help?: string }> }>,
+  } as Record<string, ModuleText>,
   studio: {
     title: 'Créer un module',
     description: 'Un module fait sans code : des cartes reliées, exécutées par le moteur officiel, confiné comme les autres. Vous l’essayez ici, puis vous l’installez sur ce serveur.',

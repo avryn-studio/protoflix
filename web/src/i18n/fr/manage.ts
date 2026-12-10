@@ -147,6 +147,11 @@ const manage = {
     noSubfolder: 'Aucun sous-dossier ici.',
     noSubfolderHint: 'Si vos fichiers sont dans ce dossier, choisissez-le tel quel.',
     drive: (letter: string) => `Disque ${letter}:`,
+    /** A named drive (V2): « Films (D:) ». */
+    driveNamed: (label: string, letter: string) => `${label} (${letter}:)`,
+    systemDisk: 'Disque du système',
+    /** « 1,2 To libres sur 4 To » */
+    diskSpace: (free: string, total: string) => `${free} libres sur ${total}`,
     driveKind: 'Lecteur',
     inaccessible: 'Inaccessible',
     media: (n: number, capped: boolean) => `${n}${capped ? '+' : ''} média${n > 1 || capped ? 's' : ''}`,
@@ -226,7 +231,7 @@ Ou, sur la page de connexion, « Mot de passe oublié ? », puis le code ${code}
     disableConfirm: (name: string) => `Désactiver le compte de ${name} ? Ses sessions sont fermées ; sa liste, son historique et ses fichiers sont conservés.`,
     disable: 'Désactiver',
     disableAsk: 'Désactiver ce compte',
-    deleteConfirm: (name: string) => `Supprimer le compte de ${name} ? Sa liste, son historique et ses fichiers privés seront effacés.`,
+    deleteConfirm: (name: string) => `Supprimer le compte de ${name} ? Sa liste, son historique et ses fichiers privés seront effacés. Les sauvegardes de la base faites avant gardent ses données jusqu'à leur suppression.`,
     deleteAsk: 'Supprimer ce compte',
     invitePlaceholder: 'Nom ou adresse e-mail',
     createLink: 'Créer le lien',

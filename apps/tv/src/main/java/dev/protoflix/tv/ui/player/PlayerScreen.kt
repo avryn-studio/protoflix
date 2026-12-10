@@ -98,6 +98,9 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowRgb565
 import dev.protoflix.core.api.ApiError
+import androidx.compose.ui.res.pluralStringResource
+import dev.protoflix.core.api.diagnosis
+import dev.protoflix.core.api.PlaybackDiagnosis
 import dev.protoflix.core.api.Item
 import dev.protoflix.core.api.Marker
 import dev.protoflix.core.api.PlanReason
@@ -152,7 +155,7 @@ import kotlinx.coroutines.launch
  * surface: the interface hidden, this screen spends nothing but the subtitles' clock.
  */
 
-private enum class Panel { Tracks, Plan, Episodes }
+private enum class Panel { Tracks, Plan, Episodes, Together }
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -175,6 +178,17 @@ fun PlayerScreen(args: Screen.Player) {
     }
     // The phone drives this player too (ADR 0044).
     dev.protoflix.tv.ui.remote.RemotePlayer(controller, args)
+    // Synced playback (ADR 0064): the player follows the room this TV is in, and its own moves go there.
+    var togetherLine by remember { mutableStateOf<String?>(null) }
+    var togetherSerial by remember { mutableIntStateOf(0) }
+    val follower = remember(controller) {
+        togetherFollower(
+            dev.protoflix.core.together.TogetherCalls(session.api!!), controller, args.parentId,
+            notify = { n -> togetherLine = togetherNoticeText(context, n); togetherSerial++ },
+            goTo = { m, at -> nav.replace(Screen.Player(m.item_id, m.title_id.takeIf { it != m.item_id }, fromStart = false, atMs = at, chained = true)) },
+        )
+    }
+    LaunchedEffect(follower) { follower.run(this) }
     DisposableEffect(controller) {
         view.keepScreenOn = true
         val observer = LifecycleEventObserver { _, event ->
@@ -311,7 +325,7 @@ fun PlayerScreen(args: Screen.Player) {
             PauseScreen(controller, visible = pictured && !controls && panel == null, Modifier.fillMaxSize())
 
             when (phase) {
-                is PlaybackController.Phase.Failed -> FailedLayer(errorText(phase.error)) { nav.back() }
+                is PlaybackController.Phase.Failed -> FailedLayer(errorText(phase.error), full = (phase.error as? ApiError)?.full == true) { nav.back() }
                 PlaybackController.Phase.Ended -> if (next != null) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
                         NextCard(controller, next, store.autoplayNext, deadline, onNext = goNext, onStay = null)
@@ -332,6 +346,28 @@ fun PlayerScreen(args: Screen.Player) {
                         MarkerAction(controller, controls, Modifier.align(Alignment.BottomEnd).padding(end = Tok.SafeX, bottom = if (controls) 240.dp else 72.dp))
                     }
                 }
+            }
+
+            // « Jamais de pause » lowered the picture: said once per new height, for a few seconds, as on the web.
+            var loweredNote by remember { mutableStateOf<Int?>(null) }
+            LaunchedEffect(controller.lowered) {
+                val l = controller.lowered ?: return@LaunchedEffect
+                if (l.sessionId != controller.session?.id) return@LaunchedEffect
+                loweredNote = l.height
+                delay(6_000)
+                loweredNote = null
+            }
+            AnimatedVisibility(
+                loweredNote != null && phase is PlaybackController.Phase.Playing,
+                enter = fadeIn(tween(if (fx.dissolves) 260 else 0)), exit = fadeOut(tween(if (fx.dissolves) 220 else 0)),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = Tok.SafeY),
+            ) {
+                T(
+                    stringResource(R.string.player_lowered, loweredNote ?: 0), Type.Label, Tok.Text,
+                    Modifier.clip(Tok.RPill).background(Color.Black.copy(alpha = 0.5f)).border(1.dp, Color.White.copy(alpha = 0.12f), Tok.RPill)
+                        .padding(horizontal = 22.dp, vertical = 10.dp),
+                    maxLines = 1,
+                )
             }
 
             // A stopped playback shows its reason and its way out, and nothing over them.
@@ -359,11 +395,13 @@ fun PlayerScreen(args: Screen.Player) {
                     }
                 }
             }
+            TogetherLine(togetherLine, togetherSerial, Modifier.align(Alignment.TopCenter))
             panel?.takeIf { phase !is PlaybackController.Phase.Failed }?.let { p ->
                 SidePanel {
                     when (p) {
                         Panel.Tracks -> TracksPanel(controller)
                         Panel.Plan -> PlanPanel(controller)
+                        Panel.Together -> TogetherPanel(follower)
                         Panel.Episodes -> EpisodesPanel(controller) { id -> nav.replace(Screen.Player(id, args.parentId, fromStart = false)) }
                     }
                 }
@@ -546,6 +584,7 @@ private fun Controls(c: PlaybackController, panel: Panel?, toButtons: Boolean, o
                 if (c.episodes.isNotEmpty()) PlayerAction(Icons.ListVideo, stringResource(R.string.player_episodes), Modifier.focusRequester(origins.getValue(Panel.Episodes))) { onOpen(Panel.Episodes) }
                 c.nextEpisode?.let { PlayerAction(Icons.SkipForward, stringResource(R.string.player_next_short)) { c.seekTo(c.duration) } }
                 PlayerAction(Icons.Captions, stringResource(R.string.player_tracks), Modifier.focusRequester(origins.getValue(Panel.Tracks))) { onOpen(Panel.Tracks) }
+                if (togetherOn()) PlayerAction(Icons.Users, stringResource(R.string.together_short), Modifier.focusRequester(origins.getValue(Panel.Together))) { onOpen(Panel.Together) }
                 PlayerAction(Icons.Gauge, stringResource(R.string.player_plan_short), Modifier.focusRequester(origins.getValue(Panel.Plan))) { onOpen(Panel.Plan) }
             }
         }
@@ -848,13 +887,13 @@ private fun EndScreen(c: PlaybackController, onReplay: () -> Unit, onBack: () ->
 }
 
 @Composable
-internal fun FailedLayer(message: String, onBack: () -> Unit) {
+internal fun FailedLayer(message: String, full: Boolean = false, onBack: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.fillMaxSize().background(Tok.Bg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.TriangleAlert, 64.dp, Tok.Warning)
         Spacer(Modifier.height(20.dp))
-        T(stringResource(R.string.player_failed), Type.H2)
+        T(stringResource(if (full) R.string.player_server_full else R.string.player_failed), Type.H2)
         Spacer(Modifier.height(8.dp))
         T(message, Type.Body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Tok.TextMuted, Modifier.widthIn(max = 1000.dp))
         Spacer(Modifier.height(28.dp))
@@ -1116,7 +1155,63 @@ private fun PlanPanel(c: PlaybackController) {
         val audio = c.player.audioFormat
         if (audio != null) T(playedAudioName(audio.sampleMimeType, audio.channelCount), Type.Numbers, Tok.TextMuted)
         if (s.support == "experimental") T(stringResource(R.string.plan_experimental), Type.Small, Tok.TextMuted)
+        Doctor(s.id)
     }
+}
+
+/** « Pourquoi ça saccade ? » (ADR 0040): the server's doctor, asked on demand; nothing when its module is off. */
+@Composable
+private fun Doctor(sessionId: String) {
+    val api = LocalSession.current.api ?: return
+    var asked by remember(sessionId) { mutableStateOf(false) }
+    var found by remember(sessionId) { mutableStateOf<PlaybackDiagnosis?>(null) }
+    var off by remember(sessionId) { mutableStateOf(false) }
+    if (off) return
+    if (!asked) {
+        PanelRow(stringResource(R.string.doctor_ask), null, false) { asked = true }
+        return
+    }
+    LaunchedEffect(sessionId) {
+        try {
+            found = api.diagnosis(sessionId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            off = true // the module is off, or the server is older: the panel says what it already says
+        }
+    }
+    val d = found ?: return
+    T(stringResource(R.string.doctor_title), Type.Small, Tok.TextMuted)
+    T(
+        when (d.verdict) {
+            "smooth" -> stringResource(R.string.doctor_smooth)
+            "stalled" -> pluralStringResource(R.plurals.doctor_stalled, d.stalls, d.stalls)
+            else -> stringResource(R.string.doctor_unknown)
+        },
+        Type.Title,
+    )
+    // The plan's own reasons are said above; here, what the measures show.
+    d.findings.filterNot { it.code.startsWith("plan.") }.forEach { f ->
+        T(stringResource(doctorFinding(f.code)), Type.Small, if (f.severity == "problem") Tok.Warning else Tok.TextSecondary)
+        f.fix?.let { doctorFix(it) }?.let { T(stringResource(it), Type.Small, Tok.TextMuted) }
+    }
+}
+
+private fun doctorFinding(code: String): Int = when (code) {
+    "network_too_slow" -> R.string.doctor_network
+    "server_too_slow" -> R.string.doctor_server
+    "hardware_gave_way" -> R.string.doctor_hardware
+    "device_struggles" -> R.string.doctor_device
+    else -> R.string.doctor_other
+}
+
+private fun doctorFix(code: String): Int? = when (code) {
+    "lower_quality_or_move_closer" -> R.string.doctor_fix_closer
+    "lower_quality_remote" -> R.string.doctor_fix_remote
+    "enable_hardware_or_direct_play", "check_hardware_acceleration" -> R.string.doctor_fix_hardware
+    "server_busy" -> R.string.doctor_fix_busy
+    "restart_or_other_device" -> R.string.doctor_fix_restart
+    else -> null
 }
 
 @Composable
@@ -1151,6 +1246,7 @@ private fun reasonTextFixed(r: PlanReason): String = stringResource(
         "video_profile_unsupported" -> R.string.reason_video_profile
         "video_resolution_exceeds_limit" -> R.string.reason_video_size
         "video_interlaced" -> R.string.reason_interlaced
+        "video_refused_by_device" -> R.string.reason_refused_by_device
         "bitrate_exceeds_limit" -> R.string.reason_bitrate
         "user_requested_quality" -> R.string.reason_quality
         "user_policy_limit" -> R.string.reason_policy

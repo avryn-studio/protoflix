@@ -77,6 +77,7 @@ const router = createBrowserRouter([
               { handle: { title: () => t.shell.nav.downloads }, path: 'telechargements', lazy: () => import('./features/downloads/DownloadsPage').then((m) => ({ Component: m.DownloadsPage })) },
               { handle: { title: () => t.shell.nav.myList }, path: 'ma-liste', lazy: () => import('./features/me/ListPage').then((m) => ({ Component: m.ListPage })) },
               { handle: { title: () => t.shell.nav.history }, path: 'historique', lazy: () => import('./features/me/HistoryPage').then((m) => ({ Component: m.HistoryPage })) },
+              { path: 'ensemble/:code?', lazy: () => import('./features/together/JoinPage').then((m) => ({ Component: m.JoinPage })) },
               { handle: { title: () => t.shell.nav.welcome }, path: 'bienvenue', lazy: () => import('./features/welcome/WelcomePage').then((m) => ({ Component: m.WelcomePage })) },
               { handle: { title: () => t.account.pair.pageTitle }, path: 'appareil', lazy: () => import('./features/me/PairPage').then((m) => ({ Component: m.PairPage })) },
               { handle: { title: () => t.account.links.title }, path: 'liens', lazy: () => import('./features/links/LinksPage').then((m) => ({ Component: m.LinksPage })) },

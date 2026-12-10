@@ -1,8 +1,9 @@
 #!/bin/sh
 # Signs the published manifest again, the release unchanged, with a new expiry
 # date (audit V1, 8.1): servers believe a newer version only from a manifest
-# within its date (updates.ManifestLife, 30 days). Run it at least once a
-# month, from the computer that holds the release key, new version or not.
+# within its date (updates.ManifestLife, 30 days). The computer that holds the
+# release key runs it each week (renew-manifest-task.ps1 registers the task);
+# pfclub mails the owners when the manifest is a week from expiring.
 #
 #   sh deploy/package/renew-manifest.sh
 #
@@ -30,15 +31,15 @@ host() { if pwd -W >/dev/null 2>&1; then (cd "$1" && pwd -W); else (cd "$1" && p
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/$CHANNEL"
-curl -fsS -o "$WORK/$CHANNEL/latest.json" "$SITE_URL/$CHANNEL/latest.json"
-curl -fsS -o "$WORK/$CHANNEL/latest.json.sig" "$SITE_URL/$CHANNEL/latest.json.sig"
+curl -fsS "$SITE_URL/$CHANNEL/latest.json" >"$WORK/$CHANNEL/latest.json"
+curl -fsS "$SITE_URL/$CHANNEL/latest.json.sig" >"$WORK/$CHANNEL/latest.json.sig"
 
 FILES="$CHANNEL/latest.json $CHANNEL/latest.json.sig"
 mkdir -p "$WORK/$CHANNEL/apps"
 APPS=""
 for P in android-tv android-mobile; do
-	if curl -fsS -o "$WORK/$CHANNEL/apps/$P.json" "$SITE_URL/$CHANNEL/apps/$P.json" 2>/dev/null; then
-		curl -fsS -o "$WORK/$CHANNEL/apps/$P.json.sig" "$SITE_URL/$CHANNEL/apps/$P.json.sig"
+	if curl -fsS "$SITE_URL/$CHANNEL/apps/$P.json" >"$WORK/$CHANNEL/apps/$P.json" 2>/dev/null; then
+		curl -fsS "$SITE_URL/$CHANNEL/apps/$P.json.sig" >"$WORK/$CHANNEL/apps/$P.json.sig"
 		APPS="$APPS $P"
 		FILES="$FILES $CHANNEL/apps/$P.json $CHANNEL/apps/$P.json.sig"
 	fi

@@ -47,15 +47,23 @@ mkdir -p "$CLIENTS"
 carries_decoders() {
 	unzip -l "$1" 2>/dev/null | grep -q "lib/arm64-v8a/libffmpegJNI.so" || { echo "$1 has no FFmpeg audio decoders: run apps/ffmpeg-audio/build.sh, then build it again" >&2; exit 1; }
 }
+# Only the project's certificate (audit V1, 8.3): an APK from another build, or signed by another
+# key, is refused before it reaches the package.
+signed_by_project() { # <platform> <apk>
+	_apk="$(host "$(dirname "$2")")/$(basename "$2")" # absolute, before leaving this folder
+	(cd "$ROOT/server" && go run ./cmd/protoflix-release apk-check -platform "$1" -apk "$_apk") || exit 1
+}
 if [ -n "${PROTOFLIX_TV_APK_DIR:-}" ]; then
 	echo "==> application Android TV"
 	carries_decoders "$PROTOFLIX_TV_APK_DIR/tv-release.apk"
+	signed_by_project android-tv "$PROTOFLIX_TV_APK_DIR/tv-release.apk"
 	cp "$PROTOFLIX_TV_APK_DIR/tv-release.apk" "$CLIENTS/android-tv.apk"
 	cp "$PROTOFLIX_TV_APK_DIR/output-metadata.json" "$CLIENTS/android-tv.json"
 fi
 if [ -n "${PROTOFLIX_MOBILE_APK_DIR:-}" ]; then
 	echo "==> application Android du téléphone"
 	carries_decoders "$PROTOFLIX_MOBILE_APK_DIR/mobile-android-release.apk"
+	signed_by_project android-mobile "$PROTOFLIX_MOBILE_APK_DIR/mobile-android-release.apk"
 	cp "$PROTOFLIX_MOBILE_APK_DIR/mobile-android-release.apk" "$CLIENTS/android-mobile.apk"
 	cp "$PROTOFLIX_MOBILE_APK_DIR/output-metadata.json" "$CLIENTS/android-mobile.json"
 fi
@@ -88,10 +96,15 @@ for ARCH in $ARCHES; do
 	cp -r "$CLIENTS" "$PKG/usr/share/protoflix/clients"
 	sed 's#^ExecStart=.*#ExecStart=/usr/bin/protoflix serve#' "$ROOT/deploy/systemd/protoflix.service" >"$PKG/lib/systemd/system/protoflix.service"
 	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$ROOT/deploy/systemd/protoflix-update.service" >"$PKG/lib/systemd/system/protoflix-update.service"
+	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$ROOT/deploy/systemd/protoflix-update-recover.service" >"$PKG/lib/systemd/system/protoflix-update-recover.service"
 	cp "$ROOT/deploy/systemd/protoflix-update.path" "$PKG/lib/systemd/system/"
+	# The remote worker (ADR 0020): installed, enabled by its administrator only.
+	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$ROOT/deploy/systemd/protoflix-worker.service" >"$PKG/lib/systemd/system/protoflix-worker.service"
 	cp "$ROOT/deploy/package/protoflix.env" "$PKG/etc/protoflix/protoflix.env"
+	cp "$ROOT/deploy/package/worker.env" "$PKG/etc/protoflix/worker.env"
 	cp "$ROOT/deploy/package/postinst" "$ROOT/deploy/package/prerm" "$ROOT/deploy/package/postrm" "$PKG/DEBIAN/"
-	echo "/etc/protoflix/protoflix.env" >"$PKG/DEBIAN/conffiles"
+	printf '%s
+' /etc/protoflix/protoflix.env /etc/protoflix/worker.env >"$PKG/DEBIAN/conffiles"
 	SIZE=$(du -sk "$PKG" | cut -f1)
 	cat >"$PKG/DEBIAN/control" <<EOF
 Package: protoflix
@@ -122,7 +135,7 @@ EOF
 	cp -r "$WORK/src/web/dist" "$TAR/web"
 	cp -r "$CLIENTS" "$TAR/clients"
 	cp -r "$WORK/ffmpeg-$ARCH/ffmpeg" "$TAR/ffmpeg"
-	cp "$ROOT/deploy/systemd/protoflix.service" "$ROOT/deploy/systemd/protoflix-update.service" "$ROOT/deploy/systemd/protoflix-update.path" "$ROOT/deploy/package/protoflix.env" "$ROOT/deploy/package/install.sh" "$TAR/"
+	cp "$ROOT/deploy/systemd/protoflix.service" "$ROOT/deploy/systemd/protoflix-update.service" "$ROOT/deploy/systemd/protoflix-update-recover.service" "$ROOT/deploy/systemd/protoflix-update.path" "$ROOT/deploy/systemd/protoflix-worker.service" "$ROOT/deploy/package/protoflix.env" "$ROOT/deploy/package/worker.env" "$ROOT/deploy/package/install.sh" "$TAR/"
 	docker run --rm -v "$(host "$WORK"):/work" "$DEB_IMAGE" sh -c "cd /work && chmod 755 protoflix-$VERSION-linux-$ARCH/protoflix protoflix-$VERSION-linux-$ARCH/protoflix-engine protoflix-$VERSION-linux-$ARCH/install.sh protoflix-$VERSION-linux-$ARCH/ffmpeg/bin/* && tar --owner=0 --group=0 -czf protoflix-$VERSION-linux-$ARCH.tar.gz protoflix-$VERSION-linux-$ARCH"
 	mv "$WORK/protoflix-$VERSION-linux-$ARCH.tar.gz" "$ROOT/dist/"
 done

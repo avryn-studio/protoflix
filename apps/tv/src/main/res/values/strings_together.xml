@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch together, each on their own device (ADR 0064). -->
+<resources>
+    <string name="together_title">Watch together</string>
+    <string name="together_short">Together</string>
+    <string name="together_lead">Open a room: your friends and family join with the code, from their own account and device. Pause, seek and resume hold for everyone.</string>
+    <string name="together_open">Open a room</string>
+    <string name="together_code">Room code</string>
+    <string name="together_code_where">To enter under Settings › Playback, on the phone under Account, or on the web at %1$s</string>
+    <string name="together_members">In the room</string>
+    <string name="together_you">you</string>
+    <string name="together_creator">opened the room</string>
+    <string name="together_loading">loading…</string>
+    <string name="together_waiting">Waiting for %1$s…</string>
+    <string name="together_leave">Leave the room</string>
+    <string name="together_failed">The room could not be opened.</string>
+    <string name="together_off">Synced playback is off: an administrator turns it on under Modules.</string>
+    <string name="together_paused">%1$s paused</string>
+    <string name="together_played">%1$s resumed playback</string>
+    <string name="together_seeked">%1$s went to %2$s</string>
+    <string name="together_joined">%1$s joined the room</string>
+    <string name="together_left">%1$s left the room</string>
+    <string name="together_ready">Everyone is ready</string>
+    <string name="together_and">and</string>
+    <string name="together_join_title">Join a room</string>
+    <string name="together_join_detail">The code given by the person who opened the room.</string>
+    <string name="together_join_action">Join</string>
+    <string name="together_join_unknown">No room with this code, or you have no access to this title.</string>
+    <string name="together_join_full">This room is full: 16 devices at most.</string>
+    <string name="together_join_rate">Too many tries: try again in a minute.</string>
+</resources>

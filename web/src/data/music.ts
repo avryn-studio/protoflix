@@ -18,6 +18,8 @@ export type Track = {
   id?: string
   /** A song read straight from this address, without a session: a passing song of YouTube Music (ADR 0051). */
   url?: string
+  /** A passing song: its YouTube video, for its lyrics. */
+  videoId?: string
   /** Server tracks: the track's own artist (a compilation's differ from the album's). */
   artist?: string
   /** Server tracks: the file is there (a missing one is shown, not played). */
@@ -27,6 +29,10 @@ export type Track = {
   album?: string
   albumId?: string
   cover?: string
+  /** A song of the server's queue: why the radio chose it, ready to show (ADR 0057). */
+  reason?: string
+  /** Server tracks: the ReplayGain to play it at, in dB (the album's within its album); none when the file says nothing. */
+  gain?: number
 }
 
 export type Album = {

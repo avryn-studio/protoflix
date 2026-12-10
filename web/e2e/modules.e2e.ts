@@ -41,23 +41,23 @@ test('un réglage dit qu’il est enregistré ; ↑ ↓ et « / » se passent de
   await field.blur()
   await expect(page.getByRole('status').getByText('Enregistré')).toBeVisible()
 
-  // From the list: the next row with ↓, shown at once.
-  await page.getByRole('button', { name: /^Téléchargements/ }).focus()
+  // From the list: the next row with ↓ (the archives, built in since 2026-12), shown at once.
+  await page.getByRole('button', { name: /^Téléchargements/ }).first().focus()
   await page.keyboard.press('ArrowDown')
-  await expect(page).toHaveURL(/module=livetv\.freebox/)
-  await expect(page.getByRole('heading', { level: 2, name: 'TV Freebox' })).toBeVisible()
+  await expect(page).toHaveURL(/module=downloads\.archives/)
   // « / » goes to the search.
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('/')
   await expect(page.getByRole('searchbox', { name: 'Rechercher un module' })).toBeFocused()
 })
 
-test('le catalogue n’appelle aucun dépôt sans demande, et un dépôt tiers s’ajoute après l’avertissement', async ({ page }) => {
+test('le catalogue se relit seul quand il date (une fois par heure au plus), et un dépôt tiers s’ajoute après l’avertissement', async ({ page }) => {
+  // The owner's choice (2026-12-10): the modules screen reads the repositories again when what it knows is stale.
   const asked: string[] = []
   page.on('request', (r) => r.url().includes('/module-store/check') && asked.push(r.url()))
   await page.goto('/admin/modules?vue=catalogue')
-  await expect(page.getByRole('heading', { name: 'Trouvez de nouveaux modules' })).toBeVisible()
-  expect(asked).toEqual([])
+  await expect(page.getByRole('tab', { name: /Dépôts/ })).toBeVisible()
+  expect(asked.length).toBeLessThanOrEqual(1)
 
   await page.getByRole('tab', { name: /Dépôts/ }).click()
   await expect(page).toHaveURL(/vue=depots/)

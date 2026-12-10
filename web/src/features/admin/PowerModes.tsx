@@ -71,6 +71,7 @@ export function PowerModes({ children }: { children?: ReactNode }) {
   }
   const benchState = running ? tp.benchRunning : v.bench_due ? tp.benchDue : null
   const over = v.estimate.over_measured ?? []
+  const noGain = v.estimate.sharing_no_gain ?? []
   const nameOf = (n: string) => v.chains.find((c) => c.name === n)?.label ?? n
 
   return (
@@ -100,6 +101,7 @@ export function PowerModes({ children }: { children?: ReactNode }) {
               </span>
               <span className={own.modeText}>{tp.modes[m.mode]?.text}</span>
               <Figures e={m.estimate} />
+              {(m.settings.budget_percent ?? 100) < 100 && <span className={own.source}>{tp.budgetOf(m.settings.budget_percent ?? 100)}</span>}
               <span className={own.source}>{m.estimate.measured && v.bench_at ? tp.measuredOn(formatDate(v.bench_at)) : tp.estimatedTag}</span>
             </button>
           )
@@ -115,6 +117,7 @@ export function PowerModes({ children }: { children?: ReactNode }) {
           <span className={own.modeText}>{tp.customText}</span>
           <Figures e={v.estimate} />
           {over.length > 0 && <span className={own.limit}>{tp.overMeasured(formatList(over.map(nameOf)))}</span>}
+          {noGain.length > 0 && <span className={own.limit}>{tp.sharingNoGain(formatList(noGain.map(nameOf)))}</span>}
         </div>
       )}
 
@@ -147,10 +150,36 @@ export function PowerModes({ children }: { children?: ReactNode }) {
             onChange={(on) => save({ ...s, mode: 'custom', release: on, release_ahead_minutes: s.release_ahead_minutes || 10 }, tp.releaseSaved(on))}
           />
         </label>
+        <label className={styles.setting}>
+          <span>
+            <b>{tp.budget}</b>
+            <small>{tp.budgetText}</small>
+          </span>
+          <select
+            value={s.budget_percent ?? 100}
+            disabled={busy}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              save({ ...s, mode: 'custom', budget_percent: n, release_ahead_minutes: s.release_ahead_minutes || 10 }, tp.budgetSaved(n))
+            }}
+          >
+            {[100, 90, 80, 70, 60, 50].map((n) => (
+              <option key={n} value={n}>
+                {n} %
+              </option>
+            ))}
+          </select>
+        </label>
         {children}
       </details>
     </section>
   )
+}
+
+/** Playbacks at once: a range, heavy remux to typical film, where the bench
+ * measured each chain's cost film by film. */
+function viewers(heavy: number, typical: number | undefined, one: (n: number) => string, range: (lo: number, hi: number) => string) {
+  return typical !== undefined && typical > heavy ? range(heavy, typical) : one(heavy)
 }
 
 /** What a mode gives and costs, in words. */
@@ -159,8 +188,8 @@ function Figures({ e }: { e: TranscodeEstimate }) {
   const limits = (e.limits ?? []).map((l) => tp.limits[l] ?? l)
   return (
     <ul className={own.figures}>
-      <li>{tp.viewers4k(e.viewers_4k)}</li>
-      <li>{tp.viewers1080(e.viewers_1080)}</li>
+      <li>{viewers(e.viewers_4k, e.viewers_4k_typical, tp.viewers4k, tp.viewers4kRange)}</li>
+      <li>{viewers(e.viewers_1080, e.viewers_1080_typical, tp.viewers1080, tp.viewers1080Range)}</li>
       <li>{tp.watts(e.watts_idle, e.watts_busy)}</li>
       <li>{tp.cpu(e.cpu_share)}</li>
       {limits.length > 0 && <li className={own.limit}>{tp.limitedBy(formatList(limits))}</li>}

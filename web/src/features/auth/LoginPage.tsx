@@ -224,7 +224,7 @@ function ServerLogin() {
   const attempt = (p: Promise<unknown>) => p.then(enter).catch(fail)
 
   if (setup === null || accounts === null) return <div className={styles.page} />
-  if (setup) return <FirstRun onDone={enter} />
+  if (setup) return <FirstRun onDone={enter} serverName={serverName} />
 
   const quick = account && account.unlock_methods.includes('quick_code') && !usePassword && !locked
   // Nobody signed in on this browser yet: a welcome, not « another account ».
@@ -232,7 +232,7 @@ function ServerLogin() {
   const ended = sessionEndedAt() !== null
 
   return (
-    <div className={styles.page} data-leaving={leaving || undefined}>
+    <main className={styles.page} data-leaving={leaving || undefined}>
       <div className={styles.brand}>
         <Logo />
       </div>
@@ -284,7 +284,7 @@ function ServerLogin() {
             <span className={`${styles.avatar} ${styles.big}`} data-other={account ? undefined : ''} style={vt(account?.account_id ?? 'other')}>
               {account ? account.display_name[0] : <UserRound size={72} strokeWidth={1.3} aria-hidden="true" />}
             </span>
-            <p className={styles.whoName}>{account ? account.display_name : first ? t.auth.login.welcome : t.auth.login.other}</p>
+            <h1 className={styles.whoName}>{account ? account.display_name : first ? t.auth.login.welcome : t.auth.login.other}</h1>
             <p className={styles.whoMail}>
               {account ? (account.role ? roleLabel[account.role] : '') : first ? t.auth.login.welcomeLead(serverName || t.auth.login.thisServer) : t.auth.login.otherHint}
             </p>
@@ -301,7 +301,7 @@ function ServerLogin() {
           <div className={styles.secret}>
             {challenge ? (
               <>
-                <p className={styles.secretTitle}>{t.auth.secondFactor.title}</p>
+                <h2 className={styles.secretTitle}>{t.auth.secondFactor.title}</h2>
                 <SecondFactorForm
                   challenge={challenge}
                   onSignedIn={enter}
@@ -315,7 +315,7 @@ function ServerLogin() {
               </>
             ) : quick ? (
               <>
-                <p className={styles.secretTitle}>{t.auth.login.quickCode}</p>
+                <h2 className={styles.secretTitle}>{t.auth.login.quickCode}</h2>
                 {ended && <p className={styles.notice}>{t.auth.login.sessionEnded}</p>}
                 <Digicode error={error} onSubmit={(c) => attempt(authApi.unlock(account.account_id, 'quick_code', c))} />
                 <p className={styles.hint} data-wrong={error ? '' : undefined}>
@@ -328,7 +328,7 @@ function ServerLogin() {
               </>
             ) : (
               <>
-                <p className={styles.secretTitle}>{account ? t.auth.login.hello(account.display_name) : t.auth.login.signIn}</p>
+                <h2 className={styles.secretTitle}>{account ? t.auth.login.hello(account.display_name) : t.auth.login.signIn}</h2>
                 {ended && !locked && <p className={styles.notice}>{t.auth.login.sessionEnded}</p>}
                 {locked && <p className={styles.notice}>{t.auth.errors.quickCodeLocked}</p>}
                 <PasswordForm
@@ -349,24 +349,25 @@ function ServerLogin() {
           </div>
         </div>
       )}
-    </div>
+    </main>
   )
 }
 
 /** First start: no account exists yet; this one becomes the server's administrator. */
-function FirstRun({ onDone }: { onDone: () => void }) {
+function FirstRun({ onDone, serverName }: { onDone: () => void; serverName: string }) {
   const tf = t.auth.firstRun
   usePageTitle(tf.pageTitle)
   const locale = useLocale()
   return (
     <NewAccount
       withCode
+      defaultServer={serverName}
       welcome={tf.welcome}
       lead={tf.lead}
       title={tf.title}
       top={
         <div className={styles.language}>
-          <Segmented label={tf.language} value={locale} onChange={setLocale} options={LOCALES.map((id) => ({ id, label: localeNames[id] }))} />
+          <Segmented label={tf.language} value={locale} onChange={setLocale} options={LOCALES.map((id) => ({ id, label: localeNames[id], lang: id }))} />
         </div>
       }
       submitLabel={tf.create}
@@ -417,7 +418,7 @@ function DemoLogin() {
   const fail = () => setError(Date.now())
 
   return (
-    <div className={styles.page} data-leaving={leaving || undefined}>
+    <main className={styles.page} data-leaving={leaving || undefined}>
       <div className={styles.brand}>
         <Logo />
       </div>
@@ -467,7 +468,7 @@ function DemoLogin() {
             <span className={`${styles.avatar} ${styles.big}`} data-other={account ? undefined : ''} style={vt(account?.id ?? 'other')}>
               {account ? account.name[0] : <UserRound size={72} strokeWidth={1.3} aria-hidden="true" />}
             </span>
-            <p className={styles.whoName}>{account ? account.name : t.auth.login.other}</p>
+            <h1 className={styles.whoName}>{account ? account.name : t.auth.login.other}</h1>
             <p className={styles.whoMail}>{account ? account.email : t.auth.login.otherHintDemo}</p>
             {accounts.length > 0 && (
               <button className={styles.back} onClick={() => choose(null)}>
@@ -482,7 +483,7 @@ function DemoLogin() {
           <div className={styles.secret}>
             {account && account.pin && account.quickCodeAllowed && !usePassword && !locked ? (
               <>
-                <p className={styles.secretTitle}>{t.auth.login.quickCode}</p>
+                <h2 className={styles.secretTitle}>{t.auth.login.quickCode}</h2>
                 <Digicode
                   error={error}
                   onSubmit={(c) => {
@@ -501,7 +502,7 @@ function DemoLogin() {
               </>
             ) : (
               <>
-                <p className={styles.secretTitle}>{account ? t.auth.login.hello(account.name) : t.auth.login.signIn}</p>
+                <h2 className={styles.secretTitle}>{account ? t.auth.login.hello(account.name) : t.auth.login.signIn}</h2>
                 {locked && <p className={styles.notice}>{t.auth.errors.quickCodeLocked}</p>}
                 <PasswordForm
                   withEmail={!account}
@@ -520,6 +521,6 @@ function DemoLogin() {
           </div>
         </div>
       )}
-    </div>
+    </main>
   )
 }

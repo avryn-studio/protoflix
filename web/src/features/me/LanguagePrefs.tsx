@@ -60,6 +60,10 @@ export function LanguagePrefs({ accountId, prefs }: { accountId: string; prefs: 
           <Field inline label={tl.voice} hint={tl.voiceHint}>
             <Switch hue="var(--hue)" label={tl.voice} checked={prefs.rest?.voice_boost === true} onChange={(on) => save({ rest: { ...prefs.rest, voice_boost: on } })} />
           </Field>
+          {/* Drawn by the server too: on unless the account turned it off. */}
+          <Field inline label={tl.styled} hint={tl.styledHint}>
+            <Switch hue="var(--hue)" label={tl.styled} checked={prefs.rest?.burn_styled_subtitles !== false} onChange={(on) => save({ rest: { ...prefs.rest, burn_styled_subtitles: on } })} />
+          </Field>
         </div>
       )}
       {prefs.home === 'browser' && (

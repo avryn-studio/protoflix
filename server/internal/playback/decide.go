@@ -44,6 +44,9 @@ type Track struct {
 	Stream int    `json:"stream"`
 	Action string `json:"action"` // copy, transcode, extract, convert, burn_in, none
 	Codec  string `json:"codec"`
+	// Fonts: for a styled subtitle burned in, the file's font attachments
+	// (stream numbers), drawn with it.
+	Fonts []int `json:"fonts,omitempty"`
 	// Output of a transcoded track: AAC within the client's channels, or
 	// 8-bit H.264 within its limits.
 	OutCodec    string `json:"out_codec,omitempty"`
@@ -66,8 +69,11 @@ type Track struct {
 	// unknown), for what the conversion costs the card (Hardware.EncodeCost).
 	InFrameRate float64 `json:"in_frame_rate,omitempty"`
 	InBitDepth  int     `json:"in_bit_depth,omitempty"`
-	OutBitrate  int64   `json:"out_bitrate,omitempty"`
-	Deinterlace bool    `json:"deinterlace,omitempty"`
+	// InBitrate: its video's bits a second, else the file's (0: unknown), for
+	// what decoding it costs the card (transcoding.CostModel).
+	InBitrate   int64 `json:"in_bitrate,omitempty"`
+	OutBitrate  int64 `json:"out_bitrate,omitempty"`
+	Deinterlace bool  `json:"deinterlace,omitempty"`
 	// LimitHeld: the client's limit lowered this conversion, its rate, its
 	// size or its codec; a higher one would change it. Without it, a higher
 	// limit gives the same plan, and automatic quality does not advise one.
@@ -90,7 +96,11 @@ type Track struct {
 	// HEVC: the picture is encoded in HEVC (Main, or Main 10 with KeepHDR).
 	HEVC bool `json:"hevc,omitempty"`
 	// KeepHDR: HDR10 encoded again as HDR10 (HEVC Main 10), not mapped.
-	KeepHDR  bool   `json:"keep_hdr,omitempty"`
+	KeepHDR bool `json:"keep_hdr,omitempty"`
+	// SDR10: HDR mapped to SDR for a client that also plays HEVC Main 10:
+	// where the card's tones can, the picture goes as Main 10, not rounded to
+	// 8 bits (the encoder decides, transcoding.VideoEncode.SDR10).
+	SDR10    bool   `json:"sdr10,omitempty"`
 	HWDecode bool   `json:"hw_decode,omitempty"`
 	Encoder  string `json:"encoder,omitempty"`
 	// FasterEncode: one of x264's faster settings (1, 2), the processor
@@ -220,6 +230,9 @@ type Input struct {
 	MaxHeightSource string
 	// VoiceBoost: the account wants dialogue lifted in a fold to stereo.
 	VoiceBoost bool
+	// StyledAsText: the account wants styled subtitles as plain text, the
+	// picture left as it is, rather than drawn into it.
+	StyledAsText bool
 	// Arriving: the file is still downloading (ADR 0048). It goes through the
 	// server, which reads no further than what has arrived.
 	Arriving bool
@@ -228,8 +241,12 @@ type Input struct {
 	// CanConvert: the server can remux and convert audio (FFmpeg found).
 	// CanEncodeVideo: an H.264 encoder passed its self-test.
 	CanConvert, CanEncodeVideo bool
-	// Hardware is the chain this server found, if any.
+	// Hardware is the chain this server found, if any; Chain its name
+	// (transcoding.ChainProcessor for the processor).
 	Hardware transcoding.Hardware
+	Chain    string
+	// Refused: what this device took and never showed (ADR 0065).
+	Refused []Refusal
 	// CanExtractSubtitles: tracks inside the file can be turned into WebVTT.
 	CanExtractSubtitles bool
 	// ExternalSubtitles: stream number to file, for the tracks of Streams
@@ -375,6 +392,22 @@ func Decide(in Input) Plan {
 			}
 		}
 	}
+	// A styled text subtitle (ASS/SSA) that brings its fonts is typeset:
+	// signs, karaoke, positions. Drawn into the picture by libass where the
+	// engine has it (V2, 2026-12-10), at the cost of a video encode; else it
+	// goes as WebVTT, its styles lost, as before. Without fonts, a plain
+	// dialogue track: WebVTT, the file kept as it is.
+	var styled *ma.Stream
+	var fonts []int
+	if s := first(in.Streams, ma.Subtitle, in.Subtitle); in.Subtitle != nil && s != nil && s.Index == *in.Subtitle && bitmap == nil &&
+		(s.Codec == "ass" || s.Codec == "ssa") && in.ExternalSubtitles[s.Index] == "" &&
+		in.Hardware.StyledSubtitles && !in.StyledAsText && in.CanExtractSubtitles && in.CanEncodeVideo {
+		if v := first(in.Streams, ma.Video, nil); v != nil && (v.HDR == "" || v.HDR == ma.SDR || toneMappable(v)) {
+			if fonts = fontAttachments(in.Streams); len(fonts) > 0 {
+				styled, burn = s, true
+			}
+		}
+	}
 
 	// Video: the first video stream (cover art is an attachment).
 	if v := first(in.Streams, ma.Video, nil); v != nil {
@@ -415,13 +448,21 @@ func Decide(in Input) Plan {
 			}
 			use(rule.Support)
 		}
+		// This device took this very picture before and never showed it.
+		if rule != nil && refusesFile(in.Refused, v) {
+			add("video_refused_by_device", map[string]any{"codec": v.Codec, "bit_depth": v.BitDepth})
+		}
 		// Copied fields make Chromium fail with decode errors at random
 		// (seen on TV recordings): interlaced video needs deinterlacing.
 		if v.Interlaced {
 			add("video_interlaced", nil)
 		}
 		if burn {
-			reasons = append(reasons, Reason{Code: "subtitle_burn_in_required", Track: "subtitle", Params: map[string]any{"format": bitmap.Codec}})
+			burned := bitmap
+			if styled != nil {
+				burned = styled
+			}
+			reasons = append(reasons, Reason{Code: "subtitle_burn_in_required", Track: "subtitle", Params: map[string]any{"format": burned.Codec}})
 		}
 		// A scope film (1920×800) is 1080p: the width counts as 16:9.
 		if eff := max(v.Height, v.Width*9/16); in.MaxHeight > 0 && eff > in.MaxHeight+in.MaxHeight/20 {
@@ -446,6 +487,10 @@ func Decide(in Input) Plan {
 			// 8-bit H.264. At equal bits, the card's HEVC scored up to 1.6
 			// VMAF points above its H.264 (3.5 on the worst frames), and
 			// matched it with a third fewer (engine/ffmpeg/README.md, step C).
+			// What this chain makes and this device never showed is not made.
+			if no := refusedOutputs(in.Refused, in.Chain); no != nil {
+				vrules = slices.DeleteFunc(slices.Clone(vrules), func(r VideoRule) bool { return no[strings.ToLower(r.Codec)] })
+			}
 			target := keepHDR(v, vrules, burn)
 			keep := target >= 0
 			// A card whose HEVC only wins at low rates (the Pixel's MFC) uses it
@@ -537,6 +582,7 @@ func Decide(in Input) Plan {
 				track.OutCodec, track.OutWidth, track.OutHeight, track.OutBitrate = "h264", w, h, rate
 				track.InWidth, track.InHeight = v.Width, v.Height
 				track.InFrameRate, track.InBitDepth = knownFrameRate(v.FrameRate), v.BitDepth
+				track.InBitrate = cmp.Or(v.BitRate, in.BitRate)
 				track.Deinterlace = v.Interlaced
 				if keep {
 					track.OutCodec, track.HEVC, track.KeepHDR, track.HWDecode, track.Encoder = "hevc", true, true, true, cmp.Or(in.Hardware.EncoderHEVC, "hevc_vaapi")
@@ -544,6 +590,9 @@ func Decide(in Input) Plan {
 				}
 				if hevc {
 					track.OutCodec, track.HEVC = "hevc", true
+					r := vrules[target]
+					track.SDR10 = v.HDR != "" && v.HDR != ma.SDR && (len(r.Profiles) == 0 || slices.Contains(r.Profiles, "main 10")) &&
+						slices.Contains(r.BitDepths, 10)
 				}
 				soft := v.HDR != "" && v.HDR != ma.SDR && !hardwareMaps(v)
 				track.ToneMapSoftware = soft
@@ -710,7 +759,10 @@ func Decide(in Input) Plan {
 		if s := first(in.Streams, ma.Subtitle, in.Subtitle); s != nil && s.Index == *in.Subtitle {
 			idx := s.Index
 			plan.Subtitle = &idx
-			if servable(*s) {
+			if styled != nil && burn {
+				plan.Subtitles = "burn_in"
+				plan.Tracks = append(plan.Tracks, Track{Kind: "subtitle", Stream: s.Index, Action: "burn_in", Codec: s.Codec, Fonts: fonts})
+			} else if servable(*s) {
 				plan.Subtitles = "sidecar_webvtt"
 				action := "extract"
 				if in.ExternalSubtitles[s.Index] != "" {
@@ -931,6 +983,18 @@ func lower(s []string) []string {
 	out := make([]string, len(s))
 	for i, x := range s {
 		out[i] = strings.ToLower(x)
+	}
+	return out
+}
+
+// fontAttachments are the file's fonts, by stream number: TrueType and
+// OpenType, as FFmpeg names them from their MIME type.
+func fontAttachments(streams []ma.Stream) []int {
+	var out []int
+	for _, s := range streams {
+		if s.Kind == ma.Attachment && (s.Codec == "ttf" || s.Codec == "otf") {
+			out = append(out, s.Index)
+		}
 	}
 	return out
 }

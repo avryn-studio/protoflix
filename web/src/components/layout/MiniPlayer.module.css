@@ -255,3 +255,28 @@
     animation: none;
   }
 }
+
+/* ---------- The server's queue (ADR 0057) ---------- */
+.reason {
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.8;
+}
+
+.mode {
+  color: var(--text-muted);
+}
+
+.mode[data-on] {
+  color: var(--text);
+}
+
+.sleepLeft {
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

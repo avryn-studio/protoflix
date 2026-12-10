@@ -194,6 +194,77 @@ const player: typeof fr = {
     volume: 'Volume',
     volumeText: (percent: number) => `${percent}%`,
     close: 'Close the player',
+    shuffle: 'Shuffle',
+    repeat: { off: 'Repeat: off', all: 'Repeat: all', one: 'Repeat: this song' },
+    autoplay: 'Autoplay: the radio follows',
+    like: 'Like',
+    unlike: 'Unlike',
+    notThis: 'Not this song',
+  },
+
+  /** The server's music queue, seen and edited (ADR 0057, lot 3). */
+  queue: {
+    open: 'Queue',
+    title: 'Queue',
+    close: 'Close the queue',
+    none: "Nothing plays from the server's queue.",
+    now: 'Now playing',
+    end: 'Nothing follows: the music stops after this song.',
+    coming: 'Coming up',
+    endRadio: 'Nothing follows yet: the radio is coming.',
+    parts: {
+      next_up: 'Next up',
+      context: 'What you started',
+      contextOf: (what: string) => `From “${what}”`,
+      auto: 'The radio',
+      offline: 'On this device',
+    },
+    clear: 'Clear what comes',
+    up: (title: string) => `Move “${title}” up`,
+    down: (title: string) => `Move “${title}” down`,
+    remove: (title: string) => `Remove “${title}”`,
+    playNext: (title: string) => `Play “${title}” next`,
+    queued: (title: string) => `Next up: ${title}`,
+    devices: 'Your other devices',
+    otherDevice: 'Another device',
+    nothingThere: 'Nothing playing',
+    resumeHere: 'Resume here',
+    playThere: 'Play there',
+    sentTo: (name: string) => `The music goes on on ${name}`,
+    transferFailed: 'The music could not change devices.',
+    resumeFrom: (title: string, device: string) => `Resume “${title}” (${device})`,
+  },
+
+  /** The sleep timer of the music (lot 5). */
+  sleep: {
+    off: 'Sleep timer: off',
+    left: (min: number) => `Stops in ${min} min`,
+    endOfSong: 'Stops at the end of the song',
+    next: (s: number | 'song' | null) => (s === null ? 'Press to turn the timer off' : s === 'song' ? 'Press to stop at the end of the song' : `Press to stop in ${s} min`),
+    leftShort: (min: number) => `${min} min`,
+    endShort: 'end of song',
+  },
+
+  /** The words of the song playing (lot 6). */
+  lyrics: {
+    open: 'Lyrics',
+    title: 'Lyrics',
+    close: 'Close the lyrics',
+    loading: 'Loading the lyrics…',
+    none: 'No lyrics for this song. Put a .lrc (timed) or .txt file of the same name beside it.',
+    failed: 'The lyrics could not be read.',
+    notHere: 'No lyrics for this song.',
+    fromYouTube: (by?: string) => (by ? `Lyrics from YouTube Music, provided by ${by}` : 'Lyrics from YouTube Music'),
+  },
+
+  /** The mixes of the day on the music page (lot 6). */
+  mixes: {
+    title: 'Daily mixes',
+    name: (n: number) => `Daily mix ${n}`,
+    badge: (n: number) => `Mix ${n}`,
+    seed: (artist: string) => `${artist} and similar artists`,
+    play: (n: number, artist: string) => `Play daily mix ${n}, around ${artist}`,
+    failed: 'This mix could not start.',
   },
 }
 

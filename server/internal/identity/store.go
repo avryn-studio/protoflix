@@ -76,6 +76,12 @@ type Store interface {
 	GetSecondFactor(ctx context.Context, accountID id.ID) (SecondFactor, error)
 	PutSecondFactor(ctx context.Context, accountID id.ID, f SecondFactor, now time.Time) error
 	DeleteSecondFactor(ctx context.Context, accountID id.ID) error
+	// The codes an administrator gave (ADR 0056), by the SHA-256 of the code: one per account, the new
+	// one in place of the last; expired ones are removed along the way. GetPasswordReset gives
+	// ErrNotFound for an unknown or expired code; SpendPasswordReset says whether this call removed it.
+	PutPasswordReset(ctx context.Context, accountID id.ID, codeHash string, expires, now time.Time) error
+	GetPasswordReset(ctx context.Context, codeHash string, now time.Time) (accountID id.ID, expires time.Time, err error)
+	SpendPasswordReset(ctx context.Context, codeHash string, now time.Time) (bool, error)
 	FailQuickCode(ctx context.Context, accountID, deviceID id.ID, at time.Time) (int, error)
 	ResetQuickCodeFailures(ctx context.Context, accountID, deviceID id.ID, at time.Time) error
 	DeleteAccountQuickCodes(ctx context.Context, accountID id.ID) error

@@ -261,6 +261,36 @@
   font-size: var(--fs-sm);
 }
 
+/* A film held twice: which copy the lists show (V2, administrators). */
+.card {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-left: 10px;
+}
+
+.card::before {
+  content: '·';
+  margin-right: 0;
+}
+
+.cardAction {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.cardAction:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .also a {
   color: var(--text);
   text-decoration: underline;

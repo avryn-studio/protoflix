@@ -26,6 +26,9 @@ var ErrSecretsKeyMissing = errors.New("the secrets key is missing")
 // one of those secrets (second factors, download accounts, the Freebox, IPTV addresses…)
 // would silently become unreadable. The key is usually lost with a restore that forgot it.
 func checkSecretsKey(ctx context.Context, dataDir string, db *sqlitedb.DB) error {
+	if err := rotationPending(dataDir); err != nil {
+		return err
+	}
 	path := filepath.Join(dataDir, secretbox.KeyFile)
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		return nil // present (or unreadable: LoadOrCreateKey says why)

@@ -1,0 +1,94 @@
+/* My wishes (V2): small posters under the list, the arrived ones in full colour. */
+.wishes {
+  margin-top: var(--sp-8);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.sub {
+  margin: var(--sp-1) 0 var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wish {
+  position: relative;
+  aspect-ratio: 2 / 3;
+}
+
+.frame {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  color: inherit;
+  text-decoration: none;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  filter: grayscale(1);
+  opacity: 0.4;
+  transition: opacity 200ms var(--ease-cine);
+}
+
+.wish[data-arrived] .art {
+  filter: none;
+  opacity: 1;
+}
+
+.frame:hover .art,
+.frame:focus-visible .art {
+  opacity: 0.7;
+}
+
+.text {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 28px 10px 10px;
+  background: linear-gradient(180deg, transparent, rgb(10 10 11 / 0.92));
+}
+
+.text b {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.text small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.wish[data-arrived] .text small {
+  color: var(--accent, var(--text-secondary));
+}
+
+.remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}

@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -268,6 +269,11 @@ private fun Title(d: Detail) {
                     TrackLine(d.version?.audio, d.version?.subtitles)
                     val cast = d.credits.filter { it.role == "actor" || it.role == "cast" }.take(4).map { it.name }
                     if (cast.isNotEmpty()) T(stringResource(R.string.title_with, cast.joinToString(", ")), Type.Small, Tok.TextMuted, maxLines = 1)
+                    // Who made it, the web's way: one line per set of roles, the first two.
+                    val makers = remember(d.credits) { dev.protoflix.core.api.makerLines(d.credits).take(2) }
+                    makers.forEach { line ->
+                        T(context.getString(R.string.maker_line, makerLabel(context, line.roles), line.people.take(3).joinToString(", ") { it.name }), Type.Small, Tok.TextMuted, maxLines = 1)
+                    }
                     }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -389,9 +395,20 @@ private fun TitleShelves(d: Detail) {
     val api = LocalSession.current.api!!
     // The modules' sections for this title, each under its own heading, before the page's shelves.
     ModuleSurfaces.at(Placement.TITLE).forEach { s -> TitleSurface(s, d.id) }
-    val cast = remember(d.credits) { d.credits.filter { it.person_id != null && (it.role == "actor" || it.role == "cast") }.take(24) }
+    val context = LocalContext.current
+    // Each actor once, with every character they play; then the makers, each once, under their roles.
+    val cast = remember(d.credits) { dev.protoflix.core.api.actorsOf(d.credits).take(24) }
     if (cast.isNotEmpty()) Shelf(stringResource(R.string.title_cast)) {
-        items(cast, key = { it.person_id!! + it.role }, contentType = { "person" }) { PersonCard(it) }
+        items(cast, key = { "cast:" + it.id }, contentType = { "person" }) { PersonCard(it, it.characters.joinToString(", ")) }
+    }
+    val crew = remember(d.credits) {
+        dev.protoflix.core.api.makerLines(d.credits).flatMap { l -> l.people.map { it to l.roles } }
+            .map { (p, roles) -> p.copy(photoUrl = d.credits.firstOrNull { it.person_id == p.id }?.photo_url) to roles }
+    }
+    if (crew.isNotEmpty()) Shelf(stringResource(R.string.title_crew)) {
+        items(crew, key = { "crew:" + it.first.id }, contentType = { "person" }) { (p, roles) ->
+            PersonCard(p, roles.mapNotNull { roleWord(context, it) }.joinToString(", "))
+        }
     }
     val saga = d.collection
     val family by rememberLoad("saga:${d.id}") {
@@ -401,6 +418,14 @@ private fun TitleShelves(d: Detail) {
     if (saga != null && inSaga.isNotEmpty()) Shelf(saga.name) {
         items(inSaga, key = { it.id }, contentType = { "poster" }) { item ->
             Box(Modifier.width(210.dp)) { PosterCard(item, "saga:${item.id}", onFocus = {}) { nav.push(Screen.Title(item.id)) } }
+        }
+        // The saga's own page: its titles in order, and those this server does not have.
+        item(key = "saga-page", contentType = "saga-page") {
+            Box(
+                Modifier.width(210.dp).aspectRatio(2f / 3f).tvPress("saga-page:${saga.id}", radius = 14.dp) { nav.push(Screen.Saga(saga.id, saga.name)) }
+                    .clip(Tok.RMd).background(Tok.Surface2).padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) { T(stringResource(R.string.saga_all), Type.Title, Tok.Text, maxLines = 3) }
         }
     }
     val genre = d.genres.firstOrNull()
@@ -457,10 +482,24 @@ private fun Shelf(title: String, content: LazyListScope.() -> Unit) {
     }
 }
 
+/** The label of a line of makers, for the roles its people share: « Réalisation et scénario ». */
+private fun makerLabel(context: android.content.Context, roles: List<String>): String {
+    val words = roles.mapNotNull {
+        when (it) {
+            "creator" -> context.getString(R.string.maker_creator)
+            "director" -> context.getString(R.string.maker_director)
+            "writer" -> context.getString(R.string.maker_writer)
+            else -> null
+        }
+    }
+    val line = if (words.size > 1) context.getString(R.string.maker_and, words.dropLast(1).joinToString(", "), words.last()) else words.firstOrNull().orEmpty()
+    return line.replaceFirstChar { it.titlecase() }
+}
+
 @Composable
-private fun PersonCard(p: Credit) {
+private fun PersonCard(p: dev.protoflix.core.api.Named, under: String) {
     val nav = LocalNav.current
-    val id = p.person_id!!
+    val id = p.id
     Column(Modifier.width(170.dp).liftFocus(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier
@@ -470,11 +509,11 @@ private fun PersonCard(p: Credit) {
                 .background(Tok.Surface2),
             contentAlignment = Alignment.Center,
         ) {
-            if (p.photo_url != null) Artwork(p.photo_url, id, ArtWidth.Small, Modifier.fillMaxSize())
+            if (p.photoUrl != null) Artwork(p.photoUrl, id, ArtWidth.Small, Modifier.fillMaxSize())
             else T(p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.H2, Tok.TextMuted)
         }
         T(p.name, Type.Label, maxLines = 1)
-        p.character?.takeIf { it.isNotBlank() }?.let { T(it, Type.Small, Tok.TextMuted, maxLines = 1) }
+        under.takeIf { it.isNotBlank() }?.let { T(it, Type.Small, Tok.TextMuted, maxLines = 1) }
     }
 }
 

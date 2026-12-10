@@ -118,6 +118,10 @@ func TestBrowse(t *testing.T) {
 	if !starts.Entries[0].Browsable || !starts.Entries[0].Refused || starts.Entries[0].ReasonCode != storage.ReasonWholeDrive {
 		t.Fatalf("a drive is walked through, not chosen: %+v", starts.Entries[0])
 	}
+	// The system's disk says its size (V2).
+	if d := starts.Entries[0].Disk; d == nil || !d.System || d.TotalBytes <= 0 || d.FreeBytes < 0 || d.FreeBytes > d.TotalBytes {
+		t.Fatalf("system disk: %+v", d)
+	}
 }
 
 func TestBrowseRefusesSystemAreasAndLinks(t *testing.T) {

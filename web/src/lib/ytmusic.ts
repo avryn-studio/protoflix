@@ -70,6 +70,43 @@ export const ytPageResource = resource<[string], YtPage>({
 
 export const ytPath = (id: string) => `/musique/youtube/${encodeURIComponent(id)}`
 
+/* ---------- Followed playlists: kept in the library ---------- */
+
+export type YtFollow = { page_id: string; title: string; image?: string; since: string; synced_at?: string; added: number; waiting: number; error?: string }
+
+/** A Mix is endless and drawn for the listener: it is played, not followed. The editorial RDCLAK lists are playlists. */
+export const isMix = (page: string) => {
+  const id = page.startsWith('VL') ? page.slice(2) : page
+  return id.startsWith('RD') && !id.startsWith('RDCLAK')
+}
+
+/** The playlists this account follows; null when this server cannot follow any. */
+export const ytFollowsResource = resource<[], YtFollow[] | null>({
+  name: 'ytmusic.follows',
+  fetch: (_, signal) =>
+    api<{ follows: YtFollow[] }>(`${base}/follows`, { signal }).then(
+      (r) => r.follows,
+      (e: unknown) => {
+        if (e instanceof ApiError && (e.status === 503 || e.status === 501)) return null
+        throw e
+      },
+    ),
+  fresh: 30_000,
+})
+
+/** Follows a playlist: its songs come into the library, then its new ones. */
+export async function followPlaylist(page: string) {
+  const f = await api<YtFollow>(`${base}/follows/${encodeURIComponent(page)}`, { method: 'PUT' })
+  invalidate(ytFollowsResource)
+  return f
+}
+
+/** Stops following; what came stays. */
+export async function unfollowPlaylist(page: string) {
+  await api<void>(`${base}/follows/${encodeURIComponent(page)}`, { method: 'DELETE' })
+  invalidate(ytFollowsResource)
+}
+
 /* ---------- The listener's own YouTube account (ADR 0059) ---------- */
 
 /** Linked or not, and the code to type while a link is under way. */

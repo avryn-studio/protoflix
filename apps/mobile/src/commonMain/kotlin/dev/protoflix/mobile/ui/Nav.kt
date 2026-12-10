@@ -63,6 +63,9 @@ sealed interface Route {
     /** Someone credited on titles, and what they are credited on here. */
     data class Person(val id: String, val name: String) : Route
 
+    /** The films, or the series, of one genre: opened from the search. */
+    data class Genre(val kind: String, val name: String) : Route
+
     /** A saga and its titles. */
     data class Saga(val id: String, val name: String) : Route
 

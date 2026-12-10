@@ -34,10 +34,14 @@ import (
  *     FFmpeg's to mend, as before);
  *   - a VOD playlist (ENDLIST) is read through, then the stream ends.
  *
- * Not done (the channel fails, or plays without them): SAMPLE-AES and DRM keys,
- * alternative audio or subtitle renditions (EXT-X-MEDIA with a URI: FFmpeg
- * could take the audio from there), low-latency parts (EXT-X-PART: whole
- * segments are taken).
+ *   - a master playlist: the first variant with a picture whose sound is in its
+ *     own segments (an EXT-X-MEDIA audio rendition with a URI cannot come
+ *     through the one pipe); else the first with a picture, mute;
+ *   - low-latency playlists (EXT-X-PART): read by whole segments.
+ *
+ * Not done (the channel fails, or plays without them): SAMPLE-AES and DRM keys
+ * (docs/design/tv-en-direct-par-tube.md says why), separate audio or subtitle
+ * renditions when no variant carries its sound.
  */
 
 // hlsKey is the encryption of a run of segments.
@@ -81,12 +85,15 @@ func parseHLS(body []byte, base *url.URL) (*hlsPlaylist, error) {
 	pl := &hlsPlaylist{target: 6 * time.Second}
 	type variant struct {
 		uri   string
-		audio bool // its codecs are all audio ones
+		audio bool   // its codecs are all audio ones
+		group string // its AUDIO group (EXT-X-MEDIA)
 	}
 	var (
 		variants   []variant
 		inVariant  bool
 		variantAud bool
+		variantGrp string
+		apart      = map[string]bool{} // AUDIO groups whose sound has its own playlist
 		seq        uint64
 		key        *hlsKey
 		init       *hlsMap
@@ -106,7 +113,7 @@ func parseHLS(body []byte, base *url.URL) (*hlsPlaylist, error) {
 				return nil, err
 			}
 			if inVariant {
-				variants = append(variants, variant{u, variantAud})
+				variants = append(variants, variant{u, variantAud, variantGrp})
 				inVariant = false
 				continue
 			}
@@ -130,7 +137,14 @@ func parseHLS(body []byte, base *url.URL) (*hlsPlaylist, error) {
 		switch tag {
 		case "#EXT-X-STREAM-INF":
 			inVariant = true
-			variantAud = audioOnly(attributes(value)["CODECS"])
+			a := attributes(value)
+			variantAud, variantGrp = audioOnly(a["CODECS"]), a["AUDIO"]
+		case "#EXT-X-MEDIA":
+			// A rendition with its own URI is sound the variant does not carry:
+			// the pipe takes one stream, so such a variant would play mute.
+			if a := attributes(value); strings.EqualFold(a["TYPE"], "AUDIO") && a["URI"] != "" {
+				apart[a["GROUP-ID"]] = true
+			}
 		case "#EXT-X-TARGETDURATION":
 			if n, err := strconv.ParseFloat(value, 64); err == nil && n > 0 && n <= 120 {
 				pl.target = time.Duration(n * float64(time.Second))
@@ -176,12 +190,23 @@ func parseHLS(body []byte, base *url.URL) (*hlsPlaylist, error) {
 		return nil, errors.New("livetv: unreadable HLS playlist")
 	}
 	if len(variants) > 0 {
-		chosen := 0
+		// The first variant with a picture, its sound in its own segments if
+		// one has it; else the first with a picture (mute), else the first.
+		chosen, picture := -1, -1
 		for i, v := range variants {
-			if !v.audio {
+			if v.audio {
+				continue
+			}
+			if picture < 0 {
+				picture = i
+			}
+			if v.group == "" || !apart[v.group] {
 				chosen = i
 				break
 			}
+		}
+		if chosen < 0 {
+			chosen = max(picture, 0)
 		}
 		pl.variants = append([]string{variants[chosen].uri}, func() []string {
 			var rest []string

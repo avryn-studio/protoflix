@@ -1,5 +1,6 @@
 package dev.protoflix.mobile.screens
 
+import dev.protoflix.mobile.res.admin_invite_qr
 import dev.protoflix.mobile.ui.reasonLine
 import dev.protoflix.core.api.WelcomeCheck
 import dev.protoflix.core.api.welcomeChecks
@@ -7,6 +8,12 @@ import dev.protoflix.mobile.res.admin_account_link
 import dev.protoflix.core.api.events
 import dev.protoflix.core.api.deleteAccount
 import dev.protoflix.mobile.res.admin_account_delete
+import dev.protoflix.mobile.res.admin_reset_share
+import dev.protoflix.mobile.res.admin_reset_message
+import dev.protoflix.mobile.res.admin_reset_message_link
+import dev.protoflix.mobile.res.admin_reset_lead
+import dev.protoflix.mobile.res.admin_reset_done
+import dev.protoflix.mobile.res.admin_reset_create
 import dev.protoflix.mobile.res.admin_account_delete_detail
 import dev.protoflix.mobile.res.admin_account_deleted
 import androidx.compose.foundation.background
@@ -56,6 +63,7 @@ import dev.protoflix.core.api.GuardianDisk
 import dev.protoflix.core.api.GuardianEvent
 import dev.protoflix.core.api.GuardianOverview
 import dev.protoflix.core.api.Invitation
+import dev.protoflix.core.api.createPasswordReset
 import dev.protoflix.core.api.Job
 import dev.protoflix.core.api.Library
 import dev.protoflix.core.api.ServerHealth
@@ -227,6 +235,8 @@ fun AdminScreen() {
     var pending by remember { mutableStateOf<Pending?>(null) }
     var openSession by remember { mutableStateOf<AdminSession?>(null) }
     var invitation by remember { mutableStateOf<Invitation?>(null) }
+    // A code for a forgotten password, given once by the server (ADR 0056): for whom, and the code.
+    var resetCode by remember { mutableStateOf<Pair<String, dev.protoflix.core.api.PasswordResetIssued>?>(null) }
     val scope = rememberCoroutineScope()
 
     // The page is read when it opens, after an action, and when the server says something changed (its event
@@ -330,7 +340,11 @@ fun AdminScreen() {
                     api.cancelJob(j.id); getString(Res.string.admin_job_cancelled)
                 }
             })
-            accounts(d.accounts, d.checks, self = account?.id, onInvite = { role -> act { invitation = api.invite(role); null } }) { a ->
+            accounts(
+                d.accounts, d.checks, self = account?.id,
+                onInvite = { role -> act { invitation = api.invite(role); null } },
+                onReset = { a -> act { resetCode = a.display_name.ifEmpty { a.email.orEmpty() } to api.createPasswordReset(a.id); null } },
+            ) { a ->
                 val name = a.display_name.ifEmpty { a.email.orEmpty() }
                 pending = Pending(getString(Res.string.admin_account_delete), getString(Res.string.admin_account_delete_detail, name), getString(Res.string.admin_account_delete)) {
                     api.deleteAccount(a.id); getString(Res.string.admin_account_deleted, name)
@@ -354,6 +368,7 @@ fun AdminScreen() {
             })
         }
         invitation?.let { InvitationSheet(it) { invitation = null } }
+        resetCode?.let { (who, issued) -> ResetCodeSheet(who, issued) { resetCode = null } }
         pending?.let { p -> Confirm(p.title, p.detail, p.action, onConfirm = { act(p.run) }, onDismiss = { pending = null }) }
     }
 }
@@ -632,7 +647,14 @@ internal fun roleName(role: String): String = stringResource(
     },
 )
 
-private fun LazyListScope.accounts(list: List<AccountAdminView>, checks: List<WelcomeCheck>, self: String?, onInvite: (String) -> Unit, onDelete: suspend (AccountAdminView) -> Unit) {
+private fun LazyListScope.accounts(
+    list: List<AccountAdminView>,
+    checks: List<WelcomeCheck>,
+    self: String?,
+    onInvite: (String) -> Unit,
+    onReset: (AccountAdminView) -> Unit,
+    onDelete: suspend (AccountAdminView) -> Unit,
+) {
     item(key = "accounts-title") { Section(stringResource(Res.string.admin_accounts), list.size.takeIf { it > 0 }) }
     items(list, key = { "account-" + it.id }) { a ->
         val scope = rememberCoroutineScope()
@@ -646,6 +668,8 @@ private fun LazyListScope.accounts(list: List<AccountAdminView>, checks: List<We
                         T(stringResource(Res.string.admin_account_link, c.down_bps / 1_000_000, c.rtt_ms), Type.Caption, Tok.TextDim, maxLines = 1)
                     }
                 }
+                // A code for a forgotten password: not for oneself (one's own page changes it), not for a disabled account.
+                if (a.id != self && a.state != "disabled") IconButton(Icons.Lock, stringResource(Res.string.admin_reset_create), { onReset(a) })
                 // Never one's own account; the server also keeps the last administrator.
                 if (a.id != self) IconButton(Icons.Trash, stringResource(Res.string.admin_account_delete), { scope.launch { onDelete(a) } })
             }
@@ -733,9 +757,44 @@ private fun InvitationSheet(inv: Invitation, onClose: () -> Unit) {
         T(stringResource(Res.string.admin_invite_lead), Type.Small, Tok.TextMuted)
         Spacer(Modifier.height(Tok.Sp4))
         link?.let { T(it, Type.Body, Tok.Text, Modifier.fillMaxWidth().background(Tok.Surface2, Tok.RMd).padding(Tok.Sp3), maxLines = 3) }
+        // The same link as a QR code (ADR 0040), for the person beside you to scan from this screen.
+        val qr = remember(link) { link?.let { runCatching { platform.qrCode(it) }.getOrNull() } }
+        if (qr != null) {
+            Spacer(Modifier.height(Tok.Sp4))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(200.dp).background(Color.White, Tok.RMd).padding(Tok.Sp3)) {
+                    androidx.compose.foundation.Image(
+                        qr, stringResource(Res.string.admin_invite_qr), Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.FillBounds, filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(Tok.Sp5))
         val text = link ?: inv.code.orEmpty()
         Button(stringResource(Res.string.admin_invite_share), { platform.share(text) }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast)
+    }
+}
+
+/**
+ * A code for a forgotten password (ADR 0056), shown once: in groups of four, to read on the phone or send, with the
+ * server's page that opens it. Good once, for 24 hours; a restart of the server cancels it.
+ */
+@Composable
+private fun ResetCodeSheet(who: String, issued: dev.protoflix.core.api.PasswordResetIssued, onClose: () -> Unit) {
+    val platform = LocalPlatform.current
+    val api = LocalSession.current.api
+    val code = dev.protoflix.core.api.groupResetCode(issued.code)
+    val link = issued.path.takeIf { it.isNotBlank() }?.let { api?.absolute(it) ?: it }
+    BottomSheet(onClose) {
+        T(stringResource(Res.string.admin_reset_done, who), Type.Heading)
+        Spacer(Modifier.height(Tok.Sp2))
+        T(stringResource(Res.string.admin_reset_lead), Type.Small, Tok.TextMuted)
+        Spacer(Modifier.height(Tok.Sp4))
+        T(code, Type.Hero, Tok.Text, Modifier.fillMaxWidth().background(Tok.Surface2, Tok.RMd).padding(Tok.Sp3), maxLines = 1)
+        Spacer(Modifier.height(Tok.Sp5))
+        val message = if (link != null) stringResource(Res.string.admin_reset_message_link, code, link) else stringResource(Res.string.admin_reset_message, code)
+        Button(stringResource(Res.string.admin_reset_share), { platform.share(message) }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast)
     }
 }
 

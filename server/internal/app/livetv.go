@@ -62,6 +62,7 @@ func newLiveTV(cfg config.Config, log *slog.Logger, cdb *coordinatorDB, bus *eve
 		Hub:        tv.hub,
 		Events:     bus,
 		ServerName: name,
+		Name:       func() string { return serverName(context.Background(), cdb) },
 		// Channels without programmes look broken: start with a free guide.
 		DefaultGuideURL:   livetv.FreeGuideURL,
 		AppVersion:        buildinfo.Get().Version,

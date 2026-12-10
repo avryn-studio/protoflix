@@ -21,6 +21,11 @@ type PlaybackPreferences struct {
 	// down to stereo (engine/ffmpeg/README.md, step E). Nil in a change:
 	// kept as it was, for clients that send back only the fields they know.
 	VoiceBoost *bool `json:"voice_boost"`
+	// BurnStyledSubtitles: a styled subtitle (ASS/SSA) that comes with its
+	// own fonts is drawn into the picture, with its places, fonts and
+	// effects; false, it is sent as plain text and the picture is left as it
+	// is. True by default. Nil in a change: kept as it was.
+	BurnStyledSubtitles *bool `json:"burn_styled_subtitles"`
 }
 
 const (
@@ -38,7 +43,7 @@ var (
 
 func defaultPreferences() PlaybackPreferences {
 	return PlaybackPreferences{AudioLanguages: []string{}, SubtitleLanguages: []string{},
-		SubtitleMode: defaultSubtitleMode, MaxQualityLocal: defaultMaxQuality, VoiceBoost: new(bool)}
+		SubtitleMode: defaultSubtitleMode, MaxQualityLocal: defaultMaxQuality, VoiceBoost: new(bool), BurnStyledSubtitles: new(true)}
 }
 
 // Preferences returns the caller's, or the defaults.
@@ -71,12 +76,17 @@ func (s *Service) SetPreferences(ctx context.Context, p Principal, in PlaybackPr
 	if in.SubtitleLanguages == nil {
 		in.SubtitleLanguages = []string{}
 	}
-	if in.VoiceBoost == nil {
+	if in.VoiceBoost == nil || in.BurnStyledSubtitles == nil {
 		cur, err := s.Preferences(ctx, p)
 		if err != nil {
 			return err
 		}
-		in.VoiceBoost = cur.VoiceBoost
+		if in.VoiceBoost == nil {
+			in.VoiceBoost = cur.VoiceBoost
+		}
+		if in.BurnStyledSubtitles == nil {
+			in.BurnStyledSubtitles = cur.BurnStyledSubtitles
+		}
 	}
 	v := validation{}
 	checkLanguages(v, "audio_languages", in.AudioLanguages)

@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useSession } from '../../lib/household'
 import { useServerSession } from '../../lib/serverSession'
 import { PlayerContext, usePlayerState } from '../../lib/player'
@@ -9,9 +9,12 @@ import { Toaster } from '../../design/primitives/Toaster'
 import { SideNav } from './SideNav'
 import { TopBar } from './TopBar'
 import { t } from '../../i18n'
-import { AdminUnlock } from '../../features/admin/AdminUnlock'
-import { ErrorReportPrompt } from '../../features/admin/ErrorReportPrompt'
 import styles from './AppShell.module.css'
+
+// Shown to admins only (the unlock, the error reports): out of everyone's first load.
+const AdminUnlock = lazy(() => import('../../features/admin/AdminUnlock').then((m) => ({ default: m.AdminUnlock })))
+const ErrorReportPrompt = lazy(() => import('../../features/admin/ErrorReportPrompt').then((m) => ({ default: m.ErrorReportPrompt })))
+const UpdatePrompt = lazy(() => import('../../features/admin/UpdatePrompt').then((m) => ({ default: m.UpdatePrompt })))
 
 export function AppShell() {
   const { pathname } = useLocation()
@@ -49,11 +52,21 @@ export function AppShell() {
           <TopBar />
           <SideNav />
           <main id="main" className={styles.main}>
-            {locked && server.state === 'signed_in' ? <AdminUnlock name={server.me.display_name} /> : <Outlet />}
+            {locked && server.state === 'signed_in' ? (
+              <Suspense fallback={null}>
+                <AdminUnlock name={server.me.display_name} />
+              </Suspense>
+            ) : <Outlet />}
           </main>
           <MiniPlayer />
           {/* An important error asks its admin whether to hand the report over (ADR 0053). */}
-          <ErrorReportPrompt enabled={server.state === 'signed_in' && server.me.role === 'admin' && !server.me.admin_password_required} />
+          {server.state === 'signed_in' && server.me.role === 'admin' && !server.me.admin_password_required && (
+            <Suspense fallback={null}>
+              <ErrorReportPrompt enabled />
+              {/* A new version of the server is offered on arrival, as the apps do (ADR 0027, 0063). */}
+              <UpdatePrompt />
+            </Suspense>
+          )}
           <Toaster />
         </div>
       </PlayerContext.Provider>

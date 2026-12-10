@@ -65,6 +65,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return migrateCmd(args[1:], stdout, stderr)
 	case "backup":
 		return backupCmd(args[1:], stdout, stderr)
+	case "secrets":
+		return secretsCmd(args[1:], stdout, stderr)
+	case "key":
+		return keyCmd(args[1:], stdout, stderr)
 	case "config":
 		if len(args) == 2 && args[1] == "check" {
 			return configCheck(stdout, stderr)
@@ -75,6 +79,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return moduleCmd(args[1:], stdout, stderr)
 	case "account":
 		return accountCmd(args[1:], stdout, stderr)
+	case "worker":
+		// A remote worker of another server (ADR 0020).
+		return workerCmd(args[1:], stderr)
 	case "media-service":
 		// The engines' own account (ADR 0028), for kernels without Landlock.
 		return mediaService(args[1:], stderr)
@@ -83,7 +90,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return mediaRun(args[1:], stderr)
 	case "update-apply":
 		// Internal: run as root by protoflix-update.service (ADR 0027).
-		return updateApply(stderr)
+		return updateApply(stderr, false)
+	case "update-recover":
+		// Internal: at boot, by protoflix-update-recover.service: finishes an
+		// update cut short (audit V1, 8.1).
+		return updateApply(stderr, true)
 	case "launch":
 		// The server container's entry point (ADR 0027, Docker).
 		return launch(args[1:], stderr)
@@ -93,6 +104,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "module-exec":
 		// Internal: how the server starts an external module (ADR 0024).
 		return sandbox.Main(args[1:], stderr)
+	case "health":
+		// The container's health check: does the running server answer?
+		return health(stderr)
 	case "version":
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -117,9 +131,13 @@ Commands:
   backup create [-o file]            consistent copy of the database, safe while running
   backup verify <file>               integrity check of a backup
   backup restore <file>              replace the database (server stopped; old file kept)
+  secrets rotate [-forget-old]       new secrets key, every sealed value sealed again (server stopped)
+  key rotate [-forget-old]           new installation key, signed by the old one (server stopped)
   module install <file>              install a module from a file (server stopped)
   account reset-password <email>     one-time code for a new password (on the server itself)
+  worker                             run jobs for another server (remote worker, ADR 0020)
   config check                       validate configuration and print it, secrets masked
+  health                             exit 0 if the running server answers (container health check)
   version                            print build information
 
 Configuration: the environment, then /etc/protoflix/protoflix.env for what it lacks (not for serve).

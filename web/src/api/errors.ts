@@ -42,6 +42,7 @@ function shared(): Record<string, Entry> {
     csrf_rejected: { text: m.csrfRejected, retry: false },
     module_disabled: { text: m.moduleDisabled, retry: false },
     remote_access_denied: { text: m.remoteAccessDenied, retry: false },
+    https_required: { text: m.httpsRequired, retry: false },
     last_admin: { text: m.lastAdmin, retry: false },
     resources_exhausted: { text: m.resourcesExhausted, retry: true },
     session_limit_reached: { text: m.sessionLimitReached, retry: false },
@@ -174,7 +175,8 @@ export function describeError(e: unknown, ctx: ErrorContext = 'general'): Explai
     : // Unknown: never the server's raw text. 5xx may pass, 4xx will not.
       { text: t.errors.refused, retry: e.status >= 500 || e.status === 0, code: e.code }
   // The server's side failed: the reference lets the admin find what happened (Gestion › Serveur › Erreurs récentes).
-  if (e.status >= 500 && e.correlationId) {
+  // Not a full server (resources_exhausted): nothing went wrong there.
+  if (e.status >= 500 && e.correlationId && e.code !== 'resources_exhausted') {
     out.reference = shortReference(e.correlationId)
     out.text = t.errors.withReference(out.text, out.reference)
   }
@@ -295,6 +297,8 @@ export function planReason(r: PlanReason, who: 'self' | 'device' = 'self'): stri
       return m.hdrTonemapUnavailable
     case 'video_interlaced':
       return m.interlaced
+    case 'video_refused_by_device':
+      return m.refusedByDevice
     case 'user_policy_limit':
       return m.userPolicy
     case 'user_requested_quality':

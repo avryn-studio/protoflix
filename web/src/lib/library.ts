@@ -9,7 +9,7 @@ import { languageName, normLanguage } from '../i18n/languages'
 import { formatBytes, formatRuntime, getLocale, t } from '../i18n'
 import { toTrailers } from './trailers'
 import type { ApiTrailer } from './trailers'
-import { browseQuery, browseResource, catalogResource, sharedOriginsResource } from '../api/resources/catalog'
+import { browseQuery, browseResource, sharedOriginsResource } from '../api/resources/catalog'
 import type { BrowseFilters, BrowsePage, SharedOrigin } from '../api/resources/catalog'
 import { invalidate, resource, useResourceIf } from '../api/store'
 
@@ -104,9 +104,14 @@ export type ApiCredit = { person_id: string; name: string; role: 'actor' | 'dire
 /** The same work elsewhere: this server's own (origin null) or a linked server's (ADR 0050). */
 export type ApiAlso = { id: string; origin: { link_id: string; peer_name: string; server?: string } | null; level?: 'view' | 'play' | 'copy' }
 
+/** A copy of a film held twice: `shown` in the lists, `chosen` by hand (V2). */
+export type ApiCardChoice = { shown: boolean; chosen: boolean }
+
 export type ApiItemDetail = ApiItem & {
   synopsis?: string
   also?: ApiAlso[]
+  /** Administrators only: a work held twice here, whether it makes the card (V2). */
+  admin?: { card?: ApiCardChoice }
   /** Creators, directors, writers, then actors. */
   credits?: ApiCredit[]
   /** The saga the work belongs to. */
@@ -392,6 +397,8 @@ export type ServerTitle = {
   originalTitle?: string
   /** The same work elsewhere (ADR 0050). */
   also?: ApiAlso[]
+  /** Administrators: this copy of a film held twice, and the card (V2). */
+  card?: ApiCardChoice
   ageRating?: 'all' | '10' | '12' | '16' | '18' | null
 }
 
@@ -447,6 +454,7 @@ export function toTitleDetail(d: ApiItemDetail, seasons: { n: number; items: Api
       originalTitle: d.original_title && d.original_title !== d.title ? d.original_title : undefined,
       ageRating: d.age_rating ?? null,
       also: d.also,
+      card: d.admin?.card,
     },
     versionFiles: versions.map((v) => ({ id: v.id, label: v.label, file: fileOf(v) })),
   }
@@ -455,26 +463,6 @@ export function toTitleDetail(d: ApiItemDetail, seasons: { n: number; items: Api
 /* ---------- Hooks ---------- */
 
 const signedIn = (s: ReturnType<typeof useServerSession>) => s.state === 'signed_in'
-
-export type ServerCatalogue = { movies: ApiItem[]; series: ApiItem[]; personal: ApiItem[]; complete: boolean }
-
-/**
- * The catalogue on a server: null without a session (pages keep the demo),
- * 'loading' until the first page of each kind. It then grows as the next
- * pages arrive (`complete` false meanwhile): shared by every page through
- * the data layer, read again after a minute.
- */
-export function useServerCatalogue(): ServerCatalogue | 'loading' | null {
-  const session = useServerSession()
-  const on = signedIn(session)
-  const kinds = [useResourceIf(on, catalogResource, 'movie'), useResourceIf(on, catalogResource, 'series'), useResourceIf(on, catalogResource, 'personal_video')]
-  if (session.state === 'checking') return 'loading'
-  if (!on) return null
-  // A kind the server failed to give counts as empty (as before), rather than loading forever.
-  if (kinds.some((k) => !k.data && k.status !== 'error')) return 'loading'
-  const [movies, series, personal] = kinds.map((k) => k.data ?? { items: [], complete: true })
-  return { movies: movies.items, series: series.items, personal: personal.items, complete: movies.complete && series.complete && personal.complete }
-}
 
 /**
  * What the home shows on a server, each part read for itself and filtered by the server: the newest
@@ -526,10 +514,7 @@ export function useHomeCatalogue(): HomeCatalogue | 'loading' | null {
 }
 
 /** Forget the catalogue: after a playback, progress has moved. */
-export const refreshCatalogue = () => {
-  invalidate(catalogResource)
-  invalidate(browseResource)
-}
+export const refreshCatalogue = () => invalidate(browseResource)
 
 export type TitleState = { state: 'loading' } | { state: 'missing'; reason: string } | { state: 'ok'; title: ServerTitleDetail }
 

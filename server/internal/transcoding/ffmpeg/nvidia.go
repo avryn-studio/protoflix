@@ -180,20 +180,28 @@ func nvidiaQuery(ctx context.Context, what string) int {
 
 // nvidiaHardware tries each part on a few frames.
 func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
+	var legacy bool // Hardware.NVENC11
 	encodeIn := func(dir string, args ...string) error {
-		return e.selfTestIn(ctx, dir, append(args, nvidiaCodec(transcoding.VideoEncode{Width: 320, Height: 240, Bitrate: 5e5})...), "-f", "null", "-")
+		return e.selfTestIn(ctx, dir, append(args, nvidiaCodec(transcoding.VideoEncode{Width: 320, Height: 240, Bitrate: 5e5, NVENC11: legacy})...), "-f", "null", "-")
 	}
 	encode := func(args ...string) error { return encodeIn("", args...) }
-	if encode("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24", "-frames:v", "5", "-vf", "format=nv12") != nil {
-		return transcoding.Hardware{}
+	first := []string{"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24", "-frames:v", "5", "-vf", "format=nv12"}
+	if encode(first...) != nil {
+		// A driver older than 570 refuses the 13.0 API: the encoders built on
+		// the 11.1 one, where this FFmpeg has them (patch 0100).
+		legacy = true
+		if encode(first...) != nil {
+			return transcoding.Hardware{}
+		}
 	}
+	h264Name, hevcName := nvencNames(legacy)
 	mem := nvidiaMemory(ctx)
 	// 0097's option says the whole series is there (Hardware.LeanCard).
 	lean := e.selfTestRun(ctx, []string{"-init_hw_device", "cuda=cu", "-filter_hw_device", "cu", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=24", "-frames:v", "1",
 		"-vf", "format=nv12,hwupload,scale_cuda=64:36:interp_algo=lanczos:fused=1"}, "-f", "null", "-") == nil
 	cc := nvidiaComputeCap(ctx)
 	encodes := nvidiaEncodesFor(mem, lean, cc >= 6.0)
-	hw := transcoding.Hardware{Name: hardwareNVIDIA, Encoder: encoderNVIDIA, DecodesBeforeSoftToneMap: true, MaxEncodes: encodes, LeanCard: lean,
+	hw := transcoding.Hardware{Name: hardwareNVIDIA, Encoder: h264Name, NVENC11: legacy, DecodesBeforeSoftToneMap: true, MaxEncodes: encodes, LeanCard: lean,
 		MaxPlaybacks: nvidiaPlaybacksFor(cc), HybridMax: nvidiaHybridMax(mem, encodes, lean), HybridRoom: nvidiaHybridRoom}
 	hw.DecodePlaces = nvidiaDecodePlacesFor(cc, encodes)
 	hw.HybridDecode = hw.HybridMax > 0 || hw.DecodePlaces > 0
@@ -214,9 +222,9 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 		}
 		return encodeIn(dir, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", sample, "-frames:v", "5", "-vf", "scale_cuda=320:240:format=nv12") == nil
 	}
-	h264 := works("h264", "-pix_fmt", "yuv420p", "-c:v", encoderNVIDIA)
-	hevc := works("hevc", "-pix_fmt", "yuv420p", "-c:v", "hevc_nvenc")
-	hevc10 := hevc && works("hevc10", "-pix_fmt", "p010le", "-c:v", "hevc_nvenc", "-profile:v", "main10")
+	h264 := works("h264", "-pix_fmt", "yuv420p", "-c:v", h264Name)
+	hevc := works("hevc", "-pix_fmt", "yuv420p", "-c:v", hevcName)
+	hevc10 := hevc && works("hevc10", "-pix_fmt", "p010le", "-c:v", hevcName, "-profile:v", "main10")
 	// AV1 (Ampere and after), VP9 (Pascal and after) and MPEG-2, which NVDEC
 	// decodes but NVENC seldom encodes: the samples VA-API's test reads,
 	// made elsewhere. Asked for the card, FFmpeg takes its own decoder over
@@ -234,17 +242,22 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 	// HEVC out: the card made it and read it back just above (step C).
 	hw.EncodesHEVC = hevc
 	if hevc {
-		hw.EncoderHEVC = encoderNVIDIAHEVC
+		hw.EncoderHEVC = hevcName
 	}
 	// Tones on the card: a 10-bit stream the card made, through the exact
 	// chain of playback, scene peaks measured.
 	if hevc10 {
 		tones := transcoding.VideoEncode{Width: 320, Height: 180, Bitrate: 5e5, Hardware: hardwareNVIDIA, HWDecode: true,
-			ToneMap: true, SoftToneMap: true, ToneFilter: true, ToneDynamic: true, TonePeakNits: 1000, CardTones: true}
+			ToneMap: true, SoftToneMap: true, ToneFilter: true, ToneDynamic: true, TonePeakNits: 1000, CardTones: true, NVENC11: legacy}
 		hw.ToneFilterCUDA = e.selfTestIn(ctx, dir, append(append(nvidiaDecoderArgs(tones), "-i", "hevc10.mkv", "-frames:v", "5",
 			"-vf", "setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,"+strings.Join(nvidiaFilters(tones), ",")),
 			nvidiaCodec(tones)...), "-f", "null", "-") == nil
 		hw.CardToneDoVi = hw.ToneFilterCUDA && e.filterSays(ctx, "tonemap_protoflix_cuda", cardDoViWords)
+		// The same in 10 bits, encoded as HEVC Main 10 (VideoEncode.SDR10).
+		tones.HEVC, tones.SDR10, tones.CardTonesP010 = true, true, true
+		hw.ToneFilterP010 = hw.ToneFilterCUDA && hevc && e.selfTestIn(ctx, dir, append(append(nvidiaDecoderArgs(tones), "-i", "hevc10.mkv", "-frames:v", "5",
+			"-vf", "setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,"+strings.Join(nvidiaFilters(tones), ",")),
+			nvidiaCodec(tones)...), "-f", "null", "-") == nil
 	}
 	// HDR10 kept (step B): an x265 stream with a mastering display through the
 	// exact chain of playback, and what comes out must still state its colours,
@@ -252,11 +265,14 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 	if hevc10 && e.selfTestIn(ctx, dir, []string{"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24", "-frames:v", "12", "-vf", "format=yuv420p10le",
 		"-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:" +
 			"master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400"}, "-y", "hdr10.mkv") == nil {
-		keep := transcoding.VideoEncode{Width: 320, Height: 180, Bitrate: 5e5, Hardware: hardwareNVIDIA, HWDecode: true, HEVC: true, KeepHDR: true}
+		keep := transcoding.VideoEncode{Width: 320, Height: 180, Bitrate: 5e5, Hardware: hardwareNVIDIA, HWDecode: true, HEVC: true, KeepHDR: true, NVENC11: legacy}
 		hw.KeepsHDR10 = e.selfTestIn(ctx, dir, append(append(nvidiaDecoderArgs(keep), "-i", "hdr10.mkv", "-frames:v", "5",
 			"-vf", strings.Join(nvidiaFilters(keep), ",")), nvidiaCodec(keep)...), "-y", "kept.mp4") == nil &&
 			e.selfTestShows(ctx, dir, "kept.mp4", hdr10Signs...)
 	}
+	// Bitmap subtitles drawn on the card (cardburn.go): the exact graph of
+	// playback, a translucent box over a stream the card made.
+	hw.OverlayCard = h264 && e.overlayCardWorks(ctx, dir, transcoding.VideoEncode{Hardware: hardwareNVIDIA, NVENC11: legacy})
 	if h264 || hevc || av1 || mpeg2 || vp9 {
 		// The card decodes: playback scales on it, with scale_cuda (cudacache.go).
 		cudaWarmed.Do(func() { go e.warmCUDACache() })
@@ -286,10 +302,11 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 }
 
 // nvidiaGPUFrames: the picture stays on the card from the decoder to the encoder.
-// Drawing subtitles needs it in memory, and so do the tones, unless the card
-// maps them itself (nvidiaCardTones).
+// Drawing subtitles needs it in memory, unless the card draws them
+// (cardBurn), and so do the tones, unless the card maps them itself
+// (nvidiaCardTones).
 func nvidiaGPUFrames(e transcoding.VideoEncode) bool {
-	return e.Hardware == hardwareNVIDIA && e.HWDecode && (!e.SoftToneMap || nvidiaCardTones(e)) && e.BurnSubtitle == nil && !e.Deinterlace
+	return e.Hardware == hardwareNVIDIA && e.HWDecode && (!e.SoftToneMap || nvidiaCardTones(e)) && burnOnCard(e) && !e.Deinterlace
 }
 
 // nvidiaCardTones: ProtoFlix's tone filter on the card (tonemap_protoflix_cuda),
@@ -297,6 +314,27 @@ func nvidiaGPUFrames(e transcoding.VideoEncode) bool {
 // there (Hardware.CardToneDoVi); else that one stays the processor's.
 func nvidiaCardTones(e transcoding.VideoEncode) bool {
 	return e.Hardware == hardwareNVIDIA && e.HWDecode && e.SoftToneMap && e.ToneFilter && (!e.ToneDoVi || e.CardTonesDoVi) && e.CardTones
+}
+
+// nvidiaSDR10: those tones in 10 bits, encoded as HEVC Main 10 SDR, for a
+// client that plays it (VideoEncode.SDR10). Not with a subtitle drawn: the
+// card's overlay works on 8 bits.
+func nvidiaSDR10(e transcoding.VideoEncode) bool {
+	return nvidiaCardTones(e) && sdr10(e)
+}
+
+// sdr10: the client takes HEVC Main 10 SDR, and the card's tone filter gives
+// it in 10 bits; whether this chain maps the tones is the caller's.
+func sdr10(e transcoding.VideoEncode) bool {
+	return e.SDR10 && e.CardTonesP010 && e.HEVC && !e.KeepHDR && e.BurnSubtitle == nil
+}
+
+// withP010 asks a tone filter for its SDR in 10 bits.
+func withP010(tones string) string {
+	if strings.Contains(tones, "=") {
+		return tones + ":p010=1"
+	}
+	return tones + "=p010=1"
 }
 
 // nvidiaGPUScaled: HDR tones wait in memory, but the picture is scaled on the card
@@ -327,6 +365,10 @@ func nvidiaDecoderArgs(e transcoding.VideoEncode) []string {
 		return nil
 	}
 	a := []string{"-hwaccel", "cuda"}
+	if cardBurn(e) {
+		// The subtitle is sent to the card the decoder uses.
+		a = []string{"-init_hw_device", "cuda=cu", "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_device", "cu"}
+	}
 	if nvidiaGPUFrames(e) || nvidiaGPUScaled(e) {
 		a = append(a, "-hwaccel_output_format", "cuda")
 	}
@@ -337,8 +379,11 @@ func nvidiaFilters(e transcoding.VideoEncode) []string {
 	if nvidiaCardTones(e) {
 		// Scaled in 10 bits, then mapped there: the processor's filter, its
 		// options and its picture, on the card.
-		return []string{nvidiaScale(e, "p010le"),
-			strings.Replace(toneFilter(e), "tonemap_protoflix", "tonemap_protoflix_cuda", 1)}
+		tones := strings.Replace(toneFilter(e), "tonemap_protoflix", "tonemap_protoflix_cuda", 1)
+		if nvidiaSDR10(e) {
+			tones = withP010(tones)
+		}
+		return []string{nvidiaScale(e, "p010le"), tones}
 	}
 	if e.KeepHDR {
 		// Scaled in 10 bits, nothing else touched: the frames keep their colour
@@ -362,21 +407,33 @@ func (e Engine) Wake(ctx context.Context, hardware string) {
 
 var _ transcoding.Waker = Engine{}
 
+// nvencNames: the encoders of the 13.0 API, or those built on the 11.1 one
+// for an older driver (Hardware.NVENC11).
+func nvencNames(legacy bool) (h264, hevc string) {
+	if legacy {
+		return encoderNVIDIA + "11", encoderNVIDIAHEVC + "11"
+	}
+	return encoderNVIDIA, encoderNVIDIAHEVC
+}
+
 func nvidiaCodec(e transcoding.VideoEncode) []string {
 	rate := strconv.FormatInt(e.Bitrate, 10)
+	h264Name, hevcName := nvencNames(e.NVENC11)
 	// p4 without spatial AQ (engine/ffmpeg/README.md, the encoder's settings; RTX
 	// 3050, VMAF on nine scenes at 4 and 12 Mb/s): as good as p7, 25 to 40 % faster.
 	// Spatial AQ cost 0.2 to 0.6 points on every scene; p1 (Jellyfin's) lost up to
 	// 6 points on the worst frames at 4 Mb/s.
 	// forced-idr: a forced frame that is not an IDR does not start a segment, and
 	// they would last the encoder's own 250 frames.
-	codec := []string{"-c:v", encoderNVIDIA, "-profile:v", "high"}
+	codec := []string{"-c:v", h264Name, "-profile:v", "high"}
 	switch {
 	case e.KeepHDR:
 		// The hvc1 tag: Safari plays HEVC in fMP4 only with it.
-		codec = []string{"-c:v", encoderNVIDIAHEVC, "-profile:v", "main10", "-tag:v", "hvc1"}
+		codec = []string{"-c:v", hevcName, "-profile:v", "main10", "-tag:v", "hvc1"}
+	case nvidiaSDR10(e):
+		codec = []string{"-c:v", hevcName, "-profile:v", "main10", "-tag:v", "hvc1"}
 	case e.HEVC:
-		codec = []string{"-c:v", encoderNVIDIAHEVC, "-profile:v", "main", "-tag:v", "hvc1"}
+		codec = []string{"-c:v", hevcName, "-profile:v", "main", "-tag:v", "hvc1"}
 	}
 	// p3 for H.264 from 12 Mb/s (the card's 1080p): VMAF level with p4 on 8
 	// scenes, worst 5 % of frames within 0.35 or better, and the RTX's chain

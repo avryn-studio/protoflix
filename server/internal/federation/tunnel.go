@@ -297,7 +297,8 @@ func (s *Service) tunnelClient() *http.Client {
 		t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
 		t.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second, Control: s.dialControl}).DialContext
 		t.Proxy = nil // dialControl must see the address dialled (audit V1, 6.1)
-		s.tunnelHTTP = &http.Client{Transport: t, CheckRedirect: noRedirect}
+		t.DialTLSContext = s.dialTLS([]string{"http/1.1"})
+		s.tunnelHTTP = &http.Client{Transport: pinCheck{t}, CheckRedirect: noRedirect}
 	})
 	return s.tunnelHTTP
 }
@@ -317,8 +318,9 @@ func (s *Service) openTunnel(ctx context.Context, o *tunnelOut) error {
 			lastErr = err
 			continue
 		}
-		dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		req, err := http.NewRequestWithContext(dctx, http.MethodGet, addr+path, nil)
+		dctx, cancel := context.WithTimeout(withPin(ctx, l.PeerKey, nil), 15*time.Second)
+		tctx, u := target(dctx, addr)
+		req, err := http.NewRequestWithContext(tctx, http.MethodGet, u+path, nil)
 		if err != nil {
 			cancel()
 			continue
@@ -326,6 +328,7 @@ func (s *Service) openTunnel(ctx context.Context, o *tunnelOut) error {
 		req.Header.Set("Connection", "Upgrade")
 		req.Header.Set("Upgrade", tunnelProtocol)
 		nonce := Sign(req.Header, s.key, http.MethodGet, path, id.Encode(id.Link, l.PeerLinkID), nil, s.o.Now())
+		s.addSuccession(req.Header)
 		resp, err := s.tunnelClient().Do(req)
 		cancel()
 		if err != nil {

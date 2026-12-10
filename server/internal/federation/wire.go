@@ -10,18 +10,26 @@ import (
 // understand each other, and an unknown field is ignored.
 
 // Version of the protocol, sent at the handshake and in each catalogue.
-const ProtocolVersion = 1
+// 2: links v2, a proof of the invitation instead of its secret (InviteProof),
+// and tokens of the meeting point that change every hour.
+const ProtocolVersion = 2
 
 // Handshake is the other server accepting an invitation.
 type Handshake struct {
-	Version   int      `json:"version"`
-	Invite    string   `json:"invite"`
-	Secret    []byte   `json:"secret"`
+	Version int    `json:"version"`
+	Invite  string `json:"invite"`
+	// Proof: InviteProof of the secret, for the key and link below. A server
+	// of version 1 sent the secret itself ("secret"), refused now.
+	Proof     []byte   `json:"proof"`
 	Key       []byte   `json:"key"`
 	Link      string   `json:"link"` // the link's id over there
 	Name      string   `json:"name"`
 	Account   string   `json:"account"`
 	Addresses []string `json:"addresses"`
+	// MeetKey: an X25519 key of this handshake only. With the other side's,
+	// it makes the seed of the link's tokens (LinkSeed), which the code alone
+	// does not give.
+	MeetKey []byte `json:"meet_key"`
 }
 
 // HandshakeAnswer is this server's side of the new link, with its key: the
@@ -32,6 +40,7 @@ type HandshakeAnswer struct {
 	Link    string `json:"link"`
 	Name    string `json:"name"`
 	Account string `json:"account"`
+	MeetKey []byte `json:"meet_key"` // the inviter's X25519 key of this handshake
 }
 
 // Level of a share, each including the one before.
@@ -71,6 +80,10 @@ type Catalog struct {
 // that what is no longer shared goes after the last one.
 type ImportState struct {
 	Items, Files map[id.ID]bool
+	// Prior: what the store knew of the link before the first page, read once for all
+	// the pages (audit V1 13.1: each page read it again, a cost in pages × entries).
+	// The store's own; nil until the first page.
+	Prior any
 }
 
 // NewImportState starts the reading of a catalogue.

@@ -20,6 +20,13 @@ const serverModules: typeof fr = {
       unofficial: 'Unofficial',
       versionFrom: (version: string, source: string) => `Version ${version}, ${source}`,
       installedVersion: (version: string) => `installed: ${version}`,
+      updateBadge: (version: string) => `${version} available`,
+      updateTitle: (version: string, current: string) => `Version ${version} is available (you have ${current})`,
+      updateOne: 'It comes from the official repository and asks for nothing more: it installs in one click, and the current version is kept to go back to.',
+      updateWider: 'It asks for more than the current version, or comes from another repository: see what changes before installing it.',
+      seeChanges: 'See what changes',
+      dashTitle: (n: number, name: string) => (n === 1 ? `An update for ${name} is available` : `${n} modules have an update`),
+      dashDetail: 'Each module says so on its page, with what it takes to install it.',
       size: (mb: number) => `${mb} MB`,
       confirmTitle: (name: string) => `Install ${name}?`,
       mayDo: 'What this module will be able to do',
@@ -86,6 +93,8 @@ const serverModules: typeof fr = {
       noLandlock: 'this machine’s Linux kernel has no Landlock',
       noConfinement: (reason: string) =>
         `This server cannot confine modules (reason: ${reason}). A module will be able to read and change the database, the secrets and the account’s files. Install only modules you trust: you are responsible for what you download outside the official repository.`,
+      noLimits:
+        'This server does not bound each module’s processor and memory: it runs outside a systemd service that delegates them (Docker, started by hand). The module keeps a low priority and its process limits.',
       development: 'Development module: it is not signed and has not been reviewed.',
       unofficial: (source: string) => `Unofficial (${source}): this module does not come from the official repository and has not been reviewed.`,
       unofficialWarning:
@@ -93,6 +102,7 @@ const serverModules: typeof fr = {
     },
     capabilities: {
       contacts: (host: string) => `Contacts ${host}`,
+      subdomains: (domain: string) => `any name under .${domain}`,
       opens: (port: string | number) => `Opens: ${port}`,
       runs: (process: string) => `Runs ${process}`,
       writes: (place: string) => `Writes: ${place}`,
@@ -108,6 +118,7 @@ const serverModules: typeof fr = {
       'debrid.megadebrid': { text: 'Paste a file host link or a magnet in Downloads: Mega-Debrid takes care of it.', label: 'Open downloads' },
       'livetv.freebox': { text: 'Channels and the guide show up in Live TV.', label: 'Open TV' },
       'livetv.iptv': { text: 'Your playlists’ channels show up in Live TV.', label: 'Open TV' },
+      'playback.together': { text: 'While playing, open Info then “Open a room”: your friends and family join with the code, or on /ensemble.', label: 'Join a room' },
       'playback.doctor': { text: 'While playing, open Info then “Why does it stutter?”. Live sessions and the history have their diagnosis too.', label: 'See playbacks' },
       welcome: { text: 'Create an invitation: it carries the link, the QR code and your welcome word.', label: 'Invite someone' },
     },
@@ -281,6 +292,21 @@ const serverModules: typeof fr = {
     },
   },
 
+  refusals: {
+    title: 'What devices do not show',
+    hint: 'A picture a device received and never displayed, the sound alone under the curtain. It is not sent to it again: another card, another format, or a conversion.',
+    none: 'No device has refused a picture.',
+    file: 'The file as it is',
+    sdr: 'SDR',
+    bits: (n: number) => `${n}-bit`,
+    times: (n: number) => (n === 1 ? 'once' : `${n} times`),
+    decoder: (d: string) => `decoder ${d}`,
+    seen: (when: string) => `seen ${when}`,
+    clear: 'Forget',
+    clearLabel: (device: string) => `Forget what ${device} refused`,
+    cleared: 'Forgotten: the device is sent everything it declares again.',
+  },
+
   placement: {
     title: 'Transcoding on several cards',
     hint: 'Which card does each conversion, when the server has several.',
@@ -316,6 +342,8 @@ const serverModules: typeof fr = {
     maxEncodes: 'Most conversions',
     maxEncodesHint: (n: number) => `Empty: its measured room (${n}).`,
     maxEncodesBad: 'A number from 1 to 64, or empty.',
+    sharingHelps: (n: number) => (n === 1 ? 'Place sharing: +1 viewer.' : `Place sharing: +${n} viewers.`),
+    sharingNoGain: 'Place sharing: adds nobody here, the chip is limited by its throughput.',
     maxEncodesHintBenched: (n: number, most: number) => `Empty: its measured room (${n}). At most ${most}, what the measurement saw it hold.`,
     maxEncodesBadBenched: (most: number) => `A number from 1 to ${most}, what the measurement saw it hold, or empty.`,
     orderTitle: 'Preference order, for the same picture',
@@ -341,6 +369,7 @@ const serverModules: typeof fr = {
       keep_hdr10: 'Keeps HDR10',
       card_tones: 'Maps tones',
       card_tones_dovi: 'Maps Dolby Vision tones',
+      card_tones_10bit: 'Maps tones to 10-bit SDR',
       encode_hevc: 'Encodes HEVC',
       encode_hevc_any_rate: 'Encodes HEVC at any bitrate',
     } as Record<string, string>,
@@ -356,6 +385,15 @@ const serverModules: typeof fr = {
         max_file_gib: { label: 'Maximum file size (GiB)', help: 'Beyond this, the download is refused and the partial file deleted.' },
         min_free_gib: { label: 'Space to keep free (GiB)', help: 'On the disk holding the server’s data, and its database: downloads stop before reaching it.' },
       },
+      network: { 'tout hôte public': { host: 'any public host', why: 'the links you add (private and local addresses refused)' } },
+      storage: ['DATA_DIR/downloads (files in progress)', 'the destination libraries (finished files)'],
+    },
+    'downloads.archives': {
+      name: 'Archives',
+      description:
+        'A download that arrives as a ZIP is opened, and only its video and audio files go into the library, checked like any download. Nothing is run; the archive’s paths are ignored; size, number of files and disk space are capped. RAR also needs the “RAR archives” module, to install; 7z is not supported.',
+      settings: {},
+      storage: ['DATA_DIR/downloads (archive and file being extracted)'],
     },
     'debrid.megadebrid': {
       name: 'Mega-Debrid',
@@ -368,11 +406,24 @@ const serverModules: typeof fr = {
       description:
         'The Freebox’s multiposte channels and their guide, on every device. The server must be on the box’s network, and the first pairing is approved on the Freebox’s screen.',
       settings: {},
+      network: {
+        'mafreebox.freebox.fr': { why: 'pairing, channels, recordings and the box’s streams' },
+        'xmltvfr.fr, ou le guide que vous choisissez': { host: 'xmltvfr.fr, or the guide you choose', why: 'programme guide' },
+      },
+      storage: ['DATA_DIR/live (temporary segments)', 'the server’s cache (programme pictures)', 'the access token to the box, encrypted'],
     },
     'livetv.iptv': {
       name: 'IPTV playlists',
       description:
         'Add M3U playlists and their XMLTV guides. Their channels show up in Live TV. The local network stays closed unless you open it for a playlist.',
+      settings: {},
+      network: { 'les adresses de vos listes': { host: 'your playlists’ addresses', why: 'playlists, guides, logos and streams' } },
+      storage: ['DATA_DIR/live (temporary segments)', 'the server’s cache (programme pictures)'],
+    },
+    'playback.together': {
+      name: 'Synced playback',
+      description:
+        'Watch together, each on their own device: a room opens from the player, friends and family join it with a code, and a pause, a seek or a resume holds for everyone. The room waits for whoever is loading. Nothing is kept: rooms live in memory.',
       settings: {},
     },
     'playback.doctor': {
@@ -380,6 +431,43 @@ const serverModules: typeof fr = {
       description:
         'Answers “why does it stutter?”: it puts together what the device, the network and the server measure during each playback, then says where the trouble comes from and what to do. The measures are kept with the playback history.',
       settings: {},
+      storage: ['the database: a summary of each playback’s measures'],
+    },
+    screensaver: {
+      name: 'Screensaver',
+      description:
+        'When the TV is left idle, ProtoFlix shows the pictures of your movies and series, the time, an analogue clock and small bubbles: the weather, “Tonight on ProtoFlix”, and what you choose in Home Assistant. In the app, and as the Android TV system screensaver.',
+      settings: {
+        idle_min: { label: 'Delay in the app (minutes)', help: 'With no key pressed for this long, outside a video. 0: never (only the system screensaver).' },
+        slide_s: { label: 'Time per picture (seconds)' },
+        seconds: { label: 'Second hand', help: 'The clock’s seconds hand.' },
+        background: {
+          label: 'Background pictures',
+          help: 'The photos are those of the private space of the person signed in on the TV, and theirs only.',
+          choices: { library: 'Movies and series', both: 'Movies and series, with my private photos', photos: 'My private photos only' },
+        },
+        night: { label: 'Night mode', help: 'Darker, without grain or zoom, during the hours below (TV time).' },
+        night_from: { label: 'Night: start', help: 'HH:MM' },
+        night_to: { label: 'Night: end', help: 'HH:MM' },
+        tonight: { label: 'Tonight on ProtoFlix', help: 'The next episode to watch and the latest additions.' },
+        weather: { label: 'Weather', help: 'Open-Meteo, no account needed.' },
+        weather_city: { label: 'Weather city', help: 'For instance “Lyon”, or “Valencia, Spain” to remove a doubt.' },
+        ha: { label: 'Home Assistant' },
+        ha_url: { label: 'Home Assistant address', help: 'For instance http://homeassistant.local:8123. Only this address is reached.' },
+        ha_token: { label: 'Long-lived access token', help: 'Home Assistant profile › Security. It never leaves the server.' },
+        ha_entities: {
+          label: 'Entities to show',
+          help: 'One per line, with a label if you like: “sensor.power = Consumption”. todo.* lists become task bubbles.',
+        },
+      },
+      network: {
+        'geocoding-api.open-meteo.com': { why: 'locating the weather city, once' },
+        'api.open-meteo.com': { why: 'the weather, with coordinates rounded to a tenth of a degree, kept 15 minutes' },
+        'l’adresse de Home Assistant que vous donnez, même locale': {
+          host: 'the Home Assistant address you give, even a local one',
+          why: 'the state of the chosen entities and the task lists, every 30 s while a screensaver is shown; no other local address',
+        },
+      },
     },
     welcome: {
       name: 'Welcoming friends and family',
@@ -389,6 +477,7 @@ const serverModules: typeof fr = {
         public_url: { label: 'Public address of the server', help: 'The one your friends and family open, for instance https://films.example.com. Empty: the address you create the invitation from.' },
         message: { label: 'Welcome word', help: 'Shown on the invitation and on arrival, 500 characters at most.' },
       },
+      storage: ['the database: the speed each guest measured on arrival'],
     },
     'metadata.tmdb': {
       name: 'TMDB (movies and series)',
@@ -396,10 +485,33 @@ const serverModules: typeof fr = {
         'Fills in the movies and series identified locally: titles, overviews, genres, ratings, posters and backdrops. Needs your own TMDB API key (free) and acceptance of their terms. NFO files still come first. This product uses the TMDB API but is not endorsed or certified by TMDB.',
       settings: {
         api_key: { label: 'TMDB API key', help: 'An API key (v3) or a read access token (v4), from your TMDB account settings.' },
-        language: { label: 'Details language', help: 'Titles, overviews and posters in this language when TMDB has them.' },
+        language: {
+          label: 'Details language',
+          help: 'Titles, overviews and posters in this language when TMDB has them.',
+          choices: { 'fr-FR': 'French (France)', 'fr-CA': 'French (Canada)', 'en-US': 'English (US)', 'en-GB': 'English (UK)', 'de-DE': 'German', 'es-ES': 'Spanish', 'it-IT': 'Italian' },
+        },
+        external_videos: { label: 'YouTube trailers', help: 'Offers the trailers TMDB knows. Nothing is loaded from YouTube until a viewer has agreed to it.' },
       },
+      network: {
+        'api.themoviedb.org': { why: 'Searching and fetching the details of movies and series' },
+        'image.tmdb.org': { why: 'Posters and pictures, cached by the server' },
+      },
+      storage: ['CACHE_DIR/artwork (cached pictures, made again if lost)'],
     },
-  } as Record<string, { name: string; description: string; settings: Record<string, { label: string; help?: string }> }>,
+    'metadata.musicbrainz': {
+      name: 'MusicBrainz (music)',
+      description:
+        'Finds what your files do not say about an album: a cover when neither the folder nor the files have one, a year when the tags give none. Free, no key. What your files say comes first, and the music of “My library” is never sent.',
+      settings: {
+        contact: { label: 'Contact (optional)', help: 'MusicBrainz asks its clients how to reach them if something goes wrong. An address or a website, sent with each request.' },
+      },
+      network: {
+        'musicbrainz.org': { why: 'The album’s title and its artist’s name, one album per second at most' },
+        'coverartarchive.org': { why: 'The covers, and archive.org where they are kept' },
+      },
+      storage: ['CACHE_DIR/covers (covers, made again if lost)'],
+    },
+  },
   studio: {
     title: 'Make a module',
     description: 'A module made without code: linked cards, run by the official engine, confined like the others. Try it here, then install it on this server.',

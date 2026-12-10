@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/sqlitedb/dbgen"
 )
+
+// streamsLot is how many files one read of their streams names, well under SQLite's 32 766
+// variables.
+const streamsLot = 4000
 
 // cursor is the position after the last item of a page.
 type cursor struct {
@@ -75,11 +80,25 @@ func libsArg(libs []id.ID) string {
 	return string(b)
 }
 
+// textArgs are the search terms of a list's text filter, nil without one.
+// none: the text holds nothing searchable, so nothing matches.
+func textArgs(text string) (words, tri any, none bool) {
+	if text == "" {
+		return nil, nil, false
+	}
+	w, t := ftsQuery(text), trigramQuery(text)
+	return narg(w), narg(t), w == "" && t == ""
+}
+
 // ListTop returns a page of top-level items.
 func (s *Store) ListTop(ctx context.Context, q catalog.Query) ([]catalog.Item, string, error) {
 	c, err := decodeCursor(q.Cursor, q.Sort)
 	if err != nil {
 		return nil, "", err
+	}
+	words, tri, none := textArgs(q.Text)
+	if none {
+		return nil, "", nil
 	}
 	libs := libsArg(q.Libraries)
 	db, lim := s.db.Reader(), int64(q.Limit+1)
@@ -87,21 +106,21 @@ func (s *Store) ListTop(ctx context.Context, q catalog.Query) ([]catalog.Item, s
 	switch q.Sort {
 	case catalog.SortTitle:
 		p := dbgen.ListItemsByTitleParams{Libs: libs, Hidden: libsArg(q.Hidden), Kind: narg(string(q.Kind)), Genre: narg(q.Genre), YearMin: nyear(q.YearMin), YearMax: nyear(q.YearMax),
-			Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), AgeLimit: q.AgeLimit, Lim: lim}
+			Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), Words: words, Tri: tri, AgeLimit: q.AgeLimit, Lim: lim}
 		if c != nil {
 			p.AfterTitle, p.AfterID = c.Str, c.After
 		}
 		rows, err = s.q.ListItemsByTitle(ctx, db, p)
 	case catalog.SortYear:
 		p := dbgen.ListItemsByYearParams{Libs: libs, Hidden: libsArg(q.Hidden), Kind: narg(string(q.Kind)), Genre: narg(q.Genre), YearMin: nyear(q.YearMin), YearMax: nyear(q.YearMax),
-			Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), AgeLimit: q.AgeLimit, Lim: lim}
+			Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), Words: words, Tri: tri, AgeLimit: q.AgeLimit, Lim: lim}
 		if c != nil {
 			p.AfterYear, p.AfterID = c.Int, c.After
 		}
 		rows, err = s.q.ListItemsByYear(ctx, db, p)
 	default:
 		p := dbgen.ListItemsByAddedParams{Libs: libs, Hidden: libsArg(q.Hidden), Kind: narg(string(q.Kind)), Genre: narg(q.Genre), YearMin: nyear(q.YearMin), YearMax: nyear(q.YearMax),
-			Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), AgeLimit: q.AgeLimit, Lim: lim}
+			Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), Words: words, Tri: tri, AgeLimit: q.AgeLimit, Lim: lim}
 		if c != nil {
 			p.AfterAdded, p.AfterID = c.Int, c.After
 		}
@@ -131,14 +150,23 @@ func (s *Store) ListTop(ctx context.Context, q catalog.Query) ([]catalog.Item, s
 
 // CountTop counts what ListTop lists, all pages together.
 func (s *Store) CountTop(ctx context.Context, q catalog.Query) (int, error) {
+	words, tri, none := textArgs(q.Text)
+	if none {
+		return 0, nil
+	}
 	n, err := s.q.CountItems(ctx, s.db.Reader(), dbgen.CountItemsParams{Libs: libsArg(q.Libraries), Hidden: libsArg(q.Hidden), Kind: narg(string(q.Kind)), Genre: narg(q.Genre),
-		YearMin: nyear(q.YearMin), YearMax: nyear(q.YearMax), Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), AgeLimit: q.AgeLimit})
+		YearMin: nyear(q.YearMin), YearMax: nyear(q.YearMax), Quality: narg(q.Quality), Person: nid(q.Person), Collection: nid(q.Saga), Words: words, Tri: tri, AgeLimit: q.AgeLimit})
 	return int(n), err
 }
 
 // FacetRows returns what the choices of a list are counted from.
 func (s *Store) FacetRows(ctx context.Context, q catalog.Query) ([]catalog.FacetRow, error) {
-	rows, err := s.q.FacetItems(ctx, s.db.Reader(), dbgen.FacetItemsParams{Libs: libsArg(q.Libraries), Hidden: libsArg(q.Hidden), Kind: narg(string(q.Kind)), Person: nid(q.Person), Collection: nid(q.Saga), AgeLimit: q.AgeLimit})
+	words, tri, none := textArgs(q.Text)
+	if none {
+		return nil, nil
+	}
+	rows, err := s.q.FacetItems(ctx, s.db.Reader(), dbgen.FacetItemsParams{Libs: libsArg(q.Libraries), Hidden: libsArg(q.Hidden), Kind: narg(string(q.Kind)), Person: nid(q.Person), Collection: nid(q.Saga),
+		Words: words, Tri: tri, AgeLimit: q.AgeLimit})
 	if err != nil {
 		return nil, err
 	}
@@ -335,9 +363,15 @@ func (s *Store) FilesUnder(ctx context.Context, roots []id.ID) ([]catalog.FileIn
 		}
 		out[i], fileIDs[i], pos[f.FileID] = f, r.FileID, i
 	}
-	streams, err := s.q.StreamsOfFiles(ctx, db, fileIDs)
-	if err != nil {
-		return nil, err
+	// By lots: a page of 200 long series can hold more files than SQLite takes variables
+	// (32 766, audit V1 13.1). A file's streams all come in its own lot.
+	var streams []dbgen.MediaStream
+	for lot := range slices.Chunk(fileIDs, streamsLot) {
+		got, err := s.q.StreamsOfFiles(ctx, db, lot)
+		if err != nil {
+			return nil, err
+		}
+		streams = append(streams, got...)
 	}
 	for _, st := range streams {
 		fid, err := id.FromBytes(st.FileID)

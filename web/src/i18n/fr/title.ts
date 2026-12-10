@@ -184,6 +184,12 @@ const title = {
     worksLabel: (name: string) => `Titres de la saga ${name}`,
     missingTitle: 'Saga introuvable',
     missingText: 'Aucun titre de cette saga n’est visible dans vos bibliothèques.',
+    inWishes: 'Dans vos envies',
+    wish: 'Garder dans mes envies',
+    unwish: 'Retirer de mes envies',
+    wished: (title: string) => `« ${title} » gardé dans vos envies`,
+    unwished: (title: string) => `« ${title} » retiré de vos envies`,
+    download: 'Chercher à télécharger',
   },
   /** Both pages, when the server does not answer. */
   failedTitle: 'Cette page n’a pas pu être chargée',

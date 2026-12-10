@@ -75,13 +75,16 @@ func TestEncodesByTheirShareOfTheCard(t *testing.T) {
 
 // The card full and its memory holding no more hybrids (Hardware.HybridMax):
 // the next one goes all on the processor, x264's lighter setting, and stays
-// there after a seek; the processor's quarter still bounds them all.
+// there after a seek; no more than the bench saw the processor hold.
 func TestBeyondTheHybridsTheProcessor(t *testing.T) {
-	if runtime.NumCPU()/4 < 2 {
-		t.Skip("needs a quarter of the processors at 2 or more")
+	if runtime.NumCPU()/4 < 3 {
+		t.Skip("needs a quarter of the processors at 3 or more")
 	}
 	e := &hwEngine{hw: transcoding.Hardware{Name: "card", MaxEncodes: 1, HybridDecode: true, HybridMax: 1}}
 	m := hwManager(t, e, transcoding.Options{Hybrid: true, MaxRuns: 20})
+	quarter := runtime.NumCPU() / 4
+	m.SetBench(&transcoding.Bench{Chains: map[string]transcoding.ChainBench{
+		transcoding.ChainProcessor: {Viewers4K: 1, Viewers1080: quarter - 1, Speed4K: 4, Speed1080: 4}}})
 	start := func(sid id.ID, s transcoding.Spec) *transcoding.VideoEncode {
 		t.Helper()
 		if err := m.Start(context.Background(), sid, s); err != nil {
@@ -107,13 +110,46 @@ func TestBeyondTheHybridsTheProcessor(t *testing.T) {
 	if got := start(third, s); got.Hardware != "" {
 		t.Fatalf("a seek went back to the card: %+v", got)
 	}
-	// A quarter of the processors: hybrids and these together.
-	quarter := runtime.NumCPU() / 4
+	// As many on the processor alone as the bench saw it hold.
 	for i := 2; i < quarter; i++ {
 		start(id.New(), encodeSpec(1080))
 	}
 	if err := m.Start(context.Background(), id.New(), encodeSpec(1080)); err != transcoding.ErrBusy {
-		t.Fatalf("past the quarter: %v", err)
+		t.Fatalf("past the bench's count: %v", err)
+	}
+}
+
+// The card full, no hybrid left: all on the processor only where the bench
+// measured it keeps up beside the card; otherwise refused. The laptop's RTX
+// with two on the processor at 0.87 to 1.07 times (2026-12-01).
+func TestTheProcessorTakesOnlyWhatTheBenchSawKeepUp(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		bench *transcoding.Bench
+		want  error
+	}{
+		{"no bench", nil, transcoding.ErrBusy},
+		{"too slow beside the card", &transcoding.Bench{Chains: map[string]transcoding.ChainBench{
+			transcoding.ChainProcessor: {Viewers1080: 3, Speed1080: 1.3}}}, transcoding.ErrBusy},
+		{"keeps up", &transcoding.Bench{Chains: map[string]transcoding.ChainBench{
+			transcoding.ChainProcessor: {Viewers1080: 3, Speed1080: 2.6}}}, nil},
+	} {
+		e := &hwEngine{hw: transcoding.Hardware{Name: "card", MaxEncodes: 2}}
+		m := hwManager(t, e, transcoding.Options{MaxRuns: 20})
+		m.SetBench(c.bench)
+		for range 2 {
+			if err := m.Start(context.Background(), id.New(), encodeSpec(1080)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Two on the card: 1 + 2 x 0.25 = 1.5; 1.3 / 1.5 < 1.1, 2.6 / 1.5 > 1.1.
+		err := m.Start(context.Background(), id.New(), encodeSpec(1080))
+		if err != c.want {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if err == nil && e.specs[len(e.specs)-1].Encode.Hardware != "" {
+			t.Errorf("%s: not on the processor: %+v", c.name, e.specs[len(e.specs)-1].Encode)
+		}
 	}
 }
 

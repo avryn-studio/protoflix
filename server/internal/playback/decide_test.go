@@ -750,8 +750,18 @@ func TestDecideHEVCFromTheCard(t *testing.T) {
 		t.Errorf("sdr: %+v", v)
 	}
 	// HDR on an SDR screen: mapped, then HEVC.
-	if v := video(Decide(input(hdr10, hw, "androidtv@1", 12e6))); v.OutCodec != "hevc" || !v.HEVC || !v.ToneMap || v.KeepHDR {
+	if v := video(Decide(input(hdr10, hw, "androidtv@1", 12e6))); v.OutCodec != "hevc" || !v.HEVC || !v.ToneMap || v.KeepHDR || !v.SDR10 {
 		t.Errorf("hdr mapped: %+v", v)
+	}
+	// SDR in 10 bits only for HDR mapped, and only to a client that plays
+	// 10-bit HEVC.
+	if v := video(Decide(input(sdr, hw, "androidtv@1", 12e6))); v.SDR10 {
+		t.Errorf("sdr source in 10 bits: %+v", v)
+	}
+	in8 := input(hdr10, hw, "androidtv@1", 12e6)
+	in8.Client.Video = []VideoDecl{decl[0], {Codec: "hevc", MaxWidth: 3840, MaxHeight: 2160, BitDepths: []int{8}}}
+	if v := video(Decide(in8)); !v.HEVC || v.SDR10 {
+		t.Errorf("8-bit HEVC client: %+v", v)
 	}
 	// A client without HEVC, or a card without it: H.264.
 	noHEVC := hw
@@ -922,5 +932,56 @@ func TestNoClimbWhenTheLimitHoldsNothing(t *testing.T) {
 	// A limit that does hold it: 1.2 Mb/s lowers the rate, and the climb stays.
 	if h := plan(12e5); !limitHolds(h) || currentRate(h) >= 1_080_154 {
 		t.Errorf("1.2 Mb/s: rate %d, tracks %+v", currentRate(h), h.Tracks)
+	}
+}
+
+// A styled ASS track that brings its fonts is drawn into the picture where
+// the engine has libass; plain ones, or without libass, go as WebVTT.
+func TestDecideBurnsStyledSubtitles(t *testing.T) {
+	sub := 2
+	ass := ma.Stream{Index: 2, Kind: ma.Subtitle, Codec: "ass", SubtitleFormat: "text"}
+	font := func(i int, codec string) ma.Stream { return ma.Stream{Index: i, Kind: ma.Attachment, Codec: codec} }
+	input := func(streams ...ma.Stream) Input {
+		in := Input{Container: "mp4", Streams: append([]ma.Stream{h264(1920, 1080), aac(2), ass}, streams...), Subtitle: &sub,
+			CanConvert: true, CanEncodeVideo: true, CanExtractSubtitles: true, AllowExperimental: true, Client: ClientCaps{Profile: "web-chromium@1"}}
+		in.Hardware.StyledSubtitles = true
+		return in
+	}
+	p := Decide(input(font(3, "ttf"), font(4, "otf"), ma.Stream{Index: 5, Kind: ma.Attachment, Codec: "png"}))
+	if p.Mode != Transcode || p.Subtitles != "burn_in" || !p.Executable() || !slices.Contains(codes(p), "subtitle_burn_in_required") ||
+		slices.Contains(codes(p), "subtitle_style_lost") {
+		t.Fatalf("plan: %+v", p)
+	}
+	i := slices.IndexFunc(p.Tracks, func(t Track) bool { return t.Kind == "subtitle" })
+	if i < 0 || p.Tracks[i].Action != "burn_in" || p.Tracks[i].Codec != "ass" || !slices.Equal(p.Tracks[i].Fonts, []int{3, 4}) {
+		t.Fatalf("tracks: %+v", p.Tracks)
+	}
+	if len(p.TextSubtitles) != 1 || p.TextSubtitles[0].Stream != 2 {
+		t.Fatalf("still offered as WebVTT: %+v", p.TextSubtitles)
+	}
+	// Played the same way after a jump: the plan is what specOf reads.
+	if s := specOf(p, "/r", "f.mkv", time.Minute); s.Encode == nil || s.Encode.BurnSubtitle == nil || *s.Encode.BurnSubtitle != 2 {
+		t.Fatalf("spec: %+v", s.Encode)
+	}
+	for name, in := range map[string]Input{
+		"no fonts":   input(),
+		"no libass":  func() Input { i := input(font(3, "ttf")); i.Hardware.StyledSubtitles = false; return i }(),
+		"no encoder": func() Input { i := input(font(3, "ttf")); i.CanEncodeVideo = false; return i }(),
+		"arriving":   func() Input { i := input(font(3, "ttf")); i.CanExtractSubtitles = false; return i }(),
+		"as text":    func() Input { i := input(font(3, "ttf")); i.StyledAsText = true; return i }(),
+	} {
+		q := Decide(in)
+		if q.Subtitles == "burn_in" || slices.Contains(codes(q), "subtitle_burn_in_required") {
+			t.Errorf("%s: %+v", name, q)
+		}
+		if (name == "no fonts" || name == "as text") && (q.Mode != DirectPlay || q.Subtitles != "sidecar_webvtt" || !slices.Contains(codes(q), "subtitle_style_lost")) {
+			t.Errorf("%s: %+v", name, q)
+		}
+	}
+	// A file beside the film has no fonts of its own: WebVTT.
+	side := input(font(3, "ttf"))
+	side.ExternalSubtitles = map[int]string{2: "film.ass"}
+	if q := Decide(side); q.Subtitles != "sidecar_webvtt" {
+		t.Errorf("sidecar: %+v", q)
 	}
 }

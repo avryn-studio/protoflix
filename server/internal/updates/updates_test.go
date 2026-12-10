@@ -99,15 +99,17 @@ func TestInWindow(t *testing.T) {
 
 // source is a release server.
 type source struct {
-	t        *testing.T
-	srv      *httptest.Server
-	pub      ed25519.PublicKey
-	priv     ed25519.PrivateKey
-	body     []byte
-	version  string
-	image    bool // an image-only release, as a Docker one can be
-	manifest atomic.Int32
-	files    atomic.Int32
+	t       *testing.T
+	srv     *httptest.Server
+	pub     ed25519.PublicKey
+	priv    ed25519.PrivateKey
+	body    []byte
+	version string
+	image   bool // an image-only release, as a Docker one can be
+	// tarArtifact offers the archive instead of the .deb.
+	tarArtifact bool
+	manifest    atomic.Int32
+	files       atomic.Int32
 }
 
 func newSource(t *testing.T, version string, body []byte) *source {
@@ -145,11 +147,18 @@ func (s *source) raw() []byte {
 		return b
 	}
 	b, err := json.Marshal(Manifest{Version: s.version, Expires: testExpiry, ReleasedAt: time.Unix(1, 0).UTC(), Notes: "Du neuf", Artifacts: map[string]Artifact{
-		LayoutDeb + "-" + runtime.GOARCH: {URL: s.srv.URL + "/file", SHA256: sum(s.body), Size: int64(len(s.body))}}})
+		s.kind() + "-" + runtime.GOARCH: {URL: s.srv.URL + "/file", SHA256: sum(s.body), Size: int64(len(s.body))}}})
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	return b
+}
+
+func (s *source) kind() string {
+	if s.tarArtifact {
+		return LayoutTar
+	}
+	return LayoutDeb
 }
 
 func (s *source) service(t *testing.T) *Service {
@@ -856,5 +865,51 @@ func TestTarLayoutEngine(t *testing.T) {
 		if got := read(t, f.a.Engine); got != "version 1.1.0" {
 			t.Errorf("engine: %q", got)
 		}
+	}
+}
+
+// On a machine that only works for another server (ADR 0020), an update stops
+// and starts its worker, never a server it does not run.
+func TestApplyOnAWorkerMachineRestartsTheWorker(t *testing.T) {
+	body := []byte("un paquet")
+	pub, raw, sig := signedRelease(t, "1.1.0", LayoutDeb, body)
+	f := newFixture(t, LayoutDeb, raw, sig, body)
+	f.a.Keys = []ed25519.PublicKey{pub}
+	f.a.Units = []string{workerName}
+	if err := f.a.Main(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if f.ran[0] != "systemctl stop protoflix-worker.service" || slices.ContainsFunc(f.ran, func(c string) bool { return strings.Contains(c, "protoflix.service") }) {
+		t.Fatalf("%v", f.ran)
+	}
+}
+
+// A worker is healthy once it stays up: one that falls back is not.
+func TestAWorkerMustStayUp(t *testing.T) {
+	defer func(d time.Duration) { workerSteady = d }(workerSteady)
+	workerSteady = 1500 * time.Millisecond
+	calls := 0
+	steady := func(context.Context, string, ...string) error {
+		calls++
+		if calls < 3 {
+			return errors.New("activating")
+		}
+		return nil
+	}
+	if err := waitActive(context.Background(), steady, workerName); err != nil || calls < 4 {
+		t.Fatalf("%v after %d calls", err, calls)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	flapping := 0
+	flap := func(context.Context, string, ...string) error {
+		flapping++
+		if flapping%2 == 0 {
+			return errors.New("auto-restart")
+		}
+		return nil
+	}
+	if err := waitActive(ctx, flap, workerName); err == nil {
+		t.Fatal("a worker that keeps falling is taken as healthy")
 	}
 }

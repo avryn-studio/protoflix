@@ -10,7 +10,8 @@
 import { t } from '../../i18n'
 
 export type HostStatus = 'up' | 'slow' | 'down'
-export type Host = { host: string; name: string; status: HostStatus }
+/** domains: every machine name of the host (turbobit.net, trbt.cc…); host alone when absent. */
+export type Host = { host: string; name: string; status: HostStatus; domains?: string[] }
 
 /**
  * Hosts Mega-Debrid supports, with their current state (the server reads the
@@ -38,6 +39,17 @@ export const debridHosts: Host[] = [
   // i18n-ignore: host or file names (demo data)
   { host: 'ddownload.com', name: 'DDownload', status: 'down' },
 ]
+
+/** The host of the list a link points to (the machine or one of its parents), if any. */
+export function hostOf(raw: string, hosts: Host[]): Host | undefined {
+  let host: string
+  try {
+    host = new URL(raw.trim()).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return undefined
+  }
+  return hosts.find((h) => (h.domains ?? [h.host]).some((d) => host === d || host.endsWith(`.${d}`)))
+}
 
 /** Where the real file name came from: the link itself, or asked to Mega-Debrid / the host. */
 export type NameSource = 'link' | 'debrid' | 'host'

@@ -111,7 +111,7 @@ test('lien direct : ajouté à la file, vers la bibliothèque choisie', async ({
 test('refus : une adresse locale est refusée, et la carte le dit en clair', async ({ page }) => {
   await page.goto('/telechargements')
   const card = page.locator('li').filter({ hasText: 'Essai.Telecharge.2018.mp4' })
-  await expect(card).toContainText('Lien refusé : le serveur ne télécharge pas depuis une adresse privée ou locale', { timeout: 30_000 })
+  await expect(card).toContainText('Lien refusé : il mène à une adresse privée ou locale', { timeout: 30_000 })
   // Our words, never the server's own message.
   await expect(card).not.toContainText('adresse privée ou locale, ou protocole non pris en charge')
 })

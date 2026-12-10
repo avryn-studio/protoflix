@@ -35,7 +35,7 @@ func newDownloads(ctx context.Context, cfg config.Config, log *slog.Logger, cdb 
 			probe = pr
 		}
 	}
-	return downloads.New(downloads.Options{
+	dl := downloads.New(downloads.Options{
 		Store: dlsqlstore.New(cdb.db), Box: box, Libraries: libs, Queue: q, Bus: bus, Logger: log,
 		AccountChanged: changed, Probe: probe,
 		MayDownload: func(ctx context.Context, account, libraryID id.ID) (bool, error) {
@@ -101,4 +101,6 @@ func newDownloads(ctx context.Context, cfg config.Config, log *slog.Logger, cdb 
 			return err
 		},
 	})
+	dl.SetFollows(dlsqlstore.New(cdb.db), fedAccounts{st: ids}.Principal)
+	return dl
 }
