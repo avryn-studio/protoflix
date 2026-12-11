@@ -50,6 +50,7 @@ func applyHardware(enc *VideoEncode, hw Hardware) {
 	enc.CardTonesP010 = hw.ToneFilterP010
 	enc.NVENC11 = hw.NVENC11
 	enc.FrameQueue1 = hw.FrameQueue1
+	enc.MFCDeviceOnly = hw.MFCDeviceOnly
 	if hw.HEVCHeight16 && (enc.HEVC || enc.KeepHDR) {
 		enc.Height -= enc.Height % 16 // Hardware.HEVCHeight16
 	}
@@ -458,6 +459,34 @@ func (m *Manager) chainOf(e *entry) string {
 		return ChainProcessor
 	}
 	return m.hardware.Name
+}
+
+// CardRoom says whether the chain named name has room for bytes more of its
+// card's memory beside the conversions on it: the engine's reserve waiting
+// there takes nothing a conversion would need (ffmpeg.SetReserveGate). A
+// chain without a known budget has room; none has before the detection.
+func (m *Manager) CardRoom(name string, bytes int64) bool {
+	select {
+	case <-m.ready:
+	default:
+		return false // still detecting: no budget known yet
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := m.chainRunNamed(name)
+	if c == nil {
+		return false
+	}
+	if c.MemoryBudget <= 0 {
+		return true
+	}
+	var mem int64
+	for _, e := range m.sessions {
+		if e.encode && !e.released && !e.ended() && e.chain == name {
+			mem += e.mem
+		}
+	}
+	return mem+bytes <= c.MemoryBudget
 }
 
 // WakeChain wakes one chain ahead of a playback planned for it (ADR 0061

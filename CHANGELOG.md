@@ -2,6 +2,120 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions SemVer à partir de la première version distribuée.
 
+## [Non publié]
+
+## [1.3.0] — 2026-12-12
+
+Accès à distance des applications sans port ouvert, migration depuis Plex, Chromecast et Android Auto depuis le téléphone, conversion pendant la lecture sur une autre machine, sauts plus rapides sur Nvidia, applications 1.1.0.
+
+### Modifié — 2026-12-12 (HEVC de la carte Nvidia)
+
+- **Le HEVC de NVENC est plus beau et plus rapide à produire** : en SDR 8 bits, le serveur prend le réglage rapide de la carte (p1). Mesuré sur une RTX 3050 avec trois films, au même débit que notre H.264 : une image au moins aussi bonne, meilleure surtout sur les scènes difficiles, et une conversion 16 à 17 % plus courte. Il part vers les clients qui lisent le HEVC (TV, téléphone, Safari, Chrome avec décodage matériel).
+
+### Amélioré — 2026-12-12 (transcodeur)
+
+- **Son AAC encodé plus vite** : 2 à 3 % de processeur en moins sur ARM pour l'encodeur, et 6 à 10 % plus rapide sur les Intel faits seulement de petits cœurs, comme le N100. Le son est identique au bit près.
+
+### Ajouté — 2026-12-11 (accès distant des applis, ADR 0067)
+
+- **La TV et le téléphone joignent leur serveur hors de la maison, sans port ouvert sur la box** : quand le serveur a allumé « Rendez-vous protoflix.club », l'appli qui ne le trouve pas directement passe par le point de rendez-vous. Elle y annonce un jeton tiré du secret de son appareil, qui change chaque heure, puis ouvre à travers les box un chemin QUIC chiffré, vers la seule clé du serveur qu'elle a épinglée. Films, musique, images et API passent par ce chemin sans rien changer d'autre. Les médias ne passent jamais par protoflix.club, et pfmeet n'a pas changé. Une ligne du panneau Compte (téléphone) et des Réglages (TV) dit par où passe la connexion, ou pourquoi elle ne passe pas.
+- **Rendez-vous** : deux annonces trop rapprochées du serveur faisaient ignorer la seconde par le point de rendez-vous ; un lien ou un appareil nouveau n'était alors présenté qu'au tour suivant, 25 s plus tard. Les annonces sont maintenant espacées d'une seconde.
+
+### Corrigé — 2026-12-11 (sécurité, audit V1 6.6)
+
+- **Le téléphone, la TV et la montre prouvent de nouveau l'identité du serveur plus souvent** : après toute connexion coupée avec lui, et au moins toutes les cinq minutes, plus seulement au changement de réseau. Un appareil qui prenait l'adresse du serveur pendant que l'appli tournait pouvait recevoir une requête avec le jeton de la session : vu sur l'émulateur de la montre. Juste avant qu'une requête parte, l'appli redemande la preuve si la requête passe par une connexion nouvelle, si la connexion vient de se rompre ou si la dernière preuve a expiré ; sans preuve, rien ne part. Les trois applis partagent cette règle, dans le cœur. Un essai le vérifie : un autre serveur mis à la même adresse ne reçoit que la demande de preuve.
+
+### Ajouté — 2026-12-11 (téléchargements, V2)
+
+- **Ce qu'est un téléchargement, dès l'ajout** : le serveur lit son nom et cherche l'œuvre avant qu'un seul fichier n'arrive, comme le catalogue cherche ses fichiers : TMDB pour un film ou une série, la bibliothèque de musique puis MusicBrainz pour un album. Les cartes du site, la page Téléchargements de la TV et l'appli téléphone montrent ce titre et son image (fond sans texte d'abord), puis l'image de l'œuvre que le fichier est devenu une fois rangé. Un nom qui change (le vrai nom donné par le débrideur) est cherché de nouveau. L'image passe par le serveur (`GET /downloads/{id}/image`), pour qui voit le téléchargement. Rien n'est rangé d'après ce nom : l'import lit toujours les fichiers.
+- **« Quel album ? » pré-rempli** : le formulaire part de l'artiste et de l'album que le serveur propose, lus dans les étiquettes et les dossiers des morceaux, sinon dans le nom débarrassé du site, de l'année et des notes d'extraction (`album_hint`).
+- **L'appli téléphone répond aux questions** : « Film ou série ? » (avec l'ID ou le lien TMDB, facultatif) et « Quel album ? » se règlent depuis la ligne du téléchargement, comme sur le site et la TV.
+
+### Corrigé — 2026-12-12 (téléchargements, V2)
+
+- **Pairs d'un torrent** : le nombre de pairs que donne le module BitTorrent n'arrivait jamais au téléchargement (`peers` restait vide) ; il paraît maintenant sur la carte tant que le torrent se télécharge.
+- **Pochette d'un album rangé** : la carte d'un album rangé sans pochette (ni dans ses fichiers, ni encore donnée par MusicBrainz) pointait vers une image absente. Le lien n'est donné qu'une fois la pochette là ; en attendant, la carte garde l'image trouvée d'après le nom. MusicBrainz occupé (503) est redemandé au passage suivant, comme TMDB pour le nom.
+
+### Ajouté — 2026-12-11 (migration depuis Plex, ADR 0031)
+
+- **Venir de Plex** : la page de migration lit un Plex Media Server par son API locale, avec le jeton du propriétaire (`X-Plex-Token`), comme elle lit Jellyfin et Emby. Le propriétaire retrouve ses vus, ses positions de reprise et leurs dates. Les autres comptes du serveur (gérés, amis) retrouvent leurs vus datés, tirés de l'historique du serveur, mais pas leurs positions : il faudrait leur propre jeton, que seul plex.tv délivre. Pour les **amis**, une case de la page accepte qu'on le demande à plex.tv : une seule lecture de la liste des partages du serveur, gratuite, sans rien y écrire ni garder les jetons. Leurs positions viennent alors aussi. Les utilisateurs gérés (Plex Home) restent à leurs vus. Sans la case, plex.tv n'est jamais contacté. Les fichiers se retrouvent par leur chemin, puis par TMDB, IMDb ou TVDB (agents actuels et anciens), puis par leur nom. Un serveur qui n'est pas un Plex le dit (`source_not_plex`) avant que le jeton parte. Essayé contre Plex Media Server 1.43.6 sur le N100 : films, série et épisodes retrouvés par leur chemin (19, les 3 autres étant hors de ProtoFlix), 3 vus, 4 avancées et 4 champs verrouillés importés en 0,06 s, un second import n'écrit rien.
+- **Le seul administrateur des deux côtés est rattaché tout seul**, pour toutes les sources : le propriétaire d'un Plex s'appelle souvent « Administrator », et son état n'était repris que si on le rattachait à la main.
+- **Les métadonnées verrouillées viennent aussi**, de Plex, de Jellyfin et d'Emby : titre, titre original, titre de tri, année, résumé et genres verrouillés là-bas deviennent des corrections manuelles verrouillées ici. Un champ déjà corrigé à la main dans ProtoFlix est gardé. Le rapport les compte (`locked`).
+
+### Modifié — 2026-12-11 (connexion d'une TV, Mon compte)
+
+- **Connecter une TV avec son seul téléphone** : l'appareil photo suffit, sans l'appli ProtoFlix ni ordinateur. La TV dit quoi faire en deux étapes, montre l'adresse à ouvrir en court (`192.168.1.20:8096/appareil`, sans `http://`) et rappelle que le téléphone doit être sur le même Wi-Fi ; si l'administrateur a donné une adresse publique (module « Accueil des proches »), la TV montre celle-ci et la met dans son code QR. Le code QR mène à « Connecter la TV ? », le code déjà rempli, et y revient après la connexion au site : avant, le code se perdait en route et l'on arrivait sur l'accueil. Le code se tape aussi à la main dans un grand champ (casse, espaces et tiret au choix), et le menu du compte mène à « Connecter une TV ». Sur la TV, « Pas de téléphone ? Se connecter avec e-mail et mot de passe » est en vue.
+- **Mon compte refait** (anciennement « Compte et préférences ») : un sommaire (colonne sur ordinateur, rangée qui défile sur téléphone), une liste par rubrique, et sur téléphone les choix sous leur intitulé au lieu d'être serrés à côté. « Enregistré » s'affiche en bas de l'écran, où que l'on soit dans la page. Les appareils connectés proposent « Connecter une TV » à côté de « Connecter un téléphone ».
+
+### Ajouté — 2026-12-11 (liens entre serveurs, ADR 0050)
+
+- **Conversion chez celui qui reçoit** : quand le serveur d'un proche ne convertit pas pour le lien, n'a pas de moteur ou pas de place, ou décoderait l'image sur son processeur alors que le vôtre fait tout sur sa carte, votre serveur lit le film original chez lui et le convertit lui-même (fichiers Matroska). Sur un banc, un film 4K HEVC passe ainsi de 1,1 à 11 fois le temps réel. Avant, la lecture était refusée dans les deux premiers cas. L'original ne part que s'il passe sous le plafond du lien et dans le débit mesuré depuis ce serveur (20 Mb/s tant que rien n'est mesuré). Compatible avec un serveur d'avant, dans les deux sens. `PROTOFLIX_FEDERATION_CONVERT_HERE=false` l'empêche ([étude](docs/design/federation/conversion-chez-celui-qui-recoit.md)).
+
+### Ajouté — 2026-12-11 (appli téléphone)
+
+- **Téléchargements réglés une fois** : dans le panneau du compte, une qualité pour toutes les copies (ou « Demander à chaque fois ») et « Seulement en Wi-Fi », qui fait attendre les téléchargements hors données mobiles. « Toujours cette qualité » se coche aussi au moment du choix. « Télécharger la saison » demande la qualité une fois pour tous les épisodes pas encore sur l'appareil.
+- **La musique dans Android Auto** : l'appli se déclare à Android Auto, qui la liste. Les albums et les listes s'affichent en grille avec leurs pochettes, lues par l'appli avec sa connexion et prêtées seulement à l'appli qui parcourt. La recherche trouve artistes, albums et titres. La voix (« joue … sur ProtoFlix ») lance ce que les mots nomment le mieux, ou sans mots l'album écouté en dernier. Installée hors du Play Store, l'appli n'apparaît dans Android Auto qu'avec « Sources inconnues » coché dans ses paramètres pour développeurs.
+- **Lire sur un Chromecast** depuis l'appli téléphone : un Chromecast, une Google TV ou une TV avec Google Cast du même réseau apparaît dans « Lire sur… », à côté des TV qui ont ProtoFlix. La TV lit le film elle-même, depuis le serveur ; le téléphone devient sa télécommande (pause, avance, volume, sous-titres) et peut reprendre le film où il en est. Sans les services de Google : le protocole est écrit dans l'appli. Le serveur connaît ce que lit un Chromecast (profil `chromecast@1`) et convertit le reste ; ses adresses de lecture se lisent depuis le récepteur de Google (CORS), le jeton restant la seule clé.
+- **Le poids d'une copie avant de la choisir** : chaque qualité dit « Au plus X », un plafond que la copie tient (le serveur la limite à ce débit, son compris). « Qualité d'origine » donne la taille du fichier, ou leur somme pour plusieurs titres quand elle est connue.
+- **L'image décodée par FFmpeg à part** dans l'appli téléphone : les films que le téléphone ne sait pas lire seul (MPEG-2, VC-1, H.264 10 bits) sont décodés par FFmpeg dans un processus isolé par Android, comme le son depuis l'audit V1. Ce processus n'a ni le réseau, ni les fichiers de l'appli, ni son jeton : un fichier piégé qui viserait FFmpeg n'atteint plus l'appli. L'image revient par une mémoire partagée, et l'appli ne fait plus que la copier à l'écran. Sur un Pixel 9 Pro, aucune image perdue de plus. Android 8.0 n'a pas cette mémoire partagée : là, le serveur convertit.
+- **Deux widgets pour l'écran d'accueil** : « Reprendre » montre jusqu'à trois titres en cours, avec leur image et leur avancée ; un toucher relance le lecteur où il s'était arrêté. « Musique » montre le morceau en cours et sa pochette, avec lecture, pause et suivant. Un widget se voit parfois téléphone verrouillé : « Reprendre » ne montre rien de l'espace privé, ni rien pour un compte enfant ou ado, ou derrière un code rapide. Il se met à jour quand on quitte l'appli et au contrôle régulier des notifications.
+- **Une appli pour les montres Wear OS** (Wear OS 3 et plus) : une télécommande des TV au poignet. La montre trouve le serveur sur son Wi-Fi, ou prend une adresse saisie. Elle se connecte par un code, comme la TV, approuvé sur le téléphone (Compte › « Connecter une TV ou une montre ») ou sur la page `/appareil` du web, qui nomme aussi les montres. Elle liste les TV du compte et ce qu'elles lisent, puis donne lecture et pause, 10 secondes en arrière ou en avant, et le volume, aux touches ou à la couronne, un cran par pas. Révoquée depuis le compte, elle revient à son code. Sans les services de Google : la montre parle au serveur elle-même. Comme le téléphone et la TV, elle retient la clé du serveur au premier contact et n'envoie rien à une adresse qui ne la prouve plus : elle propose alors de choisir un serveur. Essayée sur un émulateur Wear OS 6, aucune montre n'étant à la maison. Pas encore à télécharger : elle n'est ni sur le site ni dans les paquets.
+
+### Ajouté — 2026-12-11 (journaux, ADR 0053)
+
+- **Journal sur disque** : les lignes du journal sont aussi écrites dans `DATA_DIR/logs`, avec rotation (10 Mio ou 24 h par fichier, fichiers compressés), gardées 14 jours et 200 Mio au plus (`PROTOFLIX_LOG_DIR`, `PROTOFLIX_LOG_MAX_MIB`, `PROTOFLIX_LOG_KEEP_DAYS`). Le journal systemd ou Docker continue comme avant.
+- **Paquet de diagnostic** : dans Gestion › Serveur › Erreurs récentes, « Copier » ou « Télécharger » donne la version, le système, les chaînes de conversion, les modules, les disques, les erreurs récentes et les dernières lignes du journal. Les noms, chemins, titres, adresses, identifiants et secrets en sont retirés, comme dans un rapport d'erreur.
+- **Une erreur qui se répète prévient l'administrateur** : 10 fois la même erreur en une heure envoie une notification, une par erreur et par jour. Une requête abandonnée par le client ne compte pas.
+- **Source maps du web** : faites à la construction, jamais servies, gardées par le projet pour relire la pile d'une erreur du site (`web/scripts/unmap.mjs`).
+
+### Ajouté — 2026-12-11 (workers distants, ADR 0020, étape 3d)
+
+- **Une autre machine peut convertir pendant la lecture** : un worker qui a FFmpeg propose sa carte aux lectures du serveur. Une lecture y va quand l'image y est meilleure, ou quand le serveur n'a plus de place. Le worker envoie chaque segment au serveur, qui le sert au lecteur : le lecteur ne parle qu'au serveur. Si le worker tombe, le serveur continue la lecture ailleurs, dans la même liste de lecture, sans que le lecteur ait à recommencer. `PROTOFLIX_WORKER_PLAYBACK=0` garde un worker hors des lectures.
+
+### Corrigé — 2026-12-11 (téléphone)
+
+- **Archive du compte sur Android 8 et 9** : l'analyse de l'app signalait l'enregistrement dans Téléchargements comme réservé à Android 10. Rien ne plantait : Android 8 et 9 passent déjà par le dossier Téléchargements de l'app, listé dans l'app Téléchargements une fois le fichier fini. Le chemin d'Android 10 est maintenant marqué comme tel, et l'analyse ne relève plus d'erreur.
+
+### Corrigé — 2026-12-11 (Docker)
+
+- **Premier compte depuis la machine qui fait tourner Docker** : ouvrir `http://localhost:8097` sur cette machine, ou passer par Docker Desktop, refusait la création du premier administrateur, même avec le bon code d'installation. La connexion arrive par la passerelle du conteneur, comptée comme l'extérieur. Le bon code suffit désormais à travers elle ; pour tout le reste, la passerelle reste l'extérieur.
+
+### Corrigé — 2026-12-11 (téléchargements)
+
+- **Dossier d'un film dans une bibliothèque partagée** : avec le paquet 1.2.0, ranger un téléchargement dans un nouveau dossier échouait (« Erreur du serveur pendant le téléchargement ») quand la bibliothèque appartient à un groupe (dossier setgid). L'unité systemd interdit de poser ce bit, et le serveur tentait de le reposer : il garde maintenant le dossier tel que le système l'a créé.
+- **Hébergeur sous une autre adresse** : un lien dont l'hébergeur a changé de fin d'adresse (dailyuploads.vip, que Mega-Debrid ne connaît que sous .net et .io) passe par Mega-Debrid sous l'adresse qu'il connaît, au lieu d'être téléchargé en direct et de finir sur « le lien mène à une page web ».
+- **Mega-Debrid occupé** : « Aucun serveur disponible pour cet hébergeur » est réessayé plus tard au lieu d'arrêter le téléchargement.
+- **Photos et images interrompues** : une image dont la page a été quittée en cours de route n'est plus comptée comme une erreur du serveur.
+
+### Amélioré — 2026-12-11 (transcodeur)
+
+- **Pixel : AV1 décodé par la puce** : sur le Google Tensor, l'AV1 passe par le bloc BigOcean quand il répond au démarrage, avec les mêmes images que le décodeur du processeur. 30 s de 4K HDR10 en 1080p : 6,2 s au lieu de 18,7, et 4,7 s de processeur au lieu de 72.
+- **DTS plus rapide sur ARM** : le décodage DTS-HD MA va 19 à 22 % plus vite sur arm64, au bit près.
+- **Sauts plus rapides sur Nvidia** : un saut démarre 110 à 175 ms plus tôt. Un FFmpeg de réserve garde la carte ouverte, prêt dès l'ouverture de la page d'un titre, et rendu après 60 s sans lecture.
+- **Le HDR aussi baisse de taille sans relance** : quand la machine ne suit plus la conversion, la lecture passe à une définition plus basse sans relancer FFmpeg, y compris pour un film HDR ramené en SDR, dont toute la chaîne de filtres est refaite à la nouvelle taille. Sur un N100 (2 cœurs, un autre encodage lancé à côté) : bascule en 3,5 à 6,3 s au lieu de 6,4 à 8,5, et 2,9 à 3,1 s d'attente sur 2 minutes de lecture au lieu de 4,3 à 5,4.
+- **Moins de mémoire par conversion sur AMD et Intel** : en Vulkan, le décodeur ne réserve plus que les images dont le film a besoin. Une conversion 4K prend 25 à 38 % de mémoire en moins sur une Radeon (Forrest 617 → 416 Mo, Odyssée HDR10 690 → 427 Mo), avec des images identiques au bit près, vérifiées sur des films entiers.
+- **Aperçus et copies hors ligne comme la lecture** : les aperçus passent par nos tons, HLG et Dolby Vision 5 compris, deux fois plus vite et avec quatre fois moins de processeur. Les copies hors ligne sont réduites d'abord, puis passent par nos tons et le x264 réglé comme la lecture : en HDR, 2,2 à 3,7 fois plus rapides, et meilleures à taille égale.
+- **Le poids annoncé d'une copie hors ligne est un plafond** : une copie ne dépasse plus le débit de la qualité choisie (6, 3 ou 1,2 Mb/s pour l'image). Une image déjà assez légère est copiée telle quelle seulement si son débit tient sous ce plafond ; avant, elle pouvait le dépasser de 25 %.
+- **Dolby Vision 5 sur Nvidia** : les tons CUDA lisent la même table que Vulkan, 2,5 fois moins chers, pour une différence invisible.
+
+### Corrigé — 2026-12-11 (sous-titres)
+
+- **ASS stylés** : un sous-titre ASS dont la police jointe est déclarée `font/ttf` perdait ses styles (envoyé en WebVTT). Les bibliothèques sont réanalysées une fois avec la prochaine version.
+
+### Corrigé — 2026-12-11 (unités systemd et disques mécaniques, audit V1 10.1 et 3.8)
+
+- **Cartes Nvidia sous le paquet** : avec les pilotes récents (620), l'unité refusait la carte, et aucune conversion Nvidia n'était trouvée. Les unités du serveur et du worker ouvrent maintenant la carte sous ses deux noms.
+- **Bibliothèque en lecture seule pour le serveur** : supprimer un film, déposer des fichiers ou ranger un téléchargement disent maintenant que le dossier est en lecture seule (`library_read_only`). Avant : « erreur interne », « aucun dossier en ligne », ou huit essais pour rien. Le guide d'installation dit comment ouvrir le dossier (`ReadWritePaths=`).
+- **Disques mécaniques** : l'aide SMART facultative ne réveille plus un disque en veille, et ses lectures ne passent plus pour des erreurs d'E/S dans le gardien.
+
+### Amélioré — 2026-12-11 (musique)
+
+- **Recherche musique plus rapide** : les morceaux, albums et artistes sont trouvés par un index de trigrammes au lieu d'un `LIKE` sur toute la collection. Sur 48 000 morceaux, de 2 à 40 fois plus rapide selon le texte (migration 00074).
+
+### Corrigé — 2026-12-10 (workers distants)
+
+- **Worker** : une mise à jour qui a échoué n'est plus redemandée à chaque redémarrage du worker, ce qui finissait par bloquer le service de mise à jour. Elle est redemandée au bout de 6 h.
+
 ## [1.2.0] — 2026-12-10
 
 Liens entre serveurs v2, machines de calcul séparées, regarder ensemble, HDR en HEVC 10 bits, sous-titres stylés, recherche plus riche, applications 1.0.

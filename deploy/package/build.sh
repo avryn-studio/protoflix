@@ -3,6 +3,7 @@
 #   dist/protoflix_<version>_<arch>.deb
 #   dist/protoflix-<version>-linux-<arch>.tar.gz   (install.sh inside)
 #   dist/protoflix-<version>-ffmpeg-sources.tar    (the GPL sources of the FFmpeg inside)
+#   dist/protoflix-<version>-web-sourcemaps.tar.gz (kept by the project, never published: web/scripts/unmap.mjs)
 #
 #   sh deploy/package/build.sh 0.1.0            # amd64 and arm64
 #   sh deploy/package/build.sh 0.1.0 amd64
@@ -39,6 +40,8 @@ docker run --rm -v "$(host "$WORK/src"):/src" -v protoflix-npm:/root/.npm -w /sr
 	sh -c 'npm ci --no-audit --no-fund >/dev/null && npm run -s build >/dev/null && ls dist/index.html'
 # Demo artwork is for development only and never ships (PRODUCT.md).
 rm -rf "$WORK/src/web/dist/media"
+# The web's source maps stay with the project, to read an error's stack (ADR 0053): never in a package.
+tar -C "$WORK/src/web/dist-maps" -czf "$ROOT/dist/protoflix-$VERSION-web-sourcemaps.tar.gz" .
 
 CLIENTS=$WORK/clients
 mkdir -p "$CLIENTS"

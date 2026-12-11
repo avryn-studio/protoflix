@@ -3,7 +3,7 @@
 <resources>
     <string name="cast_to">Lire sur la TV</string>
     <string name="cast_title">Lire sur…</string>
-    <string name="cast_none">Aucune TV trouvée. Ouvrez ProtoFlix sur la TV, ou activez « Piloter depuis le téléphone » dans ses réglages.</string>
+    <string name="cast_none">Aucune TV trouvée. Ouvrez ProtoFlix sur la TV, ou activez « Piloter depuis le téléphone » dans ses réglages. Un Chromecast ou une TV avec Google Cast apparaît ici quand il est sur le même réseau.</string>
     <string name="cast_ask">Demande l’accord de la TV</string>
     <string name="cast_waiting">En attente de l’accord sur %1$s…</string>
     <string name="cast_refused">La TV a refusé.</string>
@@ -33,4 +33,8 @@
     <string name="remote_mute">Couper le son</string>
     <string name="remote_on">Sur %1$s</string>
     <string name="cast_asleep">La TV affiche son économiseur d’écran : appuyez sur une touche de sa télécommande, puis renvoyez.</string>
+    <string name="cast_this_phone">Ce téléphone</string>
+    <string name="cast_this_phone_line">Reprendre le film ici, où il en est</string>
+    <string name="cast_failed_detail">La TV n’a pas pu lire ce que le serveur envoie.</string>
+    <string name="cast_playing_on">Lecture sur %1$s</string>
 </resources>

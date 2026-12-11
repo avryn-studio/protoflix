@@ -63,6 +63,16 @@ type AccountSession struct {
 	QuickUnlocked     int64
 }
 
+type AccountWish struct {
+	AccountID    []byte
+	Provider     string
+	ExternalID   string
+	Title        string
+	Year         sql.NullInt64
+	CollectionID []byte
+	AddedAt      int64
+}
+
 type ArtworkAsset struct {
 	ID            []byte
 	ItemID        []byte
@@ -132,6 +142,17 @@ type Device struct {
 	RevokedAt     sql.NullInt64
 }
 
+type DeviceRefusal struct {
+	DeviceID []byte
+	Chain    string
+	Codec    string
+	BitDepth int64
+	Hdr      string
+	Decoder  string
+	SeenAt   int64
+	Times    int64
+}
+
 type DeviceUnlock struct {
 	AccountID      []byte
 	DeviceID       []byte
@@ -165,6 +186,7 @@ type Download struct {
 	TmdbID          int64
 	MusicArtist     string
 	MusicAlbum      string
+	Guess           string
 }
 
 type Edition struct {
@@ -227,6 +249,7 @@ type FederationInvite struct {
 	UsedAt       sql.NullInt64
 	LinkID       []byte
 	CreatedAt    int64
+	SecretSealed []byte
 }
 
 type FederationLibrary struct {
@@ -255,6 +278,10 @@ type FederationLink struct {
 	CreatedAt        int64
 	UpdatedAt        int64
 	MaxMbps          int64
+	MeetSeed         []byte
+	DeadNotifiedAt   sql.NullInt64
+	CatalogTag       string
+	MeetSeedSealed   []byte
 }
 
 type FederationViewer struct {
@@ -319,6 +346,11 @@ type Invitation struct {
 	AcceptedAt        sql.NullInt64
 	AcceptedAccountID []byte
 	RevokedAt         sql.NullInt64
+}
+
+type ItemCardChoice struct {
+	ItemID   []byte
+	ChosenAt int64
 }
 
 type ItemCollection struct {
@@ -575,6 +607,11 @@ type MusicAlbum struct {
 	MusicbrainzID string
 }
 
+type MusicAlbumTrigram struct {
+	ItemID    string
+	SortTitle string
+}
+
 type MusicArtist struct {
 	ID            []byte
 	LibraryID     []byte
@@ -583,6 +620,11 @@ type MusicArtist struct {
 	MatchKey      string
 	MusicbrainzID string
 	CreatedAt     int64
+}
+
+type MusicArtistTrigram struct {
+	ArtistID string
+	SortName string
 }
 
 type MusicEnrichment struct {
@@ -598,6 +640,17 @@ type MusicFeedback struct {
 	Kind      string
 	Meta      string
 	CreatedAt int64
+}
+
+type MusicLoudness struct {
+	FileID     []byte
+	SizeBytes  int64
+	Mtime      int64
+	Lufs       sql.NullFloat64
+	PeakDb     sql.NullFloat64
+	AlbumLufs  sql.NullFloat64
+	Failure    sql.NullString
+	MeasuredAt int64
 }
 
 type MusicPlay struct {
@@ -634,6 +687,11 @@ type MusicTrack struct {
 	MusicbrainzID string
 }
 
+type MusicTrackTrigram struct {
+	ItemID    string
+	SortTitle string
+}
+
 type Notification struct {
 	ID        []byte
 	AccountID []byte
@@ -663,6 +721,22 @@ type PasswordProof struct {
 	AccountID []byte
 	DeviceID  []byte
 	At        int64
+}
+
+type PasswordReset struct {
+	CodeHash  string
+	AccountID []byte
+	ExpiresAt int64
+}
+
+type PeopleKey struct {
+	Rid      int64
+	PersonID []byte
+}
+
+type PeopleTrigram struct {
+	PersonID string
+	Name     string
 }
 
 type PeopleWord struct {
@@ -930,4 +1004,33 @@ type WelcomeCheck struct {
 	RttMs     int64
 	Network   string
 	Device    string
+}
+
+type Worker struct {
+	ID         []byte
+	Name       string
+	TokenHash  []byte
+	CreatedAt  int64
+	LastSeenAt sql.NullInt64
+	Version    string
+	Types      string
+}
+
+type YtmusicFollow struct {
+	AccountID []byte
+	PageID    string
+	Title     string
+	Image     string
+	CreatedAt int64
+	SyncedAt  sql.NullInt64
+	Added     int64
+	Waiting   int64
+	Error     string
+}
+
+type YtmusicFollowSeen struct {
+	AccountID []byte
+	PageID    string
+	VideoID   string
+	AskedAt   int64
 }

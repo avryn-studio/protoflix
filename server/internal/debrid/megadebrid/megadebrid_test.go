@@ -124,3 +124,18 @@ func TestHostersListsTheDomains(t *testing.T) {
 		t.Fatalf("%+v", hs)
 	}
 }
+
+// "No server available" is Mega-Debrid busy for a host it lists as up
+// (2026-12-11, dailyuploads): tried again later, not refused for good.
+func TestNoServerIsRetried(t *testing.T) {
+	for text, want := range map[string]string{
+		"No server available for this hoster. Please try again later.": debrid.CodeUnavailable,
+		"Aucun serveur disponible pour cet hébergeur.":                 debrid.CodeUnavailable,
+		"Lien invalide":                                                debrid.CodeRefused,
+	} {
+		err := refusal(answer{Code: "UNAVAILABLE", Text: text})
+		if got := debrid.CodeOf(err); got != want {
+			t.Errorf("%q: %s, want %s", text, got, want)
+		}
+	}
+}

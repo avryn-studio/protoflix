@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"protoflix/server/internal/debrid"
@@ -110,6 +111,13 @@ func (s *Service) handleFetch(ctx context.Context, l jobs.Lease, prog jobs.Progr
 	var je *jobs.JobError
 	if errors.As(err, &je) && !je.Retryable {
 		return nil, s.fail(ctx, d, je.Code, je.Message)
+	}
+	if errors.Is(err, syscall.EROFS) {
+		// The library's folder is read-only for the server (the unit's
+		// ProtectSystem=strict without ReadWritePaths= for it, a disk
+		// mounted read-only): another try changes nothing (audit V1, 10.1).
+		s.log.WarnContext(ctx, "download: the library's folder is read-only for the server", slog.Any("error", err))
+		return nil, s.fail(ctx, d, "library_read_only", "Le serveur ne peut pas écrire dans le dossier de la bibliothèque : il est en lecture seule pour lui.")
 	}
 	// Both the download and its job are read by the owner: only words meant
 	// for them leave here, the detail goes to the logs.
@@ -279,6 +287,9 @@ func (s *Service) run(ctx context.Context, d *Download, prog jobs.Progress, _ bo
 			if link, err = s.cache(ctx, d, acc.Token, prog); err != nil {
 				return s.debridErr(ctx, err)
 			}
+		}
+		if d.SourceKind == "url" {
+			link = s.providerLink(ctx, link)
 		}
 		if link, err = s.debrid().Unlock(ctx, acc.Token, link); err != nil {
 			return s.debridErr(ctx, err)

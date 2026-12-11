@@ -40,6 +40,11 @@ func withWeb(dir string, api http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Content-Security-Policy", webCSP)
+		// A source map is never served, even if a build left one (ADR 0053).
+		if strings.HasSuffix(p, ".map") {
+			http.NotFound(w, r)
+			return
+		}
 		if p != "/" {
 			if st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(p))); err == nil && !st.IsDir() {
 				if strings.HasPrefix(p, "/assets/") { // names carry a content hash

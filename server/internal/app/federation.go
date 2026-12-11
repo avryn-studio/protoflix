@@ -114,7 +114,12 @@ func newFederation(cfg config.Config, cdb *coordinatorDB, libs *library.Service,
 			return nil
 		},
 		Accounts: accs,
-		Visible:  libs.VisibleIDs,
+		// The TV and the phones seen in the last 30 days come home through the boxes too (ADR 0067).
+		AppDevices: func(ctx context.Context) ([][]byte, error) {
+			now := time.Now()
+			return sqlstore.New(cdb.db).AwayDeviceHashes(ctx, now.Add(-awayDeviceAge), now)
+		},
+		Visible: libs.VisibleIDs,
 		Shareable: func(ctx context.Context, p identity.Principal) ([]id.ID, error) {
 			ids, err := libs.VisibleIDs(ctx, p)
 			if err != nil {
@@ -289,3 +294,7 @@ func forgetTwinsOnChange(ctx context.Context, bus *events.Bus, cat *catalog.Serv
 		}
 	}
 }
+
+// awayDeviceAge: a device of the apps unseen for longer is no longer announced to the meeting point
+// (ADR 0067); it comes back at its next contact from home.
+const awayDeviceAge = 30 * 24 * time.Hour

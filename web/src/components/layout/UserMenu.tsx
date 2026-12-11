@@ -1,4 +1,4 @@
-import { Bookmark, ChevronRight, History, Link2, LogOut, Settings, SkipForward, SlidersHorizontal, User, Users } from 'lucide-react'
+import { Bookmark, ChevronRight, History, Link2, LogOut, Settings, SkipForward, SlidersHorizontal, Tv, User, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -38,6 +38,8 @@ export function UserMenu({ close }: { close: () => void }) {
   }
   const entries: Entry[] = [
     { icon: User, label: t.shell.userMenu.account, to: '/compte' },
+    // Signing a TV in from the phone or computer at hand: its code is typed here (/appareil).
+    ...(serverMe ? [{ icon: Tv, label: t.shell.userMenu.connectTv, to: '/appareil' }] : []),
     { icon: Bookmark, label: t.shell.nav.myList, count: String(listed), to: '/ma-liste' },
     { icon: History, label: t.shell.nav.history, to: '/historique' },
     { icon: Link2, label: t.shell.userMenu.links, to: '/liens' },

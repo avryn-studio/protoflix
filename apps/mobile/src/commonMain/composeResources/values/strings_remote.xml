@@ -3,7 +3,7 @@
 <resources>
     <string name="cast_to">Play on TV</string>
     <string name="cast_title">Play on…</string>
-    <string name="cast_none">No TV found. Open ProtoFlix on the TV, or turn on “Control from the phone” in its settings.</string>
+    <string name="cast_none">No TV found. Open ProtoFlix on the TV, or turn on “Control from the phone” in its settings. A Chromecast or a TV with Google Cast shows up here when it is on the same network.</string>
     <string name="cast_ask">Needs the TV’s OK</string>
     <string name="cast_waiting">Waiting for %1$s to accept on the TV…</string>
     <string name="cast_refused">The TV refused.</string>
@@ -33,4 +33,8 @@
     <string name="remote_mute">Mute</string>
     <string name="remote_on">On %1$s</string>
     <string name="cast_asleep">The TV is showing its screen saver: press a key on its remote, then send again.</string>
+    <string name="cast_this_phone">This phone</string>
+    <string name="cast_this_phone_line">Take the film back here, where it is</string>
+    <string name="cast_failed_detail">The TV could not play what the server sends.</string>
+    <string name="cast_playing_on">Playing on %1$s</string>
 </resources>

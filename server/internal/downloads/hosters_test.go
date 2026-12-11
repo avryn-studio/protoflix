@@ -161,3 +161,47 @@ func TestAProviderWithoutItsListLeavesTheServers(t *testing.T) {
 		t.Errorf("asked again at once after a failure: %d", calls)
 	}
 }
+
+// A host's domain missing from the provider's list (dailyuploads.vip, listed
+// only as .net and .io, 2026-12-11) goes to the provider under its listed
+// domain; a short or shared name does not.
+func TestAHostsOtherDomainGoesToTheProvider(t *testing.T) {
+	list := []debrid.Hoster{
+		{Name: "dailyuploads", Domains: []string{"dailyuploads.net", "dailyuploads.io"}},
+		{Name: "Mega", Domains: []string{"mega.nz"}},
+		{Name: "uploady", Domains: []string{"uploady.io"}},
+		{Name: "uploady2", Domains: []string{"uploady.net"}},
+		{Name: "katfile", Domains: []string{"katfile.com"}, Down: true},
+	}
+	for h, want := range map[string]string{
+		"dailyuploads.vip":              "dailyuploads.net",
+		"dl.dailyuploads.vip":           "dailyuploads.net",
+		"mega.io":                       "", // too short a name
+		"uploady.vip":                   "", // two hosts by that name
+		"dailyuploads.vip.evil.example": "",
+	} {
+		got, _ := mirrorOf(list, h)
+		if got != want {
+			t.Errorf("%s: %q, want %q", h, got, want)
+		}
+	}
+	if _, up := mirrorOf(list, "katfile.vip"); up {
+		t.Error("a host the provider says is down went to it")
+	}
+
+	e := newEnv(t)
+	calls := 0
+	e.s.setProvider(listingDebrid{calls: &calls})
+	if _, err := e.s.Connect(e.ctx, e.admin, "a", "b"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.routeOf("https://turbobit.vip/abc.html"); got != "debrid" {
+		t.Errorf("turbobit.vip: %s", got)
+	}
+	if got, want := e.s.providerLink(e.ctx, "https://www.turbobit.vip/abc.html?x=1"), "https://turbobit.net/abc.html?x=1"; got != want {
+		t.Errorf("link %s, want %s", got, want)
+	}
+	if got := e.s.providerLink(e.ctx, "https://trbt.cc/abc"); got != "https://trbt.cc/abc" {
+		t.Errorf("a listed domain was changed: %s", got)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -127,6 +128,12 @@ func (s *Service) ProviderImage(ctx context.Context, p identity.Principal, cache
 	if !p.IsAdmin() {
 		return Image{}, errForbidden
 	}
+	return cache.Preview(ctx, provider, path, kind, width)
+}
+
+// Preview is ProviderImage without the rights: the caller has checked them
+// (a download's picture, for whoever may see the download).
+func (cache *ArtworkCache) Preview(ctx context.Context, provider, path, kind string, width int) (Image, error) {
 	if cache == nil || cache.Provider == nil {
 		return Image{}, errNoProvider
 	}
@@ -144,6 +151,28 @@ func (s *Service) ProviderImage(ctx context.Context, p identity.Principal, cache
 		return img, nil
 	}
 	return cache.fetch(ctx, prov, path, size, base)
+}
+
+// Keep serves an image that is not a provider's path (an album's cover at
+// MusicBrainz, for a download): from the cache when it is there, else from
+// fetch, kept under key.
+func (cache *ArtworkCache) Keep(key string, fetch func() ([]byte, error)) (Image, error) {
+	if cache == nil {
+		return Image{}, ErrNotFound
+	}
+	sum := sha256.Sum256([]byte(key))
+	base := filepath.Join(cache.Dir, "preview-"+hex.EncodeToString(sum[:16]))
+	if img, ok := cachedImage(base); ok {
+		return img, nil
+	}
+	data, err := fetch()
+	if errors.Is(err, metadata.ErrNotFound) {
+		return Image{}, ErrNotFound
+	}
+	if err != nil {
+		return Image{}, err
+	}
+	return cache.put(data, http.DetectContentType(data), base)
 }
 
 func cachedImage(base string) (Image, bool) {

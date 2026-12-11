@@ -402,6 +402,11 @@ func (e Engine) Wake(ctx context.Context, hardware string) {
 	if hardware != hardwareNVIDIA {
 		return
 	}
+	// A reserve wakes it too, and then waits for the seek or the start, its
+	// card open (reserve.go).
+	if e.ReserveDir != "" && reservesFor(e.Path).wake(ctx, e.Path, e.ReserveDir) {
+		return
+	}
 	_ = e.selfTestRun(ctx, []string{"-init_hw_device", "cuda=cu", "-f", "lavfi", "-i", "color=s=16x16", "-frames:v", "1"}, "-f", "null", "-")
 }
 
@@ -439,9 +444,17 @@ func nvidiaCodec(e transcoding.VideoEncode) []string {
 	// scenes, worst 5 % of frames within 0.35 or better, and the RTX's chain
 	// 12 % faster (30 s of 4K HDR10: 1.77 s against 2.01). Below, at 4 Mb/s,
 	// p3 lost 0.8 to 2.5 on the worst frames of four scenes: p4 stays
-	// (engine/ffmpeg/README.md, 2026-11-29). HEVC is not measured: p4.
+	// (engine/ffmpeg/README.md, 2026-11-29).
+	// p1 for HEVC in 8-bit SDR: at 3, 5 and 8 Mb/s on three films, level
+	// with p4 or better (mean and worst 5 % of frames), and the RTX's chain
+	// 19 to 20 % faster, as fast as Jellyfin's (30 s of 4K HDR10: 1.52 s
+	// against 1.88; README, « NVENC sur la RTX », 2026-12-11). HDR kept and
+	// Main 10 SDR are not measured: p4.
 	preset := "p4"
-	if !e.HEVC && !e.KeepHDR && e.Bitrate >= 12_000_000 {
+	switch {
+	case e.HEVC && !e.KeepHDR && !sdr10(e):
+		preset = "p1"
+	case !e.HEVC && !e.KeepHDR && e.Bitrate >= 12_000_000:
 		preset = "p3"
 	}
 	// -delay 0: NVENC holds no frames ahead of its output. By default it

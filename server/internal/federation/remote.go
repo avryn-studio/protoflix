@@ -52,13 +52,16 @@ type remotePlayer struct {
 	s *Service
 
 	mu        sync.Mutex
-	sessions  map[id.ID]*remoteSession
-	preferred map[id.ID]string // the address of a link that answered last
+	sessions  map[id.ID]*remoteSession // converted over there
+	sources   map[id.ID]*remoteSession // sent as they are, converted here (Here)
+	preferred map[id.ID]string         // the address of a link that answered last
+	rates     map[id.ID]float64        // bytes/s measured from each link, reading its files
 }
 
 type remoteSession struct {
 	link     Link
 	remote   string // the session's id over there
+	size     int64  // the file's, read here when it is converted here
 	info     transcoding.Info
 	known    bool
 	lastBeat time.Time
@@ -66,7 +69,8 @@ type remoteSession struct {
 }
 
 func newRemotePlayer(s *Service) *remotePlayer {
-	return &remotePlayer{s: s, sessions: map[id.ID]*remoteSession{}, preferred: map[id.ID]string{}}
+	return &remotePlayer{s: s, sessions: map[id.ID]*remoteSession{}, sources: map[id.ID]*remoteSession{}, preferred: map[id.ID]string{},
+		rates: map[id.ID]float64{}}
 }
 
 // Remote is what playback needs to play the titles of linked servers.
@@ -103,6 +107,78 @@ func (rp *remotePlayer) get(sid id.ID) (*remoteSession, bool) {
 	return rs, ok
 }
 
+// either: a session over there, converted there or here.
+func (rp *remotePlayer) either(sid id.ID) (*remoteSession, bool) {
+	rp.mu.Lock()
+	defer rp.mu.Unlock()
+	if rs, ok := rp.sessions[sid]; ok {
+		return rs, true
+	}
+	rs, ok := rp.sources[sid]
+	return rs, ok
+}
+
+// Here: the file over there comes as it is, converted on this server.
+func (rp *remotePlayer) Here(sid id.ID) bool {
+	rp.mu.Lock()
+	defer rp.mu.Unlock()
+	_, ok := rp.sources[sid]
+	return ok
+}
+
+// Converting a file read from a link (ADR 0050, conversion where it is
+// received) needs it to come at least as fast as it plays, with a margin:
+// sourceMargin over its bitrate, under what this server measured from that
+// link. Until something was measured, originals up to SourceUnmeasured.
+const sourceMargin = 1.3
+
+// SourceUnmeasured: bits/s (a variable for tests).
+var SourceUnmeasured int64 = 20_000_000
+
+// sourceLimit: the most an original read from this link may weigh, bits/s.
+func (rp *remotePlayer) sourceLimit(linkID id.ID) int64 {
+	rp.mu.Lock()
+	rate := rp.rates[linkID]
+	rp.mu.Unlock()
+	if rate <= 0 {
+		return SourceUnmeasured
+	}
+	return int64(rate * 8 / sourceMargin)
+}
+
+// measured keeps what a read from a link took: n bytes in d, one of many.
+func (rp *remotePlayer) measured(linkID id.ID, n int64, d time.Duration) {
+	if n < 4<<20 || d <= 0 {
+		return // too little to say anything
+	}
+	rate := float64(n) / d.Seconds()
+	rp.mu.Lock()
+	if old := rp.rates[linkID]; old > 0 {
+		rate = 0.6*old + 0.4*rate
+	}
+	rp.rates[linkID] = rate
+	rp.mu.Unlock()
+}
+
+// wholeFile: a file read over there reaches the engine as one arriving does
+// (through a pipe the server fills), already whole.
+func wholeFile(src *transcoding.RemoteFile) *transcoding.Follow {
+	return &transcoding.Follow{Total: src.Size, Over: func() bool { return true }}
+}
+
+// sourceFile reads the file of a session converted here, from its start.
+func (rp *remotePlayer) sourceFile(sid id.ID) (*transcoding.RemoteFile, bool) {
+	rp.mu.Lock()
+	rs, ok := rp.sources[sid]
+	rp.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	return &transcoding.RemoteFile{Size: rs.size, Open: func(ctx context.Context) (io.ReadSeekCloser, error) {
+		return &remoteFile{ctx: ctx, s: rp.s, link: rs.link, path: rp.path(rs, "/file"), size: rs.size}, nil
+	}}, true
+}
+
 func (rp *remotePlayer) Begin(ctx context.Context, p identity.Principal, sid id.ID, m catalog.Playable, r playback.Request) (playback.Plan, error) {
 	s := rp.s
 	linkID, ok := linkOfRoot(m.SourceRoot)
@@ -124,8 +200,15 @@ func (rp *remotePlayer) Begin(ctx context.Context, p identity.Principal, sid id.
 		return playback.Plan{}, ErrPlayDenied
 	}
 	caps, _ := json.Marshal(r.Client)
+	var offer *ReceiverOffer
+	if r.Receiver != nil && m.Size > 0 {
+		// Offered only for an original that comes in time from that link.
+		if limit := rp.sourceLimit(l.ID); m.BitRate > 0 && m.BitRate <= limit {
+			offer = &ReceiverOffer{Hardware: r.Receiver.Hardware, MaxBitrate: limit}
+		}
+	}
 	body, _ := json.Marshal(PlayRequest{Item: id.Encode(id.Item, item.RemoteID), StartPositionMs: r.StartPositionMs, AudioTrackID: r.AudioTrackID,
-		SubtitleTrackID: r.SubtitleTrackID, Quality: r.Quality, Client: caps})
+		SubtitleTrackID: r.SubtitleTrackID, Quality: r.Quality, Client: caps, Receiver: offer})
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	var ans PlayAnswer
@@ -142,7 +225,12 @@ func (rp *remotePlayer) Begin(ctx context.Context, p identity.Principal, sid id.
 	rs := &remoteSession{link: l, remote: ans.Session, lastBeat: s.o.Now(), state: "ready"}
 	rs.apply(ans.Conversion)
 	rp.mu.Lock()
-	rp.sessions[sid] = rs
+	if ans.Source && offer != nil && plan.Mode == playback.DirectPlay {
+		rs.size = m.Size
+		rp.sources[sid] = rs
+	} else {
+		rp.sessions[sid] = rs
+	}
 	rp.mu.Unlock()
 	return plan, nil
 }
@@ -170,6 +258,22 @@ type remoteFile struct {
 	off     int64
 	body    io.ReadCloser
 	bodyOff int64
+	// What the current body brought, and since when: the link's rate.
+	got   int64
+	since time.Time
+}
+
+// close ends the current body, keeping what it measured.
+func (f *remoteFile) close() {
+	if f.body == nil {
+		return
+	}
+	f.body.Close()
+	f.body = nil
+	if f.s.remote != nil {
+		f.s.remote.measured(f.link.ID, f.got, time.Since(f.since))
+	}
+	f.got = 0
 }
 
 func (f *remoteFile) Read(p []byte) (int, error) {
@@ -177,10 +281,7 @@ func (f *remoteFile) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	if f.body == nil || f.bodyOff != f.off {
-		if f.body != nil {
-			f.body.Close()
-			f.body = nil
-		}
+		f.close()
 		h := http.Header{}
 		h.Set("Range", "bytes="+strconv.FormatInt(f.off, 10)+"-")
 		resp, err := f.s.stream(f.ctx, f.link, http.MethodGet, f.path, h)
@@ -191,14 +292,15 @@ func (f *remoteFile) Read(p []byte) (int, error) {
 			resp.Body.Close()
 			return 0, ErrPeerRefused
 		}
-		f.body, f.bodyOff = resp.Body, f.off
+		f.body, f.bodyOff, f.since = resp.Body, f.off, time.Now()
 	}
 	n, err := f.body.Read(p)
 	f.off += int64(n)
 	f.bodyOff += int64(n)
+	f.got += int64(n)
 	if err == io.EOF && f.off < f.size {
-		f.body.Close()
-		f.body, err = nil, nil
+		f.close()
+		err = nil
 		if n == 0 {
 			return 0, io.ErrUnexpectedEOF
 		}
@@ -222,9 +324,7 @@ func (f *remoteFile) Seek(offset int64, whence int) (int64, error) {
 }
 
 func (f *remoteFile) Close() error {
-	if f.body != nil {
-		return f.body.Close()
-	}
+	f.close()
 	return nil
 }
 
@@ -254,7 +354,7 @@ func (rp *remotePlayer) OpenFile(ctx context.Context, sid id.ID, size int64) (io
 var subtitleFile = regexp.MustCompile(`^s[0-9]{1,6}\.vtt$`)
 
 func (rp *remotePlayer) Subtitle(ctx context.Context, sid id.ID, name string, offsetMs int64) (playback.SubtitleOutput, error) {
-	rs, ok := rp.get(sid)
+	rs, ok := rp.either(sid)
 	if !ok || !subtitleFile.MatchString(name) {
 		return playback.SubtitleOutput{}, playback.ErrUnknownSubtitle
 	}
@@ -272,7 +372,7 @@ func (rp *remotePlayer) Subtitle(ctx context.Context, sid id.ID, name string, of
 
 // Heartbeat: at most every 10 seconds, or when the state changes.
 func (rp *remotePlayer) Heartbeat(sid id.ID, positionMs int64, state string, seq int64) {
-	rs, ok := rp.get(sid)
+	rs, ok := rp.either(sid)
 	if !ok {
 		return
 	}
@@ -304,7 +404,11 @@ func (rp *remotePlayer) Heartbeat(sid id.ID, positionMs int64, state string, seq
 func (rp *remotePlayer) Ended(sid id.ID) {
 	rp.mu.Lock()
 	rs, ok := rp.sessions[sid]
+	if !ok {
+		rs, ok = rp.sources[sid]
+	}
 	delete(rp.sessions, sid)
+	delete(rp.sources, sid)
 	rp.mu.Unlock()
 	if !ok {
 		return
@@ -333,6 +437,9 @@ func (r *Runner) Start(ctx context.Context, sid id.ID, spec transcoding.Spec) er
 	if !ok {
 		if r.Local == nil {
 			return errNoEngine
+		}
+		if src, here := r.rp.sourceFile(sid); here {
+			spec.Remote, spec.Follow = src, wholeFile(src)
 		}
 		return r.Local.Start(ctx, sid, spec)
 	}
@@ -423,6 +530,13 @@ func (r *Runner) Wake() {
 // HasLocal: this server converts too (playback asks before planning one).
 func (r *Runner) HasLocal() bool { return r.Local != nil }
 
+// PlacesAll passes on that this server's conversions are planned on every
+// chain, its remote workers' included (ADR 0020, step 3d).
+func (r *Runner) PlacesAll() bool {
+	a, ok := r.Local.(interface{ PlacesAll() bool })
+	return ok && a.PlacesAll()
+}
+
 // Placement, Chains, StartFirst and WakeChain pass this server's several
 // chains through (ADR 0061): what another server converts is placed there.
 func (r *Runner) Placement() transcoding.Placement {
@@ -440,6 +554,11 @@ func (r *Runner) Chains() []transcoding.ChainState {
 }
 
 func (r *Runner) StartFirst(ctx context.Context, sid id.ID, specs []transcoding.Spec) (int, error) {
+	if src, here := r.rp.sourceFile(sid); here {
+		for i := range specs {
+			specs[i].Remote, specs[i].Follow = src, wholeFile(src)
+		}
+	}
 	if p, ok := r.Local.(playback.Placer); ok {
 		return p.StartFirst(ctx, sid, specs)
 	}

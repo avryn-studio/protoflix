@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
@@ -116,6 +117,7 @@ object DeepLinks {
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     // Found from LocalContext by default: the account's localized context below is no Activity, and finish() was
     // never called, so the double Back to leave did nothing (2026-11-10).
     val activity = LocalActivity.current
@@ -133,7 +135,7 @@ fun AppRoot() {
     val locale = session.account?.locale?.takeIf { it.isNotBlank() }
     val localized = remember(locale) {
         if (locale == null) context
-        else context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(locale)) })
+        else context.createConfigurationContext(Configuration(configuration).apply { setLocale(Locale.forLanguageTag(locale)) })
     }
 
     CompositionLocalProvider(
@@ -141,6 +143,8 @@ fun AppRoot() {
         LocalContext provides localized,
         LocalActivity provides activity,
         LocalConfiguration provides localized.resources.configuration,
+        // The account's language for what reads resources through Compose too (lint's LocalContextGetResourceValueCall).
+        LocalResources provides localized.resources,
         LocalEffects provides look.effects,
         LocalLook provides look,
         LocalSession provides session,

@@ -40,6 +40,7 @@ import (
 //	                              /srv/films=/mnt/nas/films;/srv/series  (alone: the same path)
 //	PROTOFLIX_WORKER_DIR          working folder (default: the cache folder's worker/)
 //	PROTOFLIX_WORKER_CONCURRENCY  conversions at once (default 1)
+//	PROTOFLIX_WORKER_PLAYBACK     0: no conversion during playback (step 3d); offered by default with FFmpeg
 //
 // FFmpeg and ffprobe are found as the server finds them (PROTOFLIX_FFMPEG_PATH,
 // PROTOFLIX_FFPROBE_PATH, ProtoFlix's own, PATH): with FFmpeg the worker converts
@@ -139,8 +140,23 @@ func workerCmd(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "worker: %v\n", err)
 		return exitError
 	}
+	// Conversions during playback (ADR 0020, step 3d): with FFmpeg, this
+	// worker offers its first chain to the coordinator, unless told not to.
+	busy := runner.Busy
+	if cfg.FFmpegPath != "" && strings.TrimSpace(os.Getenv("PROTOFLIX_WORKER_PLAYBACK")) != "0" {
+		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath},
+			transcoding.Options{Dir: filepath.Join(w.dir, "playback"), KeepPlaces: true, Logger: log.With(slog.String("component", "transcoding"))})
+		if err != nil {
+			fmt.Fprintf(stderr, "worker: %v\n", err)
+			return exitError
+		}
+		defer mgr.Shutdown()
+		play := workerapi.NewPlayWorker(client, mgr, w.mapRoot, w.roots(), buildinfo.Get().Version, log.With(slog.String("component", "playback")))
+		go play.Run(ctx)
+		busy = func() bool { return runner.Busy() || play.Busy() }
+	}
 	// Kept at the coordinator's version, between two jobs (updates).
-	upd := newWorkerUpdates(cfg, runner.Busy, log)
+	upd := newWorkerUpdates(cfg, busy, log)
 	go upd.Run(ctx)
 	upd.follow(ctx, coordinatorVersion)
 	// Said again from time to time: the administration shows when it was last

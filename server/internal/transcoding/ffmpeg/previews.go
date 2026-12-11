@@ -29,22 +29,45 @@ func (e Engine) GeneratePreviews(ctx context.Context, src transcoding.PreviewSou
 	if e.Path == "" {
 		return transcoding.ErrStart
 	}
-	err := e.previews(ctx, src, l, dir, src.ToneMap)
-	if err != nil && src.ToneMap && ctx.Err() == nil {
-		// Without the filters, previews with pale colours beat none.
-		return e.previews(ctx, src, l, dir, false)
+	var err error
+	for _, tones := range previewTones(src) {
+		if err = e.previews(ctx, src, l, dir, tones); err == nil || ctx.Err() != nil {
+			return err
+		}
 	}
 	return err
 }
 
-func (e Engine) previews(ctx context.Context, src transcoding.PreviewSource, l transcoding.PreviewLayout, dir string, toneMap bool) error {
+// previewTones lists the tone chains a file's previews try, best first, each
+// run on the tile's size: tones cost by the pixel, and a 4K picture has 150
+// times those of a tile. ProtoFlix's filter first (the picture of playback,
+// HLG and Dolby Vision included), then FFmpeg's own chain for an FFmpeg
+// without it. Without either, previews with pale colours beat none; but
+// Dolby Vision profile 5 without its reshaping has wrong colours, not pale
+// ones: none then.
+func previewTones(src transcoding.PreviewSource) []string {
+	switch {
+	case src.DoVi:
+		return []string{toneFilter(transcoding.VideoEncode{ToneDoVi: true})}
+	case !src.ToneMap:
+		return []string{""}
+	case src.HLG:
+		return []string{toneFilter(transcoding.VideoEncode{ToneHLG: true}), toneMapChain, ""}
+	}
+	return []string{toneFilter(transcoding.VideoEncode{}), toneMapChain, ""}
+}
+
+func (e Engine) previews(ctx context.Context, src transcoding.PreviewSource, l transcoding.PreviewLayout, dir string, tones string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	chain := ""
-	if toneMap {
-		chain = toneMapChain + ","
+	size := fmt.Sprintf("%d:%d", l.TileWidth, l.TileHeight)
+	scale := "scale=" + size
+	if tones != "" {
+		// zscale keeps the 10 bits for the tones; format closes the filter's
+		// own output (yuv420p already for ProtoFlix's, said for any).
+		scale = "zscale=w=" + strconv.Itoa(l.TileWidth) + ":h=" + strconv.Itoa(l.TileHeight) + ":f=bicubic," + tones + ",format=yuv420p"
 	}
-	filter := fmt.Sprintf("fps=1000/%d,%sscale=%d:%d,tile=%dx%d", l.IntervalMs, chain, l.TileWidth, l.TileHeight, l.Columns, l.Rows)
+	filter := fmt.Sprintf("fps=1000/%d,%s,tile=%dx%d", l.IntervalMs, scale, l.Columns, l.Rows)
 	before := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-max_alloc", maxPreviewAlloc, "-threads", "2", "-skip_frame", "nokey"}
 	// A hostile file can stretch its timeline without limit: the sheets are
 	// bounded by what its duration needs, and that by a ceiling.

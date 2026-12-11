@@ -50,11 +50,12 @@ const (
 	KindDockerNew = "docker-new"    // a pull that fetched the base layer: a first installation, item: the arch
 	KindAPK       = "apk"           // an Android application, item "<app> <version>"
 	KindInstall   = "install-check" // a server asking for stable/latest.json, item: its version
+	KindUpdate    = "update"        // a .deb or .tar.gz fetched by a ProtoFlix server updating itself, item "<version> <arch>"
 	KindClient    = "client"        // the family of the client behind a download, item "<kind> <family>"
 )
 
 // CountKinds are the kinds, in the order of the page.
-var CountKinds = []string{KindDeb, KindArchive, KindDocker, KindAPK, KindInstall, KindDockerNew, KindClient}
+var CountKinds = []string{KindDeb, KindArchive, KindDocker, KindAPK, KindUpdate, KindInstall, KindDockerNew, KindClient}
 
 const (
 	countsEvery   = time.Minute
@@ -307,9 +308,8 @@ func classifyLine(b []byte) (k countKey, file string, size int64, ua string, ok 
 		if !get || !(ok2xx || l.Status == http.StatusNotModified) {
 			return countKey{}, "", 0, "", false
 		}
-		v, found := strings.CutPrefix(ua, "ProtoFlix/")
-		v, _, _ = strings.Cut(v, " ")
-		if !found || !pfVersion.MatchString(v) {
+		v, found := serverVersion(ua)
+		if !found || devBuild(v) {
 			return countKey{}, "", 0, "", false
 		}
 		return key(KindInstall, v)
@@ -341,17 +341,31 @@ func classifyLine(b []byte) (k countKey, file string, size int64, ua string, ok 
 	// counting pieces counted one download several times, or a 100-byte probe
 	// as a download. The project's own checks say who they are and are left out,
 	// and so are the robots that say so (a crawler fetches every link it finds).
-	if !get || l.Status != http.StatusOK || ownCheck(ua) || robot(ua) {
+	// A request without a user agent is a script: every browser, wget, apt
+	// and ProtoFlix itself send one (until 2026-12-07 the site's log did not
+	// keep it, and the APKs counted then were our checks and ClaudeBot).
+	if !get || l.Status != http.StatusOK || ua == "" || ownCheck(ua) || robot(ua) {
 		return countKey{}, "", 0, "", false
+	}
+	// A ProtoFlix server fetching a package is updating itself: an update, not
+	// a person downloading. A development build (« 1.2.0-dev.143 ») is one of
+	// the project's own servers: on 2026-12-10 its tests of the self-update
+	// made all 7 « downloads » of the 1.2.0 .deb.
+	deb, archive := KindDeb, KindArchive
+	if v, found := serverVersion(ua); found {
+		if devBuild(v) {
+			return countKey{}, "", 0, "", false
+		}
+		deb, archive = KindUpdate, KindUpdate
 	}
 	base := path.Base(p)
 	switch {
 	case strings.HasPrefix(p, "/stable/"):
 		if m := debName.FindStringSubmatch(base); m != nil {
-			return fileKey(KindDeb, m[1]+" "+m[2])
+			return fileKey(deb, m[1]+" "+m[2])
 		}
 		if m := archiveName.FindStringSubmatch(base); m != nil {
-			return fileKey(KindArchive, m[1]+" "+m[2])
+			return fileKey(archive, m[1]+" "+m[2])
 		}
 	case strings.HasPrefix(p, "/fichiers/applications/"):
 		if m := apkName.FindStringSubmatch(base); m != nil {
@@ -359,6 +373,23 @@ func classifyLine(b []byte) (k countKey, file string, size int64, ua string, ok 
 		}
 	}
 	return countKey{}, "", 0, "", false
+}
+
+// serverVersion is the version a ProtoFlix server gives in its user agent
+// (« ProtoFlix/1.2.0 »), and whether it is one.
+func serverVersion(ua string) (string, bool) {
+	v, found := strings.CutPrefix(ua, "ProtoFlix/")
+	v, _, _ = strings.Cut(v, " ")
+	return v, found && pfVersion.MatchString(v)
+}
+
+// devBuild says whether a version is a build from the repository and not a
+// release: the benches and the team's servers (deploy/bench: « 1.2.0-dev »,
+// « 1.2.0-dev.143 »), and a build from changed sources (« -dirty »). Nobody
+// else runs one; a release never carries them.
+func devBuild(v string) bool {
+	v = strings.ToLower(v)
+	return strings.Contains(v, "-dev") || strings.Contains(v, "dirty")
 }
 
 // containerClient says whether a user agent is one of the clients that pull

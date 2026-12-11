@@ -1,5 +1,6 @@
 package dev.protoflix.mobile.android
 
+import androidx.annotation.RequiresApi
 import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
@@ -21,6 +22,8 @@ fun newDownload(context: Context, name: String, mime: String): SavedFile? = runC
     if (Build.VERSION.SDK_INT >= 29) mediaStore(context, name, mime) else ownFolder(context, name, mime)
 }.getOrNull()
 
+/** Downloads through MediaStore, Android 10 and later: [newDownload] calls it only there. */
+@RequiresApi(29)
 private fun mediaStore(context: Context, name: String, mime: String): SavedFile {
     val resolver = context.contentResolver
     val values = ContentValues().apply {

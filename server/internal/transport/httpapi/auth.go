@@ -14,12 +14,14 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"protoflix/server/internal/federation"
 	"protoflix/server/internal/welcome"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"protoflix/server/internal/identity"
@@ -67,7 +69,9 @@ func (a *authAPI) meta(r *http.Request) identity.RequestMeta {
 	ip, _ := netip.ParseAddr(addr)
 	ip = ip.Unmap()
 	n := identity.NetworkRemote
-	if known && !a.undeclaredProxy(r) && !slices.Contains(a.notLocal, ip) {
+	direct := known && !a.undeclaredProxy(r)
+	gateway := direct && slices.Contains(a.notLocal, ip)
+	if direct && !gateway {
 		for _, p := range a.localNets {
 			if p.Contains(ip) {
 				n = identity.NetworkLocal
@@ -75,7 +79,7 @@ func (a *authAPI) meta(r *http.Request) identity.RequestMeta {
 			}
 		}
 	}
-	return identity.RequestMeta{ClientIP: ip, Network: n}
+	return identity.RequestMeta{ClientIP: ip, Network: n, ContainerGateway: gateway}
 }
 
 // undeclaredProxy reports a request forwarded by a machine that is not a
@@ -259,7 +263,9 @@ func (a *authAPI) withCSRF(mux *http.ServeMux, next http.Handler) http.Handler {
 			_, r.Pattern = mux.Handler(r)
 			writeProblem(w, r, p)
 		}
-		if !a.originAllowed(r) {
+		// An app come home through the boxes (ADR 0067) names the server's address, in http, as its origin, while
+		// the request counts as HTTPS: it is no browser, and was proven by its device's key.
+		if !federation.ViaAway(r.Context()) && !a.originAllowed(r) {
 			reject(apierror.New(http.StatusForbidden, "csrf_rejected", "Cross-site request rejected"))
 			return
 		}
@@ -359,6 +365,10 @@ type CodedError interface {
 	HTTPStatus() int
 }
 
+// codeLibraryReadOnly: a write into a library folder the server may not
+// write (EROFS).
+const codeLibraryReadOnly = "library_read_only"
+
 // writeDomainError maps domain errors to problem+json. Unknown errors become
 // a 500 whose detail stays in the server log only.
 func writeDomainError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
@@ -407,6 +417,15 @@ func writeDomainError(w http.ResponseWriter, r *http.Request, log *slog.Logger, 
 	}
 	if errors.Is(err, context.Canceled) {
 		return // client went away
+	}
+	if errors.Is(err, syscall.EROFS) {
+		// A library folder the server may not write: the unit's
+		// ProtectSystem=strict without a ReadWritePaths= for it, or a disk
+		// mounted read-only. Said as such, not as a 500 (audit V1, 10.1);
+		// the path stays in the log, for the admin.
+		logRequestError(r, log, slog.LevelWarn, "request failed: folder read-only for the server", err, http.StatusConflict, codeLibraryReadOnly)
+		writeProblem(w, r, apierror.New(http.StatusConflict, codeLibraryReadOnly, "The server may not write to this library's folder"))
+		return
 	}
 	logRequestError(r, log, slog.LevelError, "request failed", err, http.StatusInternalServerError, string(apierror.CodeInternal))
 	writeProblem(w, r, apierror.New(http.StatusInternalServerError, apierror.CodeInternal, "Internal server error"))

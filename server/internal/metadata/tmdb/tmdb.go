@@ -106,7 +106,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, v any) erro
 	}
 	resp, err := c.http.Get(ctx, u, h)
 	if err != nil {
-		return fmt.Errorf("%w: %v", metadata.ErrUnavailable, err)
+		return fmt.Errorf("%w: %w", metadata.ErrUnavailable, err)
 	}
 	switch {
 	case resp.Status == http.StatusUnauthorized:
@@ -638,7 +638,7 @@ func (c *Client) Image(ctx context.Context, path, size string) ([]byte, string, 
 	}
 	resp, err := c.http.Get(ctx, c.o.ImageBase+"/"+size+path, nil)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: %v", metadata.ErrUnavailable, err)
+		return nil, "", fmt.Errorf("%w: %w", metadata.ErrUnavailable, err)
 	}
 	if resp.Status == http.StatusNotFound {
 		return nil, "", metadata.ErrNotFound

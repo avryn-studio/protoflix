@@ -177,7 +177,9 @@ fun HistoryScreen() {
     val rows = pages.rows
     val today = remember { dayStart(nowMs()) }
     val groups = remember(rows) {
-        rows.orEmpty().groupBy { dayOf(epochOf(it.watched_at) ?: 0L, today) }.toSortedMap(compareBy { it.ordinal })
+        // Today first, then Yesterday, the week, earlier: the order of Day. A common sort (toSortedMap is the JVM's only,
+        // and stopped the iOS build); associate keeps that order.
+        rows.orEmpty().groupBy { dayOf(epochOf(it.watched_at) ?: 0L, today) }.entries.sortedBy { it.key.ordinal }.associate { it.key to it.value }
     }
 
     LazyColumn(

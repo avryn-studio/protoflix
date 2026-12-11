@@ -17,6 +17,7 @@ describe('describeError', () => {
     expect(errorText(err(403, 'forbidden'), 'browse')).toContain('Zone protégée')
     expect(errorText(err(403, 'forbidden'), 'downloads')).toContain('téléchargements ne sont pas autorisés')
     expect(errorText(err(403, 'forbidden'))).toContain('n’a pas le droit')
+    expect(errorText(err(409, 'library_read_only'), 'general')).toContain('ReadWritePaths=')
   })
 
   it('never shows the server’s raw text for an unknown code', () => {

@@ -5,8 +5,10 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
+	catsqlstore "protoflix/server/internal/catalog/sqlstore"
 	"protoflix/server/internal/migration"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/sqlitedb"
@@ -15,11 +17,12 @@ import (
 // Store implements migration.Store.
 type Store struct {
 	db  *sqlitedb.DB
+	cat *catsqlstore.Store
 	now func() time.Time
 }
 
 // New returns the store.
-func New(db *sqlitedb.DB) *Store { return &Store{db: db, now: time.Now} }
+func New(db *sqlitedb.DB) *Store { return &Store{db: db, cat: catsqlstore.New(db), now: time.Now} }
 
 func scanID(b []byte) (id.ID, error) { return id.FromBytes(b) }
 
@@ -122,7 +125,7 @@ func (s *Store) Index(ctx context.Context) (migration.Index, error) {
 
 // Accounts lists the active accounts.
 func (s *Store) Accounts(ctx context.Context) ([]migration.Account, error) {
-	rows, err := s.db.Reader().QueryContext(ctx, `SELECT id, display_name, email FROM accounts WHERE state = 'active' ORDER BY display_name`)
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT id, display_name, email, role = 'admin' FROM accounts WHERE state = 'active' ORDER BY display_name`)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +133,7 @@ func (s *Store) Accounts(ctx context.Context) ([]migration.Account, error) {
 	err = each(rows, func() error {
 		var b []byte
 		var a migration.Account
-		if err := rows.Scan(&b, &a.Name, &a.Email); err != nil {
+		if err := rows.Scan(&b, &a.Name, &a.Email, &a.Admin); err != nil {
 			return err
 		}
 		var err error
@@ -206,6 +209,53 @@ func (s *Store) Apply(ctx context.Context, account id.ID, writes []migration.Wri
 		return nil
 	})
 	return w, err
+}
+
+// Lock writes a work's locked values as manual ones, the way an
+// administrator's correction does (the shown values and search follow). A
+// field ProtoFlix already has a manual value for is kept: a second run, or a
+// correction made here, wins over the source.
+func (s *Store) Lock(ctx context.Context, item id.ID, values map[string]json.RawMessage) (migration.Written, id.ID, error) {
+	var w migration.Written
+	var lib id.ID
+	var b []byte
+	if err := s.db.Reader().QueryRowContext(ctx, `SELECT library_id FROM media_items WHERE id = ?`, item.Bytes()).Scan(&b); err != nil {
+		return w, lib, err
+	}
+	lib, err := scanID(b)
+	if err != nil {
+		return w, lib, err
+	}
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT field FROM metadata_values WHERE item_id = ? AND source = 'manual'`, item.Bytes())
+	if err != nil {
+		return w, lib, err
+	}
+	have := map[string]bool{}
+	err = each(rows, func() error {
+		var f string
+		err := rows.Scan(&f)
+		have[f] = true
+		return err
+	})
+	if err != nil {
+		return w, lib, err
+	}
+	todo := map[string]json.RawMessage{}
+	for f, v := range values {
+		if have[f] {
+			w.Kept++
+			continue
+		}
+		todo[f] = v
+	}
+	if len(todo) == 0 {
+		return w, lib, nil
+	}
+	if err := s.cat.SetManual(ctx, item, todo, s.now().UTC()); err != nil {
+		return migration.Written{}, lib, err
+	}
+	w.Locked = len(todo)
+	return w, lib, nil
 }
 
 func each(rows *sql.Rows, fn func() error) error {

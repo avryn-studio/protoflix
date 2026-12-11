@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/welcome"
 )
 
 func startPairing(t *testing.T, e *idEnv) (code, poll string) {
@@ -106,5 +108,29 @@ func TestOneAddressCannotFillThePairings(t *testing.T) {
 func TestPairingCodesAreFormattedForReading(t *testing.T) {
 	if got := identity.FormatPairingCode("ABCD2345"); got != "ABCD-2345" {
 		t.Fatal(got)
+	}
+}
+
+// A TV shows the address a phone opens from anywhere when the admin gave one; without it, none (the TV's own).
+func TestPairingGivesThePublicAddress(t *testing.T) {
+	publicURL := func(e *idEnv) (string, bool) {
+		w := e.do(req{method: "POST", path: "/api/v1/auth/pairings", body: `{"device":{"name":"Salon","client":"protoflix-androidtv"}}`, origin: self})
+		expect(t, w, http.StatusCreated, "")
+		var p map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &p)
+		u, ok := p["public_url"].(string)
+		return u, ok
+	}
+	if u, ok := publicURL(newIDEnv(t)); ok {
+		t.Fatalf("no welcome, yet an address: %q", u)
+	}
+	svc := welcome.New(nil)
+	e := newIDEnv(t, func(o *Options) { o.Welcome = svc })
+	if u, ok := publicURL(e); ok {
+		t.Fatalf("welcome off, yet an address: %q", u)
+	}
+	(&welcome.Module{S: svc}).Configure(context.Background(), true, map[string]any{"public_url": "https://films.exemple.fr/"})
+	if u, _ := publicURL(e); u != "https://films.exemple.fr" {
+		t.Fatalf("address: %q", u)
 	}
 }

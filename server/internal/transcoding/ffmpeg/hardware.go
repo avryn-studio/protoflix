@@ -136,18 +136,20 @@ func (e Engine) hardwareChains(ctx context.Context) []transcoding.Chain {
 // softFlags: the processor's filters, as tried at startup.
 type softFlags struct {
 	soft, table, filter, filterHLG, filterDynamic, filterDoVi bool
-	resize, styled                                            bool
+	resize, styled, graph                                     bool
 }
 
 func (f softFlags) apply(hw *transcoding.Hardware) {
 	hw.SoftToneMap, hw.ToneTable, hw.ToneFilter, hw.ToneFilterHLG, hw.ToneFilterDynamic, hw.ToneFilterDoVi = f.soft, f.table, f.filter, f.filterHLG, f.filterDynamic, f.filterDoVi
 	hw.ResizeInRun, hw.StyledSubtitles = f.resize, f.styled
+	hw.ResizeGraph = f.resize && f.graph
 }
 
 func (e Engine) softFlags(ctx context.Context) softFlags {
 	var f softFlags
 	together(
 		func() { f.resize = e.resizeWorks(ctx) },
+		func() { f.graph = e.helpSays(ctx, "full", resizeGraphWords) },
 		func() { f.styled = e.styledWorks(ctx) },
 		func() {
 			// The filters used for playback, on a picture marked HDR10: the
@@ -394,6 +396,19 @@ func (e Engine) gs101Hardware(ctx context.Context) transcoding.Hardware {
 		return hw
 	}
 	hw.Decodes = gs101Decodes
+	// Pictures left to the G2D without cache maintenance, where this FFmpeg
+	// knows the option (Hardware.MFCDeviceOnly).
+	hw.MFCDeviceOnly = e.selfTestIn(ctx, dir, []string{"-c:v", "hevc_v4l2m2m", "-capture_cpu", "0", "-i", sample, "-frames:v", "5"}, "-f", "null", "-") == nil
+	// AV1 on the BigOcean block, through Pixel Server's p6-av1d daemon
+	// (av1_bigocean, patch 0013), when it answers: without its fallback to
+	// libdav1d, the sample fails where the daemon is absent. The same pictures
+	// as libdav1d, to the bit (Forrest 4K HDR10, 720 pictures, Pixel 6 Pro,
+	// engine/ffmpeg/README.md, 2026-12-11). Pixel Server's Jellyfin wrapper
+	// already takes it.
+	if os.WriteFile(filepath.Join(dir, "av1.mkv"), av1Sample, 0o600) == nil &&
+		e.selfTestIn(ctx, dir, []string{"-c:v", decoderGS101AV1, "-bigocean_repli", "0", "-i", "av1.mkv", "-frames:v", "5"}, "-f", "null", "-") == nil {
+		hw.Decodes = func(s transcoding.Source) bool { return gs101Decodes(s) || gs101DecodesAV1(s) }
+	}
 	// It encoded that sample, and decodes it.
 	hw.EncodesHEVC, hw.EncoderHEVC, hw.HEVCMaxBitrate = true, encoderGS101HEVC, gs101HEVCMaxBitrate
 	// HDR10 tones on the G2D, the exact filter used for playback.
@@ -441,6 +456,20 @@ func (e Engine) selfTestShows(ctx context.Context, dir, file string, signs ...st
 	return true
 }
 
+// resizeGraphWords: what FFmpeg's help says of -protoflix_reinit_file when a
+// change takes the whole filter chain with it (engine/ffmpeg patch 0103).
+const resizeGraphWords = `a line "@graph <filters>" before one gives it new filters`
+
+// helpSays reads FFmpeg's help on topic ("full": every option) and says
+// whether it holds the words.
+func (e Engine) helpSays(ctx context.Context, topic, words string) bool {
+	cmd := exec.CommandContext(ctx, e.Path, "-hide_banner", "-h", topic)
+	cmd.Env = environment()
+	setProcessOptions(cmd)
+	out, err := cmd.Output()
+	return err == nil && strings.Contains(string(out), words)
+}
+
 // filterSays reads FFmpeg's help for a filter and says whether it holds the
 // words: for a capability no test picture can show.
 func (e Engine) filterSays(ctx context.Context, filter, words string) bool {
@@ -469,6 +498,15 @@ func gs101Decodes(s transcoding.Source) bool {
 	return false
 }
 
+// gs101DecodesAV1: what the BigOcean block decodes, as Pixel Server's own
+// wrapper has it: AV1 Main, 4:2:0, 8 or 10 bits.
+func gs101DecodesAV1(s transcoding.Source) bool {
+	if s.Codec != "av1" || s.Interlaced || s.Width > gs101MaxWidth || s.Height > gs101MaxHeightDecode {
+		return false
+	}
+	return strings.EqualFold(s.Profile, "main") && (s.PixFmt == "" || s.PixFmt == "yuv420p" || s.PixFmt == "yuv420p10le")
+}
+
 // gs101DecodeBuffers: fewer capture buffers than FFmpeg's 20 for HEVC above
 // 1080p. Each holds a whole decoded picture, mapped into FFmpeg: 25 MB in 4K
 // P010, 12 MB in 8 bits. HEVC's levels cap the references of a 4K picture at
@@ -491,8 +529,32 @@ func gs101Decoder(codec string) string {
 		return "hevc_v4l2m2m"
 	case "h264":
 		return "h264_v4l2m2m"
+	case "av1":
+		return decoderGS101AV1
 	}
 	return ""
+}
+
+// decoderGS101AV1: the BigOcean block of the Pixel 6, through p6-av1d. Should
+// the daemon refuse a session (busy) or go away, the decoder goes on with
+// libdav1d by itself, without a gap.
+const decoderGS101AV1 = "av1_bigocean"
+
+// gs101DecoderOptions: the BigOcean and MFC pictures go to the G2D as they
+// are when scale_g2d is the first filter: no cache maintenance for the
+// processor, which never reads them (Pixel Server's wrapper does the same for
+// BigOcean). Burnt subtitles are drawn after scale_g2d, on its own pictures.
+func gs101DecoderOptions(codec string, e transcoding.VideoEncode) []string {
+	if e.SoftToneMap || e.Deinterlace {
+		return nil
+	}
+	switch {
+	case codec == "av1":
+		return []string{"-bigocean_cpu", "0"}
+	case (codec == "hevc" || codec == "h264") && e.MFCDeviceOnly:
+		return []string{"-capture_cpu", "0"}
+	}
+	return nil
 }
 
 func gs101Filters(e transcoding.VideoEncode) []string {

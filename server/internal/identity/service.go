@@ -150,10 +150,14 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 
 // Setup creates the first administrator. It only works while no account
 // exists, and only from the local network: a fresh server reachable from
-// the Internet must not be claimable by a stranger.
+// the Internet must not be claimable by a stranger. Through the gateway of
+// a container, the setup code is enough: the browser of the machine that runs
+// Docker comes that way (http://localhost, Docker Desktop), and the code is
+// only in the server's data folder and its logs. Without a setup code, the
+// gateway stays remote.
 func (s *Service) Setup(ctx context.Context, in NewAccount, dev DeviceInfo, deviceSecret string, meta RequestMeta) (SessionGrant, error) {
-	if meta.Network != NetworkLocal {
-		return SessionGrant{}, &Error{Code: ErrRemoteAccessDenied.Code, Message: "the first administrator must be created from the home network (or with `protoflix admin create`, planned)"}
+	if meta.Network != NetworkLocal && !(meta.ContainerGateway && s.setupToken != "") {
+		return SessionGrant{}, &Error{Code: ErrRemoteAccessDenied.Code, Message: "the first administrator must be created from the home network"}
 	}
 	if err := s.checkSetupToken(ctx, in.SetupToken, meta); err != nil {
 		return SessionGrant{}, err

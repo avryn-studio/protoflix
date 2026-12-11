@@ -23,6 +23,9 @@ export function whole(r: MigrationReport): MigrationReport {
     path_map: r.path_map ?? [],
     unmatched: r.unmatched ?? [],
     users: r.users ?? [],
+    // A server older than locked metadata sends none.
+    locked: r.locked ?? { total: 0, matched: 0 },
+    written: { ...r.written, locked: r.written?.locked ?? 0 },
     libraries: (r.libraries ?? []).map((l) => ({ ...l, folders: l.folders ?? [] })),
   }
 }

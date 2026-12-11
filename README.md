@@ -24,7 +24,7 @@ Media servers can play almost anything. They rarely say how, and never what they
 - **One contract for every screen.** The web app, the Android TV app and the phone app follow the same API and the same playback rules.
 - **Nothing leaves your server without your yes.** No account with us, no telemetry, no ads.
 - **Signed, sandboxed modules** add what is missing (live TV, downloads, music) without touching the core.
-- **Coming from Jellyfin or Emby?** ProtoFlix picks up what each person has watched, where they stopped and their favourites, after a dry-run preview. Both servers can run side by side.
+- **Coming from Plex, Jellyfin or Emby?** ProtoFlix picks up what people have watched and where they stopped, after a dry-run preview ([what comes over from each](https://protoflix.club/en/migrate/)). Both servers can run side by side.
 
 ## Install
 
@@ -49,7 +49,7 @@ Then open `http://<your-server>:8097`. Every system, with its exact commands and
 ```text
 server/      the Go server (single binary "protoflix")
 web/         the React web app
-apps/        native Kotlin apps: core/ (shared), tv/ (Android TV), mobile/ and mobile-android/
+apps/        native Kotlin apps: core/ (shared), tv/ (Android TV), mobile/ and mobile-android/, wear/ (Wear OS)
 engine/      ProtoFlix's FFmpeg build and its patches (also at avryn-studio/protoflix-ffmpeg)
 api/         the OpenAPI contract shared by the server and every client
 deploy/      packages, systemd units, Docker

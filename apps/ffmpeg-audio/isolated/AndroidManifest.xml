@@ -7,5 +7,12 @@
             android:exported="false"
             android:isolatedProcess="true"
             android:process=":ffmpeg" />
+        <!-- The pictures FFmpeg decodes (idea 5 of docs/mobile/idees.md): another isolated process, writing each picture
+             into memory the app shares with it. -->
+        <service
+            android:name="androidx.media3.decoder.ffmpeg.IsolatedVideoService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":ffmpegvideo" />
     </application>
 </manifest>

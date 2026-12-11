@@ -95,9 +95,8 @@
     "zIndex": 4
   },
   "src/features/me/Me.module.css": {
-    "hex": 7,
+    "hex": 5,
     "easing": 2,
-    "fontPx": 2,
     "zIndex": 2
   },
   "src/features/misc/NotFound.module.css": {

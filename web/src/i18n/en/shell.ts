@@ -61,7 +61,8 @@ const shell: typeof fr = {
   },
   userMenu: {
     links: 'Links between servers',
-    account: 'Account and preferences',
+    account: 'My account',
+    connectTv: 'Connect a TV',
     playback: 'Playback preferences',
     playbackDetail: (audio: string, subtitles: string) => `${audio} · Subtitles: ${subtitles}`,
     original: 'Original',

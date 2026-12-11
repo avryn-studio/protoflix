@@ -65,6 +65,9 @@ type Engine struct {
 	// ReadAhead reads in front of a conversion on slow disks (ADR 0029).
 	// Nil: off.
 	ReadAhead *readahead.Manager
+	// ReserveDir: where reserves wait (reserve.go), the conversions' root.
+	// Empty: beside the run that makes one, and none from Wake.
+	ReserveDir string
 }
 
 var _ transcoding.Engine = Engine{}
@@ -271,12 +274,14 @@ const (
 // resizesInRun: the run is started so that its size can be lowered while it
 // goes on (transcoding.KeepUp.InRun): an encode on the processor, whose
 // output FFmpeg can scale again. A card's frames cannot be; burnt subtitles
-// (a complex graph) are not tried; tones keep the restart, as they would
-// stay at the planned size (transcoding's Manager.inRun).
+// (a complex graph) are not tried; tones only with the whole chain given
+// again (KeepUp.Graph, patch 0103), else they would stay at the planned size
+// (transcoding's Manager.inRun).
 func resizesInRun(spec transcoding.Spec) bool {
 	e := spec.Encode
 	return spec.KeepUp != nil && spec.KeepUp.InRun && (spec.Part == nil || spec.Part.N <= 0) && spec.VideoIndex >= 0 &&
-		e != nil && e.Hardware == "" && !e.Hybrid && !e.HWDecode && e.BurnSubtitle == nil && !e.ToneMap && !e.SoftToneMap
+		e != nil && e.Hardware == "" && !e.Hybrid && !e.HWDecode && e.BurnSubtitle == nil &&
+		(spec.KeepUp.Graph || !e.ToneMap && !e.SoftToneMap)
 }
 
 // resizeArgs: the file FFmpeg reads the changes from, and Lanczos for the
@@ -303,6 +308,16 @@ func segmentBoundary(t time.Duration) time.Duration {
 	}
 	return (t + segmentLength - 1) / segmentLength * segmentLength
 }
+
+// processorGraph: the picture's filters on the processor, as -vf, and as a
+// change within the run gives them again at its new size (graphLine).
+func processorGraph(e transcoding.VideoEncode) string {
+	return strings.Join(append(pictureFilters(e), finalFormat(e)), ",")
+}
+
+// graphLine gives the change on the next line the whole filter chain
+// (engine/ffmpeg patch 0103): taken as is, to the end of the line.
+func graphLine(graph string) string { return "@graph " + graph + "\n" }
 
 // reinitLine asks FFmpeg (-protoflix_reinit_file) for a smaller picture from
 // the run's own time at: the size, and the bitrate cap as codecArgs gives it
@@ -339,7 +354,7 @@ func encodeArgs(e transcoding.VideoEncode) []string {
 	if vaapiGPUFrames(e) {
 		return append([]string{"-vf", strings.Join(vaapiFilters(e), ",")}, codecArgs(e)...)
 	}
-	return append([]string{"-vf", strings.Join(append(pictureFilters(e), finalFormat(e)), ",")}, codecArgs(e)...)
+	return append([]string{"-vf", processorGraph(e)}, codecArgs(e)...)
 }
 
 // finalFormat: what the encoder takes without a copy. VAAPI's takes pictures
@@ -585,6 +600,7 @@ func prefix(spec transcoding.Spec) []string {
 		if d := gs101Decoder(spec.VideoCodec); d != "" {
 			dec = append(dec, "-c:v", d)
 			dec = append(dec, gs101DecodeBuffers(spec.VideoCodec, *e)...)
+			dec = append(dec, gs101DecoderOptions(spec.VideoCodec, *e)...)
 		}
 	}
 	if e := spec.Encode; e != nil && e.Hardware == hardwareNVIDIA {
@@ -728,6 +744,14 @@ func (e Engine) start(ctx context.Context, spec transcoding.Spec, dir string, ou
 	if !mediaexec.EngineAtLeast(e.Path, 6, 1) {
 		before = withoutReadRate(before)
 	}
+	// A conversion on the Nvidia card runs on the reserve when there is one,
+	// its card already open (reserve.go); the reserve takes dir's place.
+	var res *reserve
+	var rs *reserves
+	if output == nil && reservable(spec, before) {
+		rs = reservesFor(e.Path)
+		res = rs.take(e.Path, dir, e.ReserveDir)
+	}
 	if spec.Follow != nil && spec.Seek > 0 {
 		// A pipe cannot be sought: FFmpeg drops what comes before the
 		// position, as fast as it reads (no pace: it would take the film's own
@@ -741,7 +765,7 @@ func (e Engine) start(ctx context.Context, spec transcoding.Spec, dir string, ou
 		skip := spec.Seek - fl.At
 		after = append([]string{"-ss", strconv.FormatFloat(skip.Seconds(), 'f', 3, 64)}, after...)
 	}
-	if spec.Follow == nil && spec.Seek > 0 && spec.VideoIndex >= 0 && spec.Encode == nil {
+	if spec.Follow == nil && spec.Remote == nil && spec.Seek > 0 && spec.VideoIndex >= 0 && spec.Encode == nil {
 		if at, ok := e.firstFrame(ctx, spec); ok {
 			start = at
 			if spec.AudioIndex >= 0 && !spec.AudioCopy {
@@ -763,6 +787,13 @@ func (e Engine) start(ctx context.Context, spec transcoding.Spec, dir string, ou
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
 		}
+	}
+	if res != nil {
+		var env []string
+		if fonts != "" {
+			env = append(env, fonts)
+		}
+		return e.startReserved(ctx, res, rs, spec, before, after, env, start, dir)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	cmd, closeInput, err := command(ctx, e.Path, spec, before, after)
@@ -799,6 +830,9 @@ func (e Engine) start(ctx context.Context, spec transcoding.Spec, dir string, ou
 	r := &run{cancel: cancel, done: make(chan struct{}), start: start}
 	if resizesInRun(spec) {
 		r.reinit = filepath.Join(dir, reinitFile)
+		if spec.KeepUp.Graph {
+			r.encode = spec.Encode
+		}
 	}
 	graceful := cmd.Cancel
 	cmd.Cancel = func() error {
@@ -816,11 +850,17 @@ func (e Engine) start(ctx context.Context, spec transcoding.Spec, dir string, ou
 		return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
 	}
 	r.cmd, r.release = cmd, release
+	if rs != nil {
+		rs.started()
+	}
 	go func() {
 		r.readProgress(stdout)
 		err := cmd.Wait()
 		stopReadAhead()
 		release()
+		if rs != nil {
+			rs.ended()
+		}
 		r.finish(err)
 	}()
 	return r, nil
@@ -843,7 +883,10 @@ type run struct {
 	release func()
 	// reinit: the file its size changes go to; "" when it was not started
 	// for them (resizesInRun). resized: the run's own time of the last one.
-	reinit   string
+	reinit string
+	// encode: the run's picture, when a change gives FFmpeg its filters
+	// again at the new size (KeepUp.Graph); nil: only the size.
+	encode   *transcoding.VideoEncode
 	resizeMu sync.Mutex
 	resized  time.Duration
 }
@@ -866,7 +909,13 @@ func (r *run) Resize(width, height int, bitrate int64) (time.Duration, error) {
 	if r.resized > 0 {
 		at = max(at, segmentBoundary(r.resized+segmentLength))
 	}
-	if err := appendLine(r.reinit, reinitLine(at, width, height, bitrate)); err != nil {
+	line := reinitLine(at, width, height, bitrate)
+	if r.encode != nil {
+		e := *r.encode
+		e.Width, e.Height, e.Bitrate = width, height, bitrate
+		line = graphLine(processorGraph(e)) + line // one write: both or none
+	}
+	if err := appendLine(r.reinit, line); err != nil {
 		return 0, err
 	}
 	r.resized = at

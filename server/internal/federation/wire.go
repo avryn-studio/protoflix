@@ -252,6 +252,17 @@ type PlayRequest struct {
 	// Client is the player's capabilities, as the playback contract has them
 	// (playback.ClientCaps).
 	Client []byte `json:"client"`
+	// Receiver: the asking server could convert the file itself, reading it
+	// from here (ADR 0050, conversion where it is received). A server of
+	// before ignores it.
+	Receiver *ReceiverOffer `json:"receiver,omitempty"`
+}
+
+// ReceiverOffer is what the asking server says of the conversion it would
+// make.
+type ReceiverOffer struct {
+	Hardware   bool  `json:"hardware"`    // with a card
+	MaxBitrate int64 `json:"max_bitrate"` // bits/s: the most an original may weigh to come in time
 }
 
 // PlayAnswer is the session over there: its plan (playback.Plan, as JSON) and
@@ -262,6 +273,9 @@ type PlayAnswer struct {
 	PositionMs int64      `json:"position_ms"`
 	DurationMs int64      `json:"duration_ms"`
 	Conversion Conversion `json:"conversion"`
+	// Source: the file goes as it is (a Direct Play session), and the asking
+	// server converts it (it sent Receiver).
+	Source bool `json:"source,omitempty"`
 }
 
 // Conversion is what the player's server needs of a conversion over there.

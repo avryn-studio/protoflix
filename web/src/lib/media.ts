@@ -33,8 +33,8 @@ const serverWidths = [360, 720, 1440, 2880] as const
 /** Without sizes, a sensible width per kind. */
 const serverDefault: Record<MediaKind, number> = { backdrop: 1440, still: 720, logo: 720, poster: 360 }
 
-/** The server's images that take ?w=: artwork, people's photos, sagas' artwork. */
-const resizable = /^\/api\/v1\/(artwork\/|people\/[^/]+\/photo|collections\/[^/]+\/artwork\/)/
+/** The server's images that take ?w=: artwork, people's photos, sagas' artwork, a download's guessed work. */
+const resizable = /^\/api\/v1\/(artwork\/|people\/[^/]+\/photo|collections\/[^/]+\/artwork\/|downloads\/[^/]+\/image)/
 
 export function mediaSrc(name: string, kind: MediaKind) {
   // Server artwork: the server resizes it (?w=360|720|1440|2880, frontend.md D5); the browser

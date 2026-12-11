@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { errorText } from '../../api/errors'
 import { Button } from '../../design/primitives/Button'
 import { Segmented } from '../../design/primitives/Segmented'
+import { Switch } from '../../design/primitives/Switch'
 import { EmptyState } from '../../design/primitives/EmptyState'
 import { Field, Select, TextInput } from '../../design/primitives/Field'
 import { formatNumber, t } from '../../i18n'
@@ -35,14 +36,14 @@ type AccountRef = { id: string; display_name: string; state: 'active' | 'disable
 type Row = PathMap & { key: number }
 
 /** The sources open to migration. */
-const OPEN = ['jellyfin', 'emby'] as const
+const OPEN = ['jellyfin', 'emby', 'plex'] as const
 type Open = (typeof OPEN)[number]
 
 let rowKey = 0
 const row = (p: PathMap): Row => ({ ...p, key: ++rowKey })
 
 /**
- * Coming from Jellyfin or Emby (ADR 0031): the source, a dry run that writes
+ * Coming from Jellyfin, Emby or Plex (ADR 0031): the source, a dry run that writes
  * nothing, the folders and accounts to adjust, then the import, which can
  * be run again safely.
  */
@@ -53,11 +54,13 @@ export function MigrationPage() {
   // Its own tab title: a handle in the route table would weigh on every first load.
   usePageTitle(t.shell.nav.adminPage(tm.title))
 
-  /** The sources the server reads; Plex is said to come. */
+  /** The source the administrator chose. */
   const [kind, setKind] = useState<Open>('jellyfin')
   const [url, setUrl] = useState('')
   const [key, setKey] = useState('')
   const [shown, setShown] = useState(false)
+  /** Plex: the administrator agrees that plex.tv gives the friends' tokens. */
+  const [plexTV, setPlexTV] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   /** Accounts chosen by the administrator, by source user; '' leaves the user out. */
   const [choices, setChoices] = useState<Record<string, string>>({})
@@ -90,7 +93,14 @@ export function MigrationPage() {
     )
   }
 
-  const request = (source: Open): MigrationRequest => ({ source, url: url.trim(), api_key: key.trim(), path_map: pathMapOf(rows), users: choices })
+  const request = (source: Open): MigrationRequest => ({
+    source,
+    url: url.trim(),
+    api_key: key.trim(),
+    path_map: pathMapOf(rows),
+    users: choices,
+    ...(source === 'plex' && plexTV ? { plex_tv: true } : {}),
+  })
 
   /** Reads the source; from is given when the source was just switched, before the state follows. */
   const go = (which: 'preview' | 'import', from: Open = kind) => {
@@ -132,6 +142,7 @@ export function MigrationPage() {
     setMade({})
     setError('')
     setOther(null)
+    setPlexTV(false)
   }
   const canRead = url.trim() !== '' && key.trim() !== ''
   /** A library for the source's folders ProtoFlix does not have yet, with its name and kind. */
@@ -154,10 +165,6 @@ export function MigrationPage() {
       <Panel title={tm.source.title(name)} order={0}>
         <div className={styles.kinds}>
           <Segmented label={tm.source.kind} value={kind} onChange={choose} options={OPEN.map((k) => ({ id: k, label: tm.kinds[k] }))} />
-          <span className={styles.kind}>
-            {tm.kinds.plex}
-            <small>{tm.soon}</small>
-          </span>
         </div>
         <form
           className={styles.source}
@@ -166,12 +173,21 @@ export function MigrationPage() {
             if (canRead) go('preview')
           }}
         >
-          <Field label={tm.source.url} hint={tm.source.urlHint}>
-            <TextInput type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.20:8096" /* i18n-ignore: example address */ spellCheck={false} autoComplete="url" />
+          <Field label={tm.source.url} hint={tm.source.urlHint[kind]}>
+            <TextInput type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={kind === 'plex' ? 'http://192.168.1.20:32400' : 'http://192.168.1.20:8096'} /* i18n-ignore: example address */ spellCheck={false} autoComplete="url" />
           </Field>
-          <Field label={tm.source.key} hint={tm.source.keyHint[kind]}>
+          <Field label={tm.source.key[kind]} hint={tm.source.keyHint[kind]}>
             <SecretInput value={key} onChange={setKey} shown={shown} onToggle={() => setShown((v) => !v)} />
           </Field>
+          {kind === 'plex' && (
+            <label className={styles.consent}>
+              <Switch size="sm" checked={plexTV} onChange={setPlexTV} />
+              <span>
+                <b>{tm.source.plexTV}</b>
+                <small>{tm.source.plexTVHint}</small>
+              </span>
+            </label>
+          )}
           <p className={styles.note}>
             <ShieldCheck size={15} aria-hidden="true" />
             <span>{tm.source.scanFirst}</span>
@@ -206,12 +222,17 @@ export function MigrationPage() {
       {report && (
         <>
           <Panel title={report.dry_run ? tm.summary.title : tm.run.done} aside={<span className={styles.server}>{tm.summary.server(report.source.name, name, report.source.version)}</span>} order={1}>
+            {report.plex_tv && report.plex_tv !== 'ok' && (
+              <p className={styles.warn}>
+                <CircleAlert size={15} aria-hidden="true" /> {tm.summary.plexTV[report.plex_tv]}
+              </p>
+            )}
             <p className={styles.lead} data-done={!report.dry_run || undefined}>
               {report.dry_run ? (
                 tm.summary.dryRun(name)
               ) : (
                 <>
-                  {tm.run.written(report.written.progress, report.written.history, report.written.list)}
+                  {tm.run.written(report.written.progress, report.written.history, report.written.list, report.written.locked)}
                   {report.written.kept > 0 && <> {tm.run.kept(report.written.kept)}</>}
                 </>
               )}
@@ -222,6 +243,7 @@ export function MigrationPage() {
               <Stat label={tm.summary.byIDs} value={formatNumber(report.items.by_ids)} />
               <Stat label={tm.summary.byName} value={formatNumber(report.items.by_name)} />
               <Stat label={tm.summary.unmatched} value={formatNumber(report.items.unmatched)} />
+              {report.locked.total > 0 && <Stat label={tm.summary.locked} value={tm.users.ratio(report.locked.matched, report.locked.total)} />}
             </div>
           </Panel>
 
@@ -334,7 +356,7 @@ export function MigrationPage() {
                           </option>
                         ))}
                       </Select>
-                      {u.auto && !(u.id in choices) && <small>{tm.users.byName}</small>}
+                      {u.auto && !(u.id in choices) && <small>{u.auto_by === 'admin' ? tm.users.byAdmin : tm.users.byName}</small>}
                       {proposed.includes(u.id) && value !== '' && <small>{tm.users.you}</small>}
                     </span>
                     {/* Only what this user has: « 0 sur 0 » says nothing. */}
@@ -359,6 +381,7 @@ export function MigrationPage() {
                       <small className={styles.aside}>{tm.users.nothing}</small>
                     )}
                     {!!u.favorites.not_taken && <small className={styles.aside}>{tm.users.notTaken(u.favorites.not_taken)}</small>}
+                    {u.partial && <small className={styles.aside}>{tm.users.partial(name)}</small>}
                   </li>
                 )
               })}
@@ -391,7 +414,7 @@ export function MigrationPage() {
           </Panel>
 
           <Panel title={tm.notTaken.title} order={5}>
-            <p className={styles.hint}>{tm.notTaken.text(name)}</p>
+            <p className={styles.hint}>{kind === 'plex' ? tm.notTaken.plex : tm.notTaken.text(name)}</p>
           </Panel>
 
           <div className={styles.run}>
@@ -400,7 +423,7 @@ export function MigrationPage() {
               <p className={styles.done} role="status">
                 <Check size={16} aria-hidden="true" />
                 <span>
-                  <b>{tm.run.done}</b> {tm.run.written(report.written.progress, report.written.history, report.written.list)}
+                  <b>{tm.run.done}</b> {tm.run.written(report.written.progress, report.written.history, report.written.list, report.written.locked)}
                   {report.written.kept > 0 && <> {tm.run.kept(report.written.kept)}</>}
                 </span>
               </p>

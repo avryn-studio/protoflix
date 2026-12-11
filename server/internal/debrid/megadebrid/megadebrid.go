@@ -116,6 +116,11 @@ func refusal(a answer) error {
 		return &debrid.Error{Code: debrid.CodeBadCredentials, Msg: "Identifiant ou mot de passe Mega-Debrid refusé."}
 	case strings.Contains(lower, "vip") || strings.Contains(lower, "premium"):
 		return &debrid.Error{Code: debrid.CodeNotPremium, Msg: "Ce compte Mega-Debrid n’est pas premium."}
+	case strings.Contains(lower, "no server available") || strings.Contains(lower, "aucun serveur disponible") ||
+		strings.Contains(lower, "try again later") || strings.Contains(lower, "réessayez plus tard"):
+		// Its servers for this host are busy for now, while it lists the
+		// host as up: tried again later, not refused for good (2026-12-11).
+		return &debrid.Error{Code: debrid.CodeUnavailable, Msg: "Mega-Debrid n’a pas de serveur libre pour cet hébergeur pour l’instant : nouvel essai plus tard."}
 	}
 	if len(text) > 200 {
 		text = text[:200]

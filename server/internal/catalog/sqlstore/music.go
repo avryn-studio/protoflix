@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/platform/id"
@@ -94,6 +95,26 @@ func likeText(t string) string {
 	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(t) + "%"
 }
 
+// textMatch: the clause that finds text inside the sort key col (audit V1,
+// 13.1). Three characters or more go through the trigram index (migration
+// 00074), as a phrase: the index holds every three letters in their order, so
+// a phrase of them is the text anywhere in the key, without reading the key
+// again as LIKE does. Shorter text, which has no trigram, compares every key.
+func textMatch(col, key, index, indexed, text string) (string, string) {
+	if trigrams(text) {
+		return key + ` IN (SELECT ` + indexed + ` FROM ` + index + ` WHERE ` + index + ` MATCH ?)`, phrase(text)
+	}
+	return col + ` LIKE ? ESCAPE '\'`, likeText(text)
+}
+
+func trigrams(text string) bool { return utf8.RuneCountInString(text) >= 3 }
+
+func phrase(text string) string { return `"` + strings.ReplaceAll(text, `"`, `""`) + `"` }
+
+// commonTitle: more tracks than this hold the text, and the search goes through
+// the tracks in title order until it has its page instead of sorting them all.
+const commonTitle = 2000
+
 func rightsArgs(q catalog.MusicQuery) []any {
 	return []any{libsJSON(q.Libs), int64(q.AgeLimit), int64(q.AgeLimit)}
 }
@@ -141,8 +162,9 @@ func (s *Store) MusicAlbums(ctx context.Context, q catalog.MusicQuery) ([]catalo
 		args = append(args, q.Genre)
 	}
 	if q.Text != "" {
-		where += ` AND i.sort_title LIKE ? ESCAPE '\'`
-		args = append(args, likeText(q.Text))
+		clause, arg := textMatch("i.sort_title", "i.id", "music_album_trigrams", "item_id", q.Text)
+		where += ` AND ` + clause
+		args = append(args, arg)
 	}
 	var total int
 	if !q.NoTotal {
@@ -284,12 +306,32 @@ ORDER BY t.parent_id, mt.disc, mt.number = 0, mt.number, t.sort_title, t.id, f.p
 
 // SearchTracks finds tracks by title.
 func (s *Store) SearchTracks(ctx context.Context, q catalog.MusicQuery) ([]catalog.TrackHit, error) {
-	args := append(rightsArgs(q), likeText(q.Text), int64(q.Limit))
+	clause, arg := textMatch("c.sort_title", "c.id", "music_track_trigrams", "item_id", q.Text)
+	args := append(rightsArgs(q), arg, int64(q.Limit), int64(q.Limit))
+	// A common text (« love » in a large collection): the tracks are read in
+	// title order, and the first page found stops the reading.
+	from := "media_items c"
+	if trigrams(q.Text) {
+		var n int
+		if err := s.db.Reader().QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM music_track_trigrams WHERE music_track_trigrams MATCH ? LIMIT ?)`,
+			arg, commonTitle).Scan(&n); err != nil {
+			return nil, fmt.Errorf("search tracks: %w", err)
+		}
+		if n >= commonTitle {
+			from = "media_items c INDEXED BY media_items_track_title"
+		}
+	}
+	// The hits are chosen first on narrow rows (rights, title, a file on disk),
+	// then only those get their files, streams and loudness (audit V1, 13.1).
 	// The album's title comes with each track, by the join (it was one more read per hit).
 	rows, err := s.db.Reader().QueryContext(ctx, strings.Replace(strings.Replace(trackSelect, "SELECT t.id,", "SELECT DISTINCT t.id,", 1),
 		"\nFROM media_items t", ", i.title\nFROM media_items t", 1)+`
 JOIN media_items i ON i.id = t.parent_id
-WHERE `+albumRights+` AND t.kind = 'track' AND t.sort_title LIKE ? ESCAPE '\'
+WHERE t.id IN (SELECT c.id FROM `+from+` JOIN media_items i ON i.id = c.parent_id
+    WHERE `+albumRights+` AND c.kind = 'track' AND `+clause+`
+      AND EXISTS (SELECT 1 FROM editions e JOIN media_versions v ON v.edition_id = e.id JOIN media_files f ON f.version_id = v.id
+                  WHERE e.item_id = c.id AND f.presence NOT IN ('missing', 'deleted'))
+    ORDER BY c.sort_title, c.id LIMIT ?)
 GROUP BY t.id ORDER BY t.sort_title, t.id LIMIT ?`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search tracks: %w", err)
@@ -311,8 +353,9 @@ func (s *Store) artistsWhere(q catalog.MusicQuery) (string, []any) {
 	where := albumRights + ` AND ` + albumOnDisk
 	args := rightsArgs(q)
 	if q.Text != "" {
-		where += ` AND a.sort_name LIKE ? ESCAPE '\'`
-		args = append(args, likeText(q.Text))
+		clause, arg := textMatch("a.sort_name", "a.id", "music_artist_trigrams", "artist_id", q.Text)
+		where += ` AND ` + clause
+		args = append(args, arg)
 	}
 	return where, args
 }

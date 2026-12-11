@@ -96,6 +96,12 @@ import dev.protoflix.mobile.res.player_forward_10
 import dev.protoflix.mobile.res.player_next
 import dev.protoflix.mobile.res.player_no_subtitles
 import dev.protoflix.mobile.res.player_pause
+import dev.protoflix.mobile.res.cast_failed_detail
+import dev.protoflix.mobile.res.cast_playing_on
+import dev.protoflix.mobile.res.remote_vol_down
+import dev.protoflix.mobile.res.remote_vol_up
+import dev.protoflix.mobile.cast.castCapabilities
+import kotlin.math.roundToInt
 import dev.protoflix.mobile.res.player_play
 import dev.protoflix.mobile.res.player_plan
 import dev.protoflix.mobile.res.doctor_fix_restart
@@ -171,12 +177,25 @@ fun PlayerScreen(route: Route.Player) {
     val api = LocalSession.current.api ?: return
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    val player = remember(route) { platform.newPlayer() }
-    val playback = remember(route) { Playback(api, player, platform::capabilities, scope) }
+    // On a Cast receiver (idea 4): the receiver plays the address itself, this screen is its remote.
+    val casting = platform.casting
+    val cast = route.cast?.takeIf { casting != null }
+    val owner = remember(route) { arrayOfNulls<Playback>(1) }
+    val player = remember(route) {
+        if (cast != null) casting!!.player(cast) { owner[0]?.let(::castTitle) } else platform.newPlayer()
+    }
+    val playback = remember(route) {
+        if (cast != null) {
+            // As on the TV app: a receiver failing a stream it was given as it is gets it converted next time.
+            Playback(api, player, { without -> castCapabilities(cast.model, without) }, scope, options = Playback.Options(retryInRemux = true))
+        } else {
+            Playback(api, player, platform::capabilities, scope)
+        }.also { owner[0] = it }
+    }
     // Left for the next episode: what was prepared for it is kept for its player; left otherwise, it is closed.
     val goingNext = remember(route) { mutableStateOf(false) }
     DisposableEffect(playback) {
-        playback.start(route.id, route.parentId, route.fromStart)
+        playback.start(route.id, route.parentId, route.fromStart, atMs = route.atMs)
         onDispose {
             if (!goingNext.value) playback.dropNext()
             playback.release()
@@ -224,7 +243,7 @@ fun PlayerScreen(route: Route.Player) {
             notify = { n -> scope.launch { notice.show(togetherNoticeText(n)) } },
             goTo = { m, _ ->
                 goingNext.value = true
-                nav.replace(Route.Player(m.item_id, m.title_id.takeIf { it != m.item_id }, fromStart = false))
+                nav.replace(Route.Player(m.item_id, m.title_id.takeIf { it != m.item_id }, fromStart = false, cast = route.cast))
             },
         )
     }
@@ -245,7 +264,7 @@ fun PlayerScreen(route: Route.Player) {
     val goNext = {
         next?.let { n ->
             goingNext.value = true
-            nav.replace(Route.Player(n.id, route.parentId, fromStart = false))
+            nav.replace(Route.Player(n.id, route.parentId, fromStart = false, cast = route.cast))
         }
         Unit
     }
@@ -274,19 +293,22 @@ fun PlayerScreen(route: Route.Player) {
     }
 
     val aspect = videoSize?.let { (w, h) -> w.toFloat() / h }
-    PlayerWindow(
-        playing = playing,
-        aspect = aspect,
-        onPip = { inPip = it; if (it) sheet = null },
-        onBackground = { playback.suspendPlayback() },
-        onForeground = { playback.resumePlayback() },
-        landscape = turn,
-    )
+    // On a receiver the phone is a remote: no turn, no picture in picture, and it plays on when the phone is put away.
+    if (cast == null) {
+        PlayerWindow(
+            playing = playing,
+            aspect = aspect,
+            onPip = { inPip = it; if (it) sheet = null },
+            onBackground = { playback.suspendPlayback() },
+            onForeground = { playback.resumePlayback() },
+            landscape = turn,
+        )
+    }
     SystemBack(enabled = true) { if (sheet != null) sheet = null else nav.back() }
 
     // Three seconds after the last touch, while it plays, the picture is left alone.
     LaunchedEffect(controls, playing, touched, sheet) {
-        if (controls && playing && sheet == null) {
+        if (controls && playing && sheet == null && cast == null) {
             delay(3000)
             controls = false
         }
@@ -298,22 +320,41 @@ fun PlayerScreen(route: Route.Player) {
             .background(Color.Black)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { controls = !controls; touched++ },
+                    onTap = { controls = !controls || cast != null; touched++ },
                     onDoubleTap = { at -> playback.seekBy(if (at.x < size.width / 2f) -10_000 else 10_000); controls = true; touched++ },
                 )
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize()) {
-            VideoSurface(player, Modifier.fillMaxSize())
+        val base = LocalSession.current.server.orEmpty()
+        val curtain = @Composable {
+            val d = detail
+            val show = series?.takeIf { d?.kind == "episode" }
+            Curtain(
+                lifted = lifted && cast == null,
+                key = show?.id ?: d?.id ?: route.id,
+                backdrop = artUrl(base, (d?.backdrop ?: show?.backdrop)?.url, ArtWidth.Large),
+                logo = artUrl(base, (show ?: d)?.logo?.url, ArtWidth.Small),
+                title = d?.title,
+                over = show?.title,
+                waiting = cast == null,
+            )
         }
-        Subtitles(playback, Modifier.align(Alignment.BottomCenter).padding(bottom = if (controls && !inPip) 96.dp else 24.dp))
+        // On a receiver, the film's picture stays behind the remote: it plays on the TV.
+        if (cast != null) curtain()
+        if (cast == null) {
+            Box(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize()) {
+                VideoSurface(player, Modifier.fillMaxSize())
+            }
+            Subtitles(playback, Modifier.align(Alignment.BottomCenter).padding(bottom = if (controls && !inPip) 96.dp else 24.dp))
+        }
 
         val p = phase
         when {
-            p is Playback.Phase.Failed -> Veil { Failed(p.error, onRetry = { playback.retry() }, onBack = { nav.back() }) }
+            p is Playback.Phase.Failed -> Veil { Failed(p.error, onRetry = { playback.retry() }, onBack = { nav.back() }, onTv = cast != null) }
             p is Playback.Phase.Ended && !countdown -> Veil { Ended(playback, route) }
             p is Playback.Phase.Ended -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+            cast != null -> Unit
             !inPip && lifted && (!pictured || buffering) && !controls && serverSlow -> Column(
                 Modifier.padding(horizontal = Tok.Sp5),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -326,8 +367,8 @@ fun PlayerScreen(route: Route.Player) {
         }
 
         if (!inPip && p !is Playback.Phase.Failed && p !is Playback.Phase.Ended) {
-            AnimatedVisibility(controls && lifted, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-                Controls(playback, together, buffering = !pictured || buffering, onSheet = { sheet = it; touched++ }, onTouch = { touched++ })
+            AnimatedVisibility((controls && lifted) || cast != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+                Controls(playback, together, buffering = !pictured || buffering, onSheet = { sheet = it; touched++ }, onTouch = { touched++ }, cast = cast, castPlayer = player)
             }
             SkipIntro(playback)
         }
@@ -339,19 +380,7 @@ fun PlayerScreen(route: Route.Player) {
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
-        if (!inPip) {
-            val base = LocalSession.current.server.orEmpty()
-            val d = detail
-            val show = series?.takeIf { d?.kind == "episode" }
-            Curtain(
-                lifted = lifted,
-                key = show?.id ?: d?.id ?: route.id,
-                backdrop = artUrl(base, (d?.backdrop ?: show?.backdrop)?.url, ArtWidth.Large),
-                logo = artUrl(base, (show ?: d)?.logo?.url, ArtWidth.Small),
-                title = d?.title,
-                over = show?.title,
-            )
-        }
+        if (!inPip && cast == null) curtain()
         when (val open = sheet) {
             Sheet.Tracks -> SideSheet({ sheet = null }) { TracksSheet(playback) }
             Sheet.Plan -> SideSheet({ sheet = null }) { PlanSheet(playback) }
@@ -374,11 +403,21 @@ fun PlayerScreen(route: Route.Player) {
         }
         overlays.Host(Modifier.align(Alignment.BottomCenter))
         notice.Host(Modifier.align(Alignment.TopCenter))
+        // The picker, over this remote: the app draws it only beside the pages, and this screen stays while it is open.
+        if (cast != null) dev.protoflix.mobile.remote.CastHost()
     }
 }
 
 @Composable
-private fun Controls(playback: Playback, together: Boolean, buffering: Boolean, onSheet: (Sheet) -> Unit, onTouch: () -> Unit) {
+private fun Controls(
+    playback: Playback,
+    together: Boolean,
+    buffering: Boolean,
+    onSheet: (Sheet) -> Unit,
+    onTouch: () -> Unit,
+    cast: dev.protoflix.mobile.cast.CastDevice? = null,
+    castPlayer: dev.protoflix.core.playback.MediaPlayer? = null,
+) {
     val nav = LocalNav.current
     val detail by playback.detail.collectAsState()
     val series by playback.series.collectAsState()
@@ -410,10 +449,11 @@ private fun Controls(playback: Playback, together: Boolean, buffering: Boolean, 
             IconButton(Icons.Info, stringResource(Res.string.player_plan), { onSheet(Sheet.Plan) })
             IconButton(Icons.Captions, stringResource(Res.string.player_tracks), { onSheet(Sheet.Tracks) })
             // On to the TV, from here (ADR 0044): the phone's player closes, the picker shows over the page.
+            // From a Cast receiver, the picker replaces this player, this phone among the choices.
             detail?.let { d ->
-                dev.protoflix.mobile.remote.CastIcon {
+                dev.protoflix.mobile.remote.CastIcon(fromCast = cast != null) {
                     val at = playback.position.value
-                    nav.back()
+                    if (cast == null) nav.back()
                     dev.protoflix.core.remote.RemoteCommand.play(d.id, series?.id, at)
                 }
             }
@@ -435,6 +475,14 @@ private fun Controls(playback: Playback, together: Boolean, buffering: Boolean, 
         }
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = Tok.Sp4, vertical = Tok.Sp3)) {
+            if (cast != null) {
+                Row(Modifier.fillMaxWidth().padding(bottom = Tok.Sp3), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(dev.protoflix.mobile.remote.RemoteIcons.Cast, size = 18.dp, tint = Tok.TextSecondary)
+                    Spacer(Modifier.width(Tok.Sp2))
+                    T(stringResource(Res.string.cast_playing_on, cast.name), Type.Small, Tok.TextSecondary, maxLines = 1, modifier = Modifier.weight(1f))
+                    castPlayer?.let { CastVolume(it) }
+                }
+            }
             SeekBar(position, playback.duration, onSeek = { playback.seekTo(it); onTouch() }, onScrub = onTouch)
             Row(Modifier.fillMaxWidth()) {
                 T(clock(position), Type.Caption, Tok.TextSecondary)
@@ -443,6 +491,26 @@ private fun Controls(playback: Playback, together: Boolean, buffering: Boolean, 
             }
         }
     }
+}
+
+/** The receiver's volume, as its own remote moves it. */
+@Composable
+private fun CastVolume(player: dev.protoflix.core.playback.MediaPlayer) {
+    val casting = LocalPlatform.current.casting ?: return
+    val level by (remember(player) { casting.volume(player) } ?: return).collectAsState()
+    val now = level ?: return
+    IconButton(dev.protoflix.mobile.remote.RemoteIcons.Minus, stringResource(Res.string.remote_vol_down), { casting.setVolume(player, now - VOLUME_STEP) })
+    T("${(now * 100).roundToInt()}", Type.Caption, Tok.TextSecondary)
+    IconButton(Icons.Plus, stringResource(Res.string.remote_vol_up), { casting.setVolume(player, now + VOLUME_STEP) })
+}
+
+private const val VOLUME_STEP = 0.05
+
+/** What the TV shows of the film: the series and the episode's title, or the film's. */
+private fun castTitle(p: Playback): String? {
+    val d = p.detail.value ?: return null
+    val s = p.series.value
+    return if (s != null && d.kind == "episode") "${s.title} · ${d.title}" else d.title
 }
 
 /** "1:05:09", "4:07". */
@@ -512,11 +580,11 @@ private fun SkipIntro(playback: Playback) {
 }
 
 @Composable
-private fun Failed(error: Throwable, onRetry: () -> Unit, onBack: () -> Unit) {
+private fun Failed(error: Throwable, onRetry: () -> Unit, onBack: () -> Unit, onTv: Boolean = false) {
     Column(Modifier.widthIn(max = 420.dp).padding(Tok.Sp6), horizontalAlignment = Alignment.CenterHorizontally) {
         T(stringResource(if ((error as? ApiError)?.full == true) Res.string.player_server_full else Res.string.player_failed), Type.Heading, align = TextAlign.Center)
         Spacer(Modifier.height(Tok.Sp2))
-        T(if (error is Playback.PlayerFailed) stringResource(Res.string.player_failed_detail) else errorText(error), Type.Body, Tok.TextSecondary, align = TextAlign.Center)
+        T(if (error is Playback.PlayerFailed) stringResource(if (onTv) Res.string.cast_failed_detail else Res.string.player_failed_detail) else errorText(error), Type.Body, Tok.TextSecondary, align = TextAlign.Center)
         Spacer(Modifier.height(Tok.Sp5))
         Row(horizontalArrangement = Arrangement.spacedBy(Tok.Sp2)) {
             Button(stringResource(Res.string.back), onBack)

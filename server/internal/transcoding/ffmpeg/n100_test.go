@@ -53,6 +53,23 @@ func TestN100ViewersFollowTheFilm(t *testing.T) {
 	}
 }
 
+// HDR10 to SDR in HEVC Main 10 (tones in 10 bits): six Forrest held, a
+// seventh fell behind (2026-12-11); never more than H.264's.
+func TestN100HEVC10Viewers(t *testing.T) {
+	for name, c := range map[string]struct {
+		s    transcoding.Spec
+		want int
+	}{"Forrest": {forrest, 6}, "Interstellar": {interstellar, 4}} {
+		e := *c.s.Encode
+		e.HEVC, e.SDR10, e.CardTonesP010, e.QSV, e.LowPowerHEVC = true, true, true, false, true
+		s := c.s
+		s.Encode = &e
+		if got := min(fits(s), n100MaxEncodes); got != c.want || got > fits(c.s) {
+			t.Errorf("%s: %d, want %d (H.264 %d)", name, got, c.want, fits(c.s))
+		}
+	}
+}
+
 // A smaller picture out is not counted lighter than the 1080p measured; a
 // larger one, or more pictures a second, heavier.
 func TestN100ShareNeverUnderTheMeasured(t *testing.T) {

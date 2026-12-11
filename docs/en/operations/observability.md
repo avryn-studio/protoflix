@@ -20,7 +20,7 @@ Observability is part of the product: an administrator who has never read the co
 ## 2. Logs
 
 - `log/slog` with a JSON handler in production, text in development (`PROTOFLIX_LOG_FORMAT`).
-- Output on stdout/stderr; rotation and retention delegated to journald or the Docker driver (the server writes no log files in V1).
+- Output on stdout/stderr, for journald or the Docker driver; since V2, also to rotating files in the data folder (see below).
 - Levels: `debug` (development), `info` (notable business events: start-up, scan finished, session started/ended), `warn` (recoverable degradation: source unreachable, retry), `error` (failure requiring attention).
 - Common fields: `time`, `level`, `msg`, `correlation_id`, `trace_id` and `span_id` (added automatically when the context carries a valid span, implemented); depending on the context `user_id` (opaque), `playback_session_id`, `job_id`, `job_type`, `library_id`.
 - **Correlation ID**: `X-Request-ID` accepted from a trusted proxy if it is well formed, otherwise generated; returned in the response and in each structured error (`request_id`), propagated to jobs created by the request.
@@ -81,6 +81,21 @@ The report of an error for the ProtoFlix team is built from an allowlist, with n
   - **Web**: exceptions nothing catches and rejected promises (except the server's refusals, already logged on its side) go as warnings. A page that could not draw goes as an error.
   - **TV and phone**: a crash is noted on the device (`crash-note.json`), then sent at the next start, once signed in.
   - Limits: 30 a minute per session; the same error once a minute from the web.
+
+### Files, diagnostic, repeated errors and source maps (2026-12-11, V2)
+
+- **Files on disk.** The log lines are also written to `DATA_DIR/logs/`, in JSON whatever `PROTOFLIX_LOG_FORMAT` says. The systemd or Docker journal goes on as before.
+  - `protoflix.log` gets the lines. It is set aside at 10 MiB or after 24 h, then compressed (`protoflix-<UTC time>.log.gz`).
+  - Set-aside files go after `PROTOFLIX_LOG_KEEP_DAYS` (14 days), and the oldest first when the folder holds more than `PROTOFLIX_LOG_MAX_MIB` (200 MiB).
+  - `PROTOFLIX_LOG_DIR` changes the folder; `off` writes no file. A folder that refuses writing leaves a warning at start, and the journal goes on.
+- **Diagnostic bundle** (`GET /api/v1/admin/diagnostic`, a button in Recent errors: "Copy" or "Download").
+  - It holds the version and commit, the system, the engine, the server's folders (by their id), the conversion chains, the modules, the disks (without name or serial number), the recent errors as reports, and the last 400 lines of the log.
+  - Everything goes through the error reports' reducer. Each log line is rebuilt from an allowlist: time to the second, level, message, component, code site; error reduced; numbers, booleans and single words. Ids, and any key that names a place, a person, a title or a secret, stay out.
+- **An error that keeps coming back** tells the administrators (notification `errors.repeated`, the phone included):
+  - 10 lines of one error (one group of the recent errors, level `ERROR`) within an hour;
+  - one notification per error a day, one at most every 30 minutes; other errors repeating at the same time are counted in it (`others`);
+  - warnings do not count, nor the lines of a request its client gave up (context canceled, `canceled`, or connection closed under a request: `EPIPE`, `ECONNRESET`).
+- **Web source maps.** The production build makes them without the comment that points to them, and moves them out of `dist/` to `web/dist-maps/`. The server never serves a `.map`. `deploy/package/build.sh` keeps them in `dist/protoflix-<version>-web-sourcemaps.tar.gz`, which is not published. `node web/scripts/unmap.mjs <maps folder> [stack.txt]` reads the stack of an `app.web` error: each `assets/<name>.js:<line>:<column>` is followed by its place in the sources.
 
 ## 3. Metrics
 

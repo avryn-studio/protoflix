@@ -1,8 +1,9 @@
-import { AlertTriangle, ArrowLeft, ArrowRight, Power, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Power, ShieldAlert, Sparkles, Trash2, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../design/primitives/Button'
+import { IconButton } from '../../design/primitives/IconButton'
 import { Switch } from '../../design/primitives/Switch'
 import type { Catalog, Module } from '../../lib/catalog'
 import { oneClick, updateFor } from '../../lib/moduleStore'
@@ -20,27 +21,17 @@ import { genericSettings, lookOf, nextOf, setupOf, stateLabel } from './modulesM
 import { useToggle } from './moduleToggle'
 import type { Open } from './moduleToggle'
 
-/** A module's mark: its icon on its colour, grey while it is off. */
-export function Mark({ m, size = 'md' }: { m: Module; size?: 'md' | 'lg' }) {
-  const { icon: Icon } = lookOf(m)
-  return (
-    <span className={parts.mark} data-size={size} data-off={m.state === 'disabled' || undefined} aria-hidden="true">
-      <Icon size={size === 'lg' ? 30 : 18} strokeWidth={1.8} />
-    </span>
-  )
-}
-
 /**
- * Everything about one module, beside the list: what it is, its switch,
- * what it still needs, its settings, what it does once on, where it comes
- * from, and its data. On a phone it takes the screen, with a way back.
+ * Everything about one module, in the panel its tile opens: what it is, its
+ * switch, what it still needs, its settings, what it does once on, where it
+ * comes from, and its data. Its head is its tile's band, lit while it is on.
  */
 export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }: { m: Module; all: Module[]; catalog: Catalog; store: ModuleStore; flow: Open; onBack: () => void; onRemoved: (id: string) => void }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const sw = useToggle(m, catalog, flow)
   const [purge, setPurge] = useState(false)
   const [understood, setUnderstood] = useState(false)
-  const { hue } = lookOf(m)
+  const { hue, icon: Glyph } = lookOf(m)
   const name = (id: string) => all.find((x) => x.id === id)?.name ?? id
   const setup = setupOf(m.id)
   const fields = genericSettings(m)
@@ -63,13 +54,18 @@ export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }
         : null
 
   return (
-    <article className={styles.detail} style={{ '--hue': hue } as CSSProperties} aria-labelledby="module-name" key={m.id}>
-      <button className={styles.back} onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" /> {tm.back}
-      </button>
+    <article className={styles.detail} style={{ '--hue': hue } as CSSProperties} data-lit={sw.on || undefined} aria-labelledby="module-name" key={m.id}>
+      <span className={styles.scene} aria-hidden="true">
+        <Glyph className={styles.glyph} strokeWidth={1.1} />
+      </span>
+      <IconButton label={t.common.close} variant="floating" size="sm" tooltip="none" /* i18n-ignore: a prop value */ className={styles.close} onClick={onBack}>
+        <X size={18} />
+      </IconButton>
 
       <header className={styles.detailHead}>
-        <Mark m={m} size="lg" />
+        <span className={styles.bigMark} aria-hidden="true">
+          <Glyph size={30} strokeWidth={1.8} />
+        </span>
         <div className={styles.detailTitle}>
           <h2 id="module-name" ref={heading} tabIndex={-1}>
             {m.name}

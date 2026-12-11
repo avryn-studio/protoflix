@@ -15,6 +15,8 @@
     <string name="n_g_smart_degrading">Un disque se dégrade.</string>
     <string name="n_g_other">Le gardien de la bibliothèque a vu quelque chose.</string>
     <string name="n_job_failed">Une tâche a échoué</string>
+    <string name="n_errors_repeated">Une erreur se répète</string>
+    <string name="n_errors_repeated_text">%1$s : %2$s fois dans la dernière heure. Serveur › Erreurs récentes.</string>
     <string name="n_update">Mise à jour disponible</string>
     <string name="n_update_text">ProtoFlix %1$s peut s’installer.</string>
     <string name="channel_updates">Mises à jour de l’app</string>
@@ -25,4 +27,19 @@
     <string name="music_recent">Écouté récemment</string>
     <string name="music_playlists">Mes listes</string>
     <string name="music_albums">Albums</string>
+    <string name="music_artists">Artistes</string>
+    <string name="music_tracks">Titres</string>
+    <string name="widget_resume_name">Reprendre</string>
+    <string name="widget_resume_desc">Les titres en cours, à un toucher de la suite</string>
+    <string name="widget_music_name">Musique</string>
+    <string name="widget_music_desc">Le morceau en cours, avec lecture, pause et suivant</string>
+    <string name="widget_loading">Chargement…</string>
+    <string name="widget_nothing_resume">Rien en cours</string>
+    <string name="widget_signed_out">Connectez-vous à ProtoFlix</string>
+    <string name="widget_hidden">Ouvrez ProtoFlix pour voir vos titres</string>
+    <string name="widget_nothing_playing">Aucune musique en cours</string>
+    <string name="widget_episode_line">S%1$d · É%2$d · %3$s</string>
+    <string name="widget_play">Lecture</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_next">Suivant</string>
 </resources>

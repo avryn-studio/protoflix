@@ -72,6 +72,9 @@ type Options struct {
 	Level *Level
 	// Recent keeps the warnings and errors for the admin, whatever the level.
 	Recent *Recent
+	// Files, when set, gets the same lines in JSON, whatever Format says
+	// (ADR 0053): what the diagnostic bundle reads.
+	Files io.Writer
 }
 
 // NewWith returns the process's logger.
@@ -86,7 +89,12 @@ func NewWith(w io.Writer, o Options) *slog.Logger {
 	} else {
 		inner = slog.NewJSONHandler(w, ho)
 	}
-	return slog.New(&handler{next: inner, recent: o.Recent, level: o.Level})
+	if o.Files != nil {
+		inner = tee{inner, slog.NewJSONHandler(o.Files, ho)}
+	}
+	h := &handler{next: inner, recent: o.Recent, level: o.Level}
+	h.files, _ = o.Files.(*Files)
+	return slog.New(h)
 }
 
 // WithTraceIDs wraps h so records carry trace_id and span_id when the
@@ -103,6 +111,7 @@ type handler struct {
 	next   slog.Handler
 	recent *Recent
 	level  *Level
+	files  *Files
 	// attrs set with WithAttrs, flattened (group.key), for Recent and to
 	// avoid repeating a key the context also carries.
 	attrs  []slog.Attr
@@ -174,7 +183,7 @@ func (h *handler) Handle(ctx context.Context, r slog.Record) error {
 		r.AddAttrs(extra...)
 	}
 	if h.recent != nil && r.Level >= slog.LevelWarn {
-		h.recent.add(r, h.attrs, h.prefix)
+		h.recent.add(r, h.attrs, h.prefix, clientGone(ctx, r))
 	}
 	if !h.next.Enabled(ctx, r.Level) {
 		return nil // kept for the admin only, below the journal's level
@@ -315,6 +324,17 @@ func LevelOf(log *slog.Logger) *Level {
 	return nil
 }
 
+// FilesOf returns the log files log writes to, or nil.
+func FilesOf(log *slog.Logger) *Files {
+	if log == nil {
+		return nil
+	}
+	if h, ok := log.Handler().(*handler); ok {
+		return h.files
+	}
+	return nil
+}
+
 func RecentOf(log *slog.Logger) *Recent {
 	if log == nil {
 		return nil
@@ -323,4 +343,44 @@ func RecentOf(log *slog.Logger) *Recent {
 		return h.recent
 	}
 	return nil
+}
+
+// tee writes each record to the journal and to the files. A file that
+// cannot be written never stops the journal: its error is dropped.
+type tee struct{ journal, files slog.Handler }
+
+func (t tee) Enabled(ctx context.Context, l slog.Level) bool { return t.journal.Enabled(ctx, l) }
+
+func (t tee) Handle(ctx context.Context, r slog.Record) error {
+	err := t.journal.Handle(ctx, r)
+	_ = t.files.Handle(ctx, r)
+	return err
+}
+
+func (t tee) WithAttrs(as []slog.Attr) slog.Handler {
+	return tee{t.journal.WithAttrs(as), t.files.WithAttrs(as)}
+}
+
+func (t tee) WithGroup(name string) slog.Handler {
+	return tee{t.journal.WithGroup(name), t.files.WithGroup(name)}
+}
+
+// clientGone: the line tells of a request its client gave up, not of a
+// fault of the server. Its context is canceled (the client left), or its
+// error says so: canceled, or the connection closed under a request.
+func clientGone(ctx context.Context, r slog.Record) bool {
+	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) {
+		return true
+	}
+	err := firstError(r)
+	if err == nil {
+		return false
+	}
+	switch ErrorClass(err) {
+	case "canceled":
+		return true
+	case "EPIPE", "ECONNRESET":
+		return ctx != nil && CorrelationID(ctx) != ""
+	}
+	return false
 }

@@ -27,6 +27,7 @@ type migrationRequest struct {
 	APIKey  string              `json:"api_key"`
 	PathMap []migration.PathMap `json:"path_map"`
 	Users   map[string]string   `json:"users"`
+	PlexTV  bool                `json:"plex_tv"`
 }
 
 func (a *migrationAPI) handle(dry bool) func(http.ResponseWriter, *http.Request, identity.Principal) {
@@ -39,7 +40,7 @@ func (a *migrationAPI) handle(dry bool) func(http.ResponseWriter, *http.Request,
 		if !decodeJSON(w, r, &in) {
 			return
 		}
-		req := migration.Request{Kind: migration.SourceKind(in.Source), URL: in.URL, APIKey: in.APIKey, PathMap: in.PathMap, Users: in.Users}
+		req := migration.Request{Kind: migration.SourceKind(in.Source), URL: in.URL, APIKey: in.APIKey, PathMap: in.PathMap, Users: in.Users, PlexTV: in.PlexTV}
 		if dry {
 			rep, err := a.svc.Preview(r.Context(), req)
 			if err != nil {

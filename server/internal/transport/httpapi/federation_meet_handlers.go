@@ -73,3 +73,10 @@ func (a *federationAPI) handleMeetSettings(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, v)
 }
+
+// handleAway tells an app whether it can come home through the boxes, and by
+// which meeting point (ADR 0067). Any signed-in account: it says no more than
+// what the app will announce there.
+func (a *federationAPI) handleAway(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+	writeJSON(w, http.StatusOK, a.svc.Away())
+}

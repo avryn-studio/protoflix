@@ -246,6 +246,25 @@ func (q *QueueSurface) RenderFor(ctx context.Context, p identity.Principal, r su
 		return strings.Join(parts, " · ")
 	}
 
+	// picture: the work's, once its file is filed; before, what its name said.
+	picture := func(d Download, row obj) {
+		url := ""
+		if d.State == Completed && q.S.o.WorkOf != nil {
+			if w, ok, err := q.S.workOf(ctx, d); err == nil && ok && !w.Gone {
+				url = w.Image
+			}
+		}
+		if g := q.S.View(d).Guess; url == "" && g != nil {
+			url = g.Backdrop
+			if url == "" {
+				url = g.Image
+			}
+		}
+		if url != "" {
+			row["image"] = obj{"url": url}
+		}
+	}
+
 	var rows []any
 	for _, d := range current {
 		did := id.Encode(id.Download, d.ID)
@@ -263,6 +282,7 @@ func (q *QueueSurface) RenderFor(ctx context.Context, p identity.Principal, r su
 		if m := meta(d); m != nil {
 			row["meta"] = m
 		}
+		picture(d, row)
 		switch d.State {
 		case Paused:
 			row["tone"] = "warning"
@@ -340,6 +360,7 @@ func (q *QueueSurface) RenderFor(ctx context.Context, p identity.Principal, r su
 		if m := meta(d); m != nil {
 			row["meta"] = m
 		}
+		picture(d, row)
 		row["actions"] = acts
 		rows = append(rows, row)
 	}
@@ -405,12 +426,13 @@ func (q *QueueSurface) ActionFor(ctx context.Context, p identity.Principal, r su
 			return toast(w.classified)
 		}
 	case "album_ask":
-		// The artist and the album, proposed from the download's name.
+		// The artist and the album, proposed from the tracks' tags and the name.
 		d, err := q.S.mine(ctx, p, did)
 		if err != nil {
 			return nil, err
 		}
-		artist, album := albumHint(d)
+		h := q.S.albumProposal(d)
+		artist, album := h.Artist, h.Album
 		return json.Marshal(obj{"type": "form", "form": obj{"type": "form", "id": "album", "fields": []any{
 			obj{"key": "artist", "label": w.artistLabel, "help": w.artistHelp, "type": "text", "value": artist, "max_length": maxAlbumName},
 			obj{"key": "album", "label": w.albumLabel, "type": "text", "value": album, "required": true, "max_length": maxAlbumName},

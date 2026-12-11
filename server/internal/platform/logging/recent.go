@@ -48,7 +48,11 @@ type Group struct {
 	LastSeen  time.Time `json:"last_seen"`
 	// Samples are the latest lines, the most recent first.
 	Samples []Sample `json:"samples"`
-	seq     uint64   // order of the latest line: times can tie
+	// Counted: the lines that are the server's own trouble, without those
+	// of a request its client gave up (canceled, connection closed). What
+	// the repeated-error alert counts (ADR 0053).
+	Counted int    `json:"-"`
+	seq     uint64 // order of the latest line: times can tie
 }
 
 // Sample is one log line, its attributes flattened to text.
@@ -86,7 +90,7 @@ func NewRecent(maxGroups, maxSamples int) *Recent {
 	return &Recent{groups: map[string]*Group{}, max: maxGroups, samples: maxSamples, started: time.Now(), now: time.Now}
 }
 
-func (s *Recent) add(r slog.Record, loggerAttrs []slog.Attr, prefix string) {
+func (s *Recent) add(r slog.Record, loggerAttrs []slog.Attr, prefix string, gone bool) {
 	sm := Sample{Time: r.Time, Attrs: map[string]string{}}
 	if sm.Time.IsZero() {
 		sm.Time = s.now()
@@ -143,6 +147,9 @@ func (s *Recent) add(r slog.Record, loggerAttrs []slog.Attr, prefix string) {
 		s.groups[key] = g
 	}
 	g.Count++
+	if !gone {
+		g.Counted++
+	}
 	g.LastSeen = sm.Time
 	s.seq++
 	g.seq = s.seq

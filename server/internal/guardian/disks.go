@@ -127,6 +127,7 @@ func (s *Service) ProbeDisks(ctx context.Context) (DiskResult, error) {
 		prev[d.Key] = d
 	}
 	smart := readSmart(s.o.SmartDir)
+	own := readOwnErrors(s.o.SmartDir)
 
 	seen := map[string]*DiskRecord{}
 	var order []string
@@ -163,7 +164,7 @@ func (s *Service) ProbeDisks(ctx context.Context) (DiskResult, error) {
 		}
 		for _, d := range v.Disks {
 			h := Health{Name: d.Name, Model: d.Model, Serial: d.Serial, SizeBytes: d.SizeBytes, Rotational: d.Rotational,
-				Removable: d.Removable, ReadOnly: d.ReadOnly, IOErrors: d.IOErrors, Smart: smart.find(d)}
+				Removable: d.Removable, ReadOnly: d.ReadOnly, IOErrors: withoutOwn(d.IOErrors, own[d.Name]), Smart: smart.find(d)}
 			label := d.Model
 			if label == "" {
 				label = d.Name
@@ -266,7 +267,7 @@ func (s *Service) evaluate(ctx context.Context, d, before DiskRecord, present bo
 	if err := s.condition(ctx, EventSmartFailing, Critical, &diskID, "SMART overall assessment: failed", failing); err != nil {
 		return err
 	}
-	stale := sm != nil && !sm.At.IsZero() && now.Sub(sm.At) > smartStaleAfter
+	stale := sm != nil && !sm.At.IsZero() && now.Sub(sm.lastLook()) > smartStaleAfter
 	if err := s.condition(ctx, EventSmartStale, Warning, &diskID, "report of "+smartAt(sm), stale); err != nil {
 		return err
 	}

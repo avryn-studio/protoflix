@@ -98,16 +98,33 @@ export function nextOf(id: string): { text: string; to?: string; label?: string 
 export const genericSettings = (m: Module) => m.settings.filter((s) => !setupOf(m.id)?.keys.includes(s.key))
 
 /**
- * ↑ and ↓ go from row to row in a list of modules, and show the one reached
- * (its button is pressed, as a click would).
+ * The arrows go from tile to tile across every family of the page: ← → in
+ * reading order, ↑ ↓ to the tile above or below. They move the focus only;
+ * Entrée opens.
  */
-export function moveInList(e: KeyboardEvent<HTMLElement>) {
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-  const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-row]')]
-  const i = rows.indexOf(document.activeElement as HTMLButtonElement)
-  if (i < 0) return
-  const next = rows[e.key === 'ArrowDown' ? Math.min(rows.length - 1, i + 1) : Math.max(0, i - 1)]
+export function moveInWall(e: KeyboardEvent<HTMLElement>) {
+  const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
+  if (!keys.includes(e.key)) return
+  const here = document.activeElement as HTMLElement | null
+  if (!here?.matches('[data-row]')) return
+  const page = here.closest('[data-wall]') ?? document
+  const all = [...page.querySelectorAll<HTMLElement>('[data-row]')]
+  const i = all.indexOf(here)
+  let next: HTMLElement | undefined
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') next = all[i + (e.key === 'ArrowRight' ? 1 : -1)]
+  else {
+    // The nearest tile on the next row up or down, by its centre.
+    const box = (el: HTMLElement) => el.closest('li')!.getBoundingClientRect()
+    const from = box(here)
+    const x = from.left + from.width / 2
+    const down = e.key === 'ArrowDown'
+    const rows = all.filter((el) => (down ? box(el).top > from.top + 4 : box(el).top < from.top - 4))
+    if (rows.length) {
+      const edge = down ? Math.min(...rows.map((el) => box(el).top)) : Math.max(...rows.map((el) => box(el).top))
+      next = rows.filter((el) => Math.abs(box(el).top - edge) < 4).sort((a, b) => Math.abs(box(a).left + box(a).width / 2 - x) - Math.abs(box(b).left + box(b).width / 2 - x))[0]
+    }
+  }
+  if (!next) return
   e.preventDefault()
   next.focus()
-  next.click()
 }

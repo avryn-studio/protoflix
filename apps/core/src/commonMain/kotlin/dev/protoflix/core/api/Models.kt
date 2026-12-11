@@ -20,6 +20,10 @@ data class ServerInfo(
     val key_history: List<KeySuccession>? = null,
 )
 
+/** The way home through the boxes (ADR 0067): on when the server's meeting point is, and its `host:port` in UDP. */
+@Serializable
+data class AwayInfo(val on: Boolean = false, val meet: String? = null)
+
 /**
  * One act of the installation key's succession (ADR 0066): [from] signed [to] as its successor. [sig] is the Ed25519
  * signature by [from] of `protoflix-key-succession-v1\n` ‖ from (32 bytes) ‖ to (32 bytes) ‖ [at] (8 bytes, big-endian).
@@ -114,7 +118,8 @@ data class SecondFactorRequest(val challenge: String, val code: String, val sess
 data class PairingRequest(val device: DeviceInfo)
 
 @Serializable
-data class PairingStart(val code: String = "", val poll_token: String = "", val expires_at: String? = null, val interval_ms: Long = 3000)
+/** public_url: the address a phone opens from anywhere, when the server's admin gave one (absent: the device's own). */
+data class PairingStart(val code: String = "", val poll_token: String = "", val expires_at: String? = null, val interval_ms: Long = 3000, val public_url: String? = null)
 
 @Serializable
 data class PairingPoll(val poll_token: String)

@@ -16,7 +16,6 @@ import coil3.compose.LocalPlatformContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.request.allowHardware
 import coil3.size.Size
 import kotlin.math.max
 import kotlin.math.min
@@ -29,6 +28,9 @@ import kotlin.math.pow
 
 /** The pixels of a decoded image as ARGB, small; null where the platform cannot read them. */
 expect fun Image.samplePixels(): IntArray?
+
+/** A request whose pixels [samplePixels] can read: on Android, not a hardware bitmap; elsewhere, as it is. */
+expect fun ImageRequest.Builder.readablePixels(): ImageRequest.Builder
 
 /** Colours already worked out, for a title seen again. */
 private val tones = mutableStateMapOf<String, Color>()
@@ -45,7 +47,7 @@ fun rememberTone(url: String?, key: String): State<Color> {
             return@LaunchedEffect
         }
         if (url == null) return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(url).size(Size(48, 48)).allowHardware(false).build()
+        val request = ImageRequest.Builder(context).data(url).size(Size(48, 48)).readablePixels().build()
         val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return@LaunchedEffect
         val tone = result.image.samplePixels()?.let(::roomTone) ?: return@LaunchedEffect
         tones[key] = tone
@@ -67,7 +69,7 @@ fun rememberLogoDark(url: String?): Boolean {
     var dark by remember(url) { mutableStateOf(url?.let { darkLogos[it] } ?: false) }
     LaunchedEffect(url) {
         if (url == null || url in darkLogos) return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(url).size(Size(96, 96)).allowHardware(false).build()
+        val request = ImageRequest.Builder(context).data(url).size(Size(96, 96)).readablePixels().build()
         val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return@LaunchedEffect
         val measured = result.image.samplePixels()?.let(::logoLuminance) ?: return@LaunchedEffect
         darkLogos[url] = measured < 0.3f

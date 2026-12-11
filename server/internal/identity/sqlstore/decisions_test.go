@@ -205,3 +205,47 @@ func TestLiveTVRightFollowsTheRole(t *testing.T) {
 		t.Fatal("right not stored")
 	}
 }
+
+// Through the gateway of a container (the browser of the machine that runs
+// Docker, Docker Desktop), the setup code is enough to create the first
+// administrator; without a setup code, the gateway stays remote.
+func TestSetupThroughTheContainerGatewayNeedsTheCode(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	gw := identity.RequestMeta{ClientIP: remote.ClientIP, Network: identity.NetworkRemote, ContainerGateway: true}
+	acc := identity.NewAccount{Email: "admin@example.test", Password: "correct horse battery", DisplayName: "A"}
+	if _, err := e.svc.Setup(ctx, acc, web, "", gw); !errors.Is(err, identity.ErrRemoteAccessDenied) {
+		t.Fatalf("gateway without a setup code: %v", err)
+	}
+
+	path := filepath.Join(t.TempDir(), "id.db")
+	m, err := sqlitedb.NewMigrator(path, migrations.FS, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	db, err := sqlitedb.Open(ctx, path, sqlitedb.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc, err := identity.NewService(sqlstore.New(db), identity.Options{Hasher: identity.NewHasher(fastArgon, 2), SetupToken: "ABCD-EFGH", Now: e.clock.now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc.SetupToken = "nope"
+	if _, err := svc.Setup(ctx, acc, web, "", gw); !errors.Is(err, identity.ErrSetupToken) {
+		t.Fatalf("gateway, wrong code: %v", err)
+	}
+	acc.SetupToken = "ABCD-EFGH"
+	if _, err := svc.Setup(ctx, acc, web, "", remote); !errors.Is(err, identity.ErrRemoteAccessDenied) {
+		t.Fatalf("outside, right code: %v", err)
+	}
+	g, err := svc.Setup(ctx, acc, web, "", gw)
+	if err != nil || g.Account.Role != identity.RoleAdmin {
+		t.Fatalf("gateway, right code: %+v, %v", g, err)
+	}
+}

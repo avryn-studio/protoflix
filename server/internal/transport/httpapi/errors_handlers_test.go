@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 
 	"protoflix/server/internal/identity"
@@ -104,6 +106,23 @@ func TestCodedServerErrorsAreLogged(t *testing.T) {
 	writeDomainError(httptest.NewRecorder(), httptest.NewRequest("GET", "/x", nil), log, &identity.Error{Code: "not_found", Message: "no"})
 	if logs.Len() != 0 {
 		t.Fatalf("a client error was logged: %s", logs.String())
+	}
+}
+
+// A library folder the service may not write (ProtectSystem=strict without
+// ReadWritePaths=) answered 500 internal on a film's deletion (Zetta,
+// 2026-12-11): it is a 409 with its own code, the path in the log only.
+func TestReadOnlyFolderIsSaid(t *testing.T) {
+	var logs bytes.Buffer
+	log := logging.New(&logs, slog.LevelInfo)
+	w := httptest.NewRecorder()
+	err := &fs.PathError{Op: "removeat", Path: "Film (1979)/Film (1979).mkv", Err: syscall.EROFS}
+	writeDomainError(w, httptest.NewRequest("DELETE", "/api/v1/admin/items/itm_1", nil), log, fmt.Errorf("delete: %w", err))
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"library_read_only"`) || strings.Contains(w.Body.String(), "Film (1979)") {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(logs.String(), `"level":"WARN"`) || !strings.Contains(logs.String(), "read-only file system") {
+		t.Fatalf("log: %s", logs.String())
 	}
 }
 

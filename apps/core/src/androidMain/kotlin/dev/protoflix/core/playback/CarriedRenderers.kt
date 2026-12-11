@@ -11,10 +11,10 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /**
- * The renderers with the decoders the app carries (ADR 0042), the sound apart (audit V1, zone 12): what Android does
- * not decode goes to FFmpeg in its isolated process (apps/ffmpeg-audio/isolated, IsolatedFfmpegAudioRenderer), never
- * in the app beside its token and its kept files. Media3's own FFmpeg audio renderer, which decodes in the app, is
- * left out. Video keeps the extension mode the caller sets: the phone's FFmpeg video decoder stays in the app.
+ * The renderers with the decoders the app carries (ADR 0042), apart from the app: what Android does not decode goes to
+ * FFmpeg in isolated processes (apps/ffmpeg-audio/isolated: IsolatedFfmpegAudioRenderer for the sound, audit V1 zone
+ * 12; IsolatedFfmpegVideoRenderer for the pictures, idea 5 of docs/mobile/idees.md), never in the app beside its token
+ * and its kept files. Media3's own FFmpeg renderers, which decode in the app, are left out.
  */
 @UnstableApi
 open class CarriedRenderers(
@@ -27,10 +27,16 @@ open class CarriedRenderers(
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
         eventHandler: Handler, eventListener: VideoRendererEventListener, allowedVideoJoiningTimeMs: Long, out: ArrayList<Renderer>,
-    ) = super.buildVideoRenderers(
-        context, if (videoExtensions) extensionRendererMode else EXTENSION_RENDERER_MODE_OFF, mediaCodecSelector,
-        enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out,
-    )
+    ) {
+        super.buildVideoRenderers(
+            context, EXTENSION_RENDERER_MODE_OFF, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener,
+            allowedVideoJoiningTimeMs, out,
+        )
+        if (!videoExtensions || extensionRendererMode == EXTENSION_RENDERER_MODE_OFF) return
+        isolatedVideo(context, allowedVideoJoiningTimeMs, eventHandler, eventListener)?.let {
+            if (extensionRendererMode == EXTENSION_RENDERER_MODE_PREFER) out.add(0, it) else out += it
+        }
+    }
 
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
         sink?.invoke(context, enableFloatOutput, enableAudioTrackPlaybackParams)
@@ -48,6 +54,18 @@ open class CarriedRenderers(
     }
 
     internal companion object {
+        const val ISOLATED_VIDEO = "androidx.media3.decoder.ffmpeg.IsolatedFfmpegVideoRenderer"
+
+        /** As Media3's own extension renderers: up to 50 pictures dropped before it says so. */
+        private const val MAX_DROPPED_FRAMES_TO_NOTIFY = 50
+
+        /** The isolated FFmpeg video renderer, found by name: an app built without it has none. */
+        fun isolatedVideo(context: Context, joiningMs: Long, handler: Handler, listener: VideoRendererEventListener): Renderer? = runCatching {
+            Class.forName(ISOLATED_VIDEO)
+                .getConstructor(Context::class.java, Long::class.javaPrimitiveType, Handler::class.java, VideoRendererEventListener::class.java, Int::class.javaPrimitiveType)
+                .newInstance(context, joiningMs, handler, listener, MAX_DROPPED_FRAMES_TO_NOTIFY) as Renderer
+        }.getOrNull()
+
         /** The name the isolated FFmpeg renderer gives itself. */
         const val ISOLATED_NAME = "IsolatedFfmpegAudioRenderer"
         const val ISOLATED = "androidx.media3.decoder.ffmpeg.IsolatedFfmpegAudioRenderer"

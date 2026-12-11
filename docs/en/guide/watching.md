@@ -22,7 +22,7 @@ ProtoFlix remembers where you stopped, on every device signed in to your account
 
 For series:
 
-- **Skip intro** appears when the server has found the opening credits. With **Skip intros** on in **Account and preferences**, they are skipped by themselves.
+- **Skip intro** appears when the server has found the opening credits. With **Skip intros** on in **My account**, they are skipped by themselves.
 - At the end, the **Next episode** starts after a countdown, if **Autoplay next episode** is on. **Watch credits** stops it.
 - The player's **Episodes** button opens the list of seasons without leaving playback.
 
@@ -60,7 +60,7 @@ Good to know:
 - If the browser cannot decode the chosen audio track, the server converts it, and the panel says so ("This audio track is converted for this browser").
 - Some subtitles cannot be displayed by the browser. The server then burns them into the picture, which means re-encoding the video: the player warns you first ("the video will be re-encoded to show them").
 
-The languages chosen when playback starts are set once and for all in **Account and preferences**, section **Playback**:
+The languages chosen when playback starts are set once and for all in **My account**, section **Playback**:
 
 - **Audio languages**: in order, the first one the file has is chosen. Empty list: original version.
 - **Subtitles**: **None**, **Forced** (only the parts in another language), **Always**, or **Deaf and hard of hearing**, then the order of the **Subtitle languages**.

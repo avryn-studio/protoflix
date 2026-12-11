@@ -5,7 +5,7 @@ import { libraries } from '../../data/mock'
 import { art } from '../../design/scenes'
 import type { ArtworkSpec } from '../../data/types'
 import { formatBytes, formatRate, formatRuntime, t } from '../../i18n'
-import type { ApiDownload } from '../../lib/downloads'
+import type { ApiDownload, ApiDownloadGuess } from '../../lib/downloads'
 import type { Identified } from './identify'
 
 /*
@@ -55,6 +55,10 @@ export type Item = {
   identify?: { itemId: string; title: string }
   /** The work its file became in the catalogue (server), with its picture; gone: its file was deleted since. */
   work?: { itemId: string; kind: string; title: string; image?: string; gone?: boolean }
+  /** What the server found from the name when it was added, before any file (its picture a server path). */
+  guess?: ApiDownloadGuess
+  /** needs_album: the artist and album the server proposes. */
+  albumHint?: { artist: string; album: string }
 }
 
 /** A server download, shaped for the cards. Rates are bytes per second there. */
@@ -85,12 +89,15 @@ export const fromServer =
     sizeMb: (d.bytes_total ?? d.bytes_done) / 1e6,
     progress: d.progress,
     rateMbps: d.rate_bps / 1e6,
+    peers: d.peers ?? undefined,
     history: (history[d.id] ?? []).map((b) => b / 1e6),
     state: d.state,
     choice: d.error?.code === 'needs_choice' || undefined,
     album: d.error?.code === 'needs_album' || undefined,
     identify: d.identify ? { itemId: d.identify.item_id, title: d.identify.title } : undefined,
     work: d.work ? { itemId: d.work.item_id, kind: d.work.kind, title: d.work.title, image: d.work.image, gone: d.work.gone } : undefined,
+    guess: d.guess,
+    albumHint: d.album_hint,
     error: d.error && !['retrying', 'needs_choice', 'needs_album'].includes(d.error.code) ? downloadFailure(d.error) : undefined,
     live: true,
   })
@@ -152,7 +159,7 @@ export const destName = (d: string) => (d === 'private' ? t.downloads.page.myLib
 /** Real title from recognition, with the episode when there is one. */
 export const displayTitle = (m: Identified) => {
   const ep = m.parsed.season !== undefined ? ` · S${String(m.parsed.season).padStart(2, '0')}E${String(m.parsed.episode ?? 0).padStart(2, '0')}` : ''
-  if (m.match?.kind === 'music') return `${m.match.by} · ${m.match.title}`
+  if (m.match?.kind === 'music') return m.match.by ? `${m.match.by} · ${m.match.title}` : m.match.title
   if (m.parsed.kind === 'music') return `${m.parsed.artist ? `${m.parsed.artist} · ` : ''}${m.parsed.title}`
   return m.match ? `${m.match.title}${ep}` : `${m.parsed.title || m.parsed.raw}${ep}`
 }

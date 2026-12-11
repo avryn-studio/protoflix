@@ -65,10 +65,16 @@ type Config struct {
 	SetupToken string
 	LogLevel   slog.Level
 	// LogFormat: json (default, for the journal) or text (development).
-	LogFormat       string
-	Roles           []Role
-	TrustedProxies  []netip.Prefix
-	ShutdownTimeout time.Duration
+	LogFormat string
+	// LogDir holds the log files besides the journal (ADR 0053): DataDir/logs
+	// by default, empty when PROTOFLIX_LOG_DIR=off.
+	LogDir string
+	// LogMaxMiB: what the log files may take in all; LogKeepDays: how long
+	// an older file stays.
+	LogMaxMiB, LogKeepDays int
+	Roles                  []Role
+	TrustedProxies         []netip.Prefix
+	ShutdownTimeout        time.Duration
 	// AutoMigrate applies pending migrations at startup (after a backup)
 	// instead of refusing to start. Default false; the Docker image sets it.
 	AutoMigrate bool
@@ -79,6 +85,10 @@ type Config struct {
 	// FederationLoopback lets a linked server be on this very machine (two
 	// servers side by side, for a trial). Default false (ADR 0050).
 	FederationLoopback bool
+	// FederationNoConvertHere: never offer to convert a linked server's file
+	// on this server, reading it from there (ADR 0050);
+	// PROTOFLIX_FEDERATION_CONVERT_HERE=false. That server converts it or refuses.
+	FederationNoConvertHere bool
 	// FederationTLSAddr opens this server's own HTTPS for linked servers
 	// (host:port), its certificate made of the installation key and pinned
 	// by the other server: a direct link without a domain or a proxy. Off
@@ -263,6 +273,28 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.PrivateDir = filepath.Join(cfg.DataDir, "private")
 	if v, ok := get("PRIVATE_DIR"); ok {
 		cfg.PrivateDir = filepath.Clean(v)
+	}
+	cfg.LogDir, cfg.LogMaxMiB, cfg.LogKeepDays = filepath.Join(cfg.DataDir, "logs"), 200, 14
+	if v, ok := get("LOG_DIR"); ok && v != "" {
+		if v == "off" {
+			cfg.LogDir = ""
+		} else {
+			cfg.LogDir = filepath.Clean(v)
+		}
+	}
+	if v, ok := get("LOG_MAX_MIB"); ok {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 20 || n > 1<<20 {
+			errs = append(errs, fmt.Errorf("%sLOG_MAX_MIB: a number of MiB between 20 and 1048576 is expected", Prefix))
+		}
+		cfg.LogMaxMiB = n
+	}
+	if v, ok := get("LOG_KEEP_DAYS"); ok {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 3650 {
+			errs = append(errs, fmt.Errorf("%sLOG_KEEP_DAYS: a number of days between 1 and 3650 is expected", Prefix))
+		}
+		cfg.LogKeepDays = n
 	}
 	cfg.GuardianRateMiB, cfg.GuardianVerifyDays = 25, 90
 	if v, ok := get("GUARDIAN_RATE_MIB"); ok {
@@ -527,6 +559,14 @@ func Load(lookup Lookup) (Config, error) {
 			errs = append(errs, fmt.Errorf("%sFEDERATION_LOOPBACK %q: expected true or false", Prefix, v))
 		} else {
 			cfg.FederationLoopback = b
+		}
+	}
+	if v, ok := get("FEDERATION_CONVERT_HERE"); ok {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%sFEDERATION_CONVERT_HERE %q: expected true or false", Prefix, v))
+		} else {
+			cfg.FederationNoConvertHere = !b
 		}
 	}
 	if v, ok := get("FEDERATION_TLS_ADDR"); ok && v != "" {

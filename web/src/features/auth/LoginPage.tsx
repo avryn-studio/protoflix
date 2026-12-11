@@ -17,6 +17,7 @@ import { NewAccount } from './NewAccount'
 import { challengeOf, why } from './authErrors'
 import { SecondFactorForm } from './SecondFactor'
 import { saveServerLocale } from '../../lib/languageSettings'
+import { pendingDeviceCode } from '../me/pairCode'
 import styles from './Login.module.css'
 
 /** Where signing in leads: a page of this site that sent here, the page a session ended on, or the home. */
@@ -24,6 +25,7 @@ const afterSignIn = () => {
   const from: unknown = window.history.state?.usr?.from ?? sessionEndedAt()
   return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/connexion') ? from : '/'
 }
+
 
 /** Morph between the grid and the unlock view: the avatar travels, the rest cross-fades. */
 function transition(update: () => void) {
@@ -148,7 +150,8 @@ function PasswordForm({ withEmail, onSubmit, error }: { withEmail?: boolean; onS
 export function LoginPage() {
   const session = useServerSession()
   if (session.state === 'checking') return null
-  if (session.state === 'signed_in') return <Navigate to="/" replace />
+  // Already in (or just signed in): on to the page that sent here, a TV's code with it.
+  if (session.state === 'signed_in') return <Navigate to={afterSignIn()} replace />
   return session.state === 'absent' ? <DemoLogin /> : <ServerLogin />
 }
 
@@ -203,9 +206,11 @@ function ServerLogin() {
 
   // Once the server opened the session, the app reads the account from it.
   const enter = async () => {
+    // Read before the session refreshes: once signed in, this page hands over and the page that sent here is
+    // no longer in the history's state (a TV's code was lost this way).
+    const to = afterSignIn()
     setLeaving(true)
     await refreshServerSession()
-    const to = afterSignIn()
     forgetSessionEnd()
     window.setTimeout(() => navigate(to, { viewTransition: true }), 300)
   }
@@ -230,6 +235,13 @@ function ServerLogin() {
   // Nobody signed in on this browser yet: a welcome, not « another account ».
   const first = !account && accounts.length === 0
   const ended = sessionEndedAt() !== null
+  // Here from a TV's QR code: said on every step, so the code is not thought lost on the way.
+  const device = pendingDeviceCode(afterSignIn())
+  const forDevice = device !== null && (
+    <p className={styles.notice} data-tone="info">
+      {device ? t.auth.login.forDevice(device) : t.auth.login.forDeviceNoCode}
+    </p>
+  )
 
   return (
     <main className={styles.page} data-leaving={leaving || undefined}>
@@ -241,6 +253,7 @@ function ServerLogin() {
         <div className={styles.stage}>
           <h1 className={styles.title}>{t.auth.login.who}</h1>
           <p className={styles.lead}>{ended ? t.auth.login.sessionEnded : t.auth.login.whoLead}</p>
+          {forDevice}
           <ul className={styles.grid} data-manage={manage || undefined}>
             {accounts.map((a, i) => (
               <li key={a.account_id} style={{ '--i': i, '--hue': a.color ?? '#8a8a90' } as CSSProperties}>
@@ -316,6 +329,7 @@ function ServerLogin() {
             ) : quick ? (
               <>
                 <h2 className={styles.secretTitle}>{t.auth.login.quickCode}</h2>
+                {forDevice}
                 {ended && <p className={styles.notice}>{t.auth.login.sessionEnded}</p>}
                 <Digicode error={error} onSubmit={(c) => attempt(authApi.unlock(account.account_id, 'quick_code', c))} />
                 <p className={styles.hint} data-wrong={error ? '' : undefined}>
@@ -329,6 +343,7 @@ function ServerLogin() {
             ) : (
               <>
                 <h2 className={styles.secretTitle}>{account ? t.auth.login.hello(account.display_name) : t.auth.login.signIn}</h2>
+                {forDevice}
                 {ended && !locked && <p className={styles.notice}>{t.auth.login.sessionEnded}</p>}
                 {locked && <p className={styles.notice}>{t.auth.errors.quickCodeLocked}</p>}
                 <PasswordForm

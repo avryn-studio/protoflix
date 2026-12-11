@@ -82,6 +82,15 @@
 
     <string name="account_open">Compte</string>
     <string name="account_server">Serveur</string>
+    <string name="away_local">Connexion : réseau local</string>
+    <string name="away_public">Connexion : directe, par l\'adresse publique</string>
+    <string name="away_through">Connexion : à distance, par le rendez-vous à travers les box (%1$s, %2$s s)</string>
+    <string name="away_meet_off">Hors de la maison : le rendez-vous n\'est pas allumé sur le serveur</string>
+    <string name="away_no_way">Hors de la maison : pas de chemin à travers les box (ouvrir un port, ou un VPN)</string>
+    <string name="away_not_there">Hors de la maison : le serveur ne répond pas au rendez-vous</string>
+    <string name="away_key_changed">Hors de la maison : la clé du serveur a changé, connectez-vous une fois chez vous</string>
+    <string name="away_outdated">Hors de la maison : le serveur doit être mis à jour</string>
+    <string name="away_not_possible">Hors de la maison : le serveur n\'est joignable qu\'à son adresse</string>
     <string name="account_sign_out">Se déconnecter</string>
     <string name="account_forget_server">Changer de serveur</string>
 
@@ -119,11 +128,11 @@
     <string name="account_role_child_text">Contenus adaptés à son âge.</string>
     <string name="account_role_adult_text">Compte personnel.</string>
     <string name="account_saved">Enregistré</string>
-    <string name="account_pair_title">Connecter une TV</string>
-    <string name="account_pair_lead">Saisissez le code affiché sur la TV. Elle se connectera avec votre compte, sans mot de passe.</string>
-    <string name="account_pair_code">Code de la TV</string>
+    <string name="account_pair_title">Connecter une TV ou une montre</string>
+    <string name="account_pair_lead">Saisissez le code affiché sur la TV ou la montre. Elle se connectera avec votre compte, sans mot de passe.</string>
+    <string name="account_pair_code">Code affiché</string>
     <string name="account_pair_action">Connecter</string>
-    <string name="account_pair_unknown">Code inconnu ou expiré : vérifiez celui que montre la TV.</string>
+    <string name="account_pair_unknown">Code inconnu ou expiré : vérifiez celui qui est affiché.</string>
     <string name="account_pair_done">%1$s est connectée à votre compte.</string>
     <string name="account_password_title">Mot de passe</string>
     <string name="account_password_rule">8 caractères au moins.</string>
@@ -418,6 +427,15 @@
     <string name="dl_resume">Reprendre</string>
     <string name="dl_remove">Retirer</string>
     <string name="dl_remove_detail">« %1$s » est retiré de la file, et ce qui était déjà reçu est effacé.</string>
+    <string name="dl_choice">Film ou série ? À vous de dire</string>
+    <string name="dl_is_film">C’est un film</string>
+    <string name="dl_is_series">C’est une série</string>
+    <string name="dl_tmdb">ID TMDB (facultatif)</string>
+    <string name="dl_which_album">Quel album ? À vous de dire</string>
+    <string name="dl_artist">Artiste</string>
+    <string name="dl_album">Album</string>
+    <string name="dl_file_album">Ranger</string>
+    <string name="dl_classified">Rangé, le téléchargement reprend.</string>
     <string name="dl_error_disabled">Le module Téléchargements est désactivé sur ce serveur.</string>
     <string name="dl_error_torrents">Ce serveur ne sait pas récupérer les torrents.</string>
     <string name="dl_error_debrid">Le service de débridage n’est pas prêt : voyez-le sur le site.</string>
@@ -453,8 +471,18 @@
     <string name="keep_high">Haute · 1080p</string>
     <string name="keep_medium">Moyenne · 720p</string>
     <string name="keep_low">Basse · 480p</string>
-    <string name="keep_about">Environ %1$s</string>
+    <string name="keep_at_most">Au plus %1$s</string>
+    <string name="keep_original_size">Fichier de %1$s.</string>
     <string name="keep_added">Gardé sur l’appareil. Le téléchargement commence quand la copie est prête.</string>
+    <string name="keep_title_many">Qualité des %1$d copies</string>
+    <string name="keep_always">Toujours cette qualité</string>
+    <string name="keep_always_detail">Les copies ne demandent plus. À changer dans le panneau du compte.</string>
+    <string name="keep_settings">Téléchargements</string>
+    <string name="keep_settings_lead">Réglé sur cet appareil, pas sur le compte.</string>
+    <string name="keep_ask">Demander à chaque fois</string>
+    <string name="keep_wifi_only">Seulement en Wi-Fi</string>
+    <string name="keep_wifi_only_lead">Les téléchargements attendent le Wi-Fi plutôt que les données mobiles.</string>
+    <string name="keep_season">Télécharger la saison</string>
     <string name="error_offline_forbidden">Ce compte ne peut pas garder de titres sur l’appareil.</string>
     <string name="error_offline_too_many">Trop de copies : retirez-en d’abord quelques-unes.</string>
     <string name="error_offline_cannot_convert">Le serveur ne peut pas convertir ce fichier : FFmpeg n’y est pas installé.</string>
@@ -514,6 +542,7 @@
     <string name="player_search_exact">pour ce fichier</string>
     <string name="player_search_adding">Ajout…</string>
     <string name="offline_wait_wifi">En attente du Wi-Fi : le fichier est gros pour les données mobiles.</string>
+    <string name="offline_wait_wifi_only">En attente du Wi-Fi, comme réglé dans le panneau du compte.</string>
     <string name="offline_wait_network">En attente du réseau</string>
     <string name="offline_wait_retry">Coupure : reprise dans un instant</string>
     <string name="sign_in_other">Un autre compte</string>

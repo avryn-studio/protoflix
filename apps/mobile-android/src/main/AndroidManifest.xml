@@ -56,6 +56,11 @@
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
+            <!-- « Play … on ProtoFlix » by voice: Android Auto asks the session (MusicLibrary.onAddMediaItems). -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </service>
         <!-- Instant notifications through the project's relay (ADR 0034). Firebase is started by Push, from values
              the build read outside the repository: its own automatic start, which looks for google-services
@@ -75,6 +80,34 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/kept_files" />
         </provider>
+        <!-- The music's covers for Android Auto and the system's controls, read only by an app granted one. -->
+        <provider
+            android:name=".CoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- The home-screen widgets (Widgets.kt): « Reprendre » and the music. -->
+        <receiver
+            android:name=".ResumeWidget"
+            android:exported="true"
+            android:label="@string/widget_resume_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_resume_info" />
+        </receiver>
+        <receiver
+            android:name=".MusicWidget"
+            android:exported="true"
+            android:label="@string/widget_music_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_music_info" />
+        </receiver>
+        <receiver android:name=".MusicWidgetButtons" android:exported="false" />
+        <!-- Android Auto lists the app's music (MusicService). -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <provider
             android:name="com.google.firebase.provider.FirebaseInitProvider"
             android:authorities="${applicationId}.firebaseinitprovider"

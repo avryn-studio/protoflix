@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import dev.protoflix.core.remote.RemoteCommand
 import dev.protoflix.core.remote.RemoteTarget
 import dev.protoflix.core.remote.RemoteTrack
+import dev.protoflix.mobile.res.cast_this_phone
+import dev.protoflix.mobile.res.cast_this_phone_line
 import dev.protoflix.mobile.res.Res
 import dev.protoflix.mobile.res.back
 import dev.protoflix.mobile.res.cast_ask
@@ -106,15 +108,15 @@ import org.jetbrains.compose.resources.stringResource
 /** "Play on TV": opens the picker with [command]. Shown only when a TV is reachable. */
 @Composable
 fun CastButton(command: () -> RemoteCommand, modifier: Modifier = Modifier, resumeMs: Long? = null) {
-    if (Cast.targets.isEmpty()) return
+    if (!Cast.any) return
     Button(stringResource(Res.string.cast_to), { Cast.pick(command(), resumeMs) }, modifier, kind = ButtonKind.Secondary, icon = RemoteIcons.Cast)
 }
 
-/** The same, as an icon over a player. */
+/** The same, as an icon over a player; [fromCast]: that player plays on a Cast receiver, the phone may take it back. */
 @Composable
-fun CastIcon(command: () -> RemoteCommand) {
-    if (Cast.targets.isEmpty()) return
-    IconButton(RemoteIcons.Cast, stringResource(Res.string.cast_to), { Cast.pick(command()) })
+fun CastIcon(fromCast: Boolean = false, command: () -> RemoteCommand) {
+    if (!Cast.any && !fromCast) return
+    IconButton(RemoteIcons.Cast, stringResource(Res.string.cast_to), { Cast.pick(command(), fromCast = fromCast) })
 }
 
 /** The TVs to choose from, over the page; also says what went wrong, once. */
@@ -139,7 +141,12 @@ fun CastHost() {
         }
     }
     if (!Cast.picking || api == null) return
-    val close = { Cast.picking = false; Cast.toSend = null }
+    val close = { Cast.picking = false; Cast.toSend = null; Cast.fromCast = false }
+    val fromCast = Cast.fromCast
+    // A film goes to a Cast receiver as a player of this phone's, at [route]'s place: over the page, or instead of the
+    // player that plays on another receiver.
+    val film = Cast.toSend?.takeIf { it.type == "play" && it.item_id != null }
+    val toPlayer = { route: Route.Player -> if (fromCast) nav.replace(route) else nav.open(route) }
     SystemBack(enabled = true, onBack = close)
     LaunchedEffect(Unit) { Cast.refresh(api) }
     Box(
@@ -152,9 +159,23 @@ fun CastHost() {
             verticalArrangement = Arrangement.spacedBy(Tok.Sp2),
         ) {
             T(stringResource(Res.string.cast_title), Type.Heading, modifier = Modifier.padding(bottom = Tok.Sp2))
-            if (Cast.targets.isEmpty()) T(stringResource(Res.string.cast_none), Type.Body, Tok.TextSecondary)
+            if (!Cast.any) T(stringResource(Res.string.cast_none), Type.Body, Tok.TextSecondary)
+            if (fromCast && film != null) {
+                DeviceRow(Icons.Smartphone, stringResource(Res.string.cast_this_phone), stringResource(Res.string.cast_this_phone_line)) {
+                    close()
+                    toPlayer(Route.Player(film.item_id!!, film.parent_id, fromStart = false, atMs = film.position_ms))
+                }
+            }
+            if (film != null) Cast.receivers.forEach { r ->
+                DeviceRow(Icons.Tv, r.name, r.model.takeIf { it.isNotBlank() && it != r.name } ?: "Google Cast") {
+                    close()
+                    toPlayer(Route.Player(film.item_id!!, film.parent_id, fromStart = false, cast = r, atMs = film.position_ms))
+                }
+            }
             Cast.targets.forEach { t ->
                 TargetRow(t) {
+                    // From a film on a Cast receiver: that player closes first, as the phone's own does.
+                    if (fromCast) nav.back()
                     // Another account's TV knows nothing of this one's resume point: it goes with the command.
                     val cmd = Cast.toSend?.let { c ->
                         if (!t.same_account && c.type == "play" && c.position_ms == null) c.copy(position_ms = Cast.resumeHint) else c
@@ -166,6 +187,21 @@ fun CastHost() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(icon: ImageVector, name: String, line: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(Tok.RMd).background(Tok.Surface2).clickable(role = Role.Button, onClick = onClick).padding(Tok.Sp3),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, size = 24.dp)
+        Spacer(Modifier.width(Tok.Sp3))
+        Column(Modifier.weight(1f)) {
+            T(name, Type.Label, maxLines = 1)
+            T(line, Type.Caption, Tok.TextMuted, maxLines = 1)
         }
     }
 }

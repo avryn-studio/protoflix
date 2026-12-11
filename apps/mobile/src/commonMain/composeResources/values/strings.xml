@@ -82,6 +82,15 @@
 
     <string name="account_open">Account</string>
     <string name="account_server">Server</string>
+    <string name="away_local">Connection: local network</string>
+    <string name="away_public">Connection: direct, by the public address</string>
+    <string name="away_through">Connection: away, through the boxes by the meeting point (%1$s, %2$s s)</string>
+    <string name="away_meet_off">Away from home: the meeting point is not on on the server</string>
+    <string name="away_no_way">Away from home: no way through the boxes (open a port, or use a VPN)</string>
+    <string name="away_not_there">Away from home: the server does not answer at the meeting point</string>
+    <string name="away_key_changed">Away from home: the server\'s key changed, connect once from home</string>
+    <string name="away_outdated">Away from home: the server must be updated</string>
+    <string name="away_not_possible">Away from home: the server can only be reached at its address</string>
     <string name="account_sign_out">Sign out</string>
     <string name="account_forget_server">Change server</string>
 
@@ -119,11 +128,11 @@
     <string name="account_role_child_text">Content suited to their age.</string>
     <string name="account_role_adult_text">Personal account.</string>
     <string name="account_saved">Saved</string>
-    <string name="account_pair_title">Sign in a TV</string>
-    <string name="account_pair_lead">Enter the code the TV shows. It signs in with your account, without a password.</string>
-    <string name="account_pair_code">TV code</string>
+    <string name="account_pair_title">Sign in a TV or a watch</string>
+    <string name="account_pair_lead">Enter the code the TV or the watch shows. It signs in with your account, without a password.</string>
+    <string name="account_pair_code">Code shown</string>
     <string name="account_pair_action">Sign in</string>
-    <string name="account_pair_unknown">Unknown or expired code: check the one the TV shows.</string>
+    <string name="account_pair_unknown">Unknown or expired code: check the one on the screen.</string>
     <string name="account_pair_done">%1$s is signed in to your account.</string>
     <string name="account_password_title">Password</string>
     <string name="account_password_rule">At least 8 characters.</string>
@@ -418,6 +427,15 @@
     <string name="dl_resume">Resume</string>
     <string name="dl_remove">Remove</string>
     <string name="dl_remove_detail">“%1$s” leaves the queue, and what was already received is deleted.</string>
+    <string name="dl_choice">Film or series? Your call</string>
+    <string name="dl_is_film">It’s a film</string>
+    <string name="dl_is_series">It’s a series</string>
+    <string name="dl_tmdb">TMDB id (optional)</string>
+    <string name="dl_which_album">Which album? Your call</string>
+    <string name="dl_artist">Artist</string>
+    <string name="dl_album">Album</string>
+    <string name="dl_file_album">File it</string>
+    <string name="dl_classified">Filed, the download resumes.</string>
     <string name="dl_error_disabled">The Downloads module is off on this server.</string>
     <string name="dl_error_torrents">This server cannot fetch torrents.</string>
     <string name="dl_error_debrid">The debrid service is not ready: see it on the website.</string>
@@ -453,8 +471,18 @@
     <string name="keep_high">High · 1080p</string>
     <string name="keep_medium">Medium · 720p</string>
     <string name="keep_low">Low · 480p</string>
-    <string name="keep_about">About %1$s</string>
+    <string name="keep_at_most">At most %1$s</string>
+    <string name="keep_original_size">A %1$s file.</string>
     <string name="keep_added">Kept on the device. The download starts once the copy is ready.</string>
+    <string name="keep_title_many">Quality of the %1$d copies</string>
+    <string name="keep_always">Always this quality</string>
+    <string name="keep_always_detail">Copies stop asking. Change it in the account panel.</string>
+    <string name="keep_settings">Downloads</string>
+    <string name="keep_settings_lead">Kept on this device, not on the account.</string>
+    <string name="keep_ask">Ask each time</string>
+    <string name="keep_wifi_only">Wi-Fi only</string>
+    <string name="keep_wifi_only_lead">Downloads wait for Wi-Fi rather than use mobile data.</string>
+    <string name="keep_season">Download the season</string>
     <string name="error_offline_forbidden">This account can’t keep titles on the device.</string>
     <string name="error_offline_too_many">Too many copies: remove a few first.</string>
     <string name="error_offline_cannot_convert">The server can’t convert this file: FFmpeg isn’t installed there.</string>
@@ -514,6 +542,7 @@
     <string name="player_search_exact">for this file</string>
     <string name="player_search_adding">Adding…</string>
     <string name="offline_wait_wifi">Waiting for Wi-Fi: the file is large for mobile data.</string>
+    <string name="offline_wait_wifi_only">Waiting for Wi-Fi, as set in the account panel.</string>
     <string name="offline_wait_network">Waiting for the network</string>
     <string name="offline_wait_retry">Cut off: resuming in a moment</string>
     <string name="sign_in_other">Another account</string>

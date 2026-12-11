@@ -112,7 +112,7 @@ Elle affiche un code et le lien de la page où l'utiliser. Ce code vaut 30 minut
 
 ## Double authentification
 
-Chacun peut l'activer pour son compte, dans **Compte et préférences**, section **Connexion**, **Double authentification**. Elle n'est jamais obligatoire. Une connexion par mot de passe demande alors aussi le code à 6 chiffres d'une application d'authentification. Quand le serveur répond depuis Internet, la **Vue d'ensemble** vous conseille de l'activer sur votre compte.
+Chacun peut l'activer pour son compte, dans **Mon compte**, section **Connexion**, **Double authentification**. Elle n'est jamais obligatoire. Une connexion par mot de passe demande alors aussi le code à 6 chiffres d'une application d'authentification. Quand le serveur répond depuis Internet, la **Vue d'ensemble** vous conseille de l'activer sur votre compte.
 
 Si une personne a perdu son téléphone et ses codes de secours, ouvrez son compte et **Retirer la double authentification** : son mot de passe suffira de nouveau, et elle pourra la réactiver.
 
@@ -131,6 +131,6 @@ La page ne supprime pas de compte : elle le désactive.
 - **L'historique des lectures** est l'exception : dans **Lectures en cours**, la section **Dernières lectures** dit qui a regardé quoi, sur quel appareil et quand. Vous y réglez combien de temps il est gardé (**Conserver**), et pouvez l'effacer avec **Vider l'historique**. Les lectures en cours y montrent aussi qui regarde quoi ; un fichier de la bibliothèque privée y reste masqué.
 - **Sur un appareil partagé**, l'écran **Qui se connecte ?** montre le nom et la couleur des comptes déjà utilisés sur cet appareil, jamais leur adresse.
 
-Chacun déconnecte ses propres appareils dans **Compte et préférences**, section **Appareils connectés**. L'administrateur ne peut pas déconnecter un appareil d'un autre compte : il peut désactiver le compte, ce qui ferme toutes ses sessions.
+Chacun déconnecte ses propres appareils dans **Mon compte**, section **Appareils connectés**. L'administrateur ne peut pas déconnecter un appareil d'un autre compte : il peut désactiver le compte, ce qui ferme toutes ses sessions.
 
 Une limite honnête : qui a la machine du serveur (son disque, ses sauvegardes) peut lire ces données. La confidentialité protège des autres comptes et de l'administrateur passant par ProtoFlix, pas de la personne qui tient la machine.

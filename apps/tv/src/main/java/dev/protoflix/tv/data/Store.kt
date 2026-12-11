@@ -51,6 +51,11 @@ class Store(context: Context) {
         get() = prefs.getString("server", null)
         set(v) = prefs.edit().putString("server", v).apply()
 
+    /** What the server said of its meeting point (ADR 0067): `host:port`, or off; public, so kept in clear. */
+    var awayMeet: String?
+        get() = prefs.getString("away_meet", null)
+        set(v) = prefs.edit().putString("away_meet", v).apply()
+
     var token: String?
         get() = secret("token")
         set(v) = putSecret("token", v)
@@ -166,7 +171,7 @@ class Session(private val store: Store) {
     var network: () -> Any? = { null }
     @Volatile var verifiedOn: Any? = null
 
-    /** The proof was made on another network than this one: dropped, and asked again (ServerGuard). */
+    /** The proof was made on another network than this one, or ran out: dropped, and asked again (ServerGuard). */
     var onNetworkMoved: (() -> Unit)? = null
 
     /**
@@ -175,7 +180,8 @@ class Session(private val store: Store) {
      */
     private fun stillValid(base: String): Boolean {
         if (verified != base || server != base) return false
-        if (network() != verifiedOn) {
+        // Another network, or a proof that no longer counts (a broken connection to the server, five minutes gone).
+        if (network() != verifiedOn || !Proof.holds(base)) {
             verified = null
             onNetworkMoved?.invoke()
             return false

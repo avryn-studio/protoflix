@@ -11,6 +11,7 @@ package transcoding
 import (
 	"context"
 	"errors"
+	"io"
 	"strconv"
 	"time"
 )
@@ -45,6 +46,10 @@ type Spec struct {
 	// Follow: the file is still downloading (ADR 0048); read as it grows,
 	// from its start. Nil: whole.
 	Follow *Follow
+	// Remote: the file is another server's (ADR 0050, conversion where it
+	// is received), read by ranges; Root and RelPath only name it. Nil: a
+	// file of this server.
+	Remote *RemoteFile `json:"-"`
 	// Chain: the chain this conversion was planned for, when every chain is
 	// used (ADR 0061); "": the one chain, as before. It runs there or not at
 	// all. Hybrid: decoded on the processor, encoded by that card. Load and
@@ -70,6 +75,9 @@ type KeepUp struct {
 	// is then a Resizer, and its own playlist joins the sizes. False: the
 	// Manager stops the run and starts a Part.
 	InRun bool
+	// Graph: the run's whole filter chain is made again at the new size
+	// (Hardware.ResizeGraph), not only its output scaled.
+	Graph bool
 }
 
 // Rung is one size of the picture, with its cost relative to the others
@@ -120,6 +128,14 @@ func PlaylistPart(n int) string {
 }
 
 // Follow describes a file still arriving.
+// RemoteFile is a file read from elsewhere, by ranges.
+type RemoteFile struct {
+	Size int64
+	// Open reads the file from its start; Seek moves where the next Read
+	// asks for. One for each request FFmpeg makes.
+	Open func(ctx context.Context) (io.ReadSeekCloser, error)
+}
+
 type Follow struct {
 	// Total is its whole size: reading stops there.
 	Total int64
@@ -235,6 +251,9 @@ type VideoEncode struct {
 	// FrameQueue1: one picture queued between the decoder, the filters and the
 	// encoder, not two (Hardware.FrameQueue1).
 	FrameQueue1 bool
+	// MFCDeviceOnly: the MFC decoder's pictures go to the G2D without cache
+	// maintenance (Hardware.MFCDeviceOnly). Set by the Manager.
+	MFCDeviceOnly bool
 	// Faster: one of x264's faster settings, for a processor the forecast says
 	// cannot keep up with the usual one. 0: the usual one; 1: veryfast as it
 	// is; 2: superfast (Hardware.SoftwareEncodeFaster).
@@ -371,6 +390,11 @@ type Hardware struct {
 	// takes no hardware frames. Without it, "never pause" stops the run and
 	// starts another (keepup.go).
 	ResizeInRun bool
+	// ResizeGraph: with the size, a change within the run gives FFmpeg the
+	// whole new filter chain (engine/ffmpeg patch 0103): the tones and the
+	// scaler before them run at the new size, so HDR mapped to SDR is lowered
+	// within the run too. Without it, tones keep the restart.
+	ResizeGraph bool
 	// FrameQueue1: this FFmpeg takes -frame_queue_size (engine/ffmpeg patch
 	// 0080). On a VAAPI card, a 4K picture queued on its way from the decoder
 	// holds a 19 to 25 MB surface: one instead of two, 17 to 26 MB less of the
@@ -379,6 +403,15 @@ type Hardware struct {
 	// engine/ffmpeg/README.md). On Nvidia, one 4K copy less out of NVDEC:
 	// 24 MB, the same stream and speed (2026-12-05).
 	FrameQueue1 bool
+	// MFCDeviceOnly: this FFmpeg takes -capture_cpu 0 on the Pixel's MFC
+	// decoders (engine/ffmpeg patch 0101): when scale_g2d is the first filter,
+	// the processor never touches the decoded pictures, and the kernel no
+	// longer cleans and invalidates 25 MB of caches per 4K picture (with
+	// Pixel Server's exynos_mfc that accepts V4L2 cache hints; an older one
+	// ignores them). Pixel 6 Pro, Interstellar 4K HDR10 to 1080p: 27 % less
+	// processor for the whole system, the same pictures to the bit
+	// (2026-12-11, engine/ffmpeg/README.md).
+	MFCDeviceOnly bool
 	// OverlayCard: the card draws bitmap subtitles (PGS, VobSub) on the
 	// picture itself (overlay_cuda, overlay_vaapi): it never leaves the card,
 	// only the subtitle is sent there.
@@ -516,11 +549,16 @@ type ConvertSpec struct {
 	VideoIndex    int  // stream index; -1: none
 	CopyVideo     bool // the picture already fits: kept as it is
 	// Height is the encoded picture's height (0: the source's); the width follows.
-	Height        int
-	VideoBitrate  int64 // bits/s, when encoded
-	Deinterlace   bool
-	ToneMap       bool // HDR made SDR on the processor
-	AudioIndex    int  // stream index; -1: none
+	Height       int
+	VideoBitrate int64 // bits/s, when encoded
+	Deinterlace  bool
+	ToneMap      bool // HDR made SDR on the processor
+	// HLG: that HDR is HLG, not PQ.
+	HLG bool
+	// DoVi: Dolby Vision profile 5, reshaped by each frame's RPU where
+	// ProtoFlix's tone filter can.
+	DoVi          bool
+	AudioIndex    int // stream index; -1: none
 	CopyAudio     bool
 	AudioChannels int // AAC channels, when encoded
 	// AudioSampleRate: the source's samples a second (0: unknown).

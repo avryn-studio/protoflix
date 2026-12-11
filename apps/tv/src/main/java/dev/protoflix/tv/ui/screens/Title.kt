@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -189,6 +190,7 @@ private fun Title(d: Detail) {
     val session = LocalSession.current
     val fx = LocalEffects.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val api = session.api!!
 
@@ -253,7 +255,7 @@ private fun Title(d: Detail) {
                             if (isSeries) d.child_count?.let { context.resources.getQuantityString(R.plurals.seasons, it, it) }
                             else d.duration_ms?.let { formatDuration(context, it) },
                             // From another ProtoFlix (ADR 0050): whose.
-                            d.origin?.peer_name?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.shared_by, it) },
+                            d.origin?.peer_name?.takeIf { it.isNotBlank() }?.let { resources.getString(R.string.shared_by, it) },
                         ),
                     )
                     BadgeRow(d.badges)
@@ -272,7 +274,7 @@ private fun Title(d: Detail) {
                     // Who made it, the web's way: one line per set of roles, the first two.
                     val makers = remember(d.credits) { dev.protoflix.core.api.makerLines(d.credits).take(2) }
                     makers.forEach { line ->
-                        T(context.getString(R.string.maker_line, makerLabel(context, line.roles), line.people.take(3).joinToString(", ") { it.name }), Type.Small, Tok.TextMuted, maxLines = 1)
+                        T(resources.getString(R.string.maker_line, makerLabel(context, line.roles), line.people.take(3).joinToString(", ") { it.name }), Type.Small, Tok.TextMuted, maxLines = 1)
                     }
                     }
                     }

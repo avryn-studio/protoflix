@@ -57,4 +57,18 @@ func TestEveryStateIsStored(t *testing.T) {
 			t.Fatalf("%s: %+v, %v", st, got, err)
 		}
 	}
+	// The guess is written apart: the job's saves, from an older copy, leave it.
+	g := downloads.Guess{From: "a.zip", Kind: "movie", Title: "Big Buck Bunny", Year: 2008, Poster: "tmdb:/x.jpg", HintAlbum: "Lova"}
+	if err := s.SetGuess(ctx, d.ID, g); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := s.Get(ctx, d.ID); err != nil || got.Guess != g {
+		t.Fatalf("%+v, %v", got.Guess, err)
+	}
+	if list, err := s.List(ctx, &owner); err != nil || len(list) != 1 || list[0].Guess != g {
+		t.Fatalf("%+v, %v", list, err)
+	}
 }

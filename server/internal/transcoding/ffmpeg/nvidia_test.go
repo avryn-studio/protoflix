@@ -191,7 +191,8 @@ func TestNvidiaCardTones(t *testing.T) {
 	}
 }
 
-// NVENC p3 for H.264 from 12 Mb/s, p4 below and for HEVC (README, 2026-11-29).
+// NVENC p3 for H.264 from 12 Mb/s, p4 below; p1 for HEVC in 8-bit SDR, p4
+// for HEVC that keeps HDR or is Main 10 (README, 2026-11-29 and 2026-12-11).
 func TestNvidiaPresetByBitrate(t *testing.T) {
 	for _, c := range []struct {
 		e    transcoding.VideoEncode
@@ -200,7 +201,10 @@ func TestNvidiaPresetByBitrate(t *testing.T) {
 		{transcoding.VideoEncode{Bitrate: 12_000_000}, "p3"},
 		{transcoding.VideoEncode{Bitrate: 20_000_000}, "p3"},
 		{transcoding.VideoEncode{Bitrate: 8_000_000}, "p4"},
-		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true}, "p4"},
+		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true}, "p1"},
+		{transcoding.VideoEncode{Bitrate: 3_000_000, HEVC: true}, "p1"},
+		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true, KeepHDR: true}, "p4"},
+		{transcoding.VideoEncode{Bitrate: 5_000_000, HEVC: true, SDR10: true, CardTonesP010: true}, "p4"},
 		{transcoding.VideoEncode{Bitrate: 12_000_000, KeepHDR: true}, "p4"},
 	} {
 		a := nvidiaCodec(c.e)

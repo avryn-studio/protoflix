@@ -20,7 +20,7 @@ ProtoFlix retient où vous vous êtes arrêté, sur chaque appareil connecté à
 
 Pour les séries :
 
-- **Passer le générique** apparaît quand le serveur a repéré le générique d'ouverture. Avec **Passer les intros** allumé dans **Compte et préférences**, il est sauté tout seul.
+- **Passer le générique** apparaît quand le serveur a repéré le générique d'ouverture. Avec **Passer les intros** allumé dans **Mon compte**, il est sauté tout seul.
 - À la fin, l'**Épisode suivant** démarre après un compte à rebours, si **Épisode suivant automatique** est allumé. **Regarder le générique** l'arrête.
 - Le bouton **Épisodes** du lecteur ouvre la liste des saisons sans quitter la lecture.
 
@@ -58,7 +58,7 @@ Bon à savoir :
 - Si le navigateur ne décode pas la piste audio choisie, le serveur la convertit, et le panneau le dit (« Cette piste audio est convertie pour ce navigateur »).
 - Certains sous-titres ne peuvent pas être affichés par le navigateur. Le serveur les incruste alors dans l'image, ce qui l'oblige à réencoder la vidéo : le lecteur prévient avant (« la vidéo sera réencodée pour les afficher »).
 
-Les langues choisies au lancement se règlent une fois pour toutes dans **Compte et préférences**, section **Lecture** :
+Les langues choisies au lancement se règlent une fois pour toutes dans **Mon compte**, section **Lecture** :
 
 - **Langues du son** : dans l'ordre, la première présente dans le fichier est choisie. Liste vide : version originale.
 - **Sous-titres** : **Aucun**, **Forcés** (seulement les passages dans une autre langue), **Toujours**, ou **Sourds et malentendants**, puis l'ordre des **Langues des sous-titres**.

@@ -394,7 +394,7 @@ fun LoginScreen() {
             }
         }
         !checked -> Unit
-        byCode -> SignInFrame(stringResource(R.string.pair_title), session.server, width = 1340.dp) {
+        byCode -> SignInFrame(stringResource(R.string.pair_title), stringResource(R.string.pair_detail), width = 1340.dp) {
             PairingPane(api, session.server.orEmpty(), device, onSigned = { reply ->
                 Replies.clear()
                 nav.reset()

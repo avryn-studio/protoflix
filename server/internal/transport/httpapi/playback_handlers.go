@@ -34,9 +34,18 @@ func (a *playbackAPI) register(mux *http.ServeMux) {
 	// The media URL carries its own token: players cannot always send a
 	// header or a cookie (ADR 0009). The access log records the route
 	// pattern only, never the token.
-	mux.HandleFunc("GET /api/v1/media/s/{playbackToken}/file", a.handleFile)
-	mux.HandleFunc("GET /api/v1/media/s/{playbackToken}/hls/{name}", a.handleHLS)
-	mux.HandleFunc("GET /api/v1/media/s/{playbackToken}/subtitles/{name}", a.handleSubtitle)
+	//
+	// Readable from any page (CORS): the Cast receiver the phone sends a film to
+	// is a web page of Google's, which reads the playlist, its segments and the
+	// subtitles with fetch. Nothing more is exposed: the token is the only
+	// credential, no cookie is sent nor accepted, and whoever holds the address
+	// could read it without a browser anyway.
+	mux.HandleFunc("GET /api/v1/media/s/{playbackToken}/file", mediaCORS(a.handleFile))
+	mux.HandleFunc("GET /api/v1/media/s/{playbackToken}/hls/{name}", mediaCORS(a.handleHLS))
+	mux.HandleFunc("GET /api/v1/media/s/{playbackToken}/subtitles/{name}", mediaCORS(a.handleSubtitle))
+	mux.HandleFunc("OPTIONS /api/v1/media/s/{playbackToken}/file", mediaPreflight)
+	mux.HandleFunc("OPTIONS /api/v1/media/s/{playbackToken}/hls/{name}", mediaPreflight)
+	mux.HandleFunc("OPTIONS /api/v1/media/s/{playbackToken}/subtitles/{name}", mediaPreflight)
 	mux.HandleFunc("PATCH /api/v1/playback/sessions/{sessionId}", a.authed(a.handleChange))
 	mux.HandleFunc("GET /api/v1/admin/sessions", a.authed(a.handleLive))
 	mux.HandleFunc("GET /api/v1/admin/sessions/history", a.authed(a.handleSessionHistory))
@@ -606,4 +615,22 @@ func (a *playbackAPI) handleFile(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, "", m.ModTime, m.Body) // Range, If-Range, 206/416
+}
+
+// mediaCORS lets another origin read a tokened media address (the Cast receiver).
+func mediaCORS(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
+		h(w, r)
+	}
+}
+
+// mediaPreflight answers a browser that asks before reading a media address with a Range.
+func mediaPreflight(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD")
+	w.Header().Set("Access-Control-Allow-Headers", "Range")
+	w.Header().Set("Access-Control-Max-Age", "86400")
+	w.WriteHeader(http.StatusNoContent)
 }

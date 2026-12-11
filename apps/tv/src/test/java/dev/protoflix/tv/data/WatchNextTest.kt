@@ -41,4 +41,11 @@ class PairingLinkTest {
     fun theLinkCarriesTheCodeToTheServersPage() {
         assertEquals("http://s:8097/appareil?code=ABCD-2345", dev.protoflix.tv.ui.screens.pairingLink("http://s:8097/", "ABCD-2345"))
     }
+
+    @Test
+    fun theAddressIsShownAsItIsTyped() {
+        // No scheme to copy from the couch, no trailing slash: a phone's browser takes « 192.168.1.20:8096/appareil » as is.
+        assertEquals("192.168.1.20:8096/appareil", dev.protoflix.tv.ui.screens.readableAddress("http://192.168.1.20:8096/"))
+        assertEquals("films.exemple.fr/pf/appareil", dev.protoflix.tv.ui.screens.readableAddress("https://films.exemple.fr/pf"))
+    }
 }

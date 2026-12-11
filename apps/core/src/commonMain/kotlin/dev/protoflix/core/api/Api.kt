@@ -245,6 +245,9 @@ class Api(
         get("/api/v1/server/info" + (nonce?.let { "?nonce=${esc(it)}" } ?: ""), ServerInfo.serializer())
     suspend fun me() = get("/api/v1/me", Account.serializer())
 
+    /** Whether this device can come home through the boxes, and by which meeting point (ADR 0067). 404 on a server of before. */
+    suspend fun away() = get("/api/v1/away", AwayInfo.serializer())
+
     suspend fun login(email: String, password: String, device: DeviceInfo): LoginResponse =
         call("POST", "/api/v1/auth/login", Wire.encodeToString(LoginRequest.serializer(), LoginRequest(email, password, device)), LoginResponse.serializer(), device = true)!!
 

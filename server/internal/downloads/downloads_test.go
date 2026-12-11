@@ -44,48 +44,97 @@ func (fakeDebrid) Torrent(context.Context, string, string) (debrid.Torrent, erro
 	return debrid.Torrent{Link: "https://example.test/x"}, nil
 }
 
-// memStore keeps rows in memory: the rules are what is tested here.
+// memStore keeps rows in memory: the rules are what is tested here. Locked:
+// the names are recognised in the background (guess.go), whose guesses go to
+// their own map, so that tests may read rows as they are.
 type memStore struct {
-	rows map[id.ID]Download
-	seal map[id.ID][]byte
-	acc  *Account
-	tok  []byte
+	mu      sync.Mutex
+	rows    map[id.ID]Download
+	guesses map[id.ID]Guess
+	seal    map[id.ID][]byte
+	acc     *Account
+	tok     []byte
 }
 
 func (m *memStore) Insert(_ context.Context, d Download, s []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.rows[d.ID], m.seal[d.ID] = d, s
 	return nil
 }
 func (m *memStore) Get(_ context.Context, i id.ID) (Download, []byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	d, ok := m.rows[i]
 	if !ok {
 		return d, nil, ErrNotFound
 	}
+	if g, ok := m.guesses[i]; ok {
+		d.Guess = g
+	}
 	return d, m.seal[i], nil
 }
 func (m *memStore) List(_ context.Context, owner *id.ID) ([]Download, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	out := []Download{}
 	for _, d := range m.rows {
 		if owner == nil || d.Owner == *owner {
+			if g, ok := m.guesses[d.ID]; ok {
+				d.Guess = g
+			}
 			out = append(out, d)
 		}
 	}
 	return out, nil
 }
-func (m *memStore) Update(_ context.Context, d Download) error { m.rows[d.ID] = d; return nil }
-func (m *memStore) Delete(_ context.Context, i id.ID) error    { delete(m.rows, i); return nil }
+
+// Update leaves the guess as it was, as the SQL store does.
+func (m *memStore) Update(_ context.Context, d Download) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rows[d.ID] = d
+	return nil
+}
+func (m *memStore) Delete(_ context.Context, i id.ID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.rows, i)
+	return nil
+}
+func (m *memStore) SetGuess(_ context.Context, i id.ID, g Guess) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.rows[i]; !ok {
+		return ErrNotFound
+	}
+	if m.guesses == nil {
+		m.guesses = map[id.ID]Guess{}
+	}
+	m.guesses[i] = g
+	return nil
+}
 func (m *memStore) Account(context.Context, string) (Account, []byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.acc == nil {
 		return Account{}, nil, ErrNotFound
 	}
 	return *m.acc, m.tok, nil
 }
 func (m *memStore) PutAccount(_ context.Context, a Account, s []byte, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	a.Token = ""
 	m.acc, m.tok = &a, s
 	return nil
 }
-func (m *memStore) DeleteAccount(context.Context, string) error { m.acc = nil; return nil }
+func (m *memStore) DeleteAccount(context.Context, string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.acc = nil
+	return nil
+}
 
 type env struct {
 	t        *testing.T

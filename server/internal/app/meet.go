@@ -43,12 +43,14 @@ func (m *meetModule) Manifest() modules.Manifest {
 			"ou sous Docker). Les deux serveurs annoncent à protoflix.club des jetons de rendez-vous, qui ne disent ni qui ils sont ni " +
 			"quels serveurs ils relient, apprennent l'adresse l'un de l'autre, puis se connectent directement à travers leurs box. " +
 			"Les films ne passent jamais par protoflix.club. Les deux serveurs doivent l'activer. Échoue quand les deux box changent " +
-			"de port pour chaque destination (certains opérateurs mobiles) : un VPN commun reste alors la solution.",
+			"de port pour chaque destination (certains opérateurs mobiles) : un VPN commun reste alors la solution. " +
+			"Sert aussi à la TV et aux téléphones hors de la maison : ils joignent ce serveur sans port ouvert sur la box, " +
+			"à travers un chemin chiffré vers sa clé (ADR 0067).",
 		Category: "system",
 		Core:     true,
 		Support:  "experimental",
 		Network: []modules.Use{{Host: hostOnly(federation.DefaultMeet), Port: "7845/udp",
-			Why: "Toutes les 25 s, les jetons de rendez-vous des liens (16 octets chacun, sans nom ni clé). En retour : l'adresse d'un serveur lié qui attend sur le même jeton."}},
+			Why: "Toutes les 25 s, les jetons de rendez-vous des liens et des appareils des applis (16 octets chacun, sans nom ni clé, changés chaque heure). En retour : l'adresse d'un serveur lié, ou d'une appli hors de la maison, qui attend sur le même jeton."}},
 		Settings: []modules.Setting{
 			{Key: "address", Label: "Point de rendez-vous", Type: modules.Text, Default: federation.DefaultMeet,
 				Help: "hôte:port en UDP. Le service est libre (cmd/pfmeet) : on peut héberger le sien, les deux serveurs doivent alors le régler."},

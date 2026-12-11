@@ -15,8 +15,8 @@ android {
         applicationId = "dev.protoflix.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.0.0"
+        versionCode = 22
+        versionName = "1.1.0"
         buildConfigField("String", "COMMIT", "\"${rootProject.extra["buildCommit"]}\"")
     }
 
@@ -63,6 +63,10 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // The way home through the boxes (ADR 0067), once built (apps/away/build.sh): without it, the app reaches its
+    // server directly only, and says so.
+    sourceSets["main"].jniLibs.srcDir("../away/out/jniLibs")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

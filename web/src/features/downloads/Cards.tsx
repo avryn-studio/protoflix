@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { playerPath, titlePath } from '../../lib/routes'
 import { t } from '../../i18n'
 import styles from './Downloads.module.css'
-import { identify } from './identify'
+import { identify, withGuess } from './identify'
 import { IdentifyDialog } from './IdentifyDialog'
 import { destIcon, destName, displayTitle, duration, kindMeta, moving, rate, size, stateLabel, stepIndex, stepsOf } from './model'
 import type { Item } from './model'
@@ -28,13 +28,21 @@ const pageOf = (item: Item) =>
 
 export type CardAction = 'pause' | 'resume' | 'cancel' | 'retry' | 'movie' | 'series' | 'album'
 
+/** What a card shows of what it is: the server's finding from the name, over the local reading. */
+const mediaOf = (item: Item) => withGuess(identify(item.name, item.pick), item.guess)
+
+/** The picture: the work its file became, else the one its name named (wide first), else none. */
+const imageOf = (item: Item) => item.work?.image ?? item.guess?.backdrop ?? item.guess?.image
+
 export function Card({ item, order, ownerName, onAction }: { item: Item; order: number; ownerName?: string; onAction: (a: CardAction, tmdb?: string, album?: { artist: string; album: string }) => void }) {
   // « Film or series? » may come with the work's TMDB id; left empty, it is skipped.
   const [tmdb, setTmdb] = useState('')
-  // « Which album? »: the artist may stay empty, the album may not.
-  const [artist, setArtist] = useState('')
-  const [album, setAlbum] = useState('')
-  const media = identify(item.name, item.pick)
+  // « Which album? »: starts from what the server proposes (tags, name) until edited; the artist may stay empty, the album may not.
+  const [artistTyped, setArtist] = useState<string>()
+  const [albumTyped, setAlbum] = useState<string>()
+  const artist = artistTyped ?? item.albumHint?.artist ?? ''
+  const album = albumTyped ?? item.albumHint?.album ?? ''
+  const media = mediaOf(item)
   // Watch while it downloads: video already in the library, received in order (HTTP or sequential torrent).
   const m = media.match
   const watchable = !!m?.id && m.inLibrary && m.kind !== 'music' && item.state === 'downloading' && item.progress >= 0.05
@@ -52,7 +60,7 @@ export function Card({ item, order, ownerName, onAction }: { item: Item; order: 
   return (
     <li className={styles.card} data-state={item.state} style={{ '--i': order } as CSSProperties}>
       <div className={styles.cardArt}>
-        <MediaArt id={item.id} media={media} image={item.work?.image} sizes="200px" className={styles.fill} />
+        <MediaArt id={item.id} media={media} image={imageOf(item)} sizes="200px" className={styles.fill} />
         <span className={styles.cardShade} />
         <span className={styles.ringWrap}>
           <svg viewBox="0 0 52 52" className={styles.ring} aria-hidden="true">
@@ -242,13 +250,13 @@ function ToIdentify({ work }: { work: { itemId: string; title: string } }) {
 }
 
 export function Done({ item, order }: { item: Item; order: number }) {
-  const media = identify(item.name, item.pick)
+  const media = mediaOf(item)
   const DestIcon = destIcon[item.destination] ?? Clapperboard
   const tx = t.downloads.card
   const body = (
     <>
       <span className={styles.doneArt}>
-        <MediaArt id={item.id} media={media} image={item.work?.image} sizes="120px" className={styles.fill} />
+        <MediaArt id={item.id} media={media} image={imageOf(item)} sizes="120px" className={styles.fill} />
         <span className={styles.doneCheck} aria-hidden="true">
           {item.work?.gone ? <FileX size={14} strokeWidth={2.5} /> : <Check size={16} strokeWidth={3} />}
         </span>

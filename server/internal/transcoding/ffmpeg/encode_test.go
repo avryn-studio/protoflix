@@ -111,6 +111,52 @@ func TestHardwareArgs(t *testing.T) {
 	}
 }
 
+// AV1 on the BigOcean block: its decoder, and its pictures given to the G2D
+// as they are, unless the processor reads them first.
+func TestGS101AV1Args(t *testing.T) {
+	spec := transcoding.Spec{VideoIndex: 0, VideoCodec: "av1", AudioIndex: -1,
+		Encode: &transcoding.VideoEncode{Width: 1920, Height: 802, Bitrate: 5000000, ToneMap: true, HWDecode: true, Hardware: hardwareGS101}}
+	if p := strings.Join(prefix(spec), " "); !strings.Contains(p, "-c:v av1_bigocean -bigocean_cpu 0") {
+		t.Errorf("decoder: %s", p)
+	}
+	if s := strings.Join(Args(spec), " "); !strings.Contains(s, "-vf scale_g2d=w=1920:h=802:format=nv12:tonemap=bt2390,format=nv12") {
+		t.Errorf("filters: %s", s)
+	}
+	spec.Encode.Deinterlace = true
+	if p := strings.Join(prefix(spec), " "); !strings.Contains(p, "-c:v av1_bigocean") || strings.Contains(p, "bigocean_cpu") {
+		t.Errorf("decoder, pictures read by bwdif: %s", p)
+	}
+	spec.Encode.Deinterlace, spec.Encode.HWDecode = false, false
+	if p := strings.Join(prefix(spec), " "); strings.Contains(p, "bigocean") {
+		t.Errorf("decoded by the processor: %s", p)
+	}
+}
+
+func TestGS101MFCDeviceOnlyArgs(t *testing.T) {
+	spec := transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1,
+		Encode: &transcoding.VideoEncode{Width: 1920, Height: 802, Bitrate: 5000000, ToneMap: true, HWDecode: true, Hardware: hardwareGS101,
+			SourceWidth: 3840, SourceHeight: 1600}}
+	if p := strings.Join(prefix(spec), " "); strings.Contains(p, "capture_cpu") {
+		t.Errorf("FFmpeg without the option: %s", p)
+	}
+	spec.Encode.MFCDeviceOnly = true
+	if p := strings.Join(prefix(spec), " "); !strings.Contains(p, "-c:v hevc_v4l2m2m -num_capture_buffers 10 -capture_cpu 0") {
+		t.Errorf("decoder: %s", p)
+	}
+	spec.VideoCodec = "h264"
+	if p := strings.Join(prefix(spec), " "); !strings.Contains(p, "-c:v h264_v4l2m2m -capture_cpu 0") {
+		t.Errorf("H.264 decoder: %s", p)
+	}
+	spec.Encode.Deinterlace = true
+	if p := strings.Join(prefix(spec), " "); !strings.Contains(p, "-c:v h264_v4l2m2m") || strings.Contains(p, "capture_cpu") {
+		t.Errorf("pictures read by bwdif: %s", p)
+	}
+	spec.Encode.Deinterlace, spec.Encode.SoftToneMap = false, true
+	if p := strings.Join(prefix(spec), " "); strings.Contains(p, "capture_cpu") {
+		t.Errorf("tones on the processor: %s", p)
+	}
+}
+
 func TestGS101HEVCArgs(t *testing.T) {
 	s := strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1,
 		Encode: &transcoding.VideoEncode{Width: 1920, Height: 1080, Bitrate: 5000000, HEVC: true, Hardware: hardwareGS101}}), " ")
@@ -136,6 +182,24 @@ func TestGS101Decodes(t *testing.T) {
 		{transcoding.Source{Codec: "av1", Profile: "Main", Width: 1920, Height: 1080}, false},
 	} {
 		if got := gs101Decodes(c.s); got != c.want {
+			t.Errorf("%+v: %v", c.s, got)
+		}
+	}
+}
+
+func TestGS101DecodesAV1(t *testing.T) {
+	for _, c := range []struct {
+		s    transcoding.Source
+		want bool
+	}{
+		{transcoding.Source{Codec: "av1", Profile: "Main", PixFmt: "yuv420p10le", Width: 3840, Height: 2160}, true},
+		{transcoding.Source{Codec: "av1", Profile: "Main", PixFmt: "yuv420p", Width: 1920, Height: 1080}, true},
+		{transcoding.Source{Codec: "av1", Profile: "High", PixFmt: "yuv444p", Width: 1920, Height: 1080}, false},
+		{transcoding.Source{Codec: "av1", Profile: "Professional", PixFmt: "yuv420p12le", Width: 1920, Height: 1080}, false},
+		{transcoding.Source{Codec: "av1", Profile: "Main", Width: 7680, Height: 4320}, false},
+		{transcoding.Source{Codec: "hevc", Profile: "Main", PixFmt: "yuv420p", Width: 1920, Height: 1080}, false},
+	} {
+		if got := gs101DecodesAV1(c.s); got != c.want {
 			t.Errorf("%+v: %v", c.s, got)
 		}
 	}

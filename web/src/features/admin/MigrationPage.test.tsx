@@ -53,9 +53,70 @@ const report = (dry: boolean): MigrationReport => ({
     { id: 'u2', name: 'kid', admin: false, disabled: false, played: { total: 1, matched: 1 }, in_progress: { total: 0, matched: 0 }, favorites: { total: 0, matched: 0 } },
   ],
   items: { total: 7, by_path: 4, by_ids: 1, by_name: 1, unmatched: 1 },
+  locked: { total: 0, matched: 0 },
   unmatched: [{ kind: 'movie', title: 'Nowhere', year: 2001, path: '/media/films/Nowhere.mkv', tried: '/srv/films/Nowhere.mkv' }],
   unmatched_total: 1,
-  written: dry ? { progress: 0, history: 0, list: 0, kept: 0 } : { progress: 3, history: 2, list: 1, kept: 0 },
+  written: dry ? { progress: 0, history: 0, list: 0, locked: 0, kept: 0 } : { progress: 3, history: 2, list: 1, locked: 0, kept: 0 },
+})
+
+describe('coming from Plex', () => {
+  const plex = (dry: boolean): MigrationReport => ({
+    ...report(dry),
+    source: { kind: 'plex', id: '9f8e', name: 'Salon', version: '1.41.3' },
+    users: [
+      { id: '1', name: 'Administrator', admin: true, disabled: false, account_id: 'acc_alice', account_name: 'Alice', auto: true, auto_by: 'admin',
+        played: { total: 2, matched: 2 }, in_progress: { total: 1, matched: 1 }, favorites: { total: 0, matched: 0 } },
+      { id: '2', name: 'kid', admin: false, disabled: false, partial: true, played: { total: 4, matched: 3 }, in_progress: { total: 0, matched: 0 }, favorites: { total: 0, matched: 0 } },
+    ],
+    locked: { total: 3, matched: 2 },
+    written: dry ? { progress: 0, history: 0, list: 0, locked: 0, kept: 0 } : { progress: 6, history: 5, list: 0, locked: 4, kept: 0 },
+  })
+
+  it('asks for the owner’s token, says what other accounts lack, and counts locked metadata', async () => {
+    answer = (path) => {
+      if (path === '/api/v1/accounts') return accounts
+      if (path.endsWith('/preview')) return plex(true)
+      if (path.endsWith('/import')) return plex(false)
+      return {}
+    }
+    const view = render(<MigrationPage />, { wrapper: MemoryRouter })
+    fireEvent.click(view.getByRole('radio', { name: 'Plex' }))
+    expect(view.getByText(/X-Plex-Token=/)).toBeTruthy()
+    fireEvent.change(view.getByLabelText(/Adresse|Address/), { target: { value: 'http://nas:32400' } })
+    fireEvent.change(view.getByLabelText(/Jeton Plex|Plex token/), { target: { value: 't0ken' } })
+    fireEvent.click(view.getByRole('button', { name: /Aperçu à blanc|Dry run/ }))
+
+    await waitFor(() => expect(view.getByText(/rien n’a été écrit, ni ici ni sur Plex|nothing was written, neither here nor on Plex/)).toBeTruthy())
+    // plex.tv is not asked unless the administrator agrees.
+    expect(calls.find((c) => c.path.endsWith('/preview'))!.body).toEqual({ source: 'plex', url: 'http://nas:32400', api_key: 't0ken', path_map: [], users: {} })
+    fireEvent.click(view.getByRole('switch'))
+    fireEvent.click(view.getByRole('button', { name: /Relancer l’aperçu|Run the dry run again/ }))
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/preview'))).toHaveLength(2))
+    expect(calls.filter((c) => c.path.endsWith('/preview'))[1].body).toMatchObject({ source: 'plex', plex_tv: true })
+    await waitFor(() => expect(view.getByText(/Métadonnées verrouillées|Locked metadata/)).toBeTruthy())
+    expect(view.getByText(/Métadonnées verrouillées|Locked metadata/)).toBeTruthy()
+    expect(view.getByText(/2 sur 3|2 of 3/)).toBeTruthy()
+    expect(view.getAllByText(/pas ses positions de reprise|not where they stopped/)).toHaveLength(1)
+    expect(view.getByText(/Watchlist/)).toBeTruthy()
+    expect(view.getByText(/seul administrateur des deux côtés|only administrator on both sides/)).toBeTruthy()
+
+    fireEvent.click(view.getByRole('button', { name: /^Importer$|^Import$/ }))
+    await waitFor(() => expect(view.getByRole('status').textContent).toMatch(/4 métadonnées verrouillées|4 locked metadata fields/))
+  })
+
+  it('says a server that is not Plex is not Plex', async () => {
+    answer = (path) => {
+      if (path === '/api/v1/accounts') return accounts
+      throw new ApiError(502, 'source_not_plex', 'this server is not a Plex Media Server')
+    }
+    const view = render(<MigrationPage />, { wrapper: MemoryRouter })
+    fireEvent.click(view.getByRole('radio', { name: 'Plex' }))
+    fireEvent.change(view.getByLabelText(/Adresse|Address/), { target: { value: 'http://nas:8096' } })
+    fireEvent.change(view.getByLabelText(/Jeton Plex|Plex token/), { target: { value: 't0ken' } })
+    fireEvent.click(view.getByRole('button', { name: /Aperçu à blanc|Dry run/ }))
+    const alert = await view.findByRole('alert')
+    expect(alert.textContent).toMatch(/n’est pas un Plex Media Server|is not a Plex Media Server/)
+  })
 })
 
 describe('coming from Jellyfin', () => {

@@ -223,6 +223,9 @@ type Remote interface {
 	HLS(ctx context.Context, sessionID id.ID, name string) (io.ReadCloser, error)
 	// Subtitle is a text track of the session over there.
 	Subtitle(ctx context.Context, sessionID id.ID, name string, offsetMs int64) (SubtitleOutput, error)
+	// Here: the session over there sends the file as it is, and this server
+	// converts it (Request.Receiver was taken); its outputs are this server's.
+	Here(sessionID id.ID) bool
 	// Heartbeat keeps the session over there alive.
 	Heartbeat(sessionID id.ID, positionMs int64, state string, seq int64)
 	// Ended: the session is over here; it ends over there.
@@ -237,6 +240,7 @@ type Service struct {
 	starting   map[id.ID]*sync.Mutex
 
 	remote            Remote
+	convertHere       bool
 	adapt             *adaptor
 	doc               *Doctor
 	store             Store
@@ -295,6 +299,9 @@ type Options struct {
 	Arrival func(ctx context.Context, fileID id.ID) (catalog.Arrival, bool, error)
 	// Remote plays the titles of linked servers (ADR 0050). Nil: none.
 	Remote Remote
+	// NoConvertHere: never offer to convert a linked server's file on this
+	// server (PROTOFLIX_FEDERATION_CONVERT_HERE=0); it converts it or refuses.
+	NoConvertHere bool
 	// Hybrid turns the hybrid conversions on and off (transcoding.Manager;
 	// TranscodeSettings). Nil: no conversions here.
 	Hybrid HybridSwitch
@@ -318,7 +325,7 @@ func NewService(store Store, media Media, signer *Signer, o Options) *Service {
 		o.Doctor = NewDoctor(nil)
 	}
 	return &Service{adapt: newAdaptor(), doc: o.Doctor, store: store, media: media, signer: signer, runner: o.Runner, subtitles: o.Subtitles, events: o.Events, log: o.Logger, allowExperimental: o.AllowExperimental, readAhead: o.ReadAhead, now: o.Now, voiceBoost: o.VoiceBoost, styledAsText: o.StyledAsText,
-		arrival: o.Arrival, remote: o.Remote, hybrid: o.Hybrid, policy: o.Policy, enqueueBench: o.EnqueueBench}
+		arrival: o.Arrival, remote: o.Remote, convertHere: !o.NoConvertHere, hybrid: o.Hybrid, policy: o.Policy, enqueueBench: o.EnqueueBench}
 }
 
 // Request asks to play an item (PlaybackRequest in the contract).
@@ -335,6 +342,38 @@ type Request struct {
 	// way to it under MaxConversionsPerAccount, and is not counted against it:
 	// the client ends it when it switches.
 	Follows *id.ID
+	// Receiver: this server could convert the file itself, reading it from
+	// the linked server that holds it (ADR 0050, conversion where it is
+	// received); passed on with the request. Nil: that server converts or
+	// refuses, as before.
+	Receiver *Receiver
+	// AsIs: the file goes out as it is, whatever the player can read: the
+	// linked server that asked converts it (ADR 0050).
+	AsIs bool
+}
+
+// ReasonConvertedByLink: an AsIs plan's reason.
+const ReasonConvertedByLink = "converted_by_linked_server"
+
+// AllOnCard: every picture converted is decoded and encoded by the card.
+func (p Plan) AllOnCard() bool {
+	seen := false
+	for _, t := range p.Tracks {
+		if t.Kind == "video" && t.Action == "transcode" {
+			if !t.HWDecode || t.Encoder == "" || t.Encoder == "libx264" {
+				return false
+			}
+			seen = true
+		}
+	}
+	return seen
+}
+
+// Receiver is what a server that could convert a linked server's file says
+// of it.
+type Receiver struct {
+	Hardware   bool  // its conversion would be all on its card (decoded and encoded)
+	MaxBitrate int64 // the most an original may weigh, bits/s, for it to come in time
 }
 
 var qualityHeight = map[string]int{"2160p": 2160, "1080p": 1080, "720p": 720, "480p": 480}
@@ -410,6 +449,15 @@ func (s *Service) decideAll(ctx context.Context, p identity.Principal, r Request
 		}
 	}
 	plan := Decide(in)
+	if r.AsIs {
+		// Sent as it is: the server that asked converts it. What the player
+		// gets of the text tracks stays this plan's.
+		plan.Mode, plan.Partial, plan.Blocked, plan.Placement = DirectPlay, false, "", nil
+		plan.Delivery = Delivery{Protocol: "http_range", Container: strings.ToLower(m.Container)}
+		plan.Reasons = append(plan.Reasons, Reason{Code: ReasonConvertedByLink})
+		plan.MediaBitrate = m.BitRate
+		return m, plan, nil, nil
+	}
 	return m, plan, s.placeAll(in, plan), nil
 }
 
@@ -417,10 +465,18 @@ func (s *Service) decideAll(ctx context.Context, p identity.Principal, r Request
 // the picture is encoded; nil otherwise.
 func (s *Service) placeAll(in Input, plan Plan) []candidate {
 	pl, ok := s.runner.(Placer)
-	if !ok || videoTranscode(plan) == nil || !pl.Placement().AllCards {
+	if !ok || videoTranscode(plan) == nil || (!pl.Placement().AllCards && !placesAll(pl)) {
 		return nil
 	}
 	return place(in, pl.Chains(), pl.Placement())
+}
+
+// placesAll: a runner that has every chain planned whatever this server's
+// own setting, while it has more than this server's (a remote worker's, ADR
+// 0020 step 3d).
+func placesAll(pl Placer) bool {
+	a, ok := pl.(interface{ PlacesAll() bool })
+	return ok && a.PlacesAll()
 }
 
 // startPlaced starts a placed conversion on the first chain with room, then
@@ -532,6 +588,12 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (V
 	if !s.executable(plan) {
 		return View{}, &needsEngine{plan: plan}
 	}
+	return s.startLocal(ctx, p, r, m, plan, cands, id.New())
+}
+
+// startLocal keeps a session decided here and starts its conversion on this
+// server: a file of its own, or a linked server's it reads (Remote.Here).
+func (s *Service) startLocal(ctx context.Context, p identity.Principal, r Request, m catalog.Playable, plan Plan, cands []candidate, sid id.ID) (View, error) {
 	now := s.now().UTC().Truncate(time.Millisecond)
 	if r.Quality == "auto" && first(m.Streams, ma.Video, nil) != nil {
 		plan.Adaptive, plan.MediaBitrate, plan.ClientLimit = true, m.BitRate, r.Client.MaxBitrate
@@ -557,7 +619,7 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (V
 			plan.Reasons = append(plan.Reasons, notArrived(reach))
 		}
 	}
-	rec := Record{ID: id.New(), AccountID: p.AccountID, ItemID: m.ItemID, VersionID: m.VersionID, FileID: m.FileID,
+	rec := Record{ID: sid, AccountID: p.AccountID, ItemID: m.ItemID, VersionID: m.VersionID, FileID: m.FileID,
 		Mode: plan.Mode, Plan: plan, State: "ready", Network: string(p.Network), DurationMs: m.Duration.Milliseconds(),
 		PositionMs: start, StartedAt: now, LastActivity: now}
 	if rec.Network == "" {
@@ -606,9 +668,26 @@ func (s *Service) startRemote(ctx context.Context, p identity.Principal, r Reque
 	sid := id.New()
 	start := max(0, min(r.StartPositionMs, m.Duration.Milliseconds()))
 	r.StartPositionMs = start
+	here, hplan, cands := s.offerHere(ctx, p, r, m)
+	r.Receiver = here
 	plan, err := s.remote.Begin(ctx, p, sid, m, r)
 	if err != nil {
 		return View{}, err
+	}
+	if here != nil && s.remote.Here(sid) {
+		// The other server sends the file as it is: converted here.
+		v, err := s.startLocal(ctx, p, r, m, hplan, cands, sid)
+		if err == nil {
+			s.log.Info("federation: converted here, read from the linked server", slog.String("session", sid.String()),
+				slog.Int64("source_bitrate", m.BitRate))
+			return v, nil
+		}
+		s.log.Info("federation: not converted here after all", slog.String("session", sid.String()), slog.Any("error", err))
+		s.remote.Ended(sid)
+		sid, r.Receiver = id.New(), nil
+		if plan, err = s.remote.Begin(ctx, p, sid, m, r); err != nil {
+			return View{}, err
+		}
 	}
 	rec := Record{ID: sid, AccountID: p.AccountID, ItemID: m.ItemID, VersionID: m.VersionID, FileID: m.FileID,
 		Mode: plan.Mode, Plan: plan, State: "ready", Network: string(p.Network), DurationMs: m.Duration.Milliseconds(),
@@ -628,6 +707,29 @@ func (s *Service) startRemote(ctx context.Context, p identity.Principal, r Reque
 	s.note(ctx, rec.ID, EventStarted, rec.PositionMs, string(rec.Mode))
 	s.publishLive(ctx, rec.ID)
 	return s.view(rec), nil
+}
+
+// offerHere: whether this server would convert a linked server's file itself
+// (ADR 0050, conversion where it is received), and its own plan for it. Only
+// a Matroska file, and a conversion of the picture it can run now, with
+// nothing it would have to take out of the file first (a styled subtitle's
+// script and fonts).
+func (s *Service) offerHere(ctx context.Context, p identity.Principal, r Request, m catalog.Playable) (*Receiver, Plan, []candidate) {
+	// Matroska only: read through a pipe, it is entered at any cluster by
+	// this server; another container would be read from its start at each seek.
+	if !s.convertHere || !s.canConvert() || m.Arrival != nil || !strings.Contains(strings.ToLower(m.Container), "matroska") {
+		return nil, Plan{}, nil
+	}
+	_, plan, cands, err := s.planAll(ctx, p, r)
+	if err != nil || plan.Mode != Transcode || videoTranscode(plan) == nil || !s.executable(plan) {
+		return nil, Plan{}, nil
+	}
+	if slices.ContainsFunc(plan.Tracks, func(t Track) bool {
+		return t.Kind == "subtitle" && t.Action == "burn_in" && (t.Codec == "ass" || t.Codec == "ssa")
+	}) {
+		return nil, Plan{}, nil
+	}
+	return &Receiver{Hardware: plan.AllOnCard()}, plan, cands
 }
 
 // MediaToken is a short token for a session's media, as its views carry: for
@@ -1260,7 +1362,7 @@ func (s *Service) OpenHLS(ctx context.Context, token, name string) (HLSOutput, e
 	if name == transcoding.PlaylistName {
 		ct = "application/vnd.apple.mpegurl"
 	}
-	if s.remote != nil && s.remote.Owns(f.Root) {
+	if s.remote != nil && s.remote.Owns(f.Root) && !s.remote.Here(sid) {
 		rc, err := s.remote.HLS(ctx, sid, name)
 		if err != nil {
 			return HLSOutput{}, err

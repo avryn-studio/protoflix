@@ -103,6 +103,7 @@ Configuration validée au démarrage : une combinaison invalide arrête le proce
 | `PROTOFLIX_FEDERATION_TLS_ADDR` | vide | Liens v2 : ouvre à cette adresse (`:8443`) un HTTPS propre au serveur, pour les serveurs liés seulement, au certificat fait de la clé d'installation et épinglé par l'autre serveur. Un lien direct en HTTPS sans domaine ni mandataire ([guide des liens](federation.md)) |
 | `PROTOFLIX_FEDERATION_TLS_PUBLIC` | vide | Le nom ou l'adresse, et le port, sous lesquels ce HTTPS est joint depuis Internet (redirection de port de la box). Les adresses IPv6 publiques de la machine sont données de toute façon |
 | `PROTOFLIX_FEDERATION_LOOPBACK` | `false` | Liens entre serveurs (ADR 0050) : autorise un serveur lié sur cette même machine (deux serveurs côte à côte, pour un essai). Sinon une adresse de lien vers cette machine est refusée, comme le link-local toujours |
+| `PROTOFLIX_FEDERATION_CONVERT_HERE` | `true` | Liens entre serveurs (ADR 0050) : ce serveur peut proposer de convertir lui-même un film d'un serveur lié, en lisant l'original chez lui, quand l'autre ne convertit pas pour le lien, n'a ni moteur ni place, ou n'a que son processeur alors que celui-ci a une carte ([étude](../design/federation/conversion-chez-celui-qui-recoit.md)). `false` : il ne le propose jamais |
 | `PROTOFLIX_CACHE_DIR` | `DATA_DIR/cache` | Caches régénérables : images des fournisseurs (`artwork/`), plus tard miniatures. Peut être supprimé sans perte (tout est retéléchargé), ou placé sur un autre disque |
 | `PROTOFLIX_TRANSCODE_DIR` | `CACHE_DIR/transcode` | Segments temporaires des conversions. **Vidé à chaque démarrage** : ne jamais le faire pointer vers un dossier contenant autre chose. Une conversion peut occuper autant que le fichier source (40 Gio au plus) |
 | `PROTOFLIX_DISCOVERY` | activé | `off` : le serveur ne s'annonce plus sur le réseau local (mDNS, réseaux privés seulement). Les clients saisissent alors son adresse |
@@ -112,6 +113,9 @@ Configuration validée au démarrage : une combinaison invalide arrête le proce
 | `PROTOFLIX_READAHEAD_MIB` | `256` | Mémoire de fichiers que la lecture anticipée peut remplir devant toutes les lectures en cours ensemble, sur les disques lents seulement : mécaniques, USB, partages réseau (ADR 0029). Entre 32 et 4096, ou `0` pour l'arrêter |
 | `PROTOFLIX_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `PROTOFLIX_LOG_FORMAT` | `json` | `json` ou `text` (développement) |
+| `PROTOFLIX_LOG_DIR` | `DATA_DIR/logs` | Fichiers du journal, en plus de journald ou Docker (ADR 0053) ; `off` n'en écrit aucun |
+| `PROTOFLIX_LOG_MAX_MIB` | `200` | Place totale des fichiers du journal (20 au moins) ; les plus anciens partent d'abord |
+| `PROTOFLIX_LOG_KEEP_DAYS` | `14` | Durée de garde d'un fichier mis de côté |
 | `PROTOFLIX_ERROR_REPORTS_URL` | `https://protoflix.club/api/error-reports` | Où partent les rapports d'erreur, une fois l'envoi activé par l'administrateur dans les paramètres (désactivé par défaut) ; `off` retire ce choix (ADR 0053) |
 | `PROTOFLIX_ROLES` | `api,worker,scanner` | Rôles actifs dans ce processus (ADR 0002) |
 | `PROTOFLIX_TRUSTED_PROXIES` | vide | CIDR des reverse proxies dont les en-têtes `X-Forwarded-*` sont crus. Vide = aucun |
@@ -131,7 +135,7 @@ Configuration validée au démarrage : une combinaison invalide arrête le proce
 | `PROTOFLIX_PRIVATE_DIR` | `/var/lib/protoflix/private` | Bibliothèques privées des comptes (quota par compte fixé dans l'admin) |
 | `PROTOFLIX_DOWNLOADS_DIR` | `/var/lib/protoflix/downloads` | Quarantaine du module Téléchargements (désactivé par défaut) |
 | `PROTOFLIX_ALLOWED_ORIGINS` | vide | Origines navigateur supplémentaires autorisées à appeler l'API avec cookies, ex. `http://localhost:5173` pour le serveur de développement web. L'origine du serveur est toujours autorisée |
-| `PROTOFLIX_LOCAL_NETWORKS` | plages privées RFC 1918, ULA IPv6, loopback | Plages considérées comme « local » pour l'accès distant et le code rapide. Dans un conteneur, tant que cette variable n'est pas donnée, la passerelle du réseau du conteneur compte comme extérieure : Docker en IPv6 sans pare-feu, Docker ou Podman sans root et les proxys en espace utilisateur y font arriver tous les visiteurs |
+| `PROTOFLIX_LOCAL_NETWORKS` | plages privées RFC 1918, ULA IPv6, loopback | Plages considérées comme « local » pour l'accès distant et le code rapide. Dans un conteneur, tant que cette variable n'est pas donnée, la passerelle du réseau du conteneur compte comme extérieure : Docker en IPv6 sans pare-feu, Docker ou Podman sans root et les proxys en espace utilisateur y font arriver tous les visiteurs. Seule exception : le premier administrateur peut être créé à travers la passerelle avec le code d'installation, pour le navigateur de la machine qui fait tourner Docker (`http://localhost:8097`, Docker Desktop) |
 | `PROTOFLIX_TRANSCODE_QUOTA` | `20GiB` | Plafond du répertoire de transcodage |
 | `PROTOFLIX_CACHE_QUOTA` | `10GiB` | Plafond du cache |
 
@@ -159,52 +163,39 @@ Utilisateur dédié sans shell ni répertoire personnel :
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin protoflix
 ```
 
-Unité proposée (`deploy/systemd/protoflix.service`, à créer et tester) :
+L'unité est `deploy/systemd/protoflix.service` ; le paquet `.deb` l'installe sous `/lib/systemd/system`. Pour l'adapter à la machine, ne la modifiez pas : ajoutez un complément (`sudo systemctl edit protoflix`), qu'une mise à jour garde.
+
+**Bibliothèques en écriture.** `ProtectSystem=strict` met tout le système en lecture seule pour le serveur, sauf `/var/lib/protoflix`. Il lit les bibliothèques, mais n'y écrit pas. Trois fonctions écrivent dans le dossier d'une bibliothèque :
+- supprimer un film du disque ;
+- les téléchargements et les fichiers envoyés, rangés dans la bibliothèque, avec leur dossier `.protoflix` d'arrivée ;
+- les sous-titres et les `.nfo` posés à côté d'un téléchargement.
+
+Pour elles, ouvrez le dossier par un complément :
 
 ```ini
-[Unit]
-Description=ProtoFlix media server
-After=network-online.target
-Wants=network-online.target
-
 [Service]
-Type=notify
-User=protoflix
-Group=protoflix
-# Accès GPU uniquement si l'accélération est activée :
-# SupplementaryGroups=render video
-EnvironmentFile=/etc/protoflix/protoflix.env
-ExecStart=/usr/bin/protoflix serve
-Restart=on-failure
-TimeoutStopSec=30
-
-StateDirectory=protoflix
-CacheDirectory=protoflix
-# Bibliothèques en lecture seule :
-ReadOnlyPaths=/srv/media
-
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectSystem=strict
-ProtectHome=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
-RestrictSUIDSGID=yes
-LockPersonality=yes
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-# À tester avec l'accélération matérielle avant activation :
-# PrivateDevices=yes   (incompatible avec /dev/dri sans DeviceAllow=)
-# SystemCallFilter=@system-service
-MemoryMax=8G
-TasksMax=512
-LimitNOFILE=65536
-
-[Install]
-WantedBy=multi-user.target
+ReadWritePaths=/srv/media/films /srv/media/series
 ```
 
-`Type=notify` suppose que le binaire signale sa disponibilité (`sd_notify`) une fois la base ouverte et les migrations appliquées ; sinon `Type=exec` (choix actuel de `deploy/systemd/protoflix.service`). À trancher à l'implémentation.
+Chaque chemin doit exister, sinon le service ne démarre pas (226/NAMESPACE). Préfixé de `-`, un dossier absent est ignoré (un disque débranché). Le compte `protoflix` doit aussi avoir le droit Unix d'y écrire.
+
+Sans ce complément, ces fonctions s'arrêtent avec un message clair, et le chemin est dans le journal du serveur :
+- `library_read_only` (409) pour la suppression et l'annonce d'un envoi ;
+- l'erreur `library_read_only` du téléchargement, sans nouvel essai, quand il ne peut pas être rangé.
+
+Essai du 2026-12-11 sur Zetta, avec le paquet 1.2.0 : la suppression d'un film répondait « Internal server error », un envoi « aucun dossier de cette bibliothèque n'est en ligne », et un téléchargement aurait été réessayé huit fois avant « erreur du serveur ». Les trois disent maintenant ce qui manque. Avec `ReadWritePaths=` et le dossier au compte `protoflix`, la suppression est passée.
+
+**Cartes graphiques.** `DevicePolicy=closed` n'ouvre que les cartes : Intel et AMD (`char-drm`), Nvidia (`char-nvidia`, `char-nvidia-frontend` et `char-nvidia-uvm`). Le serveur doit aussi être dans le groupe `render` (`SupplementaryGroups=render video`). Les pilotes Nvidia récents nomment la carte `nvidia` dans `/proc/devices`, les anciens `nvidia-frontend`. L'unité de la 1.2.0 ne connaissait que le second : avec le pilote 620, CUDA et NVENC étaient refusés et aucune chaîne Nvidia n'était trouvée (essai du 2026-12-11, RTX 3050 d'un portable). La version suivante ouvre les deux. En 1.2.0, ajoutez `DeviceAllow=char-nvidia rw` dans un complément.
+
+Les puces ARM passent par d'autres périphériques (`/dev/video*`, `/dev/dma_heap/*`, `/dev/g2d`…), que l'unité n'ouvre pas : `char-video4linux` ouvrirait aussi les webcams. Seul le Google Tensor du Pixel s'en sert aujourd'hui. Son complément les nomme un par un (`DeviceAllow=/dev/video6 rw`…), voir `docs/operations/test-bench.md`.
+
+**Mémoire exécutable.** `MemoryDenyWriteExecute=yes` interdit d'écrire puis d'exécuter de la mémoire. FFmpeg est lancé par le serveur et hérite de cette règle. Mesuré le 2026-12-11 avec le FFmpeg du paquet 1.2.0 :
+- VAAPI (Intel) et les cartes Nvidia (NVENC, NVDEC, `scale_cuda`, `tonemap_protoflix_cuda`, Vulkan, `tonemap_protoflix_vulkan`) marchent, avec ou sans la règle ;
+- seul Vulkan sur le processeur (lavapipe, llvmpipe) échoue sous la règle. Le serveur ne s'en sert jamais : son Vulkan est toujours celui d'une carte.
+
+**Mémoire du service.** L'unité ne fixe ni `MemoryHigh` ni `MemoryMax` : la bonne valeur dépend de la machine. Chaque conversion demande à partir la première si la mémoire manque (`OOMPolicy=continue`), et les modules ont leur propre limite. Sur une petite machine, un complément peut borner le tout (le Pixel : `MemoryHigh=700M`, `MemoryMax=1200M`).
+
+`ProtectProc=invisible` n'est pas mis : le serveur ne lit que ses propres processus et ceux qu'il lance, mais rien n'a été mesuré avec.
 
 Le fichier `protoflix.db` est créé avec les permissions `0600`, propriétaire `protoflix` (`StateDirectoryMode=0750`, `UMask=0027`). Il n'existe pas de mot de passe de base : la protection de la base repose sur les permissions du fichier et du répertoire.
 
@@ -315,13 +306,14 @@ Le chemin SSE exact sera fixé par la spécification OpenAPI (`api/openapi.yaml`
 
 Par défaut, tous les rôles tournent dans un seul processus, le **coordinateur**, qui est le seul à ouvrir `protoflix.db`. Un worker distant est une autre machine qui fait certaines tâches pour lui. Il n'accède **jamais** à la base : il demande les tâches au coordinateur par l'API interne, lui renvoie ce qu'il a produit, et c'est le coordinateur qui enregistre le résultat.
 
-**Ce qu'un worker fait aujourd'hui** : avec FFmpeg, les conversions des copies hors-ligne pour les téléphones, les aperçus de la barre de lecture, les génériques des séries et le volume sonore de la musique ; avec ffprobe, l'analyse des fichiers. Les autres tâches restent sur le coordinateur. La conversion pendant la lecture suivra. Le volume sonore n'est confié qu'à un worker qui voit tous les dossiers de musique, et les génériques d'une bibliothèque à un worker qui voit tous ses dossiers.
+**Ce qu'un worker fait aujourd'hui** : avec FFmpeg, les conversions des copies hors-ligne pour les téléphones, les aperçus de la barre de lecture, les génériques des séries et le volume sonore de la musique ; avec ffprobe, l'analyse des fichiers. Les autres tâches restent sur le coordinateur. Le volume sonore n'est confié qu'à un worker qui voit tous les dossiers de musique, et les génériques d'une bibliothèque à un worker qui voit tous ses dossiers.
 
 - **Coordinateur** : `PROTOFLIX_INTERNAL_ADDR` (désactivé par défaut), par exemple `10.0.0.5:8097` sur le réseau local. Cette adresse n'est **jamais** publiée par le reverse proxy public. L'API est toujours en TLS, avec un certificat fait de la clé d'installation du serveur, sans autorité ni certificat à fournir.
 - **Enrôlement** : dans l'administration, Gestion › Serveur › Workers distants (ou `POST /api/v1/admin/workers` avec un nom). Le jeton (`pfw1_…`) n'est montré qu'une fois et seul son SHA-256 est gardé. Il porte l'empreinte de la clé du serveur : le worker refuse tout autre certificat. Il se met dans un fichier (`PROTOFLIX_WORKER_TOKEN_FILE`), jamais en ligne de commande. Révoquer un worker refuse son jeton dès la requête suivante, et le worker s'arrête.
 - **Correspondance des sources** : `PROTOFLIX_SOURCE_MAP` donne, pour chaque dossier de bibliothèque du coordinateur, son chemin sur le worker (`/srv/films=/mnt/nas/films`), ou le chemin seul s'il est le même. Le worker lit les fichiers par son propre montage. Une tâche dont le dossier n'est pas dans sa liste ne lui est pas confiée : elle revient aussitôt dans la file, sans compter d'essai.
 - **Partage avec le coordinateur** : par défaut, le coordinateur fait aussi ces tâches lui-même, et la première machine libre les prend. Pour les laisser aux workers, donnez-les dans `PROTOFLIX_REMOTE_JOBS` (`offline.convert`, `media.analyze`, `media.previews`, `media.markers`, `music.loudness`, séparés par des virgules). Le coordinateur garde son rôle `worker` pour tout le reste (scans, identification…). Sans worker connecté, ces tâches attendent.
 - **Panne** : un worker perdu laisse expirer son bail, et la tâche repart dans la file. Le coordinateur redémarré oublie les dossiers que chaque worker voit, et le worker les redit de lui-même.
+- **Conversion pendant la lecture** : un worker qui a FFmpeg propose aussi sa carte (ou son processeur) pour les lectures, dès que `PROTOFLIX_INTERNAL_ADDR` est réglé sur le coordinateur. Une lecture y va quand elle y donne une meilleure image que sur le coordinateur, ou quand le coordinateur n'a plus de place. Le worker envoie chaque segment au coordinateur, qui le sert au lecteur : le lecteur ne parle qu'au coordinateur, et le worker n'est jamais joint. Si le worker tombe pendant une lecture, le coordinateur la continue ailleurs, à partir du dernier segment reçu, dans la même liste de lecture. Un film encore en téléchargement et un sous-titre stylé à incruster restent sur le coordinateur. Le worker doit avoir la même version que le coordinateur, ce que ses mises à jour assurent. `PROTOFLIX_WORKER_PLAYBACK=0` sur un worker l'en dispense. Détails : ADR 0020, « Ce que l'étape 3d a fixé ».
 
 Exemple de worker :
 
@@ -335,6 +327,8 @@ PROTOFLIX_SOURCE_MAP=/srv/films=/mnt/nas/films;/srv/series=/mnt/nas/series
 # les trouve : sans FFmpeg le worker ne convertit pas, sans ffprobe il n'analyse pas)
 PROTOFLIX_WORKER_DIR=/var/cache/protoflix/worker
 PROTOFLIX_WORKER_CONCURRENCY=1
+# Facultatif : 0 pour ne pas proposer la carte aux lectures (proposée par défaut)
+PROTOFLIX_WORKER_PLAYBACK=1
 ```
 
 **Installation** : le paquet `protoflix` (ou l'archive et son `install.sh`) installe aussi l'unité `protoflix-worker.service` et son fichier de réglages `/etc/protoflix/worker.env`, sans les activer. Sur la machine du worker :

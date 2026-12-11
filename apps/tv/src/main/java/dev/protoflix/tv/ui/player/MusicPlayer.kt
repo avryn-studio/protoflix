@@ -59,6 +59,7 @@ private fun passingHttp(context: Context): okhttp3.OkHttpClient {
     }.build()
 }
 
+@OptIn(UnstableApi::class)
 class MusicController(context: Context, private val api: Api, parent: CoroutineScope, initial: List<MusicTrack>) {
     /** The album's tracks; with the server's queue (ADR 0057), the one song it plays now. */
     var tracks by mutableStateOf(initial)

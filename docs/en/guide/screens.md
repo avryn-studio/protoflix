@@ -28,14 +28,14 @@ After that, each app asks your server whether it carries a newer version. If so,
 ## Signing in a TV
 
 1. Open ProtoFlix on the TV. It looks for your server on the network and lists it under **Servers found on this network**. If it is not there, type its **Server address**, the one you use in the browser.
-2. The TV shows **Connect this TV**, an 8-character code (for example `ABCD-2345`) and a QR code.
+2. The TV shows **Connect this TV**, a QR code, the address to open and an 8-character code (for example `ABCD-2345`).
 3. Either:
-   - Scan the QR code with a phone already signed in to ProtoFlix: the sign-in page opens with the code already filled in.
-   - On a computer or a phone that is signed in, open `server-address/appareil` (the TV shows it), enter the **TV code**, then **Connect**.
+   - Scan the QR code with the phone's camera, no app needed. Sign in if the page asks: it then comes back to **Connect the TV?** with the code already filled in. Tap **Connect the TV**.
+   - Without the QR code, open the address the TV shows (for example `192.168.1.20:8096/appareil`) in the browser of a phone or a computer, enter the code (any case, with or without the dash), then **Connect**. Once signed in to the site, the account menu also leads to **Connect a TV**.
    - In the phone app: **My account**, **Sign in a TV**, enter the code, then **Sign in**.
-4. The page shows "… is connected to your account".
+4. The page shows "… is connected" and the TV opens on your account.
 
-The code changes every 10 minutes. If the page answers **Unknown code**, use the one the TV shows now. To sign in another way, the TV also offers **Use a password**.
+The home address only answers on the home Wi-Fi: the TV says so. If the administrator gave a **Public address of the server** (the **Welcoming friends and family** module), the TV shows that one, which also works away from the Wi-Fi. The code changes every 10 minutes: if the page answers **Unknown or expired code**, use the one the TV shows now. Without a phone, the TV offers **Sign in with email and password**, typed with the remote.
 
 ![The Connect a device page, in the browser](../../captures/ecrans-connecter-appareil.webp "Signing in a TV or a phone")
 
@@ -45,7 +45,7 @@ The code changes every 10 minutes. If the page answers **Unknown code**, use the
 
 The simplest way goes through a browser that is already signed in:
 
-1. In the browser: account menu, **Account and preferences**, section **Connect a phone**, **Show the QR code**.
+1. In the browser: account menu, **My account**, section **Connect a phone**, **Show the QR code**.
 2. In the phone app, choose your server (**Your server**), then tap **Scan a QR code** and point it at the code.
 3. The phone asks **Sign in to this server?**: tap **Sign in**.
 
@@ -56,11 +56,11 @@ Other ways:
 - **Sign in with a code**: the phone shows a code, to enter on the `/appareil` page of a device that is already signed in.
 - Email and password, as in the browser.
 
-![The phone sign-in QR code, in Account and preferences](../../captures/ecrans-telephone-qr.webp "Signing in a phone without a password")
+![The phone sign-in QR code, in My account](../../captures/ecrans-telephone-qr.webp "Signing in a phone without a password")
 
 ## Signed-in devices
 
-In **Account and preferences**, the **Signed-in devices** list shows every browser, TV and phone signed in to your account. **Sign out** removes one; **Sign out the other devices** removes all of them except this one. Changing your password also signs out the other devices.
+In **My account**, the **Signed-in devices** list shows every browser, TV and phone signed in to your account. **Sign out** removes one; **Sign out the other devices** removes all of them except this one. Changing your password also signs out the other devices.
 
 ## Controlling the TV from the phone
 

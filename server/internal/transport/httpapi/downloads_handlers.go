@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"net/http"
+	"os"
+
+	"protoflix/server/internal/catalog"
 
 	"protoflix/server/internal/downloads"
 	"protoflix/server/internal/identity"
@@ -18,6 +21,7 @@ func (a *downloadsAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/downloads", a.authed(a.handleAdd))
 	mux.HandleFunc("PATCH /api/v1/downloads/{downloadId}", a.authed(a.handlePatch))
 	mux.HandleFunc("DELETE /api/v1/downloads/{downloadId}", a.authed(a.handleDelete))
+	mux.HandleFunc("GET /api/v1/downloads/{downloadId}/image", a.authed(a.handlePicture))
 	mux.HandleFunc("POST /api/v1/downloads/search", a.authed(a.handleSearch))
 	a.registerUploads(mux)
 	mux.HandleFunc("POST /api/v1/downloads/pause-all", a.authed(a.handleAll(true)))
@@ -36,6 +40,46 @@ func (a *downloadsAPI) handleList(w http.ResponseWriter, r *http.Request, p iden
 		return
 	}
 	writeJSON(w, http.StatusOK, a.svc.Views(r.Context(), p, ds))
+}
+
+// handlePicture serves the picture of what a download was taken for (its
+// guess), from the server's image cache.
+func (a *downloadsAPI) handlePicture(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	dID, ok := pathID(w, r, "downloadId", id.Download)
+	if !ok {
+		return
+	}
+	width, valid := catalog.ParseWidth(r.URL.Query().Get("w"))
+	if !valid {
+		writeProblem(w, r, badRequest("w: 360, 720, 1440 or 2880"))
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	if kind != "" && kind != "poster" && kind != "backdrop" {
+		writeProblem(w, r, badRequest("kind: poster or backdrop"))
+		return
+	}
+	file, ct, err := a.svc.Picture(r.Context(), p, dID, kind, width)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	// The guess may change with the name: kept a day, not for ever.
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	http.ServeContent(w, r, "", st.ModTime(), f)
 }
 
 func (a *downloadsAPI) handleSearch(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -94,7 +138,7 @@ func (a *downloadsAPI) handleAdd(w http.ResponseWriter, r *http.Request, p ident
 		a.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, downloads.ToView(d))
+	writeJSON(w, http.StatusCreated, a.svc.View(d))
 }
 
 func (a *downloadsAPI) handlePatch(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -135,7 +179,7 @@ func (a *downloadsAPI) handlePatch(w http.ResponseWriter, r *http.Request, p ide
 		a.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, downloads.ToView(d))
+	writeJSON(w, http.StatusOK, a.svc.View(d))
 }
 
 func (a *downloadsAPI) handleDelete(w http.ResponseWriter, r *http.Request, p identity.Principal) {

@@ -35,6 +35,8 @@ const auth = {
     welcomeLead: (server: string) => `Connectez-vous à ${server}`,
     thisServer: 'ce serveur ProtoFlix',
     sessionEnded: 'Votre session a pris fin. Reconnectez-vous : vous reviendrez où vous étiez.',
+    forDevice: (code: string) => `Connectez-vous pour connecter la TV : son code ${code} vous attend juste après.`,
+    forDeviceNoCode: 'Connectez-vous pour connecter la TV : son code vous sera demandé juste après.',
     wrongCode: (left: number) => `Code incorrect · ${count('fr', left, 'essai restant', 'essais restants')}`,
     demoPin: (pin: string) => `Démonstration : ${pin}`,
     demoPassword: (password: string) => `Démonstration : mot de passe « ${password} »`,

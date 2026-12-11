@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="servers_title">Serveurs</string>
+    <string name="servers_searching">Recherche sur le Wi-Fi…</string>
+    <string name="servers_hint">La montre doit être sur le même Wi-Fi que le serveur.</string>
+    <string name="pair_title">Connexion</string>
+    <string name="pair_lead">Sur le téléphone : Compte › Connecter une TV ou une montre, puis saisissez ce code.</string>
+    <string name="pair_web">Ou ouvrez %1$s</string>
+    <string name="server_unreachable">Le serveur ne répond pas.</string>
+    <string name="other_server">Autre serveur</string>
+    <string name="tvs_title">TV</string>
+    <string name="tvs_none">Aucune TV allumée avec ProtoFlix.</string>
+    <string name="tv_idle">Rien en lecture</string>
+    <string name="tv_gone">La TV ne répond plus.</string>
+    <string name="sign_out">Se déconnecter</string>
+    <string name="other_tvs">Autres TV</string>
+    <string name="back10">Reculer de 10 secondes</string>
+    <string name="fwd10">Avancer de 10 secondes</string>
+    <string name="play">Lecture</string>
+    <string name="pause">Pause</string>
+    <string name="volume_down">Baisser le volume</string>
+    <string name="volume_up">Monter le volume</string>
+    <string name="type_address">Saisir une adresse</string>
+    <string name="address_hint">Par exemple 192.168.1.20:8097</string>
+    <string name="address_go">Se connecter</string>
+    <string name="cancel">Annuler</string>
+    <string name="changed_title">Autre serveur</string>
+    <string name="changed_lead">L\'adresse ne mène plus à votre serveur : il ne prouve pas que c\'est le même. Rien ne lui a été envoyé.</string>
+</resources>

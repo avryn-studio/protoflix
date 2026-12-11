@@ -214,8 +214,34 @@ var (
 		return p
 	}()
 
+	// Google's Cast receiver, the default one (CC1AD845), which the phone app sends a
+	// film to (apps/mobile-android Cast): a web player on the TV that reads an MP4 or
+	// WebM over HTTP, or an HLS playlist of fMP4 segments (the server's conversions).
+	// No Matroska, no AVI, no transport stream. Its decoders are the device's: a
+	// Chromecast up to its third generation decodes H.264 up to 1080p; HEVC, VP9 and
+	// HDR come with the Ultra and the Google TV, which the phone declares by their
+	// model. Sound is stereo: a TV with Cast built in refused 6-channel AAC in the
+	// receiver (error 102, the reference Hyundai, 2026-12-11) and played stereo AAC;
+	// the server mixes surround down to it.
+	chromecast = Profile{Name: "chromecast", Version: 1,
+		Containers: map[string]Support{"mp4": ex, "webm": ex},
+		Video: []VideoRule{
+			{Codec: "h264", Profiles: h264Profiles, MaxLevel: 42, MaxWidth: 1920, MaxHeight: 1080, BitDepths: []int{8}, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "hevc", Profiles: []string{"main", "main 10"}, MaxLevel: 153, MaxWidth: 3840, MaxHeight: 2160, BitDepths: []int{8, 10},
+				HDR: []string{"hdr10", "hlg"}, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "vp9", Profiles: []string{"profile 0", "profile 2"}, MaxWidth: 3840, MaxHeight: 2160, BitDepths: []int{8, 10}, HDR: []string{"hdr10", "hlg"}, Containers: []string{"mp4", "webm"}, Support: ex},
+		},
+		Audio: []AudioRule{
+			{Codec: "aac", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "opus", MaxChannels: 2, Containers: []string{"mp4", "webm"}, Support: ex},
+			{Codec: "vorbis", MaxChannels: 2, Containers: []string{"webm"}, Support: ex},
+			{Codec: "flac", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
+		},
+	}
+
 	profiles = map[string]Profile{"conservative": conservative, "web-chromium": webChromium, "web-firefox": webFirefox, "web-safari": webSafari,
-		"androidtv": androidTV, "android-mobile": androidMobile}
+		"androidtv": androidTV, "android-mobile": androidMobile, "chromecast": chromecast}
 	aliases = map[string]string{"web-chrome": "web-chromium", "web-edge": "web-chromium", "web-opera": "web-chromium"}
 )
 

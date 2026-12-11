@@ -61,25 +61,25 @@ test('deux comptes, deux langues : chacun voit la sienne, sans rien changer à l
   const sam = await context.newPage()
 
   await sam.goto('/compte')
-  await expect(sam.getByRole('heading', { name: 'Account and preferences' })).toBeVisible()
+  await expect(sam.getByRole('heading', { name: 'My account' })).toBeVisible()
   await expect(sam.locator('html')).toHaveAttribute('lang', 'en')
   await expect(sam.getByRole('link', { name: 'Movies' }).first()).toBeVisible()
 
   await page.goto('/compte')
-  await expect(page.getByRole('heading', { name: 'Compte et préférences' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mon compte' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
 
   // Sam switches to French: kept on the account, the admin's page stays French.
   await sam.getByRole('radiogroup', { name: 'Language' }).getByRole('radio', { name: 'Français' }).click()
-  await expect(sam.getByRole('heading', { name: 'Compte et préférences' })).toBeVisible()
+  await expect(sam.getByRole('heading', { name: 'Mon compte' })).toBeVisible()
   await sam.reload()
-  await expect(sam.getByRole('heading', { name: 'Compte et préférences' })).toBeVisible()
+  await expect(sam.getByRole('heading', { name: 'Mon compte' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Compte et préférences' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mon compte' })).toBeVisible()
 
   // And back to English, for the rest of this account's life.
   await sam.getByRole('radiogroup', { name: 'Langue' }).getByRole('radio', { name: 'English' }).click()
-  await expect(sam.getByRole('heading', { name: 'Account and preferences' })).toBeVisible()
+  await expect(sam.getByRole('heading', { name: 'My account' })).toBeVisible()
   await context.close()
 })
 

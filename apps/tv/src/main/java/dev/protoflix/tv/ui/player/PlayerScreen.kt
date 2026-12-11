@@ -78,6 +78,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.media3.common.text.Cue as MediaCue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -973,6 +975,7 @@ private fun TracksPanel(c: PlaybackController) {
 @Composable
 private fun TrackList(c: PlaybackController, onSearch: () -> Unit, onSurface: (SurfaceRef) -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val account = LocalSession.current.account
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -991,10 +994,10 @@ private fun TrackList(c: PlaybackController, onSearch: () -> Unit, onSurface: (S
         item(key = "sub-off") { PanelRow(stringResource(R.string.player_subtitles_off), null, c.subtitleTrack == null) { c.chooseSubtitle(null) } }
         items(v?.subtitles.orEmpty(), key = { "s" + it.id }) { t ->
             val tags = buildList {
-                if (t.forced) add(context.getString(R.string.track_forced))
-                if (t.hearing_impaired) add(context.getString(R.string.track_sdh))
-                if (t.subtitle_format == "bitmap") add(context.getString(R.string.track_image))
-                if (t.saved) add(context.getString(R.string.track_saved)) else if (t.external) add(context.getString(R.string.track_external))
+                if (t.forced) add(resources.getString(R.string.track_forced))
+                if (t.hearing_impaired) add(resources.getString(R.string.track_sdh))
+                if (t.subtitle_format == "bitmap") add(resources.getString(R.string.track_image))
+                if (t.saved) add(resources.getString(R.string.track_saved)) else if (t.external) add(resources.getString(R.string.track_external))
             }
             PanelRow(trackName(t, context) ?: stringResource(R.string.player_language_unknown), tags.joinToString(" · ").ifBlank { null }, t.id == c.subtitleTrack?.id) { c.chooseSubtitle(t) }
         }
@@ -1022,9 +1025,11 @@ private fun TrackList(c: PlaybackController, onSearch: () -> Unit, onSurface: (S
 @Composable
 private fun SubtitleSearchList(c: PlaybackController, onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    val ui = context.resources.configuration.locales[0].language.ifBlank { "fr" }
+    val ui = configuration.locales[0].language.ifBlank { "fr" }
     val languages = remember { c.subtitleLanguages(ui) }
     var found by remember { mutableStateOf<SubtitleSearch?>(null) }
     var failed by remember { mutableStateOf<Throwable?>(null) }
@@ -1049,7 +1054,7 @@ private fun SubtitleSearchList(c: PlaybackController, onBack: () -> Unit) {
             item {
                 T(
                     context.resources.getQuantityString(R.plurals.subs_quota, left, left) +
-                        (subsResetTime(quota.reset_at, context)?.let { " " + context.getString(R.string.subs_quota_reset, it) } ?: ""),
+                        (subsResetTime(quota.reset_at, context)?.let { " " + resources.getString(R.string.subs_quota_reset, it) } ?: ""),
                     Type.Small, if (left == 0) Tok.Warning else Tok.TextSecondary, modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
@@ -1065,10 +1070,10 @@ private fun SubtitleSearchList(c: PlaybackController, onBack: () -> Unit) {
             results.isEmpty() -> item { T(stringResource(R.string.subs_none), Type.Body, Tok.TextSecondary, modifier = Modifier.padding(vertical = 8.dp)) }
             else -> itemsIndexed(results, key = { _, r -> r.id }) { i, r ->
                 val tags = buildList {
-                    if (r.saved) add(context.getString(R.string.subs_saved))
-                    if (r.hash_match) add(context.getString(R.string.subs_exact))
-                    if (r.machine_made) add(context.getString(R.string.subs_machine))
-                    if (r.hearing_impaired) add(context.getString(R.string.track_sdh))
+                    if (r.saved) add(resources.getString(R.string.subs_saved))
+                    if (r.hash_match) add(resources.getString(R.string.subs_exact))
+                    if (r.machine_made) add(resources.getString(R.string.subs_machine))
+                    if (r.hearing_impaired) add(resources.getString(R.string.track_sdh))
                     add(context.resources.getQuantityString(R.plurals.subs_downloads, r.downloads, r.downloads))
                 }
                 PanelRow(
@@ -1121,6 +1126,7 @@ internal fun subsErrorText(e: Throwable): Int = when ((e as? ApiError)?.code) {
 }
 
 /** "Une lecture expliquée": what is sent, and why. */
+@OptIn(UnstableApi::class)
 @Composable
 private fun PlanPanel(c: PlaybackController) {
     val focus = remember { FocusRequester() }

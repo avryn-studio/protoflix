@@ -201,6 +201,10 @@ func (p Principal) AdminPasswordRequired() bool { return p.Role == RoleAdmin && 
 type RequestMeta struct {
 	ClientIP netip.Addr
 	Network  Network
+	// ContainerGateway: the request came through the gateway of the server's
+	// container, counted remote (audit V1, 10.3). The browser of the machine
+	// that runs Docker arrives that way too (localhost, Docker Desktop).
+	ContainerGateway bool
 }
 
 // SessionGrant is returned when a session is opened or unlocked. Token and

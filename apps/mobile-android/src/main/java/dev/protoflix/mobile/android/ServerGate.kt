@@ -9,6 +9,7 @@ import android.util.Log
 import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.OkHttpTransport
 import dev.protoflix.core.api.originOf
+import dev.protoflix.core.discovery.ProofWindow
 import dev.protoflix.core.discovery.ServerIdentity
 import dev.protoflix.core.discovery.ServerIdentity.Check
 import dev.protoflix.core.discovery.ServerSearch
@@ -31,7 +32,11 @@ import java.io.IOException
  * a typed password: every request of the app goes through this one OkHttp client, and this interceptor holds any
  * request for the saved server's origin until the server signed a fresh nonce with the key pinned at the first contact.
  *
- * Checked once per network: at the app's start, and again each time the phone's network changes. A server that has
+ * Checked again whenever core's [ProofWindow] stops counting the last proof: on another network, after any broken
+ * connection to the server (a device taking its address has to break them; seen on the emulator, 2026-12-11, a proof
+ * kept for the network alone let a request with the token reach a server put in the old one's place), and after five
+ * minutes at most. Just before a request leaves, the window proves the server again when OkHttp retries a broken
+ * connection or a credential would go with no proof that counts. A server that has
  * no key yet (older than it) is let through and pinned once it has one. Another key, a bad proof, or no key where one
  * was pinned: the request fails without being sent, [Session.changed] says it on screen, and the phone looks for its
  * server on the local network by the fingerprint it announces, in case it only changed address.
@@ -52,10 +57,11 @@ class ServerGate(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * The origin proven, with the network it was proven on, or null. The network is read at each request, not learnt
-     * from a callback: a request leaving on a new network before the system says so is held too.
+     * How long a proof counts (core's [ProofWindow]), for the saved server's origin on the phone's network of the moment.
+     * The network is read at each request, not learnt from a callback: a request leaving on a new network before the
+     * system says so is held too.
      */
-    @Volatile private var proven: String? = null
+    val window = ProofWindow()
     private val networks by lazy { context.getSystemService(ConnectivityManager::class.java) }
 
     /** [origin] on the phone's network of the moment. */
@@ -68,8 +74,8 @@ class ServerGate(
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
         runCatching {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { proven = null }
-                override fun onLost(network: Network) { proven = null }
+                override fun onAvailable(network: Network) = window.lose()
+                override fun onLost(network: Network) = window.lose()
             })
         }.onFailure { Log.w("ProtoFlix", "network changes not watched", it) }
     }
@@ -86,8 +92,26 @@ class ServerGate(
             }
             return chain.proceed(request)
         }
-        if (proven != here(origin)) synchronized(lock) { if (proven != here(origin)) prove(server, origin) }
+        if (!proven(origin)) synchronized(lock) { if (!proven(origin)) prove(server, origin) }
         return chain.proceed(request)
+    }
+
+    private fun proven(origin: String) = here(origin)?.let(window::holds) == true
+
+    /** The server at [origin] proved itself, on the network of the moment. */
+    private fun markProven(origin: String?) {
+        here(origin)?.let(window::proven)
+    }
+
+    /** The app's client: this gate, then the window over every connection to the saved server. */
+    fun install(builder: OkHttpClient.Builder): OkHttpClient =
+        window.install(builder.addInterceptor(this), { settings()["server"] }, ::proveNow).build()
+
+    /** For the window, just before a request leaves: the saved server proven again, or not. */
+    private fun proveNow(): Boolean {
+        val server = settings()["server"] ?: return false
+        val origin = originOf(server) ?: return false
+        return runCatching { synchronized(lock) { prove(server, origin) } }.isSuccess
     }
 
     /** Proves the server at [server], or throws: the request is then never sent. */
@@ -97,17 +121,17 @@ class ServerGate(
         if (System.currentTimeMillis() - failedAt < RETRY_AFTER_MS) throw ServerNotProven()
         val pinned = ServerPin.read(settings(), server)
         when (val check = runBlocking { ServerIdentity.check(probe(server), pinned) }) {
-            is Check.Same -> proven = here(origin)
+            is Check.Same -> markProven(origin)
             is Check.Succeeded -> {
                 // The same server, its key rotated and signed over by the old one: the new key is pinned in its place.
                 Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
                 ServerPin.write(settings(), server, check.key)
-                proven = here(origin)
+                markProven(origin)
             }
             is Check.NotPinned -> {
                 // The first contact, or a server that just gained its key: pinned now, before anything is sent.
                 check.key?.let { ServerPin.write(settings(), server, it) }
-                proven = here(origin)
+                markProven(origin)
             }
             is Check.Changed, Check.BadProof -> {
                 Log.w("ProtoFlix", "server at the saved address is not the pinned one: $check")
@@ -117,6 +141,7 @@ class ServerGate(
                 throw NotTheSameServer()
             }
             is Check.Unreachable -> {
+                Log.w("ProtoFlix", "server not proven: unreachable", check.cause)
                 failedAt = System.currentTimeMillis()
                 pinned?.let { look(server, it) }
                 throw ServerNotProven(check.cause)
@@ -154,7 +179,7 @@ class ServerGate(
                             ServerPin.write(settings(), found.url, check.key)
                         }
                         failedAt = 0
-                        proven = here(originOf(found.url))
+                        markProven(originOf(found.url))
                         session().changed = false
                     }
                 }

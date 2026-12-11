@@ -67,6 +67,7 @@ type tokenInfo struct {
 	pinHash []byte            // an invitation being accepted: the hash its code carries
 	invite  bool
 	dial    bool // this side opens the connection
+	app     bool // a device of the apps, which opens the connection itself (ADR 0067)
 }
 
 type intro struct {
@@ -109,8 +110,8 @@ type puncher struct {
 	seen    netip.AddrPort
 	seen6   netip.AddrPort // the address the meeting point sees over IPv6
 	seenAt  time.Time
-	cookie  meet.Cookie // the meeting point's, for the address it sees here
-	cookie6 meet.Cookie // the same over IPv6
+	cookie  meet.Cookie  // the meeting point's, for the address it sees here
+	cookie6 meet.Cookie  // the same over IPv6
 	nonces  []meet.Nonce // of the last registers: a seen answers one of them (audit V1, 6.2)
 	// reregAt: when a new cookie last called for a register. A "seen" is believed on its source address,
 	// which anyone can write: one register at a time, every 5 s at most (audit V1, 6.2).
@@ -118,6 +119,12 @@ type puncher struct {
 	// invited: the key of the connection taken on each invitation's token.
 	invited map[meet.Token]string
 	now     chan struct{}
+	// apps: the ways the TV and the phones opened here (ADR 0067): the keys of the devices announced,
+	// the handler of the API that serves them, and one connection per device.
+	apps away
+	// regMu, regAt: one register at a time, a second apart.
+	regMu sync.Mutex
+	regAt time.Time
 }
 
 // ConfigureMeet turns the way through the meeting point on or off (the
@@ -253,6 +260,7 @@ func (p *puncher) stop() {
 	for _, pc := range peers {
 		pc.close()
 	}
+	p.dropApps(nil)
 	ctx, done := context.WithTimeout(context.Background(), time.Second)
 	defer done()
 	_ = ep.Close(ctx)
@@ -290,11 +298,14 @@ func (p *puncher) register(ctx context.Context) {
 			}
 		}
 	}
+	appKeys := p.appTokens(ctx, hours, tokens)
 	p.mu.Lock()
 	for t, ti := range p.extra {
 		tokens[t] = ti
 	}
 	p.tokens = tokens
+	p.apps.keys = appKeys
+	defer p.dropApps(appKeys)
 	addr, conn := p.addr, p.conn
 	for a, in := range p.intros {
 		if now.Sub(in.at) > introValid {
@@ -339,7 +350,19 @@ func (p *puncher) register(ctx context.Context) {
 	for t := range tokens {
 		list = append(list, t)
 	}
+	// The service drops a register less than a second after the last from this address: one called
+	// for at once (a device, a link, the switch) waits its turn rather than being lost until the next round.
+	p.regMu.Lock()
+	defer p.regMu.Unlock()
 	for len(list) > 0 {
+		if wait := time.Until(p.regAt.Add(1100 * time.Millisecond)); wait > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+		}
+		p.regAt = time.Now()
 		n := min(len(list), meet.MaxTokens)
 		p.mu.Lock()
 		cookie, cookie6 := p.cookie, p.cookie6
@@ -352,15 +375,7 @@ func (p *puncher) register(ctx context.Context) {
 			// Fails at once on a machine with no IPv6 route: nothing to do then.
 			_, _ = conn.WriteToUDPAddrPort(meet.Register(list[:n], cookie6, nonce6), ap6)
 		}
-		list = list[n:]
-		if len(list) > 0 {
-			// The service takes one register a second from an address: the next part waits (audit V1, 6.2).
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(1100 * time.Millisecond):
-			}
-		}
+		list = list[n:] // the next part waits its second too (audit V1, 6.2)
 	}
 }
 
@@ -625,6 +640,7 @@ func (p *puncher) dial(addr netip.AddrPort, t meet.Token, ti tokenInfo) {
 		return
 	}
 	tc := base.Clone()
+	tc.NextProtos = []string{punchALPN} // a server dials a server, never as an app
 	tc.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
 		k, err := certKey(raw)
 		if err != nil {
@@ -673,6 +689,10 @@ func (p *puncher) acceptLoop(ctx context.Context, ep *quic.Endpoint) {
 		key, err := certKey(rawCerts(qc))
 		if err != nil {
 			qc.Abort(err)
+			continue
+		}
+		if qc.ConnectionState().NegotiatedProtocol == meet.AppALPN {
+			p.acceptApp(qc, key)
 			continue
 		}
 		p.mu.Lock()
@@ -942,7 +962,7 @@ func punchTLS(key ed25519.PrivateKey) (*tls.Config, error) {
 	return &tls.Config{
 		Certificates:       []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 		MinVersion:         tls.VersionTLS13,
-		NextProtos:         []string{punchALPN},
+		NextProtos:         []string{punchALPN, meet.AppALPN}, // the servers' first: chosen by order
 		ClientAuth:         tls.RequireAnyClientCert,
 		InsecureSkipVerify: true, // no authority: the key is checked by hand
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {

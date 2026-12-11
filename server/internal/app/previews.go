@@ -132,14 +132,12 @@ func previewHandlers(libs *library.Service, files previewFiles, store *transcodi
 				if cur, _, err := libs.LibraryOf(ctx, srcID); err != nil || !cur.PreviewsEnabled {
 					return json.Marshal(out)
 				}
-				// Profile 5 has no picture without Dolby Vision processing.
-				if f.DVProfile == 5 {
-					out.Skipped++
-					continue
-				}
+				// Profile 5 has no picture without Dolby Vision processing:
+				// ProtoFlix's tone filter gives it, or the file gets none.
 				s := transcoding.PreviewSource{FileID: f.FileID, Size: f.Size, MTime: f.MTime, Root: src.Root, RelPath: f.RelPath,
 					VideoIndex: f.VideoIndex, Width: f.Width, Height: f.Height, DurationMs: f.DurationMs,
-					ToneMap: f.HDR == string(ma.HDR10) || f.HDR == string(ma.HLG) || f.HDR == string(ma.DolbyVision)}
+					ToneMap: f.HDR == string(ma.HDR10) || f.HDR == string(ma.HLG) || f.HDR == string(ma.DolbyVision),
+					HLG:     f.HDR == string(ma.HLG), DoVi: f.HDR == string(ma.DolbyVision) && f.DVProfile == 5}
 				if store.Settled(s) {
 					continue
 				}

@@ -19,6 +19,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import dev.protoflix.core.away.ConnectionPath
+import dev.protoflix.tv.data.Away
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -262,6 +265,31 @@ private val SubtitleModes = listOf(
 /** The chosen language first, those the account listed after it kept: the web's longer lists survive a change here. */
 internal fun preferFirst(list: List<String>, code: String): List<String> = (listOf(code) + list.filterNot { it == code }).take(10)
 
+/** Where the connection to the server goes (ADR 0067): at home, by an open port, or through the boxes, and why not. */
+@Composable
+private fun ConnectionLine() {
+    val flow = Away?.path ?: return
+    val path by flow.collectAsState()
+    val text = when (val p = path) {
+        ConnectionPath.Unknown -> return
+        ConnectionPath.Local -> stringResource(R.string.away_local)
+        ConnectionPath.Public -> stringResource(R.string.away_public)
+        is ConnectionPath.Away -> stringResource(R.string.away_through, if (p.ipv6) "IPv6" else "IPv4",
+            ((p.connectMillis + 50) / 100).let { "${it / 10},${it % 10}" })
+        is ConnectionPath.Unreachable -> stringResource(
+            when (p.why) {
+                ConnectionPath.Why.MeetOff -> R.string.away_meet_off
+                ConnectionPath.Why.NoWay -> R.string.away_no_way
+                ConnectionPath.Why.NotThere -> R.string.away_not_there
+                ConnectionPath.Why.KeyChanged -> R.string.away_key_changed
+                ConnectionPath.Why.Outdated -> R.string.away_outdated
+                ConnectionPath.Why.NotPossible -> R.string.away_not_possible
+            },
+        )
+    }
+    T(text, Type.Small, Tok.TextMuted)
+}
+
 private fun LazyListScope.accountSection() {
     item {
         val session = LocalSession.current
@@ -273,6 +301,7 @@ private fun LazyListScope.accountSection() {
                 it.email?.let { mail -> T(mail, Type.Body, Tok.TextMuted) }
             }
             T(stringResource(R.string.account_server, session.server ?: ""), Type.Small, Tok.TextMuted)
+            ConnectionLine()
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Button(stringResource(R.string.account_logout), key = "logout") {
                     scope.launch {

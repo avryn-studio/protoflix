@@ -216,6 +216,30 @@ func TestParseSmart(t *testing.T) {
 	if s, ok := parseSmart(usb, time.Now()); !ok || s.Passed != nil || s.Unavailable == "" {
 		t.Fatalf("usb bridge: %+v", s)
 	}
+	// A disk the helper found asleep keeps its report, touched: older than
+	// 48 h, it is not stale (deploy/smart, 2026-12-11).
+	dir := t.TempDir()
+	f := filepath.Join(dir, "sdb.json")
+	if err := os.WriteFile(f, report, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(f, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if rs := readSmart(dir); len(rs) != 1 || rs[0].At.Unix() != 1794000000 || time.Since(rs[0].lastLook()) > time.Minute {
+		t.Fatalf("touched report: %+v", rs)
+	}
+	// The helper's own pass-through commands are taken off the kernel's
+	// count, for this boot only.
+	was := bootID
+	bootID = func() string { return "b1" }
+	t.Cleanup(func() { bootID = was })
+	_ = os.WriteFile(filepath.Join(dir, "sdb.ioerr-own"), []byte("b1 7\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "sdc.ioerr-own"), []byte("b0 9\n"), 0o644)
+	own := readOwnErrors(dir)
+	if own["sdb"] != 7 || own["sdc"] != 0 || *withoutOwn(ptr(int64(491)), own["sdb"]) != 484 || *withoutOwn(ptr(int64(3)), 7) != 0 || withoutOwn(nil, 7) != nil {
+		t.Fatalf("own errors: %v", own)
+	}
 	nvme := []byte(`{"device":{"name":"/dev/nvme0"},"smart_status":{"passed":false},
 	"nvme_smart_health_information_log":{"media_errors":3,"percentage_used":104}}`)
 	if s, ok := parseSmart(nvme, time.Now()); !ok || *s.Passed || *s.MediaErrors != 3 || *s.PercentUsed != 104 {

@@ -6,10 +6,13 @@ package ffmpeg
 //
 //   go test -c -o keepup.test ./internal/transcoding/ffmpeg
 //   KEEPUP_CLIP=/path/film.mkv KEEPUP_FFMPEG=… KEEPUP_FFPROBE=… [KEEPUP=1] [KEEPUP_HEIGHT=1080] \
-//     [KEEPUP_SECONDS=150] [KEEPUP_RESUME=2] [KEEPUP_NOCAP=1] [KEEPUP_MAXBITRATE=bps] [KEEPUP_RESTART=1] \
+//     [KEEPUP_CPU=1] [KEEPUP_COMPETE_AT=12] [KEEPUP_SECONDS=150] [KEEPUP_RESUME=2] [KEEPUP_NOCAP=1] [KEEPUP_MAXBITRATE=bps] [KEEPUP_RESTART=1] \
 //     ./keepup.test -test.run TestKeepUpTrial -test.v
 //
-// KEEPUP=1 turns the setting on. KEEPUP_RESTART=1: the run is restarted at a
+// KEEPUP_COMPETE_AT=s: from s seconds of playback on, a competing x264 (a
+// 1080p test picture, superfast, 2 threads) runs on the same processors as
+// the trial until its end: the same moment in every pass, whatever the
+// detection took. KEEPUP=1 turns the setting on. KEEPUP_RESTART=1: the run is restarted at a
 // lower size even with an FFmpeg that can lower it in place (patches 0090,
 // 0091), to compare both. At each decision, the time until 6 s of film more
 // than was listed then are ready. Each line: what the player saw (waits, their
@@ -21,6 +24,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -59,10 +63,7 @@ func TestKeepUpTrial(t *testing.T) {
 	if ms := envInt("KEEPUP_MARGIN_MS", 0); ms > 0 {
 		resizeMargin = time.Duration(ms) * time.Millisecond
 	}
-	var engine transcoding.Engine = e
-	if os.Getenv("KEEPUP_RESTART") == "1" {
-		engine = restartOnly{e}
-	}
+	var engine transcoding.Engine = trialEngine{e, os.Getenv("KEEPUP_RESTART") == "1", os.Getenv("KEEPUP_CPU") == "1"}
 	sw := &switchClock{}
 	m, err := transcoding.NewManager(engine, transcoding.Options{Dir: work, Logger: slog.New(switchHook{slog.NewTextHandler(os.Stdout, nil), sw})})
 	if err != nil {
@@ -114,6 +115,18 @@ func TestKeepUpTrial(t *testing.T) {
 	)
 	total := a.Duration
 	start := time.Now()
+	if at := envInt("KEEPUP_COMPETE_AT", 0); at > 0 {
+		cctx, stop := context.WithCancel(ctx)
+		defer stop()
+		time.AfterFunc(time.Duration(at)*time.Second, func() {
+			c := exec.CommandContext(cctx, e.Path, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=24",
+				"-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-f", "null", "-")
+			if c.Start() == nil {
+				fmt.Printf("TRIAL   competing x264 from %d s of playback\n", at)
+				go c.Wait() //nolint:errcheck
+			}
+		})
+	}
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 	prev := time.Now()
@@ -179,20 +192,28 @@ func TestKeepUpTrial(t *testing.T) {
 	}
 }
 
-// restartOnly: this FFmpeg, as if it could not lower a run's size in place
-// (KEEPUP_RESTART=1): "never pause" then restarts the run, as before 0090.
-type restartOnly struct{ Engine }
-
-func (e restartOnly) Hardware(ctx context.Context) transcoding.Hardware {
-	hw := e.Engine.Hardware(ctx)
-	hw.ResizeInRun = false
-	return hw
+// trialEngine: this FFmpeg, as if it could not lower a run's size in place
+// (restart, KEEPUP_RESTART=1: "never pause" then restarts the run, as before
+// 0090), or without its cards (cpu, KEEPUP_CPU=1: the processor's chain
+// alone, where they cannot be hidden from the account running the trial).
+type trialEngine struct {
+	Engine
+	restart, cpu bool
 }
 
-func (e restartOnly) Chains(ctx context.Context) []transcoding.Chain {
+func (e trialEngine) Hardware(ctx context.Context) transcoding.Hardware {
+	return e.Chains(ctx)[0].Hardware
+}
+
+func (e trialEngine) Chains(ctx context.Context) []transcoding.Chain {
 	c := e.Engine.Chains(ctx)
+	if e.cpu {
+		c = []transcoding.Chain{{Hardware: e.Processor(ctx), Kind: transcoding.ChainProcessor}}
+	}
 	for i := range c {
-		c[i].Hardware.ResizeInRun = false
+		if e.restart {
+			c[i].Hardware.ResizeInRun = false
+		}
 	}
 	return c
 }

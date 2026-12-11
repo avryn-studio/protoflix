@@ -2,6 +2,7 @@ import { Check, KeyRound, Laptop, LogOut, Monitor, Smartphone, Tablet, Tv } from
 import type { LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Artwork } from '../../components/Artwork'
 import { artFor } from '../../lib/library'
 import { audioLabel, setPref, subtitleLabel, usePrefs } from '../../lib/account'
@@ -17,12 +18,11 @@ import { DataExport } from './DataExport'
 import type { Prefs } from '../../lib/account'
 import { Segmented } from '../admin/ui'
 import styles from './Me.module.css'
-import { PageHead } from './parts'
 import { errorText } from '../../api/errors'
 import { Switch } from '../../design/primitives/Switch'
+import { buttonClass } from '../../design/primitives/buttonClass'
 import { formatBitrate, LOCALES, localeNames, t, useLocale } from '../../i18n'
 import { saveAccountLocale } from '../../lib/languageSettings'
-
 
 /** The choices of quality away from home, read in the language shown. */
 const qualityLabel = (): Record<Prefs['remoteQuality'], string> => ({
@@ -93,12 +93,13 @@ function PasswordChange({ onDone }: { onDone: () => void }) {
   )
 }
 
-function Section({ title, hint, children, order, id }: { title: string; hint?: string; children: ReactNode; order: number; id?: string }) {
+/** A part of the page: its title, then its settings in one grouped list. */
+function Section({ title, hint, children, id }: { title: string; hint?: string; children: ReactNode; id: string }) {
   // Reached by its anchor (/compte#lecture, from the account menu): brought into view once drawn.
   const here = useRef<HTMLElement>(null)
   useEffect(() => {
     const el = here.current
-    if (!id || !el || window.location.hash !== `#${id}`) return
+    if (!el || window.location.hash !== `#${id}`) return
     const go = () => el.scrollIntoView({ block: 'start' })
     go()
     // The sections above may still be filling in: kept in view while the page settles, unless the person scrolls.
@@ -116,28 +117,32 @@ function Section({ title, hint, children, order, id }: { title: string; hint?: s
     }
   }, [id])
   return (
-    <section ref={here} id={id} className={styles.section} style={{ '--i': order } as CSSProperties}>
+    <section ref={here} id={id} className={styles.section} aria-labelledby={`${id}-title`}>
       <header className={styles.sectionHead}>
-        <h2>{title}</h2>
+        <h2 id={`${id}-title`}>{title}</h2>
         {hint && <p>{hint}</p>}
       </header>
-      <div className={styles.sectionBody}>{children}</div>
+      <div className={styles.group}>{children}</div>
     </section>
   )
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/**
+ * One setting: its words on the left, its control on the right. A control that needs the width
+ * (a choice among several, a list) goes under its words on a narrow screen; a switch or a button
+ * (`inline`) stays beside them.
+ */
+function Field({ label, hint, children, inline }: { label: string; hint?: string; children?: ReactNode; inline?: boolean }) {
   return (
-    <div className={styles.field}>
+    <div className={styles.field} data-inline={inline ? '' : undefined}>
       <div className={styles.fieldText}>
         <span className={styles.fieldLabel}>{label}</span>
         {hint && <span className={styles.fieldHint}>{hint}</span>}
       </div>
-      <div className={styles.fieldControl}>{children}</div>
+      {children && <div className={styles.fieldControl}>{children}</div>}
     </div>
   )
 }
-
 
 /**
  * Quick code for this device: "Définir" when none, "Modifier" / "Retirer" when set,
@@ -196,6 +201,63 @@ function QuickCode({ allowed, has, onSave, onRemove }: { allowed: boolean; has: 
         {has ? t.common.edit : t.account.quickCode.set}
       </button>
     </div>
+  )
+}
+
+/** The page's parts, in order, for the table of contents. */
+type Part = { id: string; label: string }
+
+/**
+ * The table of contents: a column beside the settings on a computer, a row of chips that scrolls
+ * sideways on a phone. The part in view is marked as the page scrolls.
+ */
+function Contents({ parts }: { parts: Part[] }) {
+  const [current, setCurrent] = useState(parts[0]?.id ?? '')
+  const ids = parts.map((p) => p.id).join(' ')
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return
+    // The part whose top crossed the upper third of the screen is the one being read.
+    const io = new IntersectionObserver(
+      (entries) => {
+        const seen = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+        if (seen) setCurrent(seen.target.id)
+      },
+      { rootMargin: '-25% 0px -65% 0px' },
+    )
+    ids.split(' ').forEach((id) => {
+      const el = document.getElementById(id)
+      if (el) io.observe(el)
+    })
+    return () => io.disconnect()
+  }, [ids])
+  // On a phone, the chip of the part in view stays in sight in its row.
+  const row = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    const el = row.current?.querySelector<HTMLElement>('[aria-current="true"]')
+    const list = row.current
+    if (el && list && list.scrollWidth > list.clientWidth) list.scrollTo({ left: el.offsetLeft - list.clientWidth / 2 + el.offsetWidth / 2, behavior: 'smooth' })
+  }, [current])
+  return (
+    <nav className={styles.contents} aria-label={t.account.page.contents}>
+      <ul ref={row}>
+        {parts.map((p) => (
+          <li key={p.id}>
+            <a
+              href={`#${p.id}`}
+              aria-current={p.id === current ? 'true' : undefined}
+              onClick={(e) => {
+                e.preventDefault()
+                document.getElementById(p.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                window.history.replaceState(window.history.state, '', `#${p.id}`)
+                setCurrent(p.id)
+              }}
+            >
+              {p.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }
 
@@ -282,66 +344,72 @@ export function AccountPage() {
   const shownName = name ?? me.name
 
   const tp = t.account.page
+  const parts: Part[] = [
+    { id: 'profil', label: tp.parts.profile },
+    { id: 'lecture', label: tp.parts.playback },
+    { id: 'sous-titres', label: tp.parts.subtitles },
+    { id: 'connexion', label: tp.parts.signIn },
+    { id: 'appareils', label: tp.parts.devices },
+    ...(server ? [{ id: 'donnees', label: tp.parts.data }] : []),
+  ]
 
   return (
     <div className={styles.page} style={{ '--hue': me.hue } as CSSProperties}>
-      <PageHead title={tp.title} sub={tp.sub}>
-        <span className={styles.saved} data-on={saved ? '' : undefined} key={saved} role="status">
-          <Check size={14} strokeWidth={3} aria-hidden="true" />
-          {tp.saved}
-        </span>
-        {error && (
-          <span className={styles.formError} role="alert">
-            {error}
-          </span>
-        )}
-      </PageHead>
-
       <div className={styles.account}>
-        {/* ---------- Profile ---------- */}
-        <section className={styles.profileCard} style={{ '--i': 0 } as CSSProperties}>
-          <span className={styles.profileGlow} aria-hidden="true" />
-          <span className={styles.bigAvatar} aria-hidden="true" key={me.hue + shownName[0]}>
-            {shownName.trim()[0] ?? '?'}
-          </span>
-          <label className={styles.nameField}>
-            <span className={styles.fieldHint}>{tp.displayName}</span>
-            <input
-              value={shownName}
-              maxLength={server ? 64 : 24}
-              onChange={(e) => (server ? setName(e.target.value) : saveProfile({ name: e.target.value }))}
-              onBlur={() => {
-                if (name !== null && name.trim() && name.trim() !== me.name) saveProfile({ name: name.trim() })
-                setName(null)
-              }}
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              className={styles.nameInput}
-            />
-          </label>
-          <div className={styles.hues} role="radiogroup" aria-label={tp.profileColor}>
-            {hues.map((h) => (
-              <button
-                key={h}
-                role="radio"
-                aria-checked={me.hue === h}
-                aria-label={t.auth.color(h)}
-                className={styles.hue}
-                style={{ '--c': h } as CSSProperties}
-                onClick={() => saveProfile({ hue: h })}
-              >
-                <Check size={14} strokeWidth={3} aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-          <p className={styles.roleLine}>
-            <span className={styles.roleChip}>{roleLabel[me.role]}</span>
-            {me.role === 'admin' ? tp.roleAdmin : me.role === 'child' ? tp.roleChild : tp.roleAdult}
-          </p>
-        </section>
+        <header className={styles.accountHead}>
+          <h1 className={styles.title}>{tp.title}</h1>
+          <p className={styles.sub}>{tp.sub}</p>
+        </header>
+
+        <Contents parts={parts} />
 
         <div className={styles.sections}>
+          {/* ---------- Profile ---------- */}
+          <Section id="profil" title={tp.parts.profile}>
+            <div className={styles.identity}>
+              <span className={styles.avatar} aria-hidden="true" key={me.hue + shownName[0]}>
+                {shownName.trim()[0] ?? '?'}
+              </span>
+              <label className={styles.nameField}>
+                <span className={styles.fieldLabel}>{tp.displayName}</span>
+                <input
+                  value={shownName}
+                  maxLength={server ? 64 : 24}
+                  onChange={(e) => (server ? setName(e.target.value) : saveProfile({ name: e.target.value }))}
+                  onBlur={() => {
+                    if (name !== null && name.trim() && name.trim() !== me.name) saveProfile({ name: name.trim() })
+                    setName(null)
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                  className={styles.nameInput}
+                />
+                <span className={styles.fieldHint}>
+                  <span className={styles.roleChip}>{roleLabel[me.role]}</span>
+                  {me.role === 'admin' ? tp.roleAdmin : me.role === 'child' ? tp.roleChild : tp.roleAdult}
+                </span>
+              </label>
+            </div>
+            <Field label={tp.profileColor}>
+              <div className={styles.hues} role="radiogroup" aria-label={tp.profileColor}>
+                {hues.map((h) => (
+                  <button
+                    key={h}
+                    role="radio"
+                    aria-checked={me.hue === h}
+                    aria-label={t.auth.color(h)}
+                    className={styles.hue}
+                    style={{ '--c': h } as CSSProperties}
+                    onClick={() => saveProfile({ hue: h })}
+                  >
+                    <Check size={14} strokeWidth={3} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </Field>
+          </Section>
+
           {/* ---------- Playback ---------- */}
-          <Section id="lecture" title={tp.playback} hint={tp.playbackHint} order={1}>
+          <Section id="lecture" title={tp.playback} hint={tp.playbackHint}>
             <Field label={tp.language} hint={tp.languageHint}>
               <Segmented
                 label={tp.language}
@@ -355,31 +423,31 @@ export function AccountPage() {
               <LanguagePrefs accountId={serverId} prefs={playback} />
             ) : (
               <>
-              <Field label={tp.audio} hint={audioLabel(p.audio)}>
-                <Segmented
-                  label={tp.audio}
-                  value={p.audio}
-                  onChange={(v) => save('audio', v)}
-                  options={[
-                    { id: 'original', label: tp.audioOriginal },
-                    { id: 'fr', label: tp.french },
-                    { id: 'en', label: tp.english },
-                  ]}
-                />
-              </Field>
-              <Field label={tp.subtitles} hint={subtitleLabel(p.subtitles)}>
-                <Segmented
-                  label={tp.subtitles}
-                  value={p.subtitles}
-                  onChange={(v) => save('subtitles', v)}
-                  options={[
-                    { id: 'auto', label: tp.subtitlesAuto },
-                    { id: 'fr', label: tp.french },
-                    { id: 'en', label: tp.english },
-                    { id: 'off', label: t.common.none },
-                  ]}
-                />
-              </Field>
+                <Field label={tp.audio} hint={audioLabel(p.audio)}>
+                  <Segmented
+                    label={tp.audio}
+                    value={p.audio}
+                    onChange={(v) => save('audio', v)}
+                    options={[
+                      { id: 'original', label: tp.audioOriginal },
+                      { id: 'fr', label: tp.french },
+                      { id: 'en', label: tp.english },
+                    ]}
+                  />
+                </Field>
+                <Field label={tp.subtitles} hint={subtitleLabel(p.subtitles)}>
+                  <Segmented
+                    label={tp.subtitles}
+                    value={p.subtitles}
+                    onChange={(v) => save('subtitles', v)}
+                    options={[
+                      { id: 'auto', label: tp.subtitlesAuto },
+                      { id: 'fr', label: tp.french },
+                      { id: 'en', label: tp.english },
+                      { id: 'off', label: t.common.none },
+                    ]}
+                  />
+                </Field>
               </>
             )}
             <Field label={tp.remoteQuality} hint={tp.remoteQualityHint}>
@@ -391,10 +459,10 @@ export function AccountPage() {
                 ))}
               </select>
             </Field>
-            <Field label={tp.autoplay} hint={tp.autoplayHint}>
+            <Field inline label={tp.autoplay} hint={tp.autoplayHint}>
               <Switch hue="var(--hue)" label={tp.autoplay} checked={p.autoplayNext} onChange={(v) => save('autoplayNext', v)} />
             </Field>
-            <Field label={tp.skipIntro} hint={tp.skipIntroHint}>
+            <Field inline label={tp.skipIntro} hint={tp.skipIntroHint}>
               <Switch hue="var(--hue)" label={tp.skipIntro} checked={p.skipIntro} onChange={(v) => save('skipIntro', v)} />
             </Field>
             <Field label={tp.trailers} hint={tp.trailersHint}>
@@ -408,13 +476,13 @@ export function AccountPage() {
                 ]}
               />
             </Field>
-            <Field label={tp.heroTrailer} hint={tp.heroTrailerHint}>
+            <Field inline label={tp.heroTrailer} hint={tp.heroTrailerHint}>
               <Switch hue="var(--hue)" label={tp.heroTrailer} checked={p.heroTrailer} onChange={(v) => save('heroTrailer', v)} />
             </Field>
           </Section>
 
           {/* ---------- Subtitles look ---------- */}
-          <Section title={tp.subLook} hint={tp.subLookHint} order={2}>
+          <Section id="sous-titres" title={tp.subLook} hint={tp.subLookHint}>
             <div className={styles.subDemo}>
               <Artwork spec={artFor('subtitle-preview')} className={styles.fill} />
               <span className={styles.subLine} data-size={p.subSize} data-bg={p.subBackground || undefined}>
@@ -433,20 +501,17 @@ export function AccountPage() {
                 ]}
               />
             </Field>
-            <Field label={tp.subBackground} hint={tp.subBackgroundHint}>
+            <Field inline label={tp.subBackground} hint={tp.subBackgroundHint}>
               <Switch hue="var(--hue)" label={tp.subBackground} checked={p.subBackground} onChange={(v) => save('subBackground', v)} />
             </Field>
           </Section>
 
           {/* ---------- Sign-in ---------- */}
-          <Section id="connexion" title={tp.signIn} hint={tp.signInHint} order={3}>
-            <Field label={t.auth.email} hint={me.email}>
+          <Section id="connexion" title={tp.signIn} hint={tp.signInHint}>
+            <Field inline label={t.auth.email} hint={me.email}>
               {!server && <button className={styles.ghost}>{t.common.edit}</button>}
             </Field>
-            <Field
-              label={t.auth.password}
-              hint={passwordChanged ? tp.passwordChanged : server ? tp.passwordRule : tp.passwordDemoAge}
-            >
+            <Field inline label={t.auth.password} hint={passwordChanged ? tp.passwordChanged : server ? tp.passwordRule : tp.passwordDemoAge}>
               {!changingPassword && (
                 <button className={styles.ghost} onClick={() => setChangingPassword(true)}>
                   <KeyRound size={14} aria-hidden="true" />
@@ -467,10 +532,7 @@ export function AccountPage() {
               ) : (
                 <p className={styles.fieldHint}>{tp.passwordDemo}</p>
               ))}
-            <Field
-              label={tp.quickCode}
-              hint={me.quickCodeAllowed ? tp.quickCodeHint : tp.quickCodeOff}
-            >
+            <Field inline label={tp.quickCode} hint={me.quickCodeAllowed ? tp.quickCodeHint : tp.quickCodeOff}>
               <QuickCode allowed={me.quickCodeAllowed} has={me.pin} onSave={(code) => saveQuickCode(code)} onRemove={() => saveQuickCode(null)} />
             </Field>
             {/* A server that knows the double authentication says whether it is on (ADR 0060). */}
@@ -486,7 +548,7 @@ export function AccountPage() {
           </Section>
 
           {/* ---------- Devices ---------- */}
-          <Section title={tp.devices} hint={tp.devicesHint} order={4}>
+          <Section id="appareils" title={tp.devices} hint={tp.devicesHint}>
             <ul className={styles.devices}>
               {listed.map((d) => (
                 <li key={d.id} className={styles.device}>
@@ -503,50 +565,84 @@ export function AccountPage() {
                   {!d.current && (
                     <button className={styles.ghost} onClick={() => disconnect(d.id)}>
                       <LogOut size={14} aria-hidden="true" />
-                      {tp.disconnect}
+                      <span className={styles.disconnectWord}>{tp.disconnect}</span>
                     </button>
                   )}
                 </li>
               ))}
             </ul>
-            <div className={styles.deviceActions}>
-              {devices.length > DEVICES_SHOWN && (
-                <button className={styles.ghost} onClick={() => setAllDevices((v) => !v)} aria-expanded={allDevices}>
-                  {allDevices ? tp.fewerDevices : tp.moreDevices(devices.length - DEVICES_SHOWN)}
-                </button>
-              )}
-              {others.length > 1 &&
-                (leaveAll ? (
-                  <span className={styles.confirmRow} role="group" aria-label={tp.disconnectOthers}>
-                    <button className={styles.danger} onClick={disconnectOthers}>
-                      <LogOut size={14} aria-hidden="true" />
-                      {tp.disconnectOthersConfirm(others.length)}
-                    </button>
-                    <button className={styles.ghost} onClick={() => setLeaveAll(false)}>
-                      {t.common.cancel}
-                    </button>
-                  </span>
-                ) : (
-                  <button className={styles.ghost} onClick={() => setLeaveAll(true)}>
-                    <LogOut size={14} aria-hidden="true" />
-                    {tp.disconnectOthers}
+            {(devices.length > DEVICES_SHOWN || others.length > 1) && (
+              <div className={styles.deviceActions}>
+                {devices.length > DEVICES_SHOWN && (
+                  <button className={styles.ghost} onClick={() => setAllDevices((v) => !v)} aria-expanded={allDevices}>
+                    {allDevices ? tp.fewerDevices : tp.moreDevices(devices.length - DEVICES_SHOWN)}
                   </button>
-                ))}
-            </div>
-            {server && (
-              <div id={PHONE_ANCHOR} ref={phoneBox}>
-                <PhoneSignIn onUsed={loadDevices} />
+                )}
+                {others.length > 1 &&
+                  (leaveAll ? (
+                    <span className={styles.confirmRow} role="group" aria-label={tp.disconnectOthers}>
+                      <button className={styles.danger} onClick={disconnectOthers}>
+                        <LogOut size={14} aria-hidden="true" />
+                        {tp.disconnectOthersConfirm(others.length)}
+                      </button>
+                      <button className={styles.ghost} onClick={() => setLeaveAll(false)}>
+                        {t.common.cancel}
+                      </button>
+                    </span>
+                  ) : (
+                    <button className={styles.ghost} onClick={() => setLeaveAll(true)}>
+                      <LogOut size={14} aria-hidden="true" />
+                      {tp.disconnectOthers}
+                    </button>
+                  ))}
               </div>
             )}
           </Section>
 
+          {/* Adding a device: a TV by its code, a phone by a QR code shown here. */}
+          {server && (
+            <div className={styles.add}>
+              <div className={styles.addTv}>
+                <span className={styles.addIcon} aria-hidden="true">
+                  <Tv size={20} strokeWidth={1.7} />
+                </span>
+                <span className={styles.addText}>
+                  <strong>{tp.connectTv}</strong>
+                  {tp.connectTvHint}
+                </span>
+                <Link to="/appareil" className={buttonClass('secondary', 'sm')}>
+                  {tp.connectTvAction}
+                </Link>
+              </div>
+              <div id={PHONE_ANCHOR} ref={phoneBox}>
+                <PhoneSignIn onUsed={loadDevices} />
+              </div>
+            </div>
+          )}
+
           {/* ---------- One's data (audit V1, 7.6) ---------- */}
           {server && (
-            <Section id="donnees" title={t.account.dataExport.title} hint={t.account.dataExport.hint} order={5}>
-              <DataExport />
+            <Section id="donnees" title={t.account.dataExport.title} hint={t.account.dataExport.hint}>
+              <div className={styles.fieldBlock}>
+                <DataExport />
+              </div>
             </Section>
           )}
         </div>
+      </div>
+
+      {/* Every change saves at once: confirmed here, in sight wherever the page is scrolled. */}
+      <div className={styles.status}>
+        {error ? (
+          <span className={styles.statusError} role="alert">
+            {error}
+          </span>
+        ) : (
+          <span className={styles.saved} data-on={saved ? '' : undefined} key={saved} role="status">
+            <Check size={14} strokeWidth={3} aria-hidden="true" />
+            {tp.saved}
+          </span>
+        )}
       </div>
     </div>
   )

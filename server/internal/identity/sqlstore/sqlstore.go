@@ -462,6 +462,12 @@ func (s *Store) SeenDevice(ctx context.Context, deviceID id.ID, n identity.Netwo
 	return s.q.SeenDevice(ctx, s.w(), dbgen.SeenDeviceParams{LastSeenAt: ms(now), LastNetwork: string(n), ID: deviceID.Bytes()})
 }
 
+// AwayDeviceHashes lists the SHA-256 of the secrets of the apps' devices seen since then, with a session
+// still alive at now: those that may come home through the boxes (ADR 0067).
+func (s *Store) AwayDeviceHashes(ctx context.Context, since, now time.Time) ([][]byte, error) {
+	return s.q.ListAwayDeviceHashes(ctx, s.r(), dbgen.ListAwayDeviceHashesParams{LastSeenAt: ms(since), AbsoluteExpiresAt: ms(now)})
+}
+
 func (s *Store) ListDevicesForAccount(ctx context.Context, accountID id.ID) ([]identity.Device, error) {
 	rows, err := s.q.ListDevicesForAccount(ctx, s.r(), accountID.Bytes())
 	if err != nil {

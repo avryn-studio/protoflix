@@ -138,6 +138,26 @@ func TestMusic48k(t *testing.T) {
 		_, err := st.SearchTracks(ctx, qq)
 		return err
 	})
+	for _, text := range []string{"love", "ght 7", "nothing like it"} {
+		timed("search of tracks « "+text+" », 20 hits", func() error {
+			qq := q
+			qq.Text, qq.Limit = catalog.SortKey(text), 20
+			_, err := st.SearchTracks(ctx, qq)
+			return err
+		})
+	}
+	timed("search of artists « 12 »", func() error {
+		qq := q
+		qq.Text = "12"
+		_, _, err := st.MusicArtists(ctx, qq)
+		return err
+	})
+	timed("search of artists « iste 12 »", func() error {
+		qq := q
+		qq.Text = "iste 12"
+		_, _, err := st.MusicArtists(ctx, qq)
+		return err
+	})
 	timed("search of albums « love »", func() error {
 		qq := q
 		qq.Text, qq.Sort, qq.Limit = "love", "title", 20

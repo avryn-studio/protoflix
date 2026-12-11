@@ -79,3 +79,41 @@ func TestPreviewsOfAnUnreadableFileAreNotAskedAgain(t *testing.T) {
 		t.Fatal("previews from nothing")
 	}
 }
+
+func TestPreviewTonesTryOursFirst(t *testing.T) {
+	pq := previewTones(transcoding.PreviewSource{ToneMap: true})
+	if len(pq) != 3 || pq[0] != "tonemap_protoflix" || pq[1] != toneMapChain || pq[2] != "" {
+		t.Fatalf("PQ: %q", pq)
+	}
+	if hlg := previewTones(transcoding.PreviewSource{ToneMap: true, HLG: true}); len(hlg) != 3 || hlg[0] != "tonemap_protoflix=trc=hlg" {
+		t.Fatalf("HLG: %q", hlg)
+	}
+	// Without its reshaping, profile 5 has wrong colours: no other try.
+	if dv := previewTones(transcoding.PreviewSource{ToneMap: true, DoVi: true}); len(dv) != 1 || dv[0] != "tonemap_protoflix=trc=dovi" {
+		t.Fatalf("Dolby Vision: %q", dv)
+	}
+	if sdr := previewTones(transcoding.PreviewSource{}); len(sdr) != 1 || sdr[0] != "" {
+		t.Fatalf("SDR: %q", sdr)
+	}
+}
+
+func TestPreviewsOfHDRAreMappedAtTheTileSize(t *testing.T) {
+	ff, _ := tools(t)
+	src := gen(t, ff, "hdr.mkv", "-f", "lavfi", "-t", "30", "-i", "testsrc2=size=1920x800:rate=5",
+		"-vf", "format=yuv420p10le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc",
+		"-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:keyint=5", "-pix_fmt", "yuv420p10le")
+	dir := t.TempDir()
+	l := transcoding.PreviewLayout{IntervalMs: 10000, TileWidth: 320, TileHeight: 132, Columns: 10, Rows: 10, Frames: 3}
+	e := Engine{Path: ff}
+	if err := e.GeneratePreviews(context.Background(), transcoding.PreviewSource{Root: src, RelPath: "hdr.mkv", ToneMap: true, Width: 1920, Height: 800}, l, dir); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(filepath.Join(dir, "sheet001.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if cfg, err := jpeg.DecodeConfig(f); err != nil || cfg.Width != 3200 || cfg.Height != 1320 {
+		t.Fatalf("sheet: %+v, %v", cfg, err)
+	}
+}

@@ -139,6 +139,7 @@ paths:
     post:
       tags: [auth]
       summary: Crée le premier administrateur — accessible uniquement tant qu'aucun compte n'existe
+      description: 'Depuis le réseau de la maison seulement (`403 remote_access_denied` sinon). Dans un conteneur, la passerelle compte comme l''extérieur, mais le bon code d''installation suffit à travers elle : c''est par là qu''arrive le navigateur de la machine qui fait tourner Docker (`http://localhost:8097`, Docker Desktop).'
       security: []
       requestBody:
         required: true
@@ -1166,6 +1167,9 @@ paths:
                   poll_token: { type: string }
                   expires_at: { type: string, format: date-time }
                   interval_ms: { type: integer }
+                  public_url:
+                    type: string
+                    description: L'adresse publique du serveur (module « Accueil des proches »), quand l'administrateur en a donné une. L'appareil la montre et la met dans son code QR plutôt que son adresse de la maison, qu'un téléphone hors du Wi-Fi ne joint pas.
         '429': { $ref: '#/components/responses/Problem' }
   /api/v1/auth/pairings/poll:
     post:
@@ -1748,7 +1752,9 @@ paths:
         Droit `offline_allowed` (désactivé par défaut, activé pour les administrateurs ; `403 offline_forbidden`).
         `quality: original` (par défaut) garde le fichier tel quel quand l'appareil le lit, d'après ses capacités et
         la même décision qu'une lecture ; sinon une conversion H.264/AAC en MP4 est faite par une tâche, en `high`.
-        `high`, `medium`, `low` : une conversion de 1080p, 720p ou 480p au plus. La même demande renvoie la copie
+        `high`, `medium`, `low` : une conversion de 1080p, 720p ou 480p au plus, à 6, 3 ou 1,2 Mb/s au plus pour
+        l'image (le poids annoncé est un plafond) ; une image H.264 SDR qui tient déjà dans la taille et le débit
+        est copiée telle quelle. La même demande renvoie la copie
         déjà faite ; une copie échouée est refaite. 50 copies au plus par compte (`409 offline_too_many`) ;
         `409 offline_cannot_convert` sans FFmpeg ; `507 offline_no_space` quand la conversion laisserait moins
         de 10 Gio libres sur le disque du serveur (audit V1, 11.5).
@@ -2965,7 +2971,7 @@ paths:
         un nouveau scan ne le ramène pas. Administrateur au mot de passe confirmé seulement (`403` après un
         code rapide). Un film seulement (`422` pour une série, une saison ou un épisode) ; `409` s'il arrive
         encore d'un téléchargement. Un fichier déjà absent n'est pas une erreur ; une source en lecture seule
-        arrête la suppression, et ce qui est effacé le reste.
+        pour le serveur arrête la suppression (409 `library_read_only`), et ce qui est effacé le reste.
       parameters:
         - { name: X-Confirm-Delete, in: header, required: true, schema: { const: item } }
       responses:
@@ -3408,6 +3414,16 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '416': { description: Plage non satisfiable }
         '503': { $ref: '#/components/responses/Problem' }
+    options:
+      tags: [media]
+      summary: Pré-vol CORS — implémenté
+      description: |
+        Le récepteur Cast (page web de Google) lit l'adresse avec fetch : toute réponse de ces adresses porte
+        `Access-Control-Allow-Origin: *`, sans jamais de cookie ni d'identifiants (le jeton du chemin est le seul).
+        Le pré-vol d'un `Range` est accepté ici sans toucher la session.
+      security: []
+      responses:
+        '204': { description: GET et HEAD permis, en-tête Range permis }
   /api/v1/media/s/{playbackToken}/hls/{name}:
     parameters:
       - $ref: '#/components/parameters/PlaybackToken'
@@ -3426,6 +3442,16 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+    options:
+      tags: [media]
+      summary: Pré-vol CORS — implémenté
+      description: |
+        Le récepteur Cast (page web de Google) lit l'adresse avec fetch : toute réponse de ces adresses porte
+        `Access-Control-Allow-Origin: *`, sans jamais de cookie ni d'identifiants (le jeton du chemin est le seul).
+        Le pré-vol d'un `Range` est accepté ici sans toucher la session.
+      security: []
+      responses:
+        '204': { description: GET et HEAD permis, en-tête Range permis }
   /api/v1/media/s/{playbackToken}/subtitles/{name}:
     parameters:
       - $ref: '#/components/parameters/PlaybackToken'
@@ -3463,6 +3489,16 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '502': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+    options:
+      tags: [media]
+      summary: Pré-vol CORS — implémenté
+      description: |
+        Le récepteur Cast (page web de Google) lit l'adresse avec fetch : toute réponse de ces adresses porte
+        `Access-Control-Allow-Origin: *`, sans jamais de cookie ni d'identifiants (le jeton du chemin est le seul).
+        Le pré-vol d'un `Range` est accepté ici sans toucher la session.
+      security: []
+      responses:
+        '204': { description: GET et HEAD permis, en-tête Range permis }
 
   # ---------- Jobs et événements ----------
   /api/v1/jobs:
@@ -5266,6 +5302,31 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/diagnostic:
+    get:
+      tags: [admin]
+      summary: Paquet de diagnostic, à copier ou télécharger (admin, ADR 0053) — implémenté
+      description: |
+        Ce qui décrit le serveur pour expliquer un problème : version et commit, système, moteur, dossiers du serveur
+        (par leur identifiant, jamais leur chemin), chaînes de conversion, modules, disques (sans nom ni numéro de série),
+        erreurs récentes sous forme de rapports (ADR 0053), et dernières lignes du journal écrit sur disque.
+        Chaque texte passe par le réducteur des rapports d'erreur. Chaque ligne du journal est reconstruite à partir
+        de ses parties permises : heure à la seconde, niveau, message, composant, endroit du code ; erreur et autres
+        textes libres réduits ; nombres, booléens et mots simples tels quels. Les identifiants (corrélation, compte,
+        session, job, route), et toute clé qui nomme un lieu, une personne, un titre ou un secret, en sont retirés.
+        Sans fichiers de journal (`PROTOFLIX_LOG_DIR=off`), `log` est vide et `log_note` vaut `no_files`.
+      parameters:
+        - { name: lines, in: query, required: false, description: Lignes du journal (1 à 2000)., schema: { type: integer, minimum: 1, maximum: 2000, default: 400 } }
+        - { name: download, in: query, required: false, description: '`1` : la réponse porte `Content-Disposition: attachment`.', schema: { type: string, enum: ['1'] } }
+      responses:
+        '200':
+          description: Le paquet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnosticBundle' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/logging:
     get:
       tags: [admin]
@@ -5526,7 +5587,7 @@ paths:
   /api/v1/admin/migration/preview:
     post:
       tags: [admin]
-      summary: Aperçu à blanc d'une migration (admin) — implémenté pour Jellyfin
+      summary: Aperçu à blanc d'une migration (admin) — Jellyfin, Emby et Plex
       description: |
         Lit le serveur source (requêtes GET seulement, rien n'y est modifié), fait correspondre ses fichiers et
         ses œuvres avec le catalogue, et rend ce qu'un import écrirait, sans rien écrire. La clé d'API de la source
@@ -5534,8 +5595,18 @@ paths:
         (409 `migration_running`). Erreurs de la source en 502 : `source_unauthorized` (clé refusée),
         `source_forbidden` (clé sans droits d'administration), `source_unreachable`, `source_unexpected`,
         `source_is_jellyfin` / `source_is_emby` (la source choisie n'est pas le logiciel qui répond, reconnu par
-        `/System/Info/Public` avant tout envoi de la clé).
-        Emby et Plex : 422 `source_not_supported` pour l'instant.
+        `/System/Info/Public` avant tout envoi de la clé), `source_not_plex` (Plex choisi, mais `/identity` ne
+        répond pas comme un Plex Media Server).
+
+        Plex se lit par son API locale avec le jeton `X-Plex-Token` du propriétaire du serveur, mis dans `api_key`.
+        Le propriétaire a ses vus, ses positions et leurs dates. Les autres comptes du serveur n'ont que leurs vus
+        datés, tirés de l'historique du serveur, et portent `partial` dans le rapport. Avec `plex_tv: true`, accord
+        de l'administrateur, un seul GET part vers plex.tv (`/api/servers/{machineId}/shared_servers`) : il donne
+        le jeton de chaque ami pour ce serveur, et l'état de l'ami se lit alors en entier, positions comprises. Les
+        jetons ne sont pas gardés après la lecture, et rien n'est écrit chez plex.tv. Les utilisateurs gérés (Plex
+        Home) n'y sont pas : leur jeton ne s'obtient que par un POST à plex.tv, qu'une migration n'envoie pas.
+        `plex_tv` du rapport dit comment c'est allé (`ok`, `refused`, `unreachable`) ; un refus n'arrête pas la
+        migration.
       requestBody:
         required: true
         content:
@@ -5555,10 +5626,12 @@ paths:
   /api/v1/admin/migration/import:
     post:
       tags: [admin]
-      summary: Import d'une migration (admin) — implémenté pour Jellyfin
+      summary: Import d'une migration (admin) — Jellyfin, Emby et Plex
       description: |
         Relit la source et écrit ce qui a trouvé sa correspondance : position de reprise, « vu » et historique,
-        favoris dans « Ma liste ». Un état ProtoFlix aussi récent ou plus récent est gardé (compté dans
+        favoris dans « Ma liste », et les métadonnées que la source a verrouillées (titre, titre original, titre de
+        tri, année, résumé, genres), qui deviennent des corrections manuelles verrouillées. Un champ que ProtoFlix
+        a déjà corrigé à la main est gardé. Un état ProtoFlix aussi récent ou plus récent est gardé (compté dans
         `written.kept`). Relancer l'import reprend là où il s'est arrêté et n'écrit rien deux fois. Inscrit au
         journal d'audit (`migration.imported`), sans la clé.
       requestBody:
@@ -5629,7 +5702,7 @@ paths:
         Les `path` ne servent jamais de chemins sur le serveur : ils disent seulement ce qu'est le fichier (album,
         série, épisode). Un chemin absolu, avec `..`, un lecteur Windows, un caractère nul ou finissant par `/`
         refuse tout le dépôt : 422 `upload_unsafe`. Les fichiers sont écrits dans le dossier caché `.protoflix` de
-        la bibliothèque visée ; hors ligne : 409 `library_offline`. Sans morceau pendant 10 minutes, le dépôt
+        la bibliothèque visée ; hors ligne : 409 `library_offline` ; en lecture seule pour le serveur : 409 `library_read_only`. Sans morceau pendant 10 minutes, le dépôt
         passe en pause (`error.code` `upload_waiting`) et reprend avec le morceau suivant.
       requestBody:
         required: true
@@ -5739,6 +5812,25 @@ paths:
       tags: [downloads]
       summary: Annule et supprime les données partielles
       responses: { '204': { description: Supprimé } }
+  /api/v1/downloads/{downloadId}/image:
+    parameters: [ { name: downloadId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } } ]
+    get:
+      tags: [downloads]
+      summary: Image de l'œuvre que le nom du téléchargement désigne (`guess`) — implémenté
+      description: 'Pour qui voit le téléchargement. Passe par le cache d''images du serveur ; gardée un jour. `404` sans image, ou quand le nom a changé depuis.'
+      parameters:
+        - { name: kind, in: query, schema: { enum: [poster, backdrop] } }
+        - { name: w, in: query, schema: { enum: [360, 720, 1440, 2880] } }
+      responses:
+        '200':
+          description: Image
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/downloads/search:
     post:
       tags: [downloads]
@@ -6039,6 +6131,27 @@ paths:
                   reach: { $ref: '#/components/schemas/FederationReach' }
                   may_link: { type: boolean, description: "Administrateur, ou compte autorisé par un administrateur" }
                   fingerprint: { type: string, description: "Dix octets du SHA-256 de la clé du serveur, en base32 par groupes de quatre" }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/away:
+    get:
+      tags: [federation]
+      summary: Le chemin des applis à travers les box (ADR 0067), tout compte connecté — implémenté
+      description: |
+        Dit à la TV ou au téléphone s'il peut joindre ce serveur hors de la maison par le point de rendez-vous :
+        `on` quand la fonction `system.meet` est allumée, et `meet`, l'adresse UDP du point de rendez-vous. L'appli y
+        annonce alors le jeton de son appareil, tiré du SHA-256 de son secret d'appareil, et ouvre QUIC
+        (ALPN `protoflix-app/1`) vers la clé épinglée du serveur. 404 sur un serveur d'avant.
+      responses:
+        '200':
+          description: L'état
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [on]
+                properties:
+                  on: { type: boolean }
+                  meet: { type: string, example: 'meet.protoflix.club:7845' }
         '401': { $ref: '#/components/responses/Problem' }
   /api/v1/federation/meet:
     get:
@@ -6592,7 +6705,7 @@ components:
       properties:
         source: { type: string, enum: [jellyfin, emby, plex] }
         url: { type: string, description: "Adresse du serveur source, http:// ou https://, avec son préfixe éventuel (/emby, /jellyfin)" }
-        api_key: { type: string, description: "Clé d'API d'un administrateur de la source ; jamais conservée" }
+        api_key: { type: string, description: "Clé d'API d'un administrateur de la source (pour Plex, le jeton X-Plex-Token du propriétaire du serveur) ; jamais conservée" }
         path_map:
           type: array
           description: "Réécritures de dossiers, le plus long préfixe d'abord ; les dossiers laissés de côté reçoivent une proposition évidente (même nom de dernier dossier)"
@@ -6601,6 +6714,9 @@ components:
           type: object
           description: "Identifiant d'utilisateur de la source → identifiant de compte ProtoFlix (acc_…), ou chaîne vide pour l'écarter. Un utilisateur absent prend le compte du même nom, s'il y en a un seul."
           additionalProperties: { type: string }
+        plex_tv:
+          type: boolean
+          description: "Plex : l'administrateur accepte qu'on demande à plex.tv les jetons des amis du serveur (un GET, rien de gardé, rien d'écrit)"
       required: [source, url, api_key]
     MigrationPathMap:
       type: object
@@ -6622,8 +6738,9 @@ components:
         progress: { type: integer }
         history: { type: integer }
         list: { type: integer }
-        kept: { type: integer, description: "Déjà dans ProtoFlix, aussi récent ou plus : gardé" }
-      required: [progress, history, list, kept]
+        locked: { type: integer, description: "Champs de métadonnées écrits comme corrections manuelles verrouillées" }
+        kept: { type: integer, description: "Déjà dans ProtoFlix, aussi récent ou plus (ou déjà corrigé à la main) : gardé" }
+      required: [progress, history, list, locked, kept]
     MigrationReport:
       type: object
       properties:
@@ -6663,9 +6780,14 @@ components:
               name: { type: string }
               admin: { type: boolean }
               disabled: { type: boolean }
+              partial: { type: boolean, description: "La source ne donne que les vus datés de cet utilisateur, pas ses positions (comptes Plex autres que le propriétaire)" }
               account_id: { type: string }
               account_name: { type: string }
-              auto: { type: boolean, description: "Compte trouvé par le nom, pas choisi" }
+              auto: { type: boolean, description: "Compte trouvé seul, pas choisi" }
+              auto_by:
+                type: string
+                enum: [name, admin]
+                description: "Comment le compte a été trouvé seul : par le nom, ou parce que c'est le seul administrateur de la source et le seul de ProtoFlix"
               played: { $ref: '#/components/schemas/MigrationCount' }
               in_progress: { $ref: '#/components/schemas/MigrationCount' }
               favorites: { $ref: '#/components/schemas/MigrationCount' }
@@ -6680,6 +6802,9 @@ components:
             by_name: { type: integer }
             unmatched: { type: integer }
           required: [total, by_path, by_ids, by_name, unmatched]
+        locked:
+          allOf: [{ $ref: '#/components/schemas/MigrationCount' }]
+          description: "Œuvres dont la source a verrouillé des métadonnées, et combien ont trouvé leur œuvre ici"
         unmatched:
           type: array
           description: "Les 500 premiers éléments sans correspondance"
@@ -6697,7 +6822,11 @@ components:
             required: [kind, title, path]
         unmatched_total: { type: integer }
         written: { $ref: '#/components/schemas/MigrationWritten' }
-      required: [dry_run, source, path_map, libraries, users, items, unmatched, unmatched_total, written]
+        plex_tv:
+          type: string
+          enum: [ok, refused, unreachable]
+          description: "Comment s'est passée la demande à plex.tv, quand elle a été acceptée ; absent sinon"
+      required: [dry_run, source, path_map, libraries, users, items, locked, unmatched, unmatched_total, written]
     Id:
       type: string
       description: Identifiant opaque préfixé (ADR 0008)
@@ -6796,6 +6925,7 @@ components:
         - source_unexpected
         - source_is_jellyfin
         - source_is_emby
+        - source_not_plex
         - source_not_supported
     FreeboxStatus:
       type: object
@@ -7301,7 +7431,8 @@ components:
           type: string
           description: |
             `guardian.alert` (`kind`, `severity` : warning ou critical), `job.failed` (`label`),
-            `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`).
+            `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`),
+            `errors.repeated` (`component`, `message`, `count` : fois dans la dernière heure, `others` : autres erreurs qui se répètent en même temps, `group` : le groupe dans les erreurs récentes ; ADR 0053).
             Des sortes peuvent s'ajouter.
           examples: [guardian.alert]
         params: { type: object, additionalProperties: { type: string } }
@@ -7983,7 +8114,7 @@ components:
     PlanReason:
       type: object
       properties:
-        code: { type: string, examples: [video_codec_unsupported, video_refused_by_device, video_interlaced, audio_track_selection, hdr_tone_mapped, subtitle_converted, subtitle_style_lost, subtitle_burn_in_required, subtitle_burn_in_unavailable, subtitle_not_yet_supported, file_arriving, not_arrived_yet, server_too_slow], description: 'server_too_slow : le processeur seul ne convertira pas à temps (params.speed, fois le temps réel prévu) ; la lecture se lance quand même. file_arriving : fichier encore en téléchargement, lu par le serveur. not_arrived_yet : position ramenée à ce qui est arrivé, params.reachable_ms (ADR 0048)' }
+        code: { type: string, examples: [video_codec_unsupported, video_refused_by_device, video_interlaced, audio_track_selection, hdr_tone_mapped, subtitle_converted, subtitle_style_lost, subtitle_burn_in_required, subtitle_burn_in_unavailable, subtitle_not_yet_supported, file_arriving, not_arrived_yet, server_too_slow, converted_by_linked_server], description: 'converted_by_linked_server : le fichier part tel quel vers le serveur lié qui l''a demandé, et qui le convertit lui-même (ADR 0050). server_too_slow : le processeur seul ne convertira pas à temps (params.speed, fois le temps réel prévu) ; la lecture se lance quand même. file_arriving : fichier encore en téléchargement, lu par le serveur. not_arrived_yet : position ramenée à ce qui est arrivé, params.reachable_ms (ADR 0048)' }
         track: { enum: [container, video, audio, subtitle] }
         params: { type: object, additionalProperties: true, description: Paramètres structurés du code (playback-decision.md §8) }
         message: { type: string, description: Texte localisé, simplifié, sans information sensible }
@@ -8738,6 +8869,106 @@ components:
         level: { type: string, description: 'Niveau actuel : debug, info, warn ou error.' }
         base: { type: string, description: 'Niveau de la configuration, où le journal revient.' }
         until: { type: string, format: date-time, description: Fin du changement en cours, s'il y en a un. }
+    DiagnosticBundle:
+      type: object
+      required: [schema, made, software, machine, storage, chains, modules, disks, errors, log]
+      properties:
+        schema: { type: integer, description: Version du format. }
+        made: { type: string, format: date-time }
+        software:
+          type: object
+          required: [version]
+          properties:
+            version: { type: string }
+            commit: { type: string }
+            date: { type: string }
+            go_version: { type: string }
+        machine:
+          type: object
+          required: [os, arch, cpus, uptime_s]
+          properties:
+            os: { type: string }
+            arch: { type: string }
+            cpus: { type: integer }
+            uptime_s: { type: integer }
+        engine:
+          type: object
+          required: [state]
+          properties:
+            state: { type: string }
+            version: { type: string }
+            software: { type: string }
+            hardware: { type: string }
+            database: { type: string }
+        storage:
+          type: array
+          items:
+            type: object
+            required: [id, used_bytes]
+            properties:
+              id: { type: string }
+              used_bytes: { type: integer, format: int64 }
+              free_bytes: { type: integer, format: int64 }
+              total_bytes: { type: integer, format: int64 }
+        chains:
+          type: array
+          items:
+            type: object
+            required: [name, integrated, enabled, max_runs, runs, load]
+            properties:
+              name: { type: string, description: 'Sorte et périphérique (`vaapi:/dev/dri/renderD128`), `worker` pour la chaîne d''un worker distant.' }
+              label: { type: string }
+              kind: { type: string }
+              driver: { type: string }
+              integrated: { type: boolean }
+              enabled: { type: boolean }
+              abilities: { type: array, items: { type: string } }
+              max_runs: { type: integer }
+              runs: { type: integer }
+              load: { type: number }
+        modules:
+          type: array
+          items:
+            type: object
+            required: [id, state]
+            properties:
+              id: { type: string }
+              state: { type: string }
+              version: { type: string }
+              support: { type: string }
+        disks:
+          type: array
+          items:
+            type: object
+            required: [state, rotational, removable, read_only, server_data, redundant, alerts, volumes]
+            properties:
+              kind: { type: string }
+              state: { type: string }
+              model: { type: string }
+              size_bytes: { type: integer, format: int64 }
+              rotational: { type: boolean }
+              removable: { type: boolean }
+              read_only: { type: boolean }
+              server_data: { type: boolean }
+              redundant: { type: boolean }
+              io_errors: { type: integer, format: int64 }
+              alerts: { type: integer }
+              volumes: { type: integer }
+              smart:
+                type: object
+                properties:
+                  passed: { type: boolean }
+                  temperature_c: { type: integer }
+                  power_on_hours: { type: integer }
+                  reallocated: { type: integer }
+                  pending: { type: integer }
+                  uncorrectable: { type: integer }
+                  media_errors: { type: integer }
+                  percent_used: { type: integer }
+                  unavailable: { type: boolean }
+        errors: { type: array, items: { $ref: '#/components/schemas/ErrorReport' }, description: 'Les 40 derniers groupes d''erreurs récentes, en rapports.' }
+        log: { type: array, items: { type: string }, description: 'Dernières lignes du journal, chacune un objet JSON reconstruit (au plus 512 Kio).' }
+        log_note: { type: string, enum: [no_files, read_error] }
     ErrorReport:
       description: 'Rapport d''erreur pour le projet (ADR 0053) : tout ce qui quitterait le serveur, rien d''autre.'
       type: object
@@ -8924,6 +9155,32 @@ components:
             image: { type: string, description: "Chemin d'une image du serveur (fond sans texte d'abord, sinon image d'épisode ou affiche ; pochette d'un album). Absent tant que l'œuvre n'en a pas." }
             gone: { type: boolean, description: "Vrai quand le fichier a quitté la bibliothèque depuis (supprimé de son dossier) : le téléchargement ne mène plus à rien. Absent sinon." }
           required: [item_id, kind, title]
+        guess:
+          type: object
+          description: |
+            Ce que le nom du téléchargement dit qu'il est, cherché dès l'ajout, avant tout fichier : TMDB pour un film ou
+            une série (classé comme le catalogue classe ses fichiers), la bibliothèque de musique puis MusicBrainz pour un
+            album. Absent tant que rien n'est trouvé sûrement, et quand le nom change (on cherche de nouveau). Une fois le
+            fichier au catalogue, `work` dit mieux. Rien n'est rangé d'après lui : l'import lit les fichiers.
+          properties:
+            kind: { enum: [movie, series, album] }
+            source: { enum: [tmdb, library, musicbrainz], description: Où l'œuvre a été trouvée }
+            title: { type: string }
+            year: { type: integer, description: Absent quand on ne le sait pas }
+            artist: { type: string, description: L'artiste d'un album }
+            image: { type: string, description: "Chemin d'une image du serveur : `GET /downloads/{downloadId}/image` (affiche ou pochette), ou la pochette d'un album déjà dans la bibliothèque. Absent sans image." }
+            backdrop: { type: string, description: "Chemin d'un fond sans texte (films et séries), `GET /downloads/{downloadId}/image?kind=backdrop`. Absent sans fond." }
+          required: [kind, source, title]
+        album_hint:
+          type: object
+          description: |
+            Avec l'erreur `needs_album` seulement : ce que « Quel album ? » propose, l'artiste et l'album lus dans les
+            étiquettes et les dossiers des morceaux quand la question a été posée, sinon l'album trouvé d'après le nom,
+            sinon le nom nettoyé (site, année, notes d'extraction ôtés). Le formulaire part de là.
+          properties:
+            artist: { type: string, description: Vide quand rien ne le dit }
+            album: { type: string }
+          required: [artist, album]
         created_at: { type: string, format: date-time }
         finished_at: { type: [string, 'null'], format: date-time }
         error:

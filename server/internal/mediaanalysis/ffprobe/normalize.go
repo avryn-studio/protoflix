@@ -3,6 +3,7 @@ package ffprobe
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -111,6 +112,7 @@ func Normalize(raw []byte, engine string) (ma.Analysis, error) {
 			}
 		case "attachment":
 			st.Kind = ma.Attachment
+			st.Codec = fontCodec(s.CodecName, tag(s.Tags, "mimetype"), tag(s.Tags, "filename"))
 		default:
 			st.Kind = ma.Data
 		}
@@ -263,6 +265,35 @@ const (
 	maxStreams  = 256
 	maxChapters = 1000
 )
+
+// fontCodec names a font attachment as FFmpeg would ("ttf", "otf") when
+// FFmpeg did not: it knows the MIME types Matroska files have long used
+// (application/x-truetype-font, application/vnd.ms-opentype), not the ones
+// registered since (font/ttf, font/otf, font/sfnt, font/collection, RFC 8081),
+// which it calls "unknown". A font so tagged, or named .ttf, .ttc or .otf,
+// was not seen and its styled subtitle went out plain (N100, 2026-12-11).
+// Any other attachment keeps FFmpeg's codec.
+func fontCodec(codec, mime, name string) string {
+	if codec == "ttf" || codec == "otf" {
+		return codec
+	}
+	mime = strings.ToLower(mime)
+	switch mime {
+	case "font/ttf", "font/sfnt", "font/collection", "application/x-font-ttf", "application/font-sfnt", "application/x-font-truetype":
+		return "ttf"
+	case "font/otf", "application/x-font-otf", "application/x-font-opentype", "application/font-otf":
+		return "otf"
+	}
+	if mime == "" || mime == "application/octet-stream" || mime == "binary" {
+		switch strings.ToLower(filepath.Ext(name)) {
+		case ".ttf", ".ttc":
+			return "ttf"
+		case ".otf":
+			return "otf"
+		}
+	}
+	return codec
+}
 
 func tag(tags map[string]string, key string) string {
 	for k, v := range tags {

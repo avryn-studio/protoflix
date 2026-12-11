@@ -108,3 +108,20 @@ Décidée le 2026-11-28 avec l'utilisateur.
 - (+) Sous Docker avec le socket, tout se met à jour : le système de l'image, les pilotes et l'agent compris.
 - (−) Sous Docker sans le socket, la mise à jour change le serveur, l'interface, les applications et FFmpeg. L'agent et le système de l'image, dont libva et les pilotes, ne changent qu'en tirant une nouvelle image.
 - (−) Une image ne se tire que pour les architectures publiées : arm64 se construit par émulation, plus lentement.
+
+## Essai réel : 1.1.1 vers 1.2.0 (2026-12-11, matin)
+
+Trois conteneurs Debian 12 avec systemd sur une machine Debian de test. Chacun a le paquet officiel 1.1.1 de updates.protoflix.club, un compte administrateur et une bibliothèque d'un ou deux films. La mise à jour va chercher la 1.2.0 publiée et signée sur le canal stable.
+
+- **Par le bouton** (réglage « prévenir »). Les mises à jour activées, la vérification trouve la 1.2.0. Après l'appui, `update-apply` l'installe en 6 s, résultat `ok`.
+  - La base passe du schéma 61 au 73, après une sauvegarde `backups/pre-migrate-v61-….db`, et garde son film.
+  - Le FFmpeg 9.1-protoflix du paquet sert la lecture : un film H.264 en remux, un MPEG-2 converti (premier segment de 335 Ko).
+  - Les 8 modules sont là (`playback.together` en plus des 7 de la 1.1.1). Les applications servies passent à la 1.0.0 (TV code 21, téléphone code 19), APK compris.
+- **En automatique** (« automatique », heures 8 à 10 UTC, l'heure de l'essai). La 1.2.0 s'installe 3 s après l'enregistrement du réglage, sans geste, résultat `ok`, mêmes vérifications.
+- **Coupée pendant le dépaquetage**, par un `SIGKILL` de `protoflix-update.service` pendant `dpkg --unpack`.
+  - Le paquet reste en 1.1.1 et rien n'est touché, mais le serveur reste arrêté jusqu'au redémarrage de la machine. La 1.1.1 n'a pas encore l'unité de reprise, qui arrive avec la 1.2.0.
+  - Après redémarrage, la 1.1.1 tourne et repropose la 1.2.0. Un nouvel appui l'installe.
+- **Coupée après le dépaquetage**, pendant l'attente de santé. Le `postinst` de la 1.2.0 a déjà démarré le serveur : il tourne en 1.2.0, base migrée avec sa sauvegarde. L'administration montre « à jour », sans résultat de la dernière tentative. L'unité de reprise ne fait rien au redémarrage, car la 1.1.1 n'écrit pas encore de journal.
+  - Il reste 212 Mo dans `/var/cache/protoflix-update` (le paquet et la copie de l'ancien état). La prochaine mise à jour les efface en commençant.
+
+Non vu en vrai : le retour en arrière quand la nouvelle version ne répond pas à l'attente de santé. Seuls les tests le couvrent : il faudrait une version publiée qui ne démarre pas. La reprise au démarrage (journal, unité `protoflix-update-recover`) ne servira qu'aux mises à jour qui partent d'une 1.2.0.

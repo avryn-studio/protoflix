@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -18,7 +19,11 @@ import java.io.File
  * leaves the download manager: its record held the request's token, and on Android 8 and 9 its folder can be read by
  * any app with the storage permission.
  */
-class AndroidKeeper(private val context: Context) : Keeper {
+class AndroidKeeper(
+    private val context: Context,
+    /** Read at each fetch: the person's « Wi-Fi only », for the copies asked from then on. */
+    private val wifiOnly: () -> Boolean = { false },
+) : Keeper {
     private val manager = context.getSystemService(DownloadManager::class.java)
 
     override fun fetch(url: String, token: String, name: String, title: String): Long {
@@ -28,6 +33,8 @@ class AndroidKeeper(private val context: Context) : Keeper {
             .setTitle(title)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES, name)
+        // Wi-Fi only: the download manager waits for a network that is not metered, and says so (PAUSED_QUEUED_FOR_WIFI).
+        if (wifiOnly()) request.setAllowedOverMetered(false).setAllowedOverRoaming(false)
         return manager.enqueue(request)
     }
 
@@ -47,7 +54,9 @@ class AndroidKeeper(private val context: Context) : Keeper {
                 else -> {
                     val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                     val waiting = when {
-                        status == DownloadManager.STATUS_PENDING -> "queued"
+                        // Held back from mobile data, the download manager leaves it pending rather than paused for
+                        // Wi-Fi (Android 9 on): say why when the network is metered and the person asked for Wi-Fi only.
+                        status == DownloadManager.STATUS_PENDING -> if (wifiOnly() && metered()) "wifi_only" else "queued"
                         status != DownloadManager.STATUS_PAUSED -> null
                         else -> when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))) {
                             DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "wifi"
@@ -61,6 +70,8 @@ class AndroidKeeper(private val context: Context) : Keeper {
             }
         }
     }
+
+    private fun metered(): Boolean = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: false
 
     /**
      * Moves a finished copy where only the app reads it: the app's private files before Android 10 (the shared

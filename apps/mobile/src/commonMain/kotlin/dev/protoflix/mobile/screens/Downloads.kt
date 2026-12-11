@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,6 +42,8 @@ import dev.protoflix.core.api.Download
 import dev.protoflix.core.api.DownloadRequest
 import dev.protoflix.core.api.Library
 import dev.protoflix.core.api.addDownload
+import dev.protoflix.core.api.classifyAlbum
+import dev.protoflix.core.api.classifyDownload
 import dev.protoflix.core.api.downloadSource
 import dev.protoflix.core.api.downloads
 import dev.protoflix.core.api.libraries
@@ -48,6 +52,15 @@ import dev.protoflix.core.api.removeDownload
 import dev.protoflix.mobile.res.Res
 import dev.protoflix.mobile.res.back
 import dev.protoflix.mobile.res.dl_add
+import dev.protoflix.mobile.res.dl_album
+import dev.protoflix.mobile.res.dl_artist
+import dev.protoflix.mobile.res.dl_choice
+import dev.protoflix.mobile.res.dl_classified
+import dev.protoflix.mobile.res.dl_file_album
+import dev.protoflix.mobile.res.dl_is_film
+import dev.protoflix.mobile.res.dl_is_series
+import dev.protoflix.mobile.res.dl_tmdb
+import dev.protoflix.mobile.res.dl_which_album
 import dev.protoflix.mobile.res.dl_added
 import dev.protoflix.mobile.res.dl_caching
 import dev.protoflix.mobile.res.dl_completed
@@ -70,6 +83,8 @@ import dev.protoflix.mobile.res.dl_remove
 import dev.protoflix.mobile.res.dl_remove_detail
 import dev.protoflix.mobile.res.dl_resume
 import dev.protoflix.mobile.res.dl_title
+import dev.protoflix.mobile.ui.Art
+import dev.protoflix.mobile.ui.ArtWidth
 import dev.protoflix.mobile.ui.Button
 import dev.protoflix.mobile.ui.ButtonKind
 import dev.protoflix.mobile.ui.Confirm
@@ -83,6 +98,7 @@ import dev.protoflix.mobile.ui.ProgressLine
 import dev.protoflix.mobile.ui.T
 import dev.protoflix.mobile.ui.Tok
 import dev.protoflix.mobile.ui.Type
+import dev.protoflix.mobile.ui.artUrl
 import dev.protoflix.mobile.ui.bytes
 import dev.protoflix.mobile.ui.duration
 import dev.protoflix.mobile.ui.errorMessage
@@ -203,7 +219,12 @@ fun DownloadsScreen(prefill: String?) {
                 l == null -> item(key = "wait") { failure?.let { T(errorText(it), Type.Body, Tok.TextSecondary, Modifier.padding(Tok.Gutter)) } }
                 l.isEmpty() -> item(key = "empty") { T(stringResource(Res.string.dl_empty), Type.Body, Tok.TextMuted, Modifier.padding(Tok.Gutter)) }
                 else -> items(l, key = { it.id }) { d ->
-                    DownloadRow(d, onPause = { act { api.pauseDownload(d.id, pause = d.state != "paused"); null } }, onRemove = { removing = d })
+                    DownloadRow(
+                        d, session.server.orEmpty(),
+                        onPause = { act { api.pauseDownload(d.id, pause = d.state != "paused"); null } }, onRemove = { removing = d },
+                        onClassify = { kind, tmdb -> act { api.classifyDownload(d.id, kind, tmdb); getString(Res.string.dl_classified) } },
+                        onAlbum = { artist, album -> act { api.classifyAlbum(d.id, artist, album); getString(Res.string.dl_classified) } },
+                    )
                 }
             }
         }
@@ -241,17 +262,39 @@ private fun failureText(code: String?): StringResource? = when (code) {
 private suspend fun downloadError(e: Exception): String =
     failureText((e as? ApiError)?.code)?.let { getString(it) } ?: errorMessage(e)
 
+/**
+ * A download: the work it is when the server knows (what its file became, else what its name named, with its picture),
+ * where it stands, and the answer to its question when it waits for one: film or series, or which album.
+ */
 @Composable
-private fun DownloadRow(d: Download, onPause: () -> Unit, onRemove: () -> Unit) {
+private fun DownloadRow(
+    d: Download,
+    base: String,
+    onPause: () -> Unit,
+    onRemove: () -> Unit,
+    onClassify: (kind: String, tmdb: String) -> Unit,
+    onAlbum: (artist: String, album: String) -> Unit,
+) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Tok.Gutter, vertical = 4.dp).background(Tok.Surface1, Tok.RLg)
             .border(1.dp, Tok.BorderSubtle, Tok.RLg).padding(Tok.Sp4),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Not recognised yet: a plain ground, never a picture that would pass for a work.
+            Art(artUrl(base, d.picture, ArtWidth.Small), Modifier.size(96.dp, 54.dp).clip(Tok.RMd))
+            Spacer(Modifier.width(Tok.Sp3))
             Column(Modifier.weight(1f)) {
-                T(d.name.ifEmpty { "—" }, Type.Label, maxLines = 2)
+                val title = d.workTitle
+                T(title ?: d.name.ifEmpty { "—" }, Type.Label, maxLines = 2)
+                if (title != null && d.name.isNotEmpty()) T(d.name, Type.Caption, Tok.TextMuted, maxLines = 1)
                 val parts = buildList {
-                    add(stringResource(stateText(d.state)))
+                    add(
+                        when {
+                            d.needsChoice -> stringResource(Res.string.dl_choice)
+                            d.needsAlbum -> stringResource(Res.string.dl_which_album)
+                            else -> stringResource(stateText(d.state))
+                        },
+                    )
                     d.bytes_total?.let { add(bytes(it)) }
                     if (d.state == "downloading" && d.rate_bps > 0) add("${bytes(d.rate_bps / 8)}/s")
                     d.eta_ms?.takeIf { d.state == "downloading" && it > 0 }?.let { add(duration(it)) }
@@ -262,7 +305,7 @@ private fun DownloadRow(d: Download, onPause: () -> Unit, onRemove: () -> Unit) 
                     if (why != null) T(stringResource(why), Type.Caption, Tok.TextSecondary, maxLines = 2)
                 }
             }
-            if (d.state in setOf("queued", "caching", "downloading", "paused")) {
+            if (d.state in setOf("queued", "caching", "downloading", "paused") && !d.needsChoice && !d.needsAlbum) {
                 IconButton(if (d.state == "paused") Icons.Play else Icons.Pause, stringResource(if (d.state == "paused") Res.string.dl_resume else Res.string.dl_pause), onPause)
             }
             if (d.state != "importing") IconButton(Icons.X, stringResource(Res.string.dl_remove), onRemove)
@@ -272,5 +315,34 @@ private fun DownloadRow(d: Download, onPause: () -> Unit, onRemove: () -> Unit) 
             Spacer(Modifier.height(Tok.Sp3))
             ProgressLine(fraction.toFloat())
         }
+        if (d.needsChoice) ChoiceAnswer(d.id, onClassify)
+        if (d.needsAlbum) AlbumAnswer(d, onAlbum)
     }
+}
+
+/** « Film or series? »: two buttons, and the work's TMDB id or link if one wants to give it (empty: skipped). */
+@Composable
+private fun ChoiceAnswer(id: String, onClassify: (kind: String, tmdb: String) -> Unit) {
+    var tmdb by remember(id) { mutableStateOf("") }
+    Spacer(Modifier.height(Tok.Sp3))
+    Field(stringResource(Res.string.dl_tmdb), tmdb, { tmdb = it }, keyboard = KeyboardType.Uri, ime = ImeAction.Done)
+    Spacer(Modifier.height(Tok.Sp3))
+    Row(horizontalArrangement = Arrangement.spacedBy(Tok.Sp2)) {
+        Button(stringResource(Res.string.dl_is_film), { onClassify("movie", tmdb) }, Modifier.weight(1f), icon = Icons.Film)
+        Button(stringResource(Res.string.dl_is_series), { onClassify("series", tmdb) }, Modifier.weight(1f), icon = Icons.Tv)
+    }
+}
+
+/** « Which album? »: starts from what the server proposes (the tracks' tags, the name); the artist may stay empty. */
+@Composable
+private fun AlbumAnswer(d: Download, onAlbum: (artist: String, album: String) -> Unit) {
+    val hint = d.album_hint
+    var artist by remember(d.id, hint) { mutableStateOf(hint?.artist.orEmpty()) }
+    var album by remember(d.id, hint) { mutableStateOf(hint?.album.orEmpty()) }
+    Spacer(Modifier.height(Tok.Sp3))
+    Field(stringResource(Res.string.dl_artist), artist, { artist = it })
+    Spacer(Modifier.height(Tok.Sp3))
+    Field(stringResource(Res.string.dl_album), album, { album = it }, ime = ImeAction.Done, onDone = { if (album.isNotBlank()) onAlbum(artist, album) })
+    Spacer(Modifier.height(Tok.Sp3))
+    Button(stringResource(Res.string.dl_file_album), { onAlbum(artist, album) }, Modifier.fillMaxWidth(), icon = Icons.Music, enabled = album.isNotBlank())
 }

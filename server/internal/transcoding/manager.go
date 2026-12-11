@@ -67,6 +67,10 @@ type Options struct {
 	// BenchWindow: what each step of the quick bench times (bench.go);
 	// default 3 s. Longer, to check it against films.
 	BenchWindow time.Duration
+	// KeepPlaces: no conversion stops ahead to give its place back
+	// (release.go). A remote worker's: each of its runs must stay one part,
+	// numbered by its coordinator (ADR 0020, step 3d).
+	KeepPlaces bool
 }
 
 // How far a run works ahead of the player: past pauseAhead it waits, under
@@ -283,7 +287,7 @@ func NewManager(engine Engine, o Options) (*Manager, error) {
 	m.hybrid.Store(o.Hybrid)
 	m.hybridBench.Store(-1)
 	m.ahead.Store(int64(releaseAhead))
-	m.release.Store(true)
+	m.release.Store(!o.KeepPlaces)
 	m.mode = ModeBalanced
 	// In the background: timing the encoder takes up to 30 s, and the server
 	// should answer meanwhile (a first install opens its page at once). What
@@ -567,6 +571,11 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 		gen: gen, dir: filepath.Join(m.o.Dir, sessionID.String(), strconv.Itoa(gen)), rung: rung,
 		chain: spec.Chain, load: spec.Load, mem: spec.Memory, started: time.Now(),
 		releasable: m.releases(spec.Chain) && releasable(spec, hybridStart, cpuStart, soft, m.pooled())}
+	if spec.Part != nil && spec.Part.N > 0 {
+		// It continues a playlist begun elsewhere (a remote worker's, ADR
+		// 0020 step 3d): its own playlist is that part's, joined as one.
+		e.part = spec.Part.N
+	}
 	if spec.Chain != "" && e.releasable {
 		e.alts = o.alts
 	}
@@ -739,6 +748,13 @@ func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
 		return ErrStopped
 	}
 	e.run, e.spec, e.base, e.runAt = run, spec, run.Offset(), time.Now()
+	playlist := PlaylistName
+	if spec.Part != nil && spec.Part.N > 0 {
+		// A part continuing a playlist begun elsewhere: its times follow
+		// that playlist's, which starts TimeOffset before it.
+		e.base -= spec.Part.TimeOffset
+		playlist = PlaylistPart(spec.Part.N)
+	}
 	m.mu.Unlock()
 	m.wg.Add(1)
 	go m.watch(e, run)
@@ -746,7 +762,7 @@ func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
 	if spec.Encode != nil {
 		wait *= 3 // the first segment is encoded, not copied
 	}
-	if err := m.waitFirstOutput(ctx, e.dir, run, wait); err != nil {
+	if err := m.waitFirstOutput(ctx, e.dir, playlist, run, wait); err != nil {
 		run.Stop()
 		<-run.Done()
 		return err
@@ -755,7 +771,7 @@ func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
 }
 
 // waitFirstOutput returns once a segment and the playlist exist.
-func (m *Manager) waitFirstOutput(ctx context.Context, dir string, run Run, wait time.Duration) error {
+func (m *Manager) waitFirstOutput(ctx context.Context, dir, playlist string, run Run, wait time.Duration) error {
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	// Looked at every 5 ms: at 50, a start or a seek waited 25 ms on average
@@ -765,12 +781,12 @@ func (m *Manager) waitFirstOutput(ctx context.Context, dir string, run Run, wait
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		if playable(dir) {
+		if playable(dir, playlist) {
 			return nil
 		}
 		select {
 		case <-run.Done():
-			if playable(dir) {
+			if playable(dir, playlist) {
 				return nil // a short file ended before the first look
 			}
 			if err := run.Err(); err != nil {
@@ -786,12 +802,12 @@ func (m *Manager) waitFirstOutput(ctx context.Context, dir string, run Run, wait
 	}
 }
 
-func playable(dir string) bool {
+func playable(dir, playlist string) bool {
 	matches, _ := filepath.Glob(filepath.Join(dir, "seg*.m4s"))
 	if len(matches) == 0 {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(dir, PlaylistName))
+	_, err := os.Stat(filepath.Join(dir, playlist))
 	return err == nil
 }
 
@@ -862,7 +878,13 @@ func (m *Manager) watch(e *entry, run Run) {
 			return
 		}
 		if !shown {
-			shown = playable(e.dir)
+			m.mu.Lock()
+			pl := PlaylistName
+			if e.spec.Part != nil {
+				pl = PlaylistPart(e.spec.Part.N)
+			}
+			m.mu.Unlock()
+			shown = playable(e.dir, pl)
 		}
 		// Only once it is playable: a run stopped between its first segment
 		// and its playlist would never start (waitFirstOutput), and its

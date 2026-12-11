@@ -24,6 +24,8 @@
     <string name="n_g_smart_degrading">A disk is degrading.</string>
     <string name="n_g_other">The library guardian saw something.</string>
     <string name="n_job_failed">A task failed</string>
+    <string name="n_errors_repeated">An error keeps coming back</string>
+    <string name="n_errors_repeated_text">%1$s: %2$s times in the last hour. Server › Recent errors.</string>
     <string name="n_update">Update available</string>
     <string name="n_update_text">ProtoFlix %1$s can be installed.</string>
     <string name="channel_updates">App updates</string>
@@ -34,4 +36,37 @@
     <string name="music_recent">Recently played</string>
     <string name="music_playlists">My playlists</string>
     <string name="music_albums">Albums</string>
+    <string name="music_artists">Artists</string>
+    <string name="music_tracks">Tracks</string>
+    <!-- The home-screen widgets (Widgets.kt). -->
+    <style name="WidgetTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#FFF5F5F6</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="WidgetLine">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#FFA3A3AA</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+    <string name="widget_resume_name">Resume</string>
+    <string name="widget_resume_desc">The titles you are watching, a touch from playing on</string>
+    <string name="widget_music_name">Music</string>
+    <string name="widget_music_desc">The song playing, with play, pause and next</string>
+    <string name="widget_loading">Loading…</string>
+    <string name="widget_nothing_resume">Nothing in progress</string>
+    <string name="widget_signed_out">Sign in to ProtoFlix</string>
+    <string name="widget_hidden">Open ProtoFlix to see your titles</string>
+    <string name="widget_nothing_playing">No music playing</string>
+    <string name="widget_episode_line">S%1$d · E%2$d · %3$s</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_next">Next</string>
 </resources>

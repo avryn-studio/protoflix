@@ -821,6 +821,49 @@ func TestDecideHEVCFromThePixelOnlyAtLowRates(t *testing.T) {
 	}
 }
 
+// NVENC's HEVC goes out at the H.264's full rate, for the better picture: a
+// quarter less lost up to 0.5 VMAF (engine/ffmpeg/README.md, « NVENC sur la
+// RTX »).
+func TestDecideHEVCKeepsTheFullRateOnNvidia(t *testing.T) {
+	rtx := transcoding.Hardware{Name: "nvidia", Encoder: "h264_nvenc", EncoderHEVC: "hevc_nvenc", EncodesHEVC: true,
+		ToneMap: true, SoftToneMap: true, Decodes: func(s transcoding.Source) bool { return s.Codec == "hevc" }}
+	hd := []VideoDecl{{Codec: "h264", MaxWidth: 1920, MaxHeight: 1080, BitDepths: []int{8}},
+		{Codec: "hevc", MaxWidth: 1920, MaxHeight: 1080, BitDepths: []int{8, 10}}}
+	hd8 := []VideoDecl{hd[0], {Codec: "hevc", MaxWidth: 1920, MaxHeight: 1080, BitDepths: []int{8}}}
+	sdr := ma.Stream{Index: 0, Kind: ma.Video, Codec: "hevc", Profile: "Main", Width: 3840, Height: 2160, BitDepth: 8, HDR: ma.SDR, BitRate: 40e6}
+	hdr10 := ma.Stream{Index: 0, Kind: ma.Video, Codec: "hevc", Profile: "Main 10", Width: 3840, Height: 2160, BitDepth: 10,
+		HDR: ma.HDR10, ColorTransfer: "smpte2084", BitRate: 40e6}
+	video := func(v ma.Stream, hw transcoding.Hardware, profile string, decl []VideoDecl, limit int64) Track {
+		p := Decide(Input{Container: "matroska", Streams: []ma.Stream{v, aac(2)}, CanConvert: true, CanEncodeVideo: true, Hardware: hw,
+			AllowExperimental: true, Client: ClientCaps{Profile: profile, Video: decl, MaxBitrate: limit}})
+		for _, tr := range p.Tracks {
+			if tr.Kind == "video" {
+				return tr
+			}
+		}
+		t.Fatalf("no video: %+v", p)
+		return Track{}
+	}
+	// 4K to a 1080p client: 12 Mb/s, in HEVC as in H.264.
+	if v := video(sdr, rtx, "androidtv@1", hd, 0); v.OutCodec != "hevc" || v.Encoder != "hevc_nvenc" || v.OutHeight != 1080 || v.OutBitrate != 12e6 {
+		t.Errorf("rtx hevc: %+v", v)
+	}
+	if v := video(sdr, rtx, "androidtv@1", hd[:1], 0); v.OutCodec != "h264" || v.OutBitrate != 12e6 {
+		t.Errorf("rtx h264: %+v", v)
+	}
+	// HDR mapped: Main 10 SDR or 8-bit HEVC, the same rate.
+	if v := video(hdr10, rtx, "androidtv@1", hd, 0); !v.SDR10 || v.OutBitrate != 12e6 {
+		t.Errorf("main 10 sdr: %+v", v)
+	}
+	if v := video(hdr10, rtx, "androidtv@1", hd8, 0); v.SDR10 || !v.HEVC || v.OutBitrate != 12e6 {
+		t.Errorf("8-bit hevc from hdr: %+v", v)
+	}
+	// Under a client's limit, the HEVC stays below it.
+	if v := video(sdr, rtx, "androidtv@1", hd, 8e6); v.OutCodec != "hevc" || v.OutBitrate > 72e5 {
+		t.Errorf("limit: %+v", v)
+	}
+}
+
 // ADR 0048: a file still downloading goes through the server, which reads no
 // further than what has arrived; never as it is.
 func TestDecideAFileStillDownloadingGoesThroughTheServer(t *testing.T) {

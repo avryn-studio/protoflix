@@ -28,6 +28,7 @@ import (
 
 	"protoflix/server/internal/blueprint/studio"
 	"protoflix/server/internal/catalog"
+	"protoflix/server/internal/diagnostic"
 	"protoflix/server/internal/discovery"
 	"protoflix/server/internal/downloads"
 	"protoflix/server/internal/errorreport"
@@ -150,6 +151,9 @@ type Options struct {
 	// LogLevel enables /api/v1/admin/logging: the journal's level, changed
 	// for a while (needs RecentErrors).
 	LogLevel *logging.Level
+	// Diagnostic enables /api/v1/admin/diagnostic: the bundle the admin
+	// copies or downloads to describe a problem (ADR 0053).
+	Diagnostic *diagnostic.Service
 	// ErrorReports enables /api/v1/admin/error-reports and the report of a
 	// recent error (ADR 0053; needs RecentErrors).
 	ErrorReports *errorreport.Service
@@ -268,6 +272,9 @@ func NewHandler(o Options) http.Handler {
 		(&clientErrorsAPI{authAPI: auth}).register(mux)
 		if o.AccountExport != nil {
 			(&exportAPI{authAPI: auth, svc: o.AccountExport}).register(mux)
+		}
+		if o.Diagnostic != nil {
+			(&diagnosticAPI{authAPI: auth, svc: o.Diagnostic}).register(mux)
 		}
 		if o.RecentErrors != nil {
 			(&errorsAPI{authAPI: auth, recent: o.RecentErrors, level: o.LogLevel}).register(mux)

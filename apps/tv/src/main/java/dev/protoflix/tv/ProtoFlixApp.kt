@@ -22,6 +22,8 @@ import coil3.request.CachePolicy
 import dev.protoflix.tv.data.ServerGuard
 import dev.protoflix.tv.data.Session
 import dev.protoflix.tv.data.SharedHttp
+import dev.protoflix.tv.data.Away
+import dev.protoflix.core.away.AwayRoute
 import dev.protoflix.tv.data.Store
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.Path.Companion.toOkioPath
@@ -35,7 +37,7 @@ class ProtoFlixApp : Application(), SingletonImageLoader.Factory {
     val guard by lazy {
         ServerGuard(this, session, store, background).also { g ->
             session.onServerChosen = { g.recheck() }
-            session.onSignedIn = { g.signedIn() }
+            session.onSignedIn = { g.signedIn(); learnAway() }
         }
     }
 
@@ -45,8 +47,26 @@ class ProtoFlixApp : Application(), SingletonImageLoader.Factory {
         if (dev.protoflix.core.playback.IsolatedProcess.current()) return
         // A crash is kept on the TV and handed to the server at the next start (ADR 0053).
         dev.protoflix.core.api.CrashNote.install(this, "tv", BuildConfig.VERSION_NAME)
+        // At home directly, away through the boxes by the meeting point (ADR 0067): the same addresses either way.
+        Away = AwayRoute(
+            this,
+            server = { store.server },
+            pinnedKey = { store.server?.let { store.pinnedKey(it) } },
+            deviceSecret = { store.deviceSecret },
+            loadMeet = { store.awayMeet },
+            saveMeet = { store.awayMeet = it },
+        ).also { it.onReset = { runCatching { SharedHttp.connectionPool.evictAll() } } }
         guard.watchNetwork()
         guard.recheck()
+        learnAway()
+    }
+
+    /** Whether the TV can come home through the boxes, asked at each start and sign-in (ADR 0067). */
+    private fun learnAway() {
+        background.launch {
+            val api = session.api ?: return@launch
+            if (session.token != null) Away?.refresh(api)
+        }
     }
 
     /** Brings the home screen's row up to date, once the server has had time to save what just happened. */

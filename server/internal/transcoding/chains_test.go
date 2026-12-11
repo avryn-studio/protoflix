@@ -254,3 +254,28 @@ func TestRextDecodingIsAnAbility(t *testing.T) {
 		t.Fatalf("exclusives: %v", ex)
 	}
 }
+
+// A reserve waits only where the card has room beside its conversions
+// (ffmpeg.SetReserveGate): 2000 MiB, two films of 950 leave 100.
+func TestCardRoomCountsTheConversions(t *testing.T) {
+	m, _ := newChainsManager(t)
+	ctx := context.Background()
+	m.Hardware() // the detection done
+	if !m.CardRoom("nvidia", 46<<20) {
+		t.Fatal("an empty card has room")
+	}
+	for range 2 {
+		if _, err := m.StartFirst(ctx, id.New(), []transcoding.Spec{placed("nvidia", 1, 950<<20)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !m.CardRoom("nvidia", 46<<20) || m.CardRoom("nvidia", 101<<20) {
+		t.Fatal("100 MiB left: room for a reserve, not for more")
+	}
+	if m.CardRoom("nowhere", 1) {
+		t.Fatal("an unknown chain has no room")
+	}
+	if !m.CardRoom("vaapi:/dev/dri/renderD129", 1<<40) {
+		t.Fatal("a chain with no budget has room")
+	}
+}

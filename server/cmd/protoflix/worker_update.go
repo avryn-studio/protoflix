@@ -21,8 +21,13 @@ type workerUpdates struct {
 	svc  *updates.Service
 	log  *slog.Logger
 	own  string
+	dir  string
 	last map[string]time.Time // coordinator version → when it was looked for
 }
+
+// failedRetry: how long a version that failed to install waits before it is
+// asked for again.
+const failedRetry = 6 * time.Hour
 
 // newWorkerUpdates returns nil where nothing installs updates: a worker
 // started by hand, or one whose administrator only wants to be told.
@@ -39,7 +44,8 @@ func newWorkerUpdates(cfg config.Config, busy func() bool, log *slog.Logger) *wo
 	if err != nil {
 		log.Warn("updates: keys of this build ignored", slog.Any("error", err))
 	}
-	svc := updates.New(updates.Options{Dir: filepath.Join(cfg.DataDir, updates.FolderName), Version: buildinfo.Version,
+	dir := filepath.Join(cfg.DataDir, updates.FolderName)
+	svc := updates.New(updates.Options{Dir: dir, Version: buildinfo.Version,
 		Keys: keys, Root: releaseRoot(), Layout: updates.LayoutOf(exe), Log: log, AllowLocal: buildinfo.UpdateAllowLocal == "1"})
 	// Notify: it looks every day, and installs only what follow asks for.
 	svc.Configure(updates.Settings{Enabled: true, URL: buildinfo.UpdateURL, Policy: updates.PolicyNotify})
@@ -48,7 +54,7 @@ func newWorkerUpdates(cfg config.Config, busy func() bool, log *slog.Logger) *wo
 		log.Warn("updates: this worker will not follow its coordinator", slog.String("why", why))
 		return nil
 	}
-	return &workerUpdates{svc: svc, log: log, own: buildinfo.Version, last: map[string]time.Time{}}
+	return &workerUpdates{svc: svc, log: log, own: buildinfo.Version, dir: dir, last: map[string]time.Time{}}
 }
 
 // Run does the service's work until ctx ends.
@@ -67,6 +73,13 @@ func (u *workerUpdates) follow(ctx context.Context, coordinator string) {
 		return
 	}
 	u.last[coordinator] = time.Now()
+	// An installation of this version that failed is not asked again at once:
+	// the worker is restarted after it, and would ask at each start.
+	if r, err := updates.ReadResult(u.dir); err == nil && !r.OK && r.To == coordinator && time.Since(r.FinishedAt) < failedRetry {
+		u.log.WarnContext(ctx, "updates: this version failed to install here; asked again later",
+			slog.String("version", coordinator), slog.String("error", r.Error), slog.Time("retry_after", r.FinishedAt.Add(failedRetry)))
+		return
+	}
 	st, err := u.svc.Check(ctx)
 	if err != nil {
 		u.log.WarnContext(ctx, "updates: the channel did not answer", slog.Any("error", err))

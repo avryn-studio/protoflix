@@ -28,6 +28,11 @@ type Item struct {
 	ParentIndexNumber *int              `json:"ParentIndexNumber,omitempty"`
 	IndexNumber       *int              `json:"IndexNumber,omitempty"`
 	RunTimeTicks      int64             `json:"RunTimeTicks,omitempty"`
+	// What the administrator locked (with Fields=Settings), and the values.
+	Overview     string   `json:"Overview,omitempty"`
+	Genres       []string `json:"Genres,omitempty"`
+	LockData     bool     `json:"LockData,omitempty"`
+	LockedFields []string `json:"LockedFields,omitempty"`
 }
 
 // UserData is one user's state on one item.

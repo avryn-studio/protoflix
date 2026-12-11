@@ -5,8 +5,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"protoflix/server/internal/transcoding"
@@ -20,7 +22,7 @@ func (e Engine) Convert(ctx context.Context, s transcoding.ConvertSpec, dir, nam
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	before := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "2"}
-	cmd, closeInput, err := command(ctx, e.Path, transcoding.Spec{Root: s.Root, RelPath: s.RelPath}, before, convertArgs(s, name))
+	cmd, closeInput, err := command(ctx, e.Path, transcoding.Spec{Root: s.Root, RelPath: s.RelPath}, before, convertArgs(s, name, e.toneHelp(ctx)))
 	if err != nil {
 		return fmt.Errorf("%w: %v", transcoding.ErrUnreadable, err)
 	}
@@ -50,7 +52,11 @@ func (e Engine) Convert(ctx context.Context, s transcoding.ConvertSpec, dir, nam
 }
 
 // convertArgs are the options after the input, ending with the output's name.
-func convertArgs(s transcoding.ConvertSpec, name string) []string {
+// The picture is made as for playback (engine/ffmpeg/PLAN-V2.md, A-4): tones
+// on the reduced picture, by ProtoFlix's filter where help says this FFmpeg
+// has it; only interlaced frames deinterlaced; x264's constant quality under
+// the bitrate, which never starves the hard frames as an average did.
+func convertArgs(s transcoding.ConvertSpec, name, toneHelp string) []string {
 	var a []string
 	if s.VideoIndex >= 0 {
 		a = append(a, "-map", "0:"+strconv.Itoa(s.VideoIndex))
@@ -65,20 +71,25 @@ func convertArgs(s transcoding.ConvertSpec, name string) []string {
 	default:
 		var filters []string
 		if s.Deinterlace {
-			filters = append(filters, "bwdif=mode=send_frame")
+			filters = append(filters, deinterlace)
 		}
-		if s.ToneMap {
-			filters = append(filters, toneMapChain)
+		tones := convertTones(s, toneHelp)
+		switch {
+		case tones == "" && s.Height > 0:
+			filters = append(filters, "scale=-2:"+strconv.Itoa(s.Height)+":flags=bicubic")
+		case tones != "" && s.Height > 0:
+			// Scaled first: tones cost by the pixel.
+			filters = append(filters, "zscale=w=-2:h="+strconv.Itoa(s.Height)+":f=bicubic")
 		}
-		if s.Height > 0 {
-			filters = append(filters, "scale=-2:"+strconv.Itoa(s.Height))
+		if tones != "" {
+			filters = append(filters, tones)
 		}
-		if !s.ToneMap {
-			filters = append(filters, "format=yuv420p")
-		}
+		filters = append(filters, "format=yuv420p")
 		rate := max(s.VideoBitrate, 500_000)
-		a = append(a, "-vf", strings.Join(filters, ","), "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high",
-			"-b:v", strconv.FormatInt(rate, 10), "-maxrate", strconv.FormatInt(rate*3/2, 10), "-bufsize", strconv.FormatInt(rate*2, 10))
+		x := x264Settings[0]
+		a = append(a, "-vf", strings.Join(filters, ","), "-c:v", "libx264", "-preset", x.preset, "-profile:v", "high",
+			"-crf", x264CRF, "-maxrate", strconv.FormatInt(rate, 10), "-bufsize", strconv.FormatInt(rate*2, 10),
+			"-threads", strconv.Itoa(encodeThreads()), "-x264-params", x.params)
 	}
 	switch {
 	case s.AudioIndex < 0:
@@ -109,4 +120,51 @@ func readConvertProgress(r io.Reader, total time.Duration, progress func(float64
 		}
 		progress(min(float64(us)/float64(total.Microseconds()), 0.99))
 	}
+}
+
+// convertTones: the tone filter of an offline copy, "" for SDR. ProtoFlix's
+// own where this FFmpeg has it, else FFmpeg's chain: Dolby Vision profile 5
+// keeps that chain's wrong colours there, as before.
+func convertTones(s transcoding.ConvertSpec, help string) string {
+	switch {
+	case !s.ToneMap:
+		return ""
+	case s.DoVi && strings.Contains(help, toneDoViWords):
+		return toneFilter(transcoding.VideoEncode{ToneDoVi: true})
+	case s.HLG && strings.Contains(help, toneHLGWords):
+		return toneFilter(transcoding.VideoEncode{ToneHLG: true})
+	case help != "" && !s.HLG && !s.DoVi:
+		return toneFilter(transcoding.VideoEncode{})
+	}
+	return toneMapChain
+}
+
+// What tonemap_protoflix's help says when it maps HLG and Dolby Vision 5.
+const (
+	toneHLGWords  = "ARIB STD-B67 (HLG)"
+	toneDoViWords = "Dolby Vision profile 5"
+)
+
+// toneHelps: tonemap_protoflix's help by FFmpeg, asked once ("" without it).
+var toneHelps sync.Map
+
+// toneHelp is what this FFmpeg's tonemap_protoflix says of itself, "" when it
+// has none.
+func (e Engine) toneHelp(ctx context.Context) string {
+	if v, ok := toneHelps.Load(e.Path); ok {
+		return v.(string)
+	}
+	cmd := exec.CommandContext(ctx, e.Path, "-hide_banner", "-h", "filter=tonemap_protoflix")
+	cmd.Env = environment()
+	setProcessOptions(cmd)
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return ""
+	}
+	help := ""
+	if err == nil && strings.Contains(string(out), "tonemap_protoflix AVOptions") {
+		help = string(out)
+	}
+	toneHelps.Store(e.Path, help)
+	return help
 }

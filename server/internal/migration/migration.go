@@ -1,5 +1,5 @@
 // Package migration brings a household over from another media server
-// (ADR 0031): Jellyfin first, Emby and Plex next.
+// (ADR 0031): Jellyfin, Emby and Plex.
 //
 // A source is read, never written: its reader only sends GET requests (or
 // opens a database read-only). What it gives is a Snapshot in a neutral
@@ -11,6 +11,7 @@ package migration
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -38,6 +39,9 @@ type Snapshot struct {
 	Items     []Item
 	// States are per user and per item: played, position, favourite.
 	States []State
+	// PlexTV says how asking plex.tv went, when it was agreed: ok, refused or
+	// unreachable; "" when it was not asked.
+	PlexTV string
 }
 
 // ServerInfo identifies the source server.
@@ -59,6 +63,9 @@ type User struct {
 	AllLibraries bool
 	Libraries    []string
 	RemoteAccess bool
+	// Partial: the source gives this user's watched items with their dates,
+	// but not their resume positions (Plex accounts other than its owner).
+	Partial bool
 }
 
 // Library is a source library and its folders, as the source sees them.
@@ -93,6 +100,59 @@ type Item struct {
 	Number   *int
 	// DurationMs is the runtime when known.
 	DurationMs int64
+	// Locked is what the source's administrator fixed by hand; nil for none.
+	Locked *Locked
+}
+
+// Locked holds the metadata a source keeps from its own refreshes: only the
+// fields locked there are set. They become ProtoFlix's manual, locked values.
+type Locked struct {
+	Title         *string
+	OriginalTitle *string
+	SortTitle     *string
+	Synopsis      *string
+	Year          *int
+	Genres        []string // nil: not locked
+}
+
+// values gives the locked fields in ProtoFlix's names and JSON shapes, with
+// the bounds a manual correction has; a value out of them is left out, and so
+// is an empty one: a source locks a whole item to keep its title or poster,
+// and an empty locked synopsis would hide the provider's here.
+func (l *Locked) values() map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	if l == nil {
+		return out
+	}
+	text := func(field string, v *string, max int) {
+		if v == nil {
+			return
+		}
+		t := strings.TrimSpace(strings.ToValidUTF8(*v, ""))
+		if t == "" || len(t) > max {
+			return
+		}
+		out[field], _ = json.Marshal(t)
+	}
+	text("title", l.Title, 300)
+	text("original_title", l.OriginalTitle, 300)
+	text("sort_title", l.SortTitle, 300)
+	text("synopsis", l.Synopsis, 10000)
+	if l.Year != nil && *l.Year >= 1880 && *l.Year <= 2200 {
+		out["year"], _ = json.Marshal(*l.Year)
+	}
+	if l.Genres != nil {
+		g := []string{}
+		for _, x := range l.Genres {
+			if x = strings.TrimSpace(x); x != "" && len(x) <= 64 && len(g) < 20 {
+				g = append(g, x)
+			}
+		}
+		if len(g) > 0 {
+			out["genres"], _ = json.Marshal(g)
+		}
+	}
+	return out
 }
 
 // State is one user's state on one item.
@@ -154,6 +214,9 @@ type Request struct {
 	// Users maps a source user ID to a ProtoFlix account ID; an empty value
 	// skips the user. A user left out gets the account of the same name, if any.
 	Users map[string]string
+	// PlexTV: the administrator agrees that plex.tv is asked for the tokens
+	// of the Plex server's friends (one GET; nothing kept, nothing written).
+	PlexTV bool
 }
 
 // Store is the server's side: the catalogue to match against, and the
@@ -162,6 +225,10 @@ type Store interface {
 	Index(ctx context.Context) (Index, error)
 	Accounts(ctx context.Context) ([]Account, error)
 	Apply(ctx context.Context, account id.ID, writes []Write) (Written, error)
+	// Lock writes a work's locked values as manual ones, except the fields
+	// ProtoFlix already has a manual value for: those are kept and counted.
+	// It returns the work's library when something was written.
+	Lock(ctx context.Context, item id.ID, values map[string]json.RawMessage) (Written, id.ID, error)
 }
 
 // Account is a ProtoFlix account a source user may be matched with.
@@ -169,6 +236,7 @@ type Account struct {
 	ID    id.ID
 	Name  string
 	Email string
+	Admin bool
 }
 
 // WriteKind is one kind of state an import writes.
@@ -196,13 +264,16 @@ type Written struct {
 	Progress int `json:"progress"`
 	History  int `json:"history"`
 	List     int `json:"list"`
-	Kept     int `json:"kept"`
+	// Locked counts metadata fields written as manual, locked values.
+	Locked int `json:"locked"`
+	Kept   int `json:"kept"`
 }
 
 func (w *Written) add(o Written) {
 	w.Progress += o.Progress
 	w.History += o.History
 	w.List += o.List
+	w.Locked += o.Locked
 	w.Kept += o.Kept
 }
 
@@ -213,6 +284,11 @@ type Options struct {
 	// HTTPClient reaches the source; nil uses a client with timeouts.
 	HTTPClient *http.Client
 	Now        func() time.Time
+	// PlexTVURL is plex.tv's address; "" is the real one. Tests change it.
+	PlexTVURL string
+	// Changed is told of each library where locked metadata was written, as
+	// after an administrator's correction; nil tells no one.
+	Changed func(libraryID id.ID)
 }
 
 // Service runs dry runs and imports.
@@ -230,6 +306,9 @@ func NewService(store Store, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.PlexTVURL == "" {
+		o.PlexTVURL = PlexTV
+	}
 	s := &Service{store: store, o: o}
 	if s.o.Open == nil {
 		s.o.Open = s.open
@@ -242,7 +321,11 @@ func (s *Service) open(r Request) (Reader, error) {
 	case Jellyfin, Emby:
 		return NewJellyfin(r.Kind, r.URL, r.APIKey, s.o.HTTPClient)
 	case Plex:
-		return nil, &Error{Code: "source_not_supported", Status: http.StatusUnprocessableEntity, Msg: string(r.Kind) + " is not supported yet"}
+		plexTV := ""
+		if r.PlexTV {
+			plexTV = s.o.PlexTVURL
+		}
+		return NewPlex(r.URL, r.APIKey, plexTV, s.o.HTTPClient)
 	}
 	return nil, badRequest("unknown source kind")
 }
@@ -281,7 +364,7 @@ func (s *Service) run(ctx context.Context, r Request, dry bool) (Report, error) 
 	}
 	paths := effectiveMap(r.PathMap, snap.Libraries, idx.Roots())
 	m := newMatcher(idx, paths)
-	rep := Report{DryRun: dry, Source: snap.Server, PathMap: paths}
+	rep := Report{DryRun: dry, Source: snap.Server, PathMap: paths, PlexTV: snap.PlexTV}
 	rep.Libraries = libraryReport(snap.Libraries, paths, idx.Roots())
 
 	matched := map[string]id.ID{}
@@ -311,15 +394,56 @@ func (s *Service) run(ctx context.Context, r Request, dry bool) (Report, error) 
 	}
 	rep.UnmatchedTotal = rep.Items.Unmatched
 
+	// Locked metadata belongs to the works, not to a user: written first, once.
+	changed := map[id.ID]bool{}
+	defer func() {
+		if s.o.Changed != nil {
+			for lib := range changed {
+				s.o.Changed(lib)
+			}
+		}
+	}()
+	for _, it := range snap.Items {
+		vals := it.Locked.values()
+		if len(vals) == 0 {
+			continue
+		}
+		rep.Locked.Total++
+		target, ok := matched[it.ID]
+		if !ok {
+			continue
+		}
+		rep.Locked.Matched++
+		if dry {
+			continue
+		}
+		w, lib, err := s.store.Lock(ctx, target, vals)
+		if err != nil {
+			return rep, err
+		}
+		if w.Locked > 0 {
+			changed[lib] = true
+		}
+		rep.Written.add(w)
+	}
+
 	byUser := map[string][]State{}
 	for _, st := range snap.States {
 		byUser[st.UserID] = append(byUser[st.UserID], st)
 	}
+	owner := soleAdmins(snap.Users, r.Users, accounts)
 	for _, u := range snap.Users {
-		ur := UserReport{ID: u.ID, Name: u.Name, Admin: u.Admin, Disabled: u.Disabled}
+		ur := UserReport{ID: u.ID, Name: u.Name, Admin: u.Admin, Disabled: u.Disabled, Partial: u.Partial}
 		acc, auto, ok, err := pickAccount(u, r.Users, accounts)
 		if err != nil {
 			return Report{}, err
+		}
+		if ok && auto {
+			ur.AutoBy = "name"
+		}
+		if !ok && owner != nil && owner.user == u.ID {
+			acc, auto, ok = owner.account, true, true
+			ur.AutoBy = "admin"
 		}
 		if ok {
 			ur.AccountID, ur.AccountName, ur.Auto = id.Encode(id.Account, acc.ID), acc.Name, auto
@@ -382,6 +506,43 @@ func (s *Service) plan(states []State, matched map[string]id.ID, items map[strin
 	return out
 }
 
+type ownerLink struct {
+	user    string
+	account Account
+}
+
+// soleAdmins links the source's only administrator with ProtoFlix's only
+// administrator, when the names do not: a Plex owner is often « Administrator »
+// and the one migrating is that same person. Nothing is linked when either
+// side has several, when the administrator chose for that user, or when that
+// account already belongs to another source user by name.
+func soleAdmins(users []User, chosen map[string]string, accounts []Account) *ownerLink {
+	var admins []User
+	for _, u := range users {
+		if u.Admin && !u.Disabled {
+			admins = append(admins, u)
+		}
+	}
+	var accs []Account
+	for _, a := range accounts {
+		if a.Admin {
+			accs = append(accs, a)
+		}
+	}
+	if len(admins) != 1 || len(accs) != 1 {
+		return nil
+	}
+	if _, ok := chosen[admins[0].ID]; ok {
+		return nil
+	}
+	for _, u := range users {
+		if a, _, ok, _ := pickAccount(u, chosen, accounts); ok && a.ID == accs[0].ID {
+			return nil
+		}
+	}
+	return &ownerLink{user: admins[0].ID, account: accs[0]}
+}
+
 // pickAccount finds the ProtoFlix account of a source user: the
 // administrator's choice, or else the account of the same name.
 func pickAccount(u User, chosen map[string]string, accounts []Account) (Account, bool, bool, error) {
@@ -429,10 +590,16 @@ type Report struct {
 	Libraries []LibReport  `json:"libraries"`
 	Users     []UserReport `json:"users"`
 	Items     ItemCounts   `json:"items"`
-	Unmatched []Unmatched  `json:"unmatched"`
+	// Locked counts the works whose metadata the source locked, and how many
+	// found their ProtoFlix work.
+	Locked    Count       `json:"locked"`
+	Unmatched []Unmatched `json:"unmatched"`
 	// UnmatchedTotal can exceed len(Unmatched), which is capped.
 	UnmatchedTotal int     `json:"unmatched_total"`
 	Written        Written `json:"written"`
+	// PlexTV: how asking plex.tv for friends' tokens went (ok, refused,
+	// unreachable); absent when it was not asked.
+	PlexTV string `json:"plex_tv,omitempty"`
 }
 
 const maxUnmatched = 500
@@ -477,17 +644,21 @@ type Unmatched struct {
 
 // UserReport is one source user's part.
 type UserReport struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Admin       bool     `json:"admin"`
-	Disabled    bool     `json:"disabled"`
-	AccountID   string   `json:"account_id,omitempty"`
-	AccountName string   `json:"account_name,omitempty"`
-	Auto        bool     `json:"auto,omitempty"`
-	Played      Count    `json:"played"`
-	InProgress  Count    `json:"in_progress"`
-	Favorites   Count    `json:"favorites"`
-	Written     *Written `json:"written,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Admin       bool   `json:"admin"`
+	Disabled    bool   `json:"disabled"`
+	Partial     bool   `json:"partial,omitempty"`
+	AccountID   string `json:"account_id,omitempty"`
+	AccountName string `json:"account_name,omitempty"`
+	Auto        bool   `json:"auto,omitempty"`
+	// AutoBy says how an account was found alone: "name", or "admin" (the
+	// only administrator on both sides).
+	AutoBy     string   `json:"auto_by,omitempty"`
+	Played     Count    `json:"played"`
+	InProgress Count    `json:"in_progress"`
+	Favorites  Count    `json:"favorites"`
+	Written    *Written `json:"written,omitempty"`
 }
 
 // Count is how many states a user had, and how many found their item.

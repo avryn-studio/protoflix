@@ -85,6 +85,8 @@ type Options struct {
 	Now    func() time.Time
 	// Version of this server, told to workers: they follow it (updates).
 	Version string
+	// Play: conversions during playback on workers (step 3d); nil: none.
+	Play *PlayHub
 }
 
 // Server serves the internal API.
@@ -177,6 +179,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /internal/v1/jobs/{id}/fail", s.authed(s.fail))
 	mux.HandleFunc("POST /internal/v1/jobs/{id}/release", s.authed(s.release))
 	mux.HandleFunc("POST /internal/v1/jobs/{id}/call/{op}", s.authed(s.call))
+	if s.o.Play != nil {
+		s.o.Play.routes(mux, s.authed)
+	}
 	return mux
 }
 

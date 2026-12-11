@@ -7,6 +7,23 @@
 }
 
 /* ---------- Source ---------- */
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  cursor: pointer;
+}
+
+.consent > span {
+  display: grid;
+  gap: 2px;
+}
+
+.consent small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
 .kinds {
   display: flex;
   flex-wrap: wrap;
@@ -15,29 +32,8 @@
   margin-bottom: var(--sp-5);
 }
 
-.kind {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text-muted);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
-}
 
-.kind[data-on] {
-  color: var(--text);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
 
-.kind small {
-  font-size: var(--fs-2xs);
-  font-weight: 500;
-  color: var(--text-dim);
-}
 
 .source {
   display: grid;

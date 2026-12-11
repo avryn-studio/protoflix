@@ -207,3 +207,34 @@ func TestBadMagnetIsNotRetried(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// The module's count of peers reaches the download while it downloads, and
+// leaves with the fetch.
+func TestTorrentPeersReachTheView(t *testing.T) {
+	e := newEnv(t)
+	f := withProgram(t, e)
+	ep := f.file(t, "aa/Film.mkv", 2000)
+	var seen *int
+	f.status = func(n int) torrentwire.Status {
+		s := torrentwire.Status{Ref: "aa", Name: "Film", HasInfo: true, Size: 2000, Done: 500, Peers: 7, Files: []torrentwire.File{ep}}
+		if n == 2 {
+			for _, d := range e.store.rows {
+				seen = e.s.View(d).Peers
+			}
+		}
+		if n >= 2 {
+			s.Done, s.Complete = 2000, true
+		}
+		return s
+	}
+	d, err := e.runMagnet(t)
+	if err != nil || d.State != Completed {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if seen == nil || *seen != 7 {
+		t.Errorf("peers while downloading: %v", seen)
+	}
+	if p := e.s.View(d).Peers; p != nil {
+		t.Errorf("peers once done: %d", *p)
+	}
+}

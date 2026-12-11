@@ -77,11 +77,13 @@ type Download struct {
 	// MusicArtist and MusicAlbum: the album its music is filed under, once
 	// known (answered by its owner, or read from its first track).
 	MusicArtist, MusicAlbum string
-	ErrCode                 string
-	ErrMsg                  string
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
-	FinishedAt              *time.Time
+	// Guess: what its name says it is (guess.go); written apart, by SetGuess.
+	Guess      Guess
+	ErrCode    string
+	ErrMsg     string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	FinishedAt *time.Time
 }
 
 // Account is the debrid account linked by the administrator.
@@ -106,6 +108,8 @@ type Store interface {
 	Account(ctx context.Context, provider string) (Account, []byte, error)
 	PutAccount(ctx context.Context, a Account, sealedToken []byte, now time.Time) error
 	DeleteAccount(ctx context.Context, provider string) error
+	// SetGuess writes a download's Guess alone: Update leaves it as it is.
+	SetGuess(ctx context.Context, downloadID id.ID, g Guess) error
 }
 
 // ErrNotFound is returned by stores for a missing row.
@@ -170,6 +174,9 @@ type Options struct {
 	// is. ok is false otherwise, or before the file is in the catalogue.
 	// Nil: never asked.
 	ToIdentify func(ctx context.Context, d Download) (w Identify, ok bool, err error)
+	// Recognize finds what a download is from its name, before any file is
+	// there (guess.go). Empty: only the albums' source (UseAlbums) is asked.
+	Recognize Recognizer
 	// WorkOf finds the work a download's file became in the catalogue, with
 	// its picture, from the moment the file is there. Nil: never shown.
 	WorkOf func(ctx context.Context, d Download) (w Work, ok bool, err error)
@@ -227,6 +234,12 @@ type Service struct {
 	providerGen uint64
 	// albums confirms a guessed album (music.go); nil or returning nil: none.
 	albums func() metadata.MusicSource
+	// guesses are what downloads' names say they are (guess.go).
+	guesses guesser
+	// peers: the live count of each torrent being fetched (peers.go).
+	peers livePeers
+	// hasCover says whether an album has a picture (SetCoverCheck).
+	hasCover func(ctx context.Context, itemID string) bool
 
 	clients     map[string]attachedClient
 	clientTick  time.Duration // between looks at a client; tests shorten it
@@ -624,7 +637,7 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 	if err := s.enqueue(ctx, d); err != nil {
 		return Download{}, err
 	}
-	s.publish(d)
+	s.publish(d) // and what its name says it is, found in the background
 	return d, nil
 }
 
@@ -840,6 +853,7 @@ func (s *Service) Delete(ctx context.Context, p identity.Principal, downloadID i
 	if r, ok := s.remoteOf(d); ok {
 		s.dropRemote(&d, r, true)
 	}
+	s.forgetGuess(d.ID)
 	s.publishGone(d)
 	return nil
 }
@@ -903,6 +917,12 @@ type View struct {
 	// Origin: "youtube" for music fetched by the YouTube Music module, so the
 	// music page finds what came from there (ADR 0051). The link stays here.
 	Origin string `json:"origin,omitempty"`
+	// Guess: what its name says it is, found when it is added (V2): a title,
+	// and a picture of this server. Work, once there, says it better.
+	Guess *GuessView `json:"guess,omitempty"`
+	// AlbumHint: what « which album? » proposes (needs_album), from the
+	// tracks' tags and the name.
+	AlbumHint *AlbumHint `json:"album_hint,omitempty"`
 }
 
 // Work is the work a download's file became: the film, the series of an
@@ -929,9 +949,9 @@ type Identify struct {
 func (s *Service) Views(ctx context.Context, p identity.Principal, ds []Download) []View {
 	out := make([]View, len(ds))
 	for i, d := range ds {
-		out[i] = ToView(d)
+		out[i] = s.View(d)
 		if s.o.WorkOf != nil && d.State != Failed && d.State != Queued && d.State != Caching {
-			if w, ok, err := s.o.WorkOf(ctx, d); err != nil {
+			if w, ok, err := s.workOf(ctx, d); err != nil {
 				s.log.WarnContext(ctx, "download: its work", slog.Any("error", err))
 			} else if ok {
 				out[i].Work = &w
@@ -950,6 +970,34 @@ func (s *Service) Views(ctx context.Context, p identity.Principal, ds []Download
 		}
 	}
 	return out
+}
+
+// SetCoverCheck gives what says whether an album has a picture, its own or
+// MusicBrainz's: a card links an album's cover only then (set at start, once
+// the catalogue is there).
+func (s *Service) SetCoverCheck(f func(ctx context.Context, itemID string) bool) {
+	s.mu.Lock()
+	s.hasCover = f
+	s.mu.Unlock()
+}
+
+// workOf is WorkOf, an album's picture kept only when it has one: no picture
+// yet, and the guess's, if any, stands meanwhile.
+func (s *Service) workOf(ctx context.Context, d Download) (Work, bool, error) {
+	w, ok, err := s.o.WorkOf(ctx, d)
+	if err == nil && ok && w.Kind == "album" && w.Image != "" && !s.coverCheck()(ctx, w.ItemID) {
+		w.Image = ""
+	}
+	return w, ok, err
+}
+
+func (s *Service) coverCheck() func(context.Context, string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.hasCover == nil {
+		return func(context.Context, string) bool { return true }
+	}
+	return s.hasCover
 }
 
 // ToView converts a download.
@@ -980,9 +1028,24 @@ func ToView(d Download) View {
 	return v
 }
 
+// View is ToView with what the service knows beside the row: what the name
+// says it is, what « which album? » proposes. A name not asked about yet is,
+// in the background.
+func (s *Service) View(d Download) View {
+	v := ToView(d)
+	s.recognizeLater(d)
+	v.Guess = guessView(d, s.guessOf(d))
+	v.Peers = s.peers.of(d)
+	if d.ErrCode == needsAlbumCode {
+		h := s.albumProposal(d)
+		v.AlbumHint = &h
+	}
+	return v
+}
+
 func (s *Service) publish(d Download) {
 	if s.o.Bus != nil {
-		s.o.Bus.Publish("downloads", "updated", ToView(d), s.audience(d))
+		s.o.Bus.Publish("downloads", "updated", s.View(d), s.audience(d))
 	}
 }
 

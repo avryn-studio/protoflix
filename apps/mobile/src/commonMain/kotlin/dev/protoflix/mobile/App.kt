@@ -96,6 +96,17 @@ import dev.protoflix.mobile.res.update_failed
 import dev.protoflix.mobile.res.update_install
 import dev.protoflix.mobile.res.update_lead
 import dev.protoflix.mobile.res.account_server
+import dev.protoflix.mobile.res.away_local
+import dev.protoflix.mobile.res.away_public
+import dev.protoflix.mobile.res.away_through
+import dev.protoflix.mobile.res.away_meet_off
+import dev.protoflix.mobile.res.away_no_way
+import dev.protoflix.mobile.res.away_not_there
+import dev.protoflix.mobile.res.away_key_changed
+import dev.protoflix.mobile.res.away_outdated
+import dev.protoflix.mobile.res.away_not_possible
+import dev.protoflix.core.away.ConnectionPath
+import androidx.compose.runtime.collectAsState
 import dev.protoflix.mobile.res.account_sign_out
 import dev.protoflix.mobile.res.tab_home
 import dev.protoflix.mobile.res.tab_movies
@@ -165,6 +176,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import dev.protoflix.mobile.ui.Motion
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Color
@@ -208,6 +220,12 @@ private fun Main() {
             } catch (_: Exception) {
             }
         }
+    }
+    // Whether the phone can come home through the boxes, read at each start and sign-in (ADR 0067).
+    val platformHere = LocalPlatform.current
+    LaunchedEffect(session.token) {
+        val api = session.api
+        if (session.token != null && api != null) platformHere.learnAway(api)
     }
     // Music has its tab only when the server has some for this account (404 on a server without music). A server
     // that does not answer (restarting) changes nothing: the tabs stay as they were, and "Réessayer" asks again.
@@ -268,11 +286,13 @@ private fun Main() {
     }
     SystemBack(enabled = panel.open || nav.canGoBack) { if (panel.open) panel.open = false else nav.back() }
 
-    // A notification touched: the page it is about.
+    // A notification or a home-screen widget touched: the page it is about, or the title to play.
     val opening = session.opening
     LaunchedEffect(opening, session.account) {
         when {
             opening == "downloads" -> nav.open(Route.Downloads(null))
+            opening == dev.protoflix.mobile.ui.Openings.MUSIC -> nav.select(Tab.Music)
+            opening != null && opening.startsWith("play/") -> dev.protoflix.mobile.ui.Openings.player(opening)?.let { nav.open(it) }
             opening == "server" && session.account?.isAdmin == true -> nav.select(Tab.Admin)
             opening == "server" && session.account == null -> return@LaunchedEffect // who we are is still being read
         }
@@ -522,8 +542,10 @@ private fun AccountSheet(panel: AccountPanel) {
                 }
                 T(stringResource(Res.string.account_server), Type.Caption, Tok.TextDim)
                 T(session.server.orEmpty(), Type.Body, Tok.TextSecondary, maxLines = 1)
+                ConnectionLine()
                 UpdateOffer()
                 AccountSettings()
+                dev.protoflix.mobile.screens.OfflineSettings()
                 LinkTest()
                 OtherDevices()
                 val platform = LocalPlatform.current
@@ -551,10 +573,43 @@ private fun AccountSheet(panel: AccountPanel) {
                     session.forgetServer(dropCopies = true)
                     panel.open = false
                 }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = Icons.Server)
+                // Which build this is, as the TV's About says it: what a bug report needs.
+                Spacer(Modifier.height(Tok.Sp5))
+                T(listOf("ProtoFlix " + platform.clientVersion, shortCommit(platform.clientCommit)).filter { it.isNotBlank() }.joinToString(" · "),
+                    Type.Caption, Tok.TextDim, Modifier.fillMaxWidth(), align = TextAlign.Center)
             }
         }
     }
 }
+
+/** Where the connection to the server goes (ADR 0067): at home, by an open port, or through the boxes, and why not. */
+@Composable
+private fun ConnectionLine() {
+    val flow = LocalPlatform.current.connection ?: return
+    val path by flow.collectAsState()
+    val text = when (val p = path) {
+        ConnectionPath.Unknown -> return
+        ConnectionPath.Local -> stringResource(Res.string.away_local)
+        ConnectionPath.Public -> stringResource(Res.string.away_public)
+        is ConnectionPath.Away -> stringResource(Res.string.away_through, if (p.ipv6) "IPv6" else "IPv4",
+            ((p.connectMillis + 50) / 100).let { "${it / 10},${it % 10}" })
+        is ConnectionPath.Unreachable -> stringResource(
+            when (p.why) {
+                ConnectionPath.Why.MeetOff -> Res.string.away_meet_off
+                ConnectionPath.Why.NoWay -> Res.string.away_no_way
+                ConnectionPath.Why.NotThere -> Res.string.away_not_there
+                ConnectionPath.Why.KeyChanged -> Res.string.away_key_changed
+                ConnectionPath.Why.Outdated -> Res.string.away_outdated
+                ConnectionPath.Why.NotPossible -> Res.string.away_not_possible
+            },
+        )
+    }
+    T(text, Type.Caption, Tok.TextDim)
+}
+
+/** A commit as people read it: 12 characters, and "-dirty" kept when the build had local changes. */
+internal fun shortCommit(commit: String): String =
+    if (commit.isBlank()) "" else commit.take(12) + if (commit.endsWith("-dirty")) "-dirty" else ""
 
 /** A newer version on the server: one touch, then Android's own confirmation. */
 @Composable

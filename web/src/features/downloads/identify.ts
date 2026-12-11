@@ -13,6 +13,7 @@ import { browseItems, featured } from '../../data/mock'
 import { albums } from '../../data/music'
 import { allSeries } from '../../data/titles'
 import { t } from '../../i18n'
+import type { ApiDownloadGuess } from '../../lib/downloads'
 
 export type MediaKind = 'movie' | 'series' | 'music' | 'other'
 
@@ -57,6 +58,8 @@ export type Identified = {
   /** Other plausible matches, best first, for the viewer to correct. */
   alternatives: Match[]
   confidence: number
+  /** The server recognised it (no score to show). */
+  server?: boolean
 }
 
 const videoTags: [RegExp, string][] = [
@@ -276,6 +279,29 @@ export function identify(raw: string, pick?: string): Identified {
     alternatives: plausible.filter((m) => m !== best),
     confidence: picked ? 1 : (best?.score ?? 0),
   }
+}
+
+const guessSource: Record<ApiDownloadGuess['source'], Match['source']> = { tmdb: 'TMDB', musicbrainz: 'MusicBrainz', library: 'library' }
+
+/**
+ * What the server found from a download's name when it was added (V2), in place
+ * of the local reading's match (the demo's index); the name's own reading (tags,
+ * episode) stays.
+ */
+export function withGuess(media: Identified, g: ApiDownloadGuess | undefined): Identified {
+  if (!g) return media
+  const kind = g.kind === 'album' ? 'music' : g.kind
+  const match: Match = {
+    key: `server:${g.source}:${g.title}`,
+    title: g.title,
+    by: g.artist,
+    year: g.year ?? 0,
+    kind,
+    inLibrary: g.source === 'library',
+    source: guessSource[g.source],
+    score: 1,
+  }
+  return { ...media, parsed: { ...media.parsed, kind, artist: g.artist ?? media.parsed.artist }, match, alternatives: [], confidence: 1, server: true }
 }
 
 /** The display name hidden in a magnet link ("dn="). */

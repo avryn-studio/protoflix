@@ -1,31 +1,129 @@
-/* One module, or one offer, in detail: its head, what it needs, its sections, its data. */
+/*
+ * One module, or one offer, in the side panel: its tile's band for a head
+ * (lit while it is on), then what it needs, its sections, its data. The
+ * panel scrolls; the band scrolls with it.
+ */
 .detail {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  padding: 28px 30px 30px;
-  background: radial-gradient(120% 220px at 0% 0%, color-mix(in oklab, var(--hue) 13%, transparent), transparent 70%);
-  animation: detail-in var(--dur) var(--ease-out);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--sp-8) var(--sp-10);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
-.back {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 18px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
+/* The band: grey while off, the module's colour once on (as on its tile). */
+.scene {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 200px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgb(255 255 255 / 0.05), transparent 60%),
+    var(--surface-2);
+}
+
+.scene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 140% at 88% 100%, color-mix(in oklab, var(--hue) 50%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in oklab, var(--hue) 28%, var(--surface-2)), color-mix(in oklab, var(--hue) 10%, var(--surface-1)));
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-cine);
+}
+
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, var(--surface-1) 2%, transparent 80%);
+}
+
+.glyph {
+  position: absolute;
+  right: 84px;
+  top: -40px;
+  width: 190px;
+  height: 190px;
+  color: var(--text-dim);
+  opacity: 0.18;
+  transform: rotate(-12deg) translateY(14px);
+  transition:
+    transform var(--dur-slow) var(--ease-cine),
+    color var(--dur-slow) var(--ease-cine),
+    opacity var(--dur-slow) var(--ease-cine);
+}
+
+.detail[data-lit] .scene::before {
+  opacity: 1;
+}
+
+.detail[data-lit] .glyph {
+  color: color-mix(in oklab, var(--hue) 45%, white);
+  opacity: 0.4;
+  transform: rotate(-8deg);
+}
+
+.close {
+  position: absolute;
+  top: var(--sp-4);
+  right: var(--sp-4);
+}
+
+.bigMark {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
   color: var(--text-secondary);
+  background: var(--surface-3);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 12px 28px -14px rgb(0 0 0 / 0.9);
+  transition:
+    background var(--dur-slow) var(--ease-cine),
+    color var(--dur-slow) var(--ease-cine);
+}
+
+.detail[data-lit] .bigMark,
+.detail[data-offer] .bigMark {
+  color: var(--on-fill);
+  background: linear-gradient(150deg, color-mix(in oklab, var(--hue) 88%, white), color-mix(in oklab, var(--hue) 72%, black));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 12px 28px -12px color-mix(in oklab, var(--hue) 70%, black);
+}
+
+.detail[data-offer] .scene::before {
+  opacity: 1;
+}
+
+.detail[data-offer] .glyph {
+  color: color-mix(in oklab, var(--hue) 45%, white);
+  opacity: 0.4;
+  transform: rotate(-8deg);
 }
 
 .detailHead {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 18px;
+  align-items: end;
+  gap: 20px;
+  padding-top: 112px;
 }
 
 .detailTitle h2 {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-2xl);
   font-weight: 720;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -181,30 +279,29 @@
   margin-top: 12px;
 }
 
-@keyframes detail-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .detail {
-    animation: none;
-  }
-}
-
-/* ---------- Narrower screens: one pane at a time ---------- */
-@media (max-width: 1080px) {
-
-  .back {
-    display: inline-flex;
-  }
-}
-
 @media (max-width: 640px) {
   .detail {
-    padding: 20px 18px 24px;
+    padding: 0 var(--sp-5) var(--sp-8);
+  }
+
+  .scene {
+    height: 160px;
+  }
+
+  .glyph {
+    right: 8px;
+    width: 160px;
+    height: 160px;
+  }
+
+  .detailHead {
+    padding-top: 84px;
+  }
+
+  .bigMark {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
   }
 
   .detailHead {
@@ -268,36 +365,10 @@
 
 .main {
   min-width: 0;
-  max-width: 720px;
 }
 
 .aside {
   min-width: 0;
-}
-
-@media (min-width: 1600px) {
-  .body {
-    display: grid;
-    grid-template-columns: minmax(0, 720px) 280px;
-    justify-content: start;
-    column-gap: 64px;
-  }
-
-  /* Beside the main column: its sections sit as a quieter column, without the first rule. */
-  .aside {
-    padding-top: 18px;
-  }
-
-  .aside > .section:first-child {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .aside .dangerRow {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 
 /* What the module needs, said once: its words and its button. Neutral: the module's colour stays in its mark. */

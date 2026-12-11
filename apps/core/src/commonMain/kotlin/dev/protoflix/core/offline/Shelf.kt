@@ -51,7 +51,8 @@ interface Keeper {
 sealed interface Fetch {
     /**
      * [total] is 0 until the server has said. [waiting] says why it does not move, when it does not: `wifi` (the
-     * system keeps large files for Wi-Fi), `network`, `retry` (after a cut), `queued`.
+     * system keeps large files for Wi-Fi), `wifi_only` (the person asked for Wi-Fi), `network`, `retry` (after a cut),
+     * `queued`.
      */
     data class Running(val done: Long, val total: Long, val waiting: String? = null) : Fetch
     data class Done(val path: String) : Fetch
@@ -116,6 +117,8 @@ data class KeptTitle(
     val episodeLine: String? = null,
     val image: String? = null,
     val durationMs: Long = 0,
+    /** The original file's size (the version the server copies, its first), shown when choosing; 0: unknown. */
+    val originalBytes: Long = 0,
 )
 
 /**

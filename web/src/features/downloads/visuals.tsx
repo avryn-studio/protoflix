@@ -11,7 +11,7 @@ import { artFor } from './model'
 
 /* The pictures and marks of a download: its recognised content, its curve, its pieces. */
 
-/** The recognised content's image: the work the server found, else the demo's, or a plain ground while unknown. */
+/** The recognised content's image: the work its file became or the one its name named (server paths), else the demo's, or a plain ground while unknown. */
 export function MediaArt({ id, media, image, sizes, className }: { id: string; media: Identified; image?: string; sizes: string; className: string }) {
   if (image) return <Photo name={image} kind="backdrop" sizes={sizes} fallback={artFor(id)} focusY={0.3} className={className} />
   const art = media.match?.art
@@ -40,7 +40,9 @@ export function Recognition({ media }: { media: Identified }) {
                 ? r.newEpisode
                 : r.newVersion
             : r.recognised}{' '}
-          · {r.kinds[media.match.kind]} {media.match.year} · {sourceName(media.match.source)} · {Math.round(media.confidence * 100)} %
+          · {r.kinds[media.match.kind]}
+          {media.match.year > 0 && ` ${media.match.year}`} · {sourceName(media.match.source)}
+          {!media.server && ` · ${Math.round(media.confidence * 100)} %`}
         </span>
       ) : (
         <span className={styles.recogBadge} data-kind="unknown">

@@ -28,6 +28,7 @@ import (
 	"protoflix/server/internal/platform/sharedfile"
 	"protoflix/server/internal/playback"
 	"protoflix/server/internal/storage"
+	"protoflix/server/internal/transcoding"
 )
 
 // PeerPrefix is where the requests of linked servers arrive.
@@ -687,7 +688,10 @@ func (s *Service) handlePlay(w http.ResponseWriter, r *http.Request, c *peerCall
 	}
 	req := playback.Request{ItemID: itemID, StartPositionMs: in.StartPositionMs, AudioTrackID: in.AudioTrackID,
 		SubtitleTrackID: in.SubtitleTrackID, Quality: in.Quality, Client: caps}
-	if !c.link.Transcode {
+	if in.Receiver != nil && s.sendsAsIs(ctx, c, in, req) && s.asIsFits(ctx, c, in, req, live) {
+		req.AsIs = true
+	}
+	if !c.link.Transcode && !req.AsIs {
 		plan, err := s.o.Playback.Preview(ctx, c.owner, req)
 		if err != nil {
 			writePeerError(w, err)
@@ -699,6 +703,11 @@ func (s *Service) handlePlay(w http.ResponseWriter, r *http.Request, c *peerCall
 		}
 	}
 	v, err := s.o.Playback.Start(ctx, c.owner, req)
+	if err != nil && !req.AsIs && in.Receiver != nil && busy(err) && s.asIsFits(ctx, c, in, req, live) {
+		// No room here for the conversion: the other server makes it.
+		req.AsIs = true
+		v, err = s.o.Playback.Start(ctx, c.owner, req)
+	}
 	if err != nil {
 		writePeerError(w, err)
 		return
@@ -712,6 +721,43 @@ func (s *Service) handlePlay(w http.ResponseWriter, r *http.Request, c *peerCall
 	s.sessions[sid] = peerSession{link: c.link.ID, account: c.owner.AccountID}
 	s.mu.Unlock()
 	s.answerState(w, r, c, sid)
+}
+
+// sendsAsIs: the asking server offered to convert (ADR 0050, conversion where
+// it is received), and this one would rather it did: it does not convert for
+// this link, cannot convert now, or would decode or encode the picture on its
+// processor while the other has a card (a 4K HEVC film on a card that does not
+// decode it: 1.1 times real time on Zetta's, 6.5 on the laptop's RTX,
+// 2026-12-11). A file the player reads as it is, or after a remux, is served
+// from here as before.
+func (s *Service) sendsAsIs(ctx context.Context, c *peerCall, in PlayRequest, req playback.Request) bool {
+	plan, err := s.o.Playback.Preview(ctx, c.owner, req)
+	if err != nil || plan.Mode != playback.Transcode {
+		return false
+	}
+	return !c.link.Transcode || !s.o.Playback.CanRun(plan) || (in.Receiver.Hardware && !plan.AllOnCard())
+}
+
+// asIsFits: the original goes under the link's cap, shared with what already
+// plays on it, and under what the asking server says it can take in time.
+func (s *Service) asIsFits(ctx context.Context, c *peerCall, in PlayRequest, req playback.Request, live int) bool {
+	req.AsIs = true
+	plan, err := s.o.Playback.Preview(ctx, c.owner, req)
+	if err != nil || plan.MediaBitrate <= 0 {
+		return false
+	}
+	b := plan.MediaBitrate
+	if in.Receiver.MaxBitrate > 0 && b > in.Receiver.MaxBitrate {
+		return false
+	}
+	return c.link.MaxMbps == 0 || b <= int64(c.link.MaxMbps)*1_000_000/int64(live+1)
+}
+
+// busy: no room for a conversion on this server now.
+func busy(err error) bool {
+	var pe *playback.Error
+	var te *transcoding.Error
+	return (errors.As(err, &pe) && pe.Code == "resources_exhausted") || (errors.As(err, &te) && te.Code == "resources_exhausted")
 }
 
 // session loads a session served to this link, the title still shared to play.
@@ -775,6 +821,7 @@ func (s *Service) answerState(w http.ResponseWriter, r *http.Request, c *peerCal
 	}
 	pb, _ := json.Marshal(plan)
 	s.answer(w, c.nonce, PlayAnswer{Session: id.Encode(id.Session, sid), Plan: pb, PositionMs: v.PositionMs, DurationMs: v.DurationMs,
+		Source: plan.Mode == playback.DirectPlay && slices.ContainsFunc(plan.Reasons, func(r playback.Reason) bool { return r.Code == playback.ReasonConvertedByLink }),
 		Conversion: Conversion{OffsetMs: in.Offset.Milliseconds(), Ended: in.Ended, Failed: in.Failed, Capped: in.Capped, Speed: in.Speed,
 			SoftwareFallback: in.SoftwareFallback, Known: known}})
 }

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"protoflix/server/internal/identity"
@@ -51,6 +52,7 @@ var (
 	errUploadTooLong  = &Error{"upload_too_long", 413, "more bytes than announced"}
 	errUploadNotFound = &Error{"not_found", 404, "no such file in this drop"}
 	errUploadOffline  = &Error{"library_offline", 409, "no folder of this library is online"}
+	errUploadReadOnly = &Error{"library_read_only", 409, "the server may not write to this library's folder"}
 	errNotUpload      = &Error{"not_an_upload", 409, "this download is not a drop"}
 )
 
@@ -255,8 +257,14 @@ func (s *Service) Announce(ctx context.Context, p identity.Principal, r UploadRe
 // library out of reach refuses the drop: the incoming folder may be another
 // mount, and the end would copy everything.
 func (s *Service) uploadDir(ctx context.Context, d *Download) (string, error) {
-	at := s.stagePath(ctx, d, d.Name)
-	if at == s.extractPath(d.ID) {
+	at, err := s.stageAt(ctx, d, d.Name)
+	if errors.Is(err, syscall.EROFS) {
+		// Not offline: the unit's ProtectSystem=strict without ReadWritePaths=
+		// for it, or a disk mounted read-only (Zetta, 2026-12-11).
+		s.log.WarnContext(ctx, "downloads: the library's folder is read-only for the server", slog.Any("error", err))
+		return "", errUploadReadOnly
+	}
+	if err != nil {
 		return "", errUploadOffline
 	}
 	return filepath.Dir(at), nil

@@ -137,7 +137,7 @@ const catalog: typeof fr = {
       viewerTitle: 'Nothing to watch yet',
       adminText: 'Point ProtoFlix to your films and series: it recognises them, sorts them and makes them playable on all your screens. Your files are never changed.',
       viewerText: 'No library has been shared with you yet. As soon as the server’s administrator adds one, its films and series will show up here.',
-      migrate: 'Coming from Jellyfin or Emby? Bring over what everyone was watching',
+      migrate: 'Coming from Jellyfin, Emby or Plex? Bring over what everyone was watching',
     },
   },
   music: {

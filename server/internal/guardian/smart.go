@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +26,18 @@ type Smart struct {
 
 	device string // /dev/sdb, to match a report to a disk
 	serial string
+	// checked: when the helper last looked at the disk. It touches the
+	// report of a disk found asleep rather than wake it (deploy/smart):
+	// the report is older, the disk was not forgotten.
+	checked time.Time
+}
+
+// lastLook is when the disk was last read or found asleep.
+func (s *Smart) lastLook() time.Time {
+	if s.checked.After(s.At) {
+		return s.checked
+	}
+	return s.At
 }
 
 // smartctlReport is the part of smartctl --json output read here.
@@ -133,10 +146,56 @@ func readSmart(dir string) smartReports {
 			continue
 		}
 		if s, ok := parseSmart(b, fi.ModTime()); ok {
+			s.checked = fi.ModTime().UTC()
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// bootID names this boot of the machine ("" elsewhere than Linux).
+var bootID = func() string {
+	b, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	return strings.TrimSpace(string(b))
+}
+
+// readOwnErrors reads, for each disk, the I/O errors the SMART helper caused
+// itself since boot (<name>.ioerr-own: "<boot id> <count>"). Its ATA
+// pass-through commands count in device/ioerr_cnt, 2 or 3 a run (Zetta,
+// 2026-12-11): left in, each hourly run read as "new I/O errors". A count
+// from another boot is dropped, the kernel's counter having started again.
+func readOwnErrors(dir string) map[string]int64 {
+	if dir == "" {
+		return nil
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.ioerr-own"))
+	if len(files) == 0 {
+		return nil
+	}
+	boot := bootID()
+	out := map[string]int64{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil || len(b) > 256 {
+			continue
+		}
+		fields := strings.Fields(string(b))
+		if len(fields) != 2 || boot == "" || fields[0] != boot {
+			continue
+		}
+		if n, err := strconv.ParseInt(fields[1], 10, 64); err == nil && n > 0 {
+			out[strings.TrimSuffix(filepath.Base(f), ".ioerr-own")] = n
+		}
+	}
+	return out
+}
+
+// withoutOwn takes off the errors the helper caused on disk name.
+func withoutOwn(io *int64, own int64) *int64 {
+	if io == nil || own <= 0 {
+		return io
+	}
+	return ptr(max(*io-own, 0))
 }
 
 // find returns the report of a disk: by serial number first (names change

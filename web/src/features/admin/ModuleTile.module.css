@@ -1,0 +1,368 @@
+/* The tiles of the modules screens: a family's wall, one tile, its state. */
+
+/* ---------- A family ---------- */
+.family {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.familyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-3);
+}
+
+.familyHead h2 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.familyHead h2 span {
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text-dim);
+}
+
+.familyHead p {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.familyAction {
+  margin-left: auto;
+}
+
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- One tile ---------- */
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--surface-1);
+  box-shadow:
+    inset 0 0 0 1px var(--border-subtle),
+    0 16px 40px -24px rgb(0 0 0 / 0.9);
+  transition:
+    box-shadow var(--dur) var(--ease-out),
+    transform var(--dur) var(--ease-out);
+  animation: tile-in var(--dur-enter) var(--ease-cine) backwards;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+.tile:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 22px 44px -22px rgb(0 0 0 / 0.95);
+}
+
+.tile[data-tone='warning'] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--warning) 45%, transparent),
+    0 16px 40px -24px rgb(0 0 0 / 0.9);
+}
+
+.tile[data-tone='danger'] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--danger) 45%, transparent),
+    0 16px 40px -24px rgb(0 0 0 / 0.9);
+}
+
+/* The open tile: the one whose panel is shown. */
+.tile:has(.open[aria-current='true']) {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in oklab, var(--hue) 60%, white),
+    0 22px 44px -22px rgb(0 0 0 / 0.95);
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/*
+ * The band: grey while off. On, its colour comes up from below the glyph
+ * (the lights of the house) and the glyph rises.
+ */
+.scene {
+  position: relative;
+  height: 84px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgb(255 255 255 / 0.05), transparent 60%),
+    var(--surface-2);
+}
+
+.scene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(90% 140% at 85% 110%, color-mix(in oklab, var(--hue) 55%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in oklab, var(--hue) 30%, var(--surface-2)), color-mix(in oklab, var(--hue) 12%, var(--surface-1)));
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-cine);
+}
+
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, var(--surface-1) 0%, transparent 70%);
+}
+
+.glyph {
+  position: absolute;
+  right: 6px;
+  top: 2px;
+  width: 112px;
+  height: 112px;
+  color: var(--text-dim);
+  opacity: 0.22;
+  transform: rotate(-12deg) translateY(10px);
+  transition:
+    transform var(--dur-slow) var(--ease-cine),
+    color var(--dur-slow) var(--ease-cine),
+    opacity var(--dur-slow) var(--ease-cine);
+}
+
+.tile[data-lit] .scene::before {
+  opacity: 1;
+}
+
+.tile[data-lit] .glyph {
+  color: color-mix(in oklab, var(--hue) 45%, white);
+  opacity: 0.42;
+  transform: rotate(-8deg);
+}
+
+.tile:hover .glyph {
+  transform: rotate(-4deg) translate(-6px, -2px);
+}
+
+/* The mark sits on the band's lower edge. */
+.mark {
+  position: absolute;
+  left: var(--sp-5);
+  top: 58px;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: var(--text-secondary);
+  background: var(--surface-3);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 8px 18px -10px rgb(0 0 0 / 0.9);
+  transition:
+    background var(--dur-slow) var(--ease-cine),
+    color var(--dur-slow) var(--ease-cine);
+}
+
+.tile[data-lit] .mark {
+  color: var(--on-fill);
+  background: linear-gradient(150deg, color-mix(in oklab, var(--hue) 88%, white), color-mix(in oklab, var(--hue) 72%, black));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 8px 18px -8px color-mix(in oklab, var(--hue) 70%, black);
+}
+
+/* Its own control, at the foot's end, above the tile's click. */
+.corner {
+  position: absolute;
+  bottom: var(--sp-4);
+  right: var(--sp-5);
+  z-index: var(--z-raised);
+}
+
+.tile:has(.corner) .foot {
+  min-height: 24px;
+  padding-right: 60px;
+}
+
+.tile:has(.corner) .chevron {
+  display: none;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: 26px var(--sp-5) var(--sp-4);
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* Badges sit on the line's own gap. */
+.title > span {
+  margin-left: 0;
+}
+
+/* The whole tile is its button: its area covers the tile, under the corner's control. */
+.open {
+  font-size: var(--fs-md);
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  text-align: left;
+  color: var(--text);
+}
+
+.open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 2px solid color-mix(in oklab, var(--hue) 65%, white);
+  outline-offset: -2px;
+}
+
+.text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  min-height: calc(2 * 1.5em);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: auto;
+  padding-top: var(--sp-3);
+}
+
+.chevron {
+  margin-left: auto;
+  color: var(--text-dim);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.tile:hover .chevron,
+.tile:focus-within .chevron {
+  opacity: 1;
+  transform: none;
+}
+
+/* A fact at the foot (a version, a size): quieter than a state. */
+.meta {
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
+/* ---------- A state, in words ---------- */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.state[data-tone='success'] .dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+.state[data-tone='muted'] {
+  color: var(--text-muted);
+}
+
+.state[data-tone='warning'] {
+  color: var(--warning);
+}
+
+.state[data-tone='danger'] {
+  color: var(--danger);
+}
+
+.state[data-tone='info'] {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  color: var(--info);
+  background: var(--info-soft);
+}
+
+.state[data-tone='info'] .dot {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    animation: none;
+  }
+
+  .tile:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .scene {
+    height: 68px;
+  }
+
+  .mark {
+    top: 44px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .body {
+    padding: 22px var(--sp-4) var(--sp-4);
+  }
+}

@@ -34,8 +34,17 @@ sealed interface Route {
     /** A page of a module, opened by another of its pages or a title's button; [itemId] is the title it is about. */
     data class Surface(val module: String, val name: String, val label: String, val params: Map<String, String>, val itemId: String?) : Route
 
-    /** Full screen, over the tab bar. [parentId] is an episode's series. */
-    data class Player(val id: String, val parentId: String?, val fromStart: Boolean) : Route
+    /**
+     * Full screen, over the tab bar. [parentId] is an episode's series. [cast]: played on that Cast receiver, the phone
+     * its remote; [atMs]: from there (a switch between the phone and the TV keeps the place).
+     */
+    data class Player(
+        val id: String,
+        val parentId: String?,
+        val fromStart: Boolean,
+        val cast: dev.protoflix.mobile.cast.CastDevice? = null,
+        val atMs: Long? = null,
+    ) : Route
 
     /** A TV driven from the phone (ADR 0044). */
     data class Remote(val deviceId: String) : Route
@@ -153,3 +162,28 @@ val LocalNav = staticCompositionLocalOf<Nav> { error("no nav") }
 /** The system's back gesture or button, where the platform has one. */
 @Composable
 expect fun SystemBack(enabled: Boolean, onBack: () -> Unit)
+
+/**
+ * What a page outside the app asks to open (a notification, a home-screen widget), as [dev.protoflix.mobile.Session.opening]
+ * carries it: a word ("downloads", "server", "music") or a title to play where it was left.
+ */
+object Openings {
+    const val MUSIC = "music"
+    private const val PLAY = "play/"
+
+    /** Plays [id] (an episode: [parentId] is its series) from where it was left. */
+    fun play(id: String, parentId: String?): String? {
+        if (!plain(id) || (parentId != null && !plain(parentId))) return null
+        return PLAY + id + (parentId?.let { "/$it" } ?: "")
+    }
+
+    /** The player [play] asked for; null for any other opening, or one made by hand that is not well-formed. */
+    fun player(opening: String): Route.Player? {
+        if (!opening.startsWith(PLAY)) return null
+        val parts = opening.removePrefix(PLAY).split('/')
+        if (parts.size !in 1..2 || parts.any { !plain(it) }) return null
+        return Route.Player(parts[0], parts.getOrNull(1), fromStart = false)
+    }
+
+    private fun plain(id: String) = id.isNotEmpty() && id.length <= 128 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+}

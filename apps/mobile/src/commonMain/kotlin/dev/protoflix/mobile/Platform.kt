@@ -23,11 +23,17 @@ interface Platform {
     val client: String
     val clientVersion: String
 
+    /** The commit the app was built from ("-dirty" when the tree had changes), shown under the account panel. */
+    val clientCommit: String get() = ""
+
     /** Servers announced on the local network until the returned function is called; [onFound] on the main thread. */
     fun findServers(onFound: (FoundServer) -> Unit): () -> Unit
 
     /** A new player for one playback; [Playback] releases it. */
     fun newPlayer(): MediaPlayer
+
+    /** Sending a film to a Cast receiver of the network; null where the platform cannot. */
+    val casting: dev.protoflix.mobile.cast.Casting? get() = null
 
     /** The music that plays in the background, with the system's controls; null where the platform has none yet. */
     val music: MusicPlayer?
@@ -55,6 +61,12 @@ interface Platform {
 
     /** The person signed out: the platform stops what it did for the account (periodic checks, push). */
     fun signedOut() {}
+
+    /** Where the connection to the server goes, at home or through the boxes (ADR 0067); null where not known. */
+    val connection: kotlinx.coroutines.flow.StateFlow<dev.protoflix.core.away.ConnectionPath>? get() = null
+
+    /** Learns from the server whether the phone can come home through the boxes (ADR 0067), once signed in. */
+    suspend fun learnAway(api: dev.protoflix.core.api.Api) {}
 
     /**
      * Reads a QR code with the system's scanner and gives its text, null when put away. Null itself where there is no

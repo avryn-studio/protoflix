@@ -222,7 +222,11 @@ func (s *Service) runRemote(ctx context.Context, d *Download, prog jobs.Progress
 	}
 	tick := time.NewTicker(torrentPoll)
 	defer tick.Stop()
+	defer s.peers.forget(d.ID)
 	for {
+		if r.wire.name == torrentWire.name {
+			s.peers.set(d.ID, st.Peers)
+		}
 		if st.HasInfo {
 			if st.Name != "" {
 				d.Name = trimName(st.Name)

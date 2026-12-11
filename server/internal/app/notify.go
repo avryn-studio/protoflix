@@ -3,13 +3,14 @@ package app
 import (
 	"context"
 	"log/slog"
-	"protoflix/server/internal/installkey"
 
 	"protoflix/server/internal/events"
 	"protoflix/server/internal/guardian"
+	"protoflix/server/internal/installkey"
 	"protoflix/server/internal/notify"
 	nstore "protoflix/server/internal/notify/sqlstore"
 	"protoflix/server/internal/platform/config"
+	"protoflix/server/internal/platform/logging"
 	"protoflix/server/internal/platform/secretbox"
 	"protoflix/server/internal/sqlitedb"
 )
@@ -60,6 +61,16 @@ func newNotify(cfg config.Config, db *sqlitedb.DB, bus *events.Bus, guard *guard
 				return st.State, ""
 			}
 			return st.State, st.Latest.Version
+		}
+	}
+	if recent := logging.RecentOf(log); recent != nil {
+		o.Errors = func() []notify.ErrorGroup {
+			snap := recent.Snapshot(slog.LevelError)
+			out := make([]notify.ErrorGroup, 0, len(snap.Groups))
+			for _, g := range snap.Groups {
+				out = append(out, notify.ErrorGroup{ID: g.ID, Level: g.Level, Component: g.Component, Message: g.Message, Counted: g.Counted, FirstSeen: g.FirstSeen})
+			}
+			return out
 		}
 	}
 	return notify.New(o), nil

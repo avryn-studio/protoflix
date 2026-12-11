@@ -193,3 +193,24 @@ func TestRemoteJobs(t *testing.T) {
 		}
 	}
 }
+
+// Conversion where it is received (ADR 0050): offered by default, turned off
+// by PROTOFLIX_FEDERATION_CONVERT_HERE=false.
+func TestFederationConvertHere(t *testing.T) {
+	for v, off := range map[string]bool{"": false, "true": false, "false": true, "0": true} {
+		m := map[string]string{}
+		if v != "" {
+			m["PROTOFLIX_FEDERATION_CONVERT_HERE"] = v
+		}
+		cfg, err := Load(env(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.FederationNoConvertHere != off {
+			t.Errorf("%q: off %v, want %v", v, cfg.FederationNoConvertHere, off)
+		}
+	}
+	if _, err := Load(env(map[string]string{"PROTOFLIX_FEDERATION_CONVERT_HERE": "peut-être"})); err == nil || !strings.Contains(err.Error(), "CONVERT_HERE") {
+		t.Errorf("a wrong value: %v", err)
+	}
+}

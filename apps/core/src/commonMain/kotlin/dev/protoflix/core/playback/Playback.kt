@@ -821,8 +821,10 @@ class Playback(
     private fun loadSubtitles() {
         subtitleJob?.cancel()
         _cues.value = emptyList()
-        val track = _subtitle.value ?: return
-        val url = _session.value?.delivery?.subtitles?.firstOrNull { it.track_id == track.id }?.url ?: return
+        val track = _subtitle.value
+        val url = track?.let { t -> _session.value?.delivery?.subtitles?.firstOrNull { it.track_id == t.id }?.url }
+        player.showText(url?.let(api::absolute), track?.language)
+        if (url == null) return
         subtitleJob = scope.launch {
             var failures = 0
             while (true) {

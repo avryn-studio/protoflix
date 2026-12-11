@@ -18,7 +18,7 @@ L'observabilité fait partie du produit : un administrateur qui n'a jamais lu le
 ## 2. Logs
 
 - `log/slog` avec gestionnaire JSON en production, texte en développement (`PROTOFLIX_LOG_FORMAT`).
-- Sortie sur stdout/stderr ; rotation et rétention déléguées à journald ou au pilote Docker (pas d'écriture de fichiers de log par le serveur en V1).
+- Sortie sur stdout/stderr, pour journald ou le pilote Docker ; depuis la V2, aussi dans des fichiers tournants du dossier de données (voir plus bas).
 - Niveaux : `debug` (développement), `info` (événements métier notables : démarrage, scan terminé, session démarrée/terminée), `warn` (dégradation récupérable : source injoignable, retry), `error` (échec nécessitant attention).
 - Champs communs : `time`, `level`, `msg`, `correlation_id`, `trace_id` et `span_id` (ajoutés automatiquement quand le contexte porte un span valide, implémenté) ; selon le contexte `user_id` (opaque), `playback_session_id`, `job_id`, `job_type`, `library_id`.
 - **Correlation ID** : `X-Request-ID` accepté depuis un proxy de confiance s'il est bien formé, sinon généré ; renvoyé dans la réponse et dans chaque erreur structurée (`request_id`), propagé aux jobs créés par la requête.
@@ -79,6 +79,21 @@ Le rapport d'une erreur pour l'équipe ProtoFlix est construit par liste blanche
   - **Web** : les exceptions que rien ne rattrape et les promesses rejetées (hors refus du serveur, déjà journalisés de son côté) partent en avertissements. Une page qui n'a pas pu s'afficher part en erreur.
   - **TV et téléphone** : un plantage est noté sur l'appareil (`crash-note.json`), puis envoyé au démarrage suivant, une fois connecté.
   - Limites : 30 par minute et par session ; la même erreur une fois par minute depuis le web.
+
+### Fichiers, diagnostic, erreurs qui se répètent et source maps (2026-12-11, V2)
+
+- **Fichiers sur disque.** Les lignes du journal sont aussi écrites dans `DATA_DIR/logs/`, en JSON quel que soit `PROTOFLIX_LOG_FORMAT`. Le journal systemd ou Docker continue comme avant.
+  - `protoflix.log` reçoit les lignes. Il est mis de côté à 10 Mio ou au bout de 24 h, puis compressé (`protoflix-<heure UTC>.log.gz`).
+  - Les fichiers mis de côté partent au bout de `PROTOFLIX_LOG_KEEP_DAYS` (14 jours), et les plus anciens d'abord quand le dossier dépasse `PROTOFLIX_LOG_MAX_MIB` (200 Mio).
+  - `PROTOFLIX_LOG_DIR` change le dossier ; `off` n'écrit aucun fichier. Un dossier qui refuse l'écriture laisse un avertissement au démarrage, et le journal continue.
+- **Paquet de diagnostic** (`GET /api/v1/admin/diagnostic`, bouton dans Erreurs récentes : « Copier » ou « Télécharger »).
+  - Il contient la version et le commit, le système, le moteur, les dossiers du serveur (par leur identifiant), les chaînes de conversion, les modules, les disques (sans nom ni numéro de série), les erreurs récentes en rapports, et les 400 dernières lignes du journal.
+  - Tout passe par le réducteur des rapports d'erreur. Chaque ligne du journal est reconstruite par liste blanche : heure à la seconde, niveau, message, composant, endroit du code ; erreur réduite ; nombres, booléens et mots simples. Les identifiants, et toute clé qui nomme un lieu, une personne, un titre ou un secret, n'y entrent pas.
+- **Une erreur qui se répète** prévient les administrateurs (notification `errors.repeated`, téléphone compris) :
+  - 10 lignes d'une même erreur (même groupe des erreurs récentes, niveau `ERROR`) en une heure ;
+  - une notification par erreur et par jour, une au plus toutes les 30 minutes ; les autres erreurs qui se répètent en même temps y sont comptées (`others`) ;
+  - ne comptent pas les avertissements, ni les lignes d'une requête que son client a abandonnée (contexte annulé, `canceled`, ou connexion fermée pendant une requête : `EPIPE`, `ECONNRESET`).
+- **Source maps du web.** La construction de production les fait sans le commentaire qui les signale, et les sort de `dist/` vers `web/dist-maps/`. Le serveur ne sert jamais un `.map`. `deploy/package/build.sh` les garde dans `dist/protoflix-<version>-web-sourcemaps.tar.gz`, qui n'est pas publié. `node web/scripts/unmap.mjs <dossier des maps> [pile.txt]` relit la pile d'une erreur `app.web` : chaque `assets/<nom>.js:<ligne>:<colonne>` est suivi de sa place dans les sources.
 
 ## 3. Métriques
 

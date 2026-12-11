@@ -42,15 +42,30 @@ import androidx.compose.ui.unit.dp
 import dev.protoflix.core.offline.Kept
 import dev.protoflix.core.offline.KeptTitle
 import dev.protoflix.mobile.LocalPlatform
+import dev.protoflix.mobile.Settings
+import dev.protoflix.mobile.res.keep_always
+import dev.protoflix.mobile.res.keep_always_detail
+import dev.protoflix.mobile.res.keep_ask
+import dev.protoflix.mobile.res.keep_settings
+import dev.protoflix.mobile.res.keep_settings_lead
+import dev.protoflix.mobile.res.keep_title_many
+import dev.protoflix.mobile.res.keep_wifi_only
+import dev.protoflix.mobile.res.keep_wifi_only_lead
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Color
+import dev.protoflix.mobile.ui.Motion
 import dev.protoflix.mobile.res.Res
 import dev.protoflix.mobile.res.cancel
-import dev.protoflix.mobile.res.keep_about
+import dev.protoflix.mobile.res.keep_at_most
 import dev.protoflix.mobile.res.keep_added
 import dev.protoflix.mobile.res.keep_high
 import dev.protoflix.mobile.res.keep_low
 import dev.protoflix.mobile.res.keep_medium
 import dev.protoflix.mobile.res.keep_original
 import dev.protoflix.mobile.res.keep_original_detail
+import dev.protoflix.mobile.res.keep_original_size
 import dev.protoflix.mobile.res.keep_title
 import dev.protoflix.mobile.res.offline_failed_conversion
 import dev.protoflix.mobile.res.offline_failed_fetch
@@ -60,6 +75,7 @@ import dev.protoflix.mobile.res.offline_fetching_start
 import dev.protoflix.mobile.res.offline_wait_network
 import dev.protoflix.mobile.res.offline_wait_retry
 import dev.protoflix.mobile.res.offline_wait_wifi
+import dev.protoflix.mobile.res.offline_wait_wifi_only
 import dev.protoflix.mobile.res.offline_no_network
 import dev.protoflix.mobile.res.offline_preparing
 import dev.protoflix.mobile.res.offline_preparing_pct
@@ -268,6 +284,7 @@ private fun KeptRow(k: Kept, onPlay: () -> Unit, onRetry: () -> Unit, onRemove: 
 @Composable
 private fun waitingText(waiting: String?): String? = when (waiting) {
     "wifi" -> stringResource(Res.string.offline_wait_wifi)
+    "wifi_only" -> stringResource(Res.string.offline_wait_wifi_only)
     "network" -> stringResource(Res.string.offline_wait_network)
     "retry" -> stringResource(Res.string.offline_wait_retry)
     "queued" -> stringResource(Res.string.offline_fetching_start)
@@ -285,8 +302,11 @@ class Keep internal constructor(
     private val ask: (KeptTitle, String) -> Unit,
     private val remove: (Kept) -> Unit,
     private val openWith: (Kept) -> Boolean,
+    /** The quality chosen once for all; null: asked each time. */
+    private val choices: OfflineChoices? = null,
 ) {
-    internal var choosing by mutableStateOf<KeptTitle?>(null)
+    /** The titles waiting for a quality: one, or a season's episodes. */
+    internal var choosing by mutableStateOf<List<KeptTitle>>(emptyList())
     internal var removing by mutableStateOf<Kept?>(null)
     internal var managing by mutableStateOf<Kept?>(null)
     internal val notice = Notice()
@@ -306,9 +326,21 @@ class Keep internal constructor(
 
     internal var noApp = ""
 
-    /** Opens the choice of quality for [t]. */
-    fun choose(t: KeptTitle) {
-        choosing = t
+    /** Opens the choice of quality for [t], or keeps it at once in the quality chosen for all. */
+    fun choose(t: KeptTitle) = chooseAll(listOf(t))
+
+    /** The same for several titles, one choice for all: a season's episodes. */
+    fun chooseAll(titles: List<KeptTitle>) {
+        if (titles.isEmpty()) return
+        val q = choices?.quality
+        if (q != null) titles.forEach { ask(it, q) } else choosing = titles
+    }
+
+    internal fun picked(quality: String, always: Boolean) {
+        val titles = choosing
+        choosing = emptyList()
+        if (always) choices?.quality = quality
+        titles.forEach { ask(it, quality) }
     }
 
     fun ask(t: KeptTitle, quality: String) = ask.invoke(t, quality)
@@ -318,7 +350,7 @@ class Keep internal constructor(
         noApp = stringResource(Res.string.offline_open_none)
         notice.Host(modifier)
         managing?.let { k -> Manage(k, onOpen = { managing = null; open(k) }, onRemove = { managing = null; removing = k }, onDismiss = { managing = null }) }
-        choosing?.let { t -> Chooser(t, onPick = { q -> choosing = null; ask(t, q) }, onDismiss = { choosing = null }) }
+        if (choosing.isNotEmpty()) Chooser(choosing, canRemember = choices != null, onPick = ::picked, onDismiss = { choosing = emptyList() })
         removing?.let { k ->
             Confirm(
                 stringResource(Res.string.offline_remove_title, k.seriesTitle?.let { s -> "$s · ${k.title}" } ?: k.title),
@@ -355,7 +387,7 @@ fun rememberKeep(): Keep {
         }, { k -> scope.launch { session.shelf.remove(session.api, k.copyId) } }, { k ->
             val path = k.path
             path != null && platform.keeper.openWith(path, listOfNotNull(k.seriesTitle, k.episodeLine ?: k.title).joinToString(" · "))
-        })
+        }, OfflineChoices(platform.settings))
     }
     return keep
 }
@@ -391,10 +423,15 @@ private fun Manage(k: Kept, onOpen: () -> Unit, onRemove: () -> Unit, onDismiss:
 
 val LocalKeep = staticCompositionLocalOf<Keep?> { null }
 
-/** The qualities, and what each would weigh for this title: video rate plus stereo AAC. */
+/**
+ * The qualities, and what each would weigh at most for these titles: the server holds a conversion to its rate, sound
+ * included. The original shows the file's own size.
+ */
 @Composable
-private fun Chooser(t: KeptTitle, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+private fun Chooser(titles: List<KeptTitle>, canRemember: Boolean, onPick: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
     SystemBack(enabled = true, onBack = onDismiss)
+    var always by remember { mutableStateOf(false) }
+    val durationMs = titles.sumOf { it.durationMs }
     Box(
         Modifier.fillMaxSize().background(Tok.Bg.copy(alpha = 0.7f)).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss)
             .windowInsetsPadding(WindowInsets.safeDrawing),
@@ -404,19 +441,123 @@ private fun Chooser(t: KeptTitle, onPick: (String) -> Unit, onDismiss: () -> Uni
             Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(Tok.Sp3).background(Tok.FloatBg, Tok.RXl)
                 .clickable(remember { MutableInteractionSource() }, null) {}.padding(Tok.Sp5),
         ) {
-            T(stringResource(Res.string.keep_title), Type.Heading)
+            T(if (titles.size > 1) stringResource(Res.string.keep_title_many, titles.size) else stringResource(Res.string.keep_title), Type.Heading)
             Spacer(Modifier.height(Tok.Sp3))
-            Option(stringResource(Res.string.keep_original), stringResource(Res.string.keep_original_detail)) { onPick("original") }
-            for ((q, label, rate) in listOf(
-                Triple("high", Res.string.keep_high, 6_000_000L),
-                Triple("medium", Res.string.keep_medium, 3_000_000L),
-                Triple("low", Res.string.keep_low, 1_200_000L),
-            )) {
-                val size = if (t.durationMs > 0) (rate + 160_000L) / 8 * (t.durationMs / 1000) else 0L
-                Option(stringResource(label), if (size > 0) stringResource(Res.string.keep_about, bytes(size)) else null) { onPick(q) }
+            val original = originalSize(titles)
+            val originalDetail = stringResource(Res.string.keep_original_detail)
+            Option(
+                stringResource(Res.string.keep_original),
+                if (original > 0) stringResource(Res.string.keep_original_size, bytes(original)) + " " + originalDetail else originalDetail,
+            ) { onPick("original", always) }
+            for ((q, label) in QualityLabels.drop(1)) {
+                val size = sizeOf(q, durationMs)
+                Option(stringResource(label), if (size > 0) stringResource(Res.string.keep_at_most, bytes(size)) else null) { onPick(q, always) }
+            }
+            if (canRemember) {
+                Toggle(stringResource(Res.string.keep_always), stringResource(Res.string.keep_always_detail), always) { always = it }
             }
             Spacer(Modifier.height(Tok.Sp2))
             Button(stringResource(Res.string.cancel), onDismiss, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost)
+        }
+    }
+}
+
+/** The qualities in the order they are offered, with their names. */
+private val QualityLabels = listOf(
+    "original" to Res.string.keep_original,
+    "high" to Res.string.keep_high,
+    "medium" to Res.string.keep_medium,
+    "low" to Res.string.keep_low,
+)
+
+/**
+ * The most a copy of [durationMs] weighs at [quality]: the server caps the video at the quality's rate and the sound at
+ * 128 kb/s stereo AAC; the 32 kb/s left over covers the MP4 header. 0 for the original, whose size is the file's.
+ */
+internal fun sizeOf(quality: String, durationMs: Long): Long {
+    val rate = OfflineChoices.RATES[quality] ?: return 0
+    return if (durationMs > 0) (rate + 160_000L) / 8 * (durationMs / 1000) else 0
+}
+
+/** The original files' size for these titles, added up; 0 when one of them is unknown (an episode list has none). */
+internal fun originalSize(titles: List<KeptTitle>): Long =
+    if (titles.isEmpty() || titles.any { it.originalBytes <= 0 }) 0 else titles.sumOf { it.originalBytes }
+
+/**
+ * What this person chose for copies, kept on this device and not on the account: another phone has other room and
+ * another plan. Read when a copy is asked, so a change applies to the next one.
+ */
+class OfflineChoices(private val settings: Settings) {
+    /** The quality every copy takes without asking; null: asked each time. */
+    var quality: String?
+        get() = settings[QUALITY]?.takeIf { it in QUALITIES }
+        set(value) {
+            settings[QUALITY] = value?.takeIf { it in QUALITIES }
+        }
+
+    /** Copies wait for a network that is not metered (Wi-Fi, Ethernet) before they download. */
+    var wifiOnly: Boolean
+        get() = settings[WIFI_ONLY] == "1"
+        set(value) {
+            settings[WIFI_ONLY] = if (value) "1" else null
+        }
+
+    companion object {
+        const val QUALITY = "offline.quality"
+        const val WIFI_ONLY = "offline.wifi_only"
+
+        /** The server's qualities (offline.Qualities); "original" is the file as it is. */
+        val QUALITIES = listOf("original", "high", "medium", "low")
+
+        /** Video rate of each conversion, as the server makes it. */
+        val RATES = mapOf("high" to 6_000_000L, "medium" to 3_000_000L, "low" to 1_200_000L)
+    }
+}
+
+/** The copies' choices in the account panel: the quality for all, and Wi-Fi only. */
+@Composable
+fun OfflineSettings() {
+    val session = LocalSession.current
+    if (session.account?.mayKeep != true) return
+    val platform = LocalPlatform.current
+    val choices = remember(platform) { OfflineChoices(platform.settings) }
+    var quality by remember { mutableStateOf(choices.quality) }
+    var wifi by remember { mutableStateOf(choices.wifiOnly) }
+    Spacer(Modifier.height(Tok.Sp4))
+    T(stringResource(Res.string.keep_settings), Type.Caption, Tok.TextDim)
+    T(stringResource(Res.string.keep_settings_lead), Type.Caption, Tok.TextMuted)
+    Spacer(Modifier.height(Tok.Sp2))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(Tok.Sp2)) {
+        items(listOf<Pair<String?, StringResource>>(null to Res.string.keep_ask) + QualityLabels) { (q, label) ->
+            val on = quality == q
+            T(
+                stringResource(label), Type.Label, if (on) Tok.OnContrast else Tok.TextSecondary,
+                Modifier.clip(Tok.RPill).background(if (on) Tok.Text else Tok.Surface2)
+                    .clickable(enabled = !on, role = Role.RadioButton) { choices.quality = q; quality = choices.quality }
+                    .padding(horizontal = Tok.Sp4, vertical = Tok.Sp2),
+                maxLines = 1,
+            )
+        }
+    }
+    Toggle(stringResource(Res.string.keep_wifi_only), stringResource(Res.string.keep_wifi_only_lead), wifi) { choices.wifiOnly = it; wifi = it }
+}
+
+/** A line with a switch drawn as the house's pills: white when on. */
+@Composable
+private fun Toggle(label: String, lead: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Spacer(Modifier.height(Tok.Sp3))
+    Row(
+        Modifier.fillMaxWidth().clip(Tok.RLg).clickable(role = Role.Switch, onClickLabel = label) { onChange(!on) }.padding(vertical = Tok.Sp2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            T(label, Type.Label)
+            T(lead, Type.Caption, Tok.TextMuted)
+        }
+        Spacer(Modifier.width(Tok.Sp3))
+        val knob by animateFloatAsState(if (on) 1f else 0f, tween(Motion.Fast, easing = Motion.Cine), label = "toggle")
+        Box(Modifier.size(width = 46.dp, height = 28.dp).clip(Tok.RPill).background(if (on) Color.White else Tok.Surface3).padding(3.dp)) {
+            Box(Modifier.offset(x = 18.dp * knob).size(22.dp).background(if (on) Color.Black else Tok.TextSecondary, Tok.RPill))
         }
     }
 }

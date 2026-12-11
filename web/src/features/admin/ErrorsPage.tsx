@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, FileText, Search, Send, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Download, FileText, Search, Send, Trash2 } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { optional } from '../../api/resources/admin'
@@ -10,8 +10,8 @@ import { formatDate, formatRelative, t } from '../../i18n'
 import { ApiError } from '../../lib/api'
 import { pageTitle } from '../../lib/title'
 import styles from './ErrorsPage.module.css'
-import { copyText, errorReportsApi, loggingApi, loggingResource, pendingReportsResource, recentErrorsResource, reportText } from './errorReports'
-import type { ErrorGroup, ErrorReport, RecentErrors } from './errorReports'
+import { copyText, diagnosticApi, diagnosticName, diagnosticText, errorReportsApi, loggingApi, loggingResource, pendingReportsResource, recentErrorsResource, reportText } from './errorReports'
+import type { DiagnosticBundle as DiagnosticBundleData, ErrorGroup, ErrorReport, RecentErrors } from './errorReports'
 import { ConfirmActions, PageHeader, Pill, Segmented } from './ui'
 
 /* Gestion › Serveur › Erreurs récentes (ADR 0053, lot 0). */
@@ -34,6 +34,7 @@ export function ErrorsPage() {
       <PageHeader title={te.title} description={te.description} />
       <ReportSetting />
       <LevelSetting />
+      <DiagnosticBundle />
       <ReferenceSearch
         value={params.get('reference') ?? ''}
         onChange={(v) => setParams(v ? { reference: v } : {}, { replace: true })}
@@ -116,6 +117,56 @@ function LevelSetting() {
           { id: 'debug', label: te.levelDebug },
         ]}
       />
+    </section>
+  )
+}
+
+/* ---------- The diagnostic bundle ---------- */
+
+/** Copied or downloaded in one click, to describe a problem; made again at each click. */
+function DiagnosticBundle() {
+  const te = t.server.errors
+  const [busy, setBusy] = useState(false)
+  const run = (then: (b: DiagnosticBundleData) => Promise<void> | void) => {
+    if (busy) return
+    setBusy(true)
+    diagnosticApi
+      .get()
+      .then(then)
+      .catch((e: unknown) => toast(e instanceof ApiError ? e.message : te.diagnosticFailed))
+      .finally(() => setBusy(false))
+  }
+  const copy = () =>
+    run(async (b) => {
+      toast((await copyText(diagnosticText(b))) ? te.diagnosticCopied : te.diagnosticCopyFailed)
+    })
+  const download = () =>
+    run((b) => {
+      const url = URL.createObjectURL(new Blob([diagnosticText(b)], { type: 'application/json' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = diagnosticName(b)
+      document.body.append(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+  return (
+    <section className={styles.setting} aria-labelledby="diagnostic-bundle">
+      <div className={styles.settingText}>
+        <h2 id="diagnostic-bundle" className={styles.settingTitle}>
+          {te.diagnosticTitle}
+        </h2>
+        <p>{te.diagnosticText}</p>
+      </div>
+      <div className={styles.diagnosticActions}>
+        <Button variant="secondary" size="sm" icon={<Copy size={15} aria-hidden="true" />} onClick={copy} disabled={busy}>
+          {te.diagnosticCopy}
+        </Button>
+        <Button variant="secondary" size="sm" icon={<Download size={15} aria-hidden="true" />} onClick={download} disabled={busy}>
+          {te.diagnosticDownload}
+        </Button>
+      </div>
     </section>
   )
 }

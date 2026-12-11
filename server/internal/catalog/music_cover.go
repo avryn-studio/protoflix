@@ -34,6 +34,21 @@ func (s *Service) AlbumCover(ctx context.Context, p identity.Principal, albumID 
 	if err := s.visibleAlbum(ctx, p, albumID); err != nil {
 		return Image{}, err
 	}
+	return s.albumCover(ctx, albumID)
+}
+
+// HasAlbumCover says whether an album has a picture now: its own, or the one
+// MusicBrainz gave. No rights check: for a caller that already made one (a
+// download's card links its album's cover only when there is one).
+func (s *Service) HasAlbumCover(ctx context.Context, albumID id.ID) bool {
+	if s.music == nil {
+		return false
+	}
+	_, err := s.albumCover(ctx, albumID)
+	return err == nil
+}
+
+func (s *Service) albumCover(ctx context.Context, albumID id.ID) (Image, error) {
 	src, err := s.music.Store.AlbumCoverSource(ctx, albumID)
 	if err != nil {
 		return Image{}, err

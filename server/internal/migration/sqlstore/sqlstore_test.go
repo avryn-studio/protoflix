@@ -361,7 +361,7 @@ func TestSourceErrorsAreNamed(t *testing.T) {
 	}
 	r = h.request()
 	r.Kind = migration.Plex
-	if c := codeOf(r); c != "source_not_supported" {
+	if c := codeOf(r); c != "source_not_plex" {
 		t.Fatal(c)
 	}
 	if slices.ContainsFunc(h.fake.Requests(), func(s string) bool { return s[:4] != "GET " }) {

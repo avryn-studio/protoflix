@@ -28,7 +28,7 @@ const (
 // list, is fetched directly. Only while the provider has never given its list
 // does the server's fixed one stand in.
 func (s *Service) hosterOf(ctx context.Context, raw string) bool {
-	domains := s.hosterDomains(ctx)
+	domains, list, _ := s.hostersNow(ctx)
 	if domains == nil {
 		return hosterLink(raw)
 	}
@@ -40,27 +40,97 @@ func (s *Service) hosterOf(ctx context.Context, raw string) bool {
 	if h == "" {
 		return false
 	}
+	if up, ok := listed(domains, h); ok {
+		return up
+	}
+	_, up := mirrorOf(list, h)
+	return up
+}
+
+// listed finds the machine, or one of its parents, among the provider's domains.
+func listed(domains map[string]bool, h string) (up, ok bool) {
 	for {
 		if up, ok := domains[h]; ok {
-			return up
+			return up, true
 		}
 		i := strings.IndexByte(h, '.')
 		if i < 0 || !strings.Contains(h[i+1:], ".") {
-			return false // never a bare top-level domain
+			return false, false // never a bare top-level domain
 		}
 		h = h[i+1:]
 	}
 }
 
-// hosterDomains is the provider's list, asked again after hostersMaxAge: each
-// domain, true when its host is served. Nil while the provider has never
-// answered; after a failure, the last answer stays.
-func (s *Service) hosterDomains(ctx context.Context) map[string]bool {
-	m, _, _ := s.hostersNow(ctx)
-	return m
+// mirrorMinName: a shorter name ("mega", "send") is too common to say that
+// two domains are the same host.
+const mirrorMinName = 6
+
+// mirrorOf is a host's other domain: file hosts move to new top-level domains
+// faster than the provider's list (dailyuploads.vip on 2026-12-11, listed only
+// as dailyuploads.net and .io, the same file under each). A machine whose name
+// before its top-level domain is exactly the name of one listed host's
+// two-part domain is that host; the domain returned is the listed one, to give
+// the provider. Two hosts with that name: none.
+func mirrorOf(list []debrid.Hoster, h string) (string, bool) {
+	labels := strings.Split(h, ".")
+	if len(labels) < 2 {
+		return "", false
+	}
+	name := labels[len(labels)-2]
+	if len(name) < mirrorMinName {
+		return "", false
+	}
+	var found string
+	var up bool
+	hosts := 0
+	for _, ho := range list {
+		for _, d := range ho.Domains {
+			if parts := strings.Split(d, "."); len(parts) == 2 && parts[0] == name {
+				found, up = d, !ho.Down
+				hosts++
+				break
+			}
+		}
+	}
+	if hosts != 1 {
+		return "", false
+	}
+	return found, up
 }
 
-// hostersNow is hosterDomains with the list itself and when it was answered.
+// providerLink is the link to give the debrid provider: a host's unlisted
+// domain becomes its listed one (mirrorOf), the rest of the link kept.
+func (s *Service) providerLink(ctx context.Context, raw string) string {
+	domains, list, _ := s.hostersNow(ctx)
+	if domains == nil {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	h := remote.CleanDomain(u.Hostname())
+	if h == "" {
+		return raw
+	}
+	if _, ok := listed(domains, h); ok {
+		return raw
+	}
+	d, _ := mirrorOf(list, h)
+	if d == "" {
+		return raw
+	}
+	if p := u.Port(); p != "" {
+		d += ":" + p
+	}
+	u.Host = d
+	return u.String()
+}
+
+// hostersNow is the provider's list, asked again after hostersMaxAge: each
+// domain, true when its host is served, with the list itself and when it was
+// answered. Nil while the provider has never answered; after a failure, the
+// last answer stays.
 func (s *Service) hostersNow(ctx context.Context) (map[string]bool, []debrid.Hoster, time.Time) {
 	s.mu.RLock()
 	m, list, at, checked, p, gen := s.hosters, s.hosterList, s.hostersAt, s.hostersCheckedAt, s.provider, s.providerGen

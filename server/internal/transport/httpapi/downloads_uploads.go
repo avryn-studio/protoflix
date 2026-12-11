@@ -67,7 +67,7 @@ func (a *downloadsAPI) handleAnnounce(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	w.Header().Set("Location", "/api/v1/downloads/"+id.Encode(id.Download, d.ID)+"/files")
-	writeJSON(w, http.StatusCreated, dropJSON{Download: downloads.ToView(d), Files: files})
+	writeJSON(w, http.StatusCreated, dropJSON{Download: a.svc.View(d), Files: files})
 }
 
 func (a *downloadsAPI) handleDropFiles(w http.ResponseWriter, r *http.Request, p identity.Principal) {

@@ -36,6 +36,11 @@ type PreviewSource struct {
 	Width, Height int
 	DurationMs    int64
 	ToneMap       bool // HDR source: previews are made for ordinary screens
+	// HLG: that HDR is HLG, not PQ.
+	HLG bool
+	// DoVi: Dolby Vision profile 5, whose picture only exists reshaped by
+	// each frame's RPU: ProtoFlix's tone filter or no previews.
+	DoVi bool
 }
 
 // PreviewLayout says how a sheet is cut.

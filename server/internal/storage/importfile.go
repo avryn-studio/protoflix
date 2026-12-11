@@ -156,7 +156,16 @@ func mkdirLikeParent(r *os.Root, segs []string) error {
 		if err := r.Mkdir(dir, mode.Perm()); err != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
-		if err := r.Chmod(dir, mode); err != nil {
+		// The kernel already gives a folder made in a setgid parent its
+		// setgid bit; only the umask may have taken permissions away.
+		if st, err := r.Stat(dir); err == nil && st.Mode()&(os.ModePerm|os.ModeSetgid) == mode {
+			continue
+		}
+		// Best effort: the folder is the server's and usable as it is. Under
+		// systemd's RestrictSUIDSGID=, a chmod naming the setgid bit is
+		// refused (EPERM) whoever owns the folder: that must not throw away
+		// a file already downloaded (1.2.0 on the Pixel, 2026-12-11).
+		if err := r.Chmod(dir, mode); err != nil && !errors.Is(err, os.ErrPermission) {
 			return err
 		}
 	}

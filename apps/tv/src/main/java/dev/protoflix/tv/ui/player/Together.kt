@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -133,6 +134,7 @@ internal fun TogetherLine(text: String?, serial: Int, modifier: Modifier) {
 @Composable
 internal fun TogetherPanel(follower: TogetherFollower) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val reply by follower.reply.collectAsState()
     var busy by remember { mutableStateOf(false) }
@@ -156,7 +158,7 @@ internal fun TogetherPanel(follower: TogetherFollower) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = context.getString(if (e is ApiError && e.code == "module_disabled") R.string.together_off else R.string.together_failed)
+                        error = resources.getString(if (e is ApiError && e.code == "module_disabled") R.string.together_off else R.string.together_failed)
                     } finally {
                         busy = false
                     }
@@ -189,6 +191,7 @@ internal fun TogetherPanel(follower: TogetherFollower) {
 @Composable
 fun JoinTogetherScreen() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val api = LocalSession.current.api ?: return
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -212,7 +215,7 @@ fun JoinTogetherScreen() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = context.getString(
+                error = resources.getString(
                     when {
                         e is ApiError && e.status == 404 -> R.string.together_join_unknown
                         e is ApiError && e.code == "room_full" -> R.string.together_join_full

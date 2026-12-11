@@ -96,6 +96,8 @@ class NotificationCheck : JobService() {
             val api = Api(server, { token }, { app.session.deviceSecret(server) }, dev.protoflix.core.api.OkHttpTransport(app.http), "android-mobile")
             // Apart: a server that cannot say its notifications may still offer a new version, and the reverse.
             runCatching { appUpdate(context, api) }.onFailure { android.util.Log.w("ProtoFlix", "app update check failed", it) }
+            // The home screen's « Reprendre » follows what was watched elsewhere (the TV, the web).
+            runCatching { ResumeWidget.refresh(context) }
             // Another sign-in (another account, another server) starts again from now.
             val who = (server + token).hashCode().toString()
             if (prefs.getString(WHO, null) != who) prefs.edit().putString(WHO, who).remove(AFTER).apply()
@@ -214,6 +216,10 @@ class NotificationCheck : JobService() {
                     context.getString(guardianKind(p["kind"])), "server",
                 )
                 "job.failed" -> Triple(context.getString(R.string.n_job_failed), p["label"].orEmpty(), "server")
+                "errors.repeated" -> Triple(
+                    context.getString(R.string.n_errors_repeated),
+                    context.getString(R.string.n_errors_repeated_text, p["message"].orEmpty(), p["count"].orEmpty()), "server",
+                )
                 "update.available" -> Triple(context.getString(R.string.n_update), context.getString(R.string.n_update_text, p["version"].orEmpty()), "server")
                 "download.done" -> Triple(context.getString(R.string.n_download_done), p["name"].orEmpty(), "downloads")
                 "download.failed" -> Triple(context.getString(R.string.n_download_failed), p["name"].orEmpty(), "downloads")

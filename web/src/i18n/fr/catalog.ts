@@ -152,7 +152,7 @@ const catalog = {
       viewerTitle: 'Rien à regarder pour l’instant',
       adminText: 'Indiquez où sont vos films et vos séries : ProtoFlix les reconnaît, les range et les rend lisibles sur tous vos écrans. Vos fichiers ne sont jamais modifiés.',
       viewerText: 'Aucune bibliothèque ne vous est encore partagée. Dès que l’administrateur du serveur en ajoute une, ses films et séries apparaîtront ici.',
-      migrate: 'Vous venez de Jellyfin ou d’Emby ? Reprenez ce que chacun regardait',
+      migrate: 'Vous venez de Jellyfin, d’Emby ou de Plex ? Reprenez ce que chacun regardait',
     },
   },
   /** Music (MusicPage, AlbumPage). */

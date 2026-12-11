@@ -48,7 +48,19 @@ func TestClassify(t *testing.T) {
 		{"GET", "/stable/latest.json", 404, "ProtoFlix/1.0.0", ""},
 		{"GET", "/stable/latest.json.sig", 200, "ProtoFlix/1.0.0", ""},
 		{"GET", "/stable/keys.json", 200, "ProtoFlix/1.0.0", ""},
-		{"GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "", "deb/1.0.0 amd64"},
+		{"GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "Wget/1.21.4", "deb/1.0.0 amd64"},
+		// no user agent: a script, not counted (every browser, wget, apt sends one)
+		{"GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "", ""},
+		// a ProtoFlix server fetching a package updates itself: an update, not a download
+		{"GET", "/stable/1.2.0/protoflix_1.2.0_amd64.deb", 200, "ProtoFlix/1.1.1", "update/1.2.0 amd64"},
+		{"GET", "/stable/1.2.0/protoflix-1.2.0-linux-arm64.tar.gz", 200, "ProtoFlix/1.1.1", "update/1.2.0 arm64"},
+		// a development build is one of the project's servers: nothing counted
+		{"GET", "/stable/1.2.0/protoflix_1.2.0_amd64.deb", 200, "ProtoFlix/1.2.0-dev", ""},
+		{"GET", "/stable/1.2.0/protoflix_1.2.0_amd64.deb", 200, "ProtoFlix/1.2.0-dev.143", ""},
+		{"GET", "/stable/latest.json", 200, "ProtoFlix/1.2.0-dev", ""},
+		{"GET", "/stable/latest.json", 200, "ProtoFlix/1.2.0-dev.204", ""},
+		{"GET", "/stable/latest.json", 200, "ProtoFlix/1.2.0-dirty", ""},
+		{"GET", "/stable/latest.json", 200, "ProtoFlix/1.2.0-rc.1", "install-check/1.2.0-rc.1"},
 		{"GET", "/stable/1.0.0/protoflix_1.0.0_arm64.deb?x=1", 200, "Wget/1.21", "deb/1.0.0 arm64"},
 		{"GET", "/stable/1.0.0/protoflix_1.0.0_arm64.deb", 206, "", ""},
 		{"GET", "/stable/1.0.0/protoflix_1.0.0_arm64.deb", 200, "Mozilla/5.0 (compatible; protoflix-site-check)", ""},
@@ -61,7 +73,7 @@ func TestClassify(t *testing.T) {
 		{"GET", "/stable/1.1.0/protoflix_1.1.0_arm64.deb", 200, "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", "deb/1.1.0 arm64"},
 		{"HEAD", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "", ""},
 		{"GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 404, "", ""},
-		{"GET", "/stable/1.0.0/protoflix-1.0.0-linux-arm64.tar.gz", 200, "", "archive/1.0.0 arm64"},
+		{"GET", "/stable/1.0.0/protoflix-1.0.0-linux-arm64.tar.gz", 200, "Wget/1.21.4", "archive/1.0.0 arm64"},
 		{"GET", "/stable/1.0.0/protoflix-1.0.0-ffmpeg-sources.tar", 200, "", ""},
 		// the image: only the index fetched by digest, by a container client
 		{"GET", "/v2/protoflix/manifests/sha256:" + strings.Repeat("a", 64), 200, "docker/27.3.1 go/go1.22.7 git-commit/41ca978 kernel/6.1.0 os/linux arch/amd64", "docker/sha256:" + strings.Repeat("a", 64)},
@@ -83,8 +95,9 @@ func TestClassify(t *testing.T) {
 		{"HEAD", "/v2/protoflix/blobs/sha256:" + strings.Repeat("b", 64), 200, "docker/27.3.1", ""},
 		{"GET", "/v2/protoflix/blobs/sha256:" + strings.Repeat("b", 64), 200, "", ""},
 		{"GET", "/v2/", 200, "", ""},
-		{"GET", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, "", "apk/tv 0.2.15"},
-		{"GET", "/fichiers/applications/ProtoFlix-mobile-0.3.13.apk", 200, "", "apk/mobile 0.3.13"},
+		{"GET", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", "apk/tv 0.2.15"},
+		{"GET", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, "", ""},
+		{"GET", "/fichiers/applications/ProtoFlix-mobile-0.3.13.apk", 200, "Wget/1.21.4", "apk/mobile 0.3.13"},
 		{"GET", "/fichiers/applications/ProtoFlix-mobile-0.3.0.apk", 206, "", ""},
 		{"HEAD", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, "", ""},
 		{"GET", "/fichiers/applications/ffmpeg-licence.txt", 200, "", ""},
@@ -162,20 +175,20 @@ func TestCountsReadIncrementally(t *testing.T) {
 	read() // no file yet: nothing, no error
 
 	check := accessLog(day1, "GET", "/stable/latest.json", 200, "ProtoFlix/1.0.0")
-	deb := accessLog(day1, "GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "")
+	deb := accessLog(day1, "GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "Wget/1.21.4")
 	appendFile(t, p, check+deb+accessLog(day1, "HEAD", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "")+
 		accessLog(day1, "GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 404, ""))
 	// A last line half written is left for the next reading.
 	half := len(check) / 2
 	appendFile(t, p, check[:half])
 	read()
-	if got := counted(t, s); got != "2026-11-09 client deb Sans agent=1; 2026-11-09 deb 1.0.0 amd64=1; 2026-11-09 install-check 1.0.0=1" {
+	if got := counted(t, s); got != "2026-11-09 client deb wget=1; 2026-11-09 deb 1.0.0 amd64=1; 2026-11-09 install-check 1.0.0=1" {
 		t.Fatalf("first reading: %s", got)
 	}
 	read() // nothing new: nothing counted twice
 	appendFile(t, p, check[half:])
 	read()
-	if got := counted(t, s); got != "2026-11-09 client deb Sans agent=1; 2026-11-09 deb 1.0.0 amd64=1; 2026-11-09 install-check 1.0.0=2" {
+	if got := counted(t, s); got != "2026-11-09 client deb wget=1; 2026-11-09 deb 1.0.0 amd64=1; 2026-11-09 install-check 1.0.0=2" {
 		t.Fatalf("line ended: %s", got)
 	}
 
@@ -192,7 +205,7 @@ func TestCountsReadIncrementally(t *testing.T) {
 	index := "/v2/protoflix/manifests/" + reg.put("latest", "1", "amd64")
 	appendFile(t, p, accessLog(day2, "GET", index, 200, "docker/27.3.1")+accessLog(day2, "GET", "/stable/latest.json", 200, "ProtoFlix/1.0.1"))
 	read()
-	want := "2026-11-09 client deb Sans agent=2; 2026-11-09 deb 1.0.0 amd64=2; 2026-11-09 install-check 1.0.0=2; 2026-11-10 client docker Docker · Linux=1; 2026-11-10 docker latest amd64=1; 2026-11-10 install-check 1.0.1=1"
+	want := "2026-11-09 client deb wget=2; 2026-11-09 deb 1.0.0 amd64=2; 2026-11-09 install-check 1.0.0=2; 2026-11-10 client docker Docker · Linux=1; 2026-11-10 docker latest amd64=1; 2026-11-10 install-check 1.0.1=1"
 	if got := counted(t, s); got != want {
 		t.Fatalf("after the roll: %s", got)
 	}
@@ -203,9 +216,9 @@ func TestCountsReadIncrementally(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.Remove(rolled)
-	appendFile(t, p, accessLog(day2, "GET", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, ""))
+	appendFile(t, p, accessLog(day2, "GET", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, "Wget/1.21.4"))
 	read()
-	if got := counted(t, s); got != strings.Replace(want, "2026-11-10 client", "2026-11-10 apk tv 0.2.15=1; 2026-11-10 client apk Sans agent=1; 2026-11-10 client", 1) {
+	if got := counted(t, s); got != strings.Replace(want, "2026-11-10 client", "2026-11-10 apk tv 0.2.15=1; 2026-11-10 client apk wget=1; 2026-11-10 client", 1) {
 		t.Fatalf("old file gone: %s", got)
 	}
 
@@ -237,8 +250,8 @@ func TestDownloadStatsAPI(t *testing.T) {
 			lines += accessLog(day1, "GET", "/stable/latest.json", 200, "ProtoFlix/0.9.3")
 		}
 	}
-	lines += accessLog(day1.AddDate(0, 0, -20), "GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "")
-	lines += accessLog(day1.Add(time.Hour), "GET", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, "")
+	lines += accessLog(day1.AddDate(0, 0, -20), "GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "Wget/1.21.4")
+	lines += accessLog(day1.Add(time.Hour), "GET", "/fichiers/applications/ProtoFlix-tv-0.2.15.apk", 200, "Wget/1.21.4")
 	appendFile(t, p, lines)
 	if err := w.s.ReadCounts(t.Context()); err != nil {
 		t.Fatal(err)

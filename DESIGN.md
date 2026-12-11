@@ -54,6 +54,15 @@ Dans `web/src/design/primitives/`, testées dans `primitives.test.tsx` (focus, c
 
 Le lecteur garde pour l'instant ses propres surimpressions (notices, panneaux) : elles passeront sur ces primitives au lot F4.
 
+### Tuiles de module
+
+Les modules (installés, catalogue) se présentent en **mur de tuiles** rangé par famille (`ModuleTile.tsx` : `Family`, `Tile`, `TileState`), au gabarit des cartes de bibliothèque : bandeau à grand pictogramme incliné, `--surface-1`, `--r-xl`, entrée en cascade. Une tuile reçoit la couleur de son module dans `--hue`.
+
+- **Les lumières.** Un module allumé colore son bandeau et sa marque (`data-lit`) ; éteint, il reste gris. Le passage se fait en `--dur-slow`, `--ease-cine`, sans mouvement quand il est réduit.
+- **Une tuile, un clic.** Toute la tuile ouvre la fiche (`button.open` étiré, z 1) ; l’interrupteur, dans le coin bas droit, est au-dessus (`--z-raised`) et ne l’ouvre pas. L’état se lit en toutes lettres au pied (point, avertissement, erreur), jamais par la seule couleur.
+- **La fiche** s’ouvre dans un `Dialog placement="side" size="wide"`, l’adresse la garde (`?module=`), le même bandeau en tête, en plus grand. Un parcours d’activation s’empile par-dessus.
+- **Clavier.** Les flèches vont de tuile en tuile dans le mur (`moveInWall`, géométrique pour ↑ ↓) sans rien ouvrir ; Entrée ouvre.
+
 ## Règles d'écriture
 
 - Pas de valeur visuelle en dur hors de `tokens.css` (voir `lint:css`).

@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /*
- * The module library on a real server: a list beside the chosen module's
- * detail, searched and filtered; the catalogue, which calls no repository
- * until asked; the repositories, and adding one only after the warning.
+ * The module library on a real server: a wall of tiles by family, searched
+ * and filtered, each opening its panel from the side; the catalogue, the
+ * same wall; the repositories, and adding one only after the warning.
  */
 
-test('les modules : une liste à filtrer, la fiche à côté, et l’adresse qui la garde', async ({ page }) => {
+test('les modules : un mur à filtrer, la fiche dans un panneau, et l’adresse qui la garde', async ({ page }) => {
   await page.goto('/admin/modules')
   await expect(page.getByRole('heading', { level: 1, name: 'Modules' })).toBeVisible()
   await expect(page.getByRole('tab', { name: /Installés/ })).toHaveAttribute('aria-selected', 'true')
@@ -17,11 +17,17 @@ test('les modules : une liste à filtrer, la fiche à côté, et l’adresse qui
   await expect(page.getByRole('button', { name: /Listes IPTV/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /TV Freebox/ })).toHaveCount(0)
 
-  // Chosen: its detail beside the list, and in the address.
+  // Chosen: its panel from the side, and in the address; closed, the address forgets it.
   await page.getByRole('button', { name: /Listes IPTV/ }).click()
   await expect(page).toHaveURL(/module=livetv\.iptv/)
-  await expect(page.getByRole('heading', { level: 2, name: 'Listes IPTV' })).toBeVisible()
-  await expect(page.getByText('Intégré à ProtoFlix')).toBeVisible()
+  const panel = page.getByRole('dialog', { name: 'Listes IPTV' })
+  await expect(panel.getByRole('heading', { level: 2, name: 'Listes IPTV' })).toBeVisible()
+  await expect(panel.getByText('Intégré à ProtoFlix')).toBeVisible()
+  await panel.getByRole('button', { name: 'Fermer' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page).not.toHaveURL(/module=/)
+  // The focus is back on its tile.
+  await expect(page.getByRole('button', { name: /Listes IPTV/ })).toBeFocused()
 
   // Filtered: the switched-off ones.
   await page.getByRole('searchbox', { name: 'Rechercher un module' }).fill('')
@@ -29,7 +35,7 @@ test('les modules : une liste à filtrer, la fiche à côté, et l’adresse qui
   await expect(page.getByRole('button', { name: /Listes IPTV/ })).toBeVisible()
 })
 
-test('un réglage dit qu’il est enregistré ; ↑ ↓ et « / » se passent de la souris', async ({ page }) => {
+test('un réglage dit qu’il est enregistré ; les flèches et « / » se passent de la souris', async ({ page }) => {
   await page.goto('/admin/modules?module=downloads')
   const field = page.getByLabel(/Téléchargements simultanés/)
   const before = await field.inputValue()
@@ -41,10 +47,15 @@ test('un réglage dit qu’il est enregistré ; ↑ ↓ et « / » se passent de
   await field.blur()
   await expect(page.getByRole('status').getByText('Enregistré')).toBeVisible()
 
-  // From the list: the next row with ↓ (the archives, built in since 2026-12), shown at once.
+  // Échap closes the panel; on the wall, → goes to the next tile (the archives, built in since 2026-12), Entrée opens it.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: /^Téléchargements/ }).first().focus()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('button', { name: /^Archives/ })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/module=downloads\.archives/)
+  await page.keyboard.press('Escape')
   // « / » goes to the search.
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('/')
@@ -135,16 +146,18 @@ test('les filtres : un seul arrêt de tabulation, les flèches changent le choix
 
 test('IPTV : ses listes se gèrent depuis sa fiche, dès l’activation', async ({ page }) => {
   await page.goto('/admin/modules?module=livetv.iptv')
-  await page.getByRole('button', { name: /Activer et ajouter une liste/ }).click()
-  const flow = page.getByRole('dialog')
+  const panel = page.getByRole('dialog', { name: 'Listes IPTV' })
+  await panel.getByRole('button', { name: /Activer et ajouter une liste/ }).click()
+  // Its flow opens over the panel; Échap closes the flow only.
+  const flow = page.getByRole('dialog').last()
   await expect(flow.getByText('Ajouter une liste')).toBeVisible()
   await flow.getByRole('button', { name: /^Activer/ }).click()
   await expect(flow.getByLabel('Adresse de la liste')).toBeVisible()
   await page.keyboard.press('Escape')
 
-  // In the detail, once on: the playlists, with their form; and no field id twice on the page.
-  await expect(page.getByRole('heading', { level: 3, name: 'Listes' })).toBeVisible()
-  await expect(page.getByLabel('Adresse de la liste')).toBeVisible()
+  // In the panel, once on: the playlists, with their form; and no field id twice on the page.
+  await expect(panel.getByRole('heading', { level: 3, name: 'Listes' })).toBeVisible()
+  await expect(panel.getByLabel('Adresse de la liste')).toBeVisible()
   const dupes = await page.evaluate(() => {
     const ids = [...document.querySelectorAll('[id]')].map((e) => e.id)
     return ids.filter((x, i) => ids.indexOf(x) !== i)
@@ -152,31 +165,33 @@ test('IPTV : ses listes se gèrent depuis sa fiche, dès l’activation', async 
   expect(dupes).toEqual([])
 
   // Back off, for the other tests.
-  await page.getByRole('switch', { name: 'Désactiver Listes IPTV' }).first().click()
-  await expect(page.getByRole('switch', { name: 'Activer Listes IPTV' }).first()).toBeVisible()
+  await panel.getByRole('switch', { name: 'Désactiver Listes IPTV' }).click()
+  await expect(panel.getByRole('switch', { name: 'Activer Listes IPTV' })).toBeVisible()
 })
 
 test.describe('sur un téléphone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('ce qui demande une action se lit sous le nom, en toutes lettres', async ({ page }) => {
+  test('ce qui demande une action se lit sur sa tuile, en toutes lettres', async ({ page }) => {
     await page.route('**/api/v1/admin/modules', async (route) => {
       const real = await (await route.fetch()).json()
       await route.fulfill({ json: real.map((m: { id: string }) => (m.id === 'livetv.iptv' ? { ...m, state: 'error', state_detail: 'Liste injoignable' } : m)) })
     })
     await page.goto('/admin/modules')
-    // The state column is gone at this width: what reads is the line under the name.
-    await expect(page.getByRole('button', { name: /Listes IPTV/ }).getByText('En erreur').locator('visible=true')).toBeVisible()
+    // Its tile says it in words, beside the colour of its ring.
+    const tile = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Listes IPTV/ }) })
+    await expect(tile.getByText('En erreur')).toBeVisible()
   })
 })
 
-test('une ligne se lit d’un trait : son nom et son état, puis ce qu’il fait ; la liste dit combien elle en montre', async ({ page }) => {
+test('une tuile se lit d’un trait : son nom et son état, puis ce qu’il fait ; le mur dit combien il en montre', async ({ page }) => {
   await allOff(page)
   await page.goto('/admin/modules')
   const row = page.getByRole('button', { name: 'Téléchargements, désactivé' })
   await expect(row).toBeVisible()
   await expect(row).toHaveAccessibleDescription(/Ajoutez un lien/)
-  // A status to know, in the list too.
-  await expect(row.getByText('Expérimental')).toBeVisible()
+  // A status to know, on the wall too.
+  const tile = page.getByRole('listitem').filter({ has: row })
+  await expect(tile.getByText('Expérimental')).toBeVisible()
   // Searching is heard as well as seen.
   await page.getByRole('searchbox', { name: 'Rechercher un module' }).fill('freebox')
   await expect(page.getByText('1 module', { exact: true })).toBeAttached()
@@ -188,40 +203,41 @@ test('une ligne se lit d’un trait : son nom et son état, puis ce qu’il fait
 test.describe('en 1920 × 1080', () => {
   test.use({ viewport: { width: 1920, height: 1080 } })
 
-  test('la fiche se lit sans traverser l’écran, et défile avec la page', async ({ page }) => {
+  test('la fiche se lit sans traverser l’écran : un panneau de côté, qui défile seul', async ({ page }) => {
     await page.goto('/admin/modules?module=downloads')
-    const label = page.getByText('Téléchargements simultanés', { exact: true })
-    const field = page.getByLabel(/Téléchargements simultanés/)
+    const panel = page.getByRole('dialog', { name: 'Téléchargements' })
+    const label = panel.getByText('Téléchargements simultanés', { exact: true })
+    const field = panel.getByLabel(/Téléchargements simultanés/)
     await expect(field).toBeVisible()
     const a = (await label.boundingBox())!
     const b = (await field.boundingBox())!
     // From the end of the label's column to the field: 320 px at most (1 173 before).
     expect(b.x - (a.x + a.width)).toBeLessThanOrEqual(320)
-    // The detail has no scroll of its own: the page is the only one.
-    const pane = page.locator('#modules-view [class*="detailPane"]')
-    expect(await pane.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1)
+    // The panel from the right edge, the wall still behind it.
+    const box = (await panel.boundingBox())!
+    expect(box.width).toBeLessThanOrEqual(880)
+    expect(box.x + box.width).toBeGreaterThanOrEqual(1919)
   })
 
-  test('le résumé sous le titre ouvre la liste sur son filtre', async ({ page }) => {
+  test('le filtre « À régler » ne montre que ce qui demande une main', async ({ page }) => {
     await page.route('**/api/v1/admin/modules', async (route) => {
       const real = await (await route.fetch()).json()
       await route.fulfill({ json: real.map((m: { id: string }) => (m.id === 'livetv.iptv' ? { ...m, state: 'error', state_detail: 'Liste injoignable' } : { ...m, state: 'disabled' })) })
     })
-    await page.goto('/admin/modules?vue=depots')
-    await page.getByRole('button', { name: '1 à régler' }).click()
-    await expect(page.getByRole('tab', { name: /Installés/ })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('radio', { name: /À régler/ })).toHaveAttribute('aria-checked', 'true')
+    await page.goto('/admin/modules')
+    await page.getByRole('radio', { name: /À régler/ }).click()
     await expect(page.getByRole('button', { name: /^Listes IPTV/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Téléchargements/ })).toHaveCount(0)
-    // What it needs, said once.
+    // What it needs, said once, in its panel.
+    await page.getByRole('button', { name: /^Listes IPTV/ }).click()
     await expect(page.getByText('Liste injoignable')).toHaveCount(1)
   })
 })
 
-test('désactiver depuis la liste le dit, et « Annuler » le rallume', async ({ page }) => {
-  // On first, through its flow (as an admin would).
-  await page.goto('/admin/modules?module=livetv.iptv')
-  await page.getByRole('switch', { name: 'Activer Listes IPTV' }).first().click()
+test('désactiver depuis le mur le dit, et « Annuler » le rallume', async ({ page }) => {
+  // On first, through its flow (as an admin would), from its tile.
+  await page.goto('/admin/modules')
+  await page.getByRole('switch', { name: 'Activer Listes IPTV' }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Activer/ }).click()
   await page.keyboard.press('Escape')
   const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Listes IPTV/ }) })
@@ -265,8 +281,10 @@ test('installer le dit, avec de quoi ouvrir le module ; désinstaller passe au s
     return route.fulfill({ status: 204 })
   })
 
+  // Nothing is installed from the wall: its panel first, what it may do, then the yes.
   await page.goto('/admin/modules?vue=catalogue')
-  await page.getByRole('button', { name: 'Installer' }).first().click()
+  await page.getByRole('button', { name: /^Fanart\.tv/ }).click()
+  await page.getByRole('dialog', { name: 'Fanart.tv' }).getByRole('button', { name: 'Installer' }).click()
   const notice = page.getByRole('status').filter({ hasText: 'Fanart.tv installé' })
   await expect(notice).toBeVisible()
   await notice.getByRole('button', { name: 'Ouvrir' }).click()
@@ -277,6 +295,7 @@ test('installer le dit, avec de quoi ouvrir le module ; désinstaller passe au s
   await page.getByRole('button', { name: 'Désinstaller définitivement' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Fanart.tv désinstallé' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Fanart\.tv/ })).toHaveCount(0)
-  // The focus is on a module of the list, not lost on the page.
-  await expect(page.locator(':focus')).toHaveAttribute('aria-current', 'true')
+  // Its panel closes, and the focus is on a tile of the wall, not lost on the page.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator(':focus')).toHaveAttribute('data-row')
 })

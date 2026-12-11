@@ -131,13 +131,25 @@ func TestEnrichStopsWhenBusyAndResumes(t *testing.T) {
 	m := newMusicEnv(t)
 	m.tone("Un/1.mp3", map[string]string{"title": "P", "album": "Un", "artist": "A"})
 	m.sync()
-	f := &fakeBrainz{fail: metadata.ErrUnavailable}
+	f := &fakeBrainz{fail: metadata.ErrUnavailable, picture: fakeCover, releases: map[string][]metadata.MusicRelease{
+		"Un": {{ID: "r", GroupID: "g", Title: "Un", Artist: "A", Date: "2008", Score: 100, Tracks: 1}}}}
+	album, err := id.Decode(id.Item, albumsByTitle(t, m, m.admin)["Un"].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := m.svc.EnrichMusic(m.ctx, f, m.src.LibraryID); !errors.Is(err, metadata.ErrUnavailable) {
 		t.Fatalf("%v", err)
+	}
+	// Refused: no picture yet, so none is promised (a download's card).
+	if m.svc.HasAlbumCover(m.ctx, album) {
+		t.Error("a cover while MusicBrainz said no")
 	}
 	f.fail = nil
 	if n, err := m.svc.EnrichMusic(m.ctx, f, m.src.LibraryID); err != nil || n != 1 {
 		t.Errorf("after: n=%d err=%v", n, err)
+	}
+	if !m.svc.HasAlbumCover(m.ctx, album) {
+		t.Error("the cover MusicBrainz gave at the next pass")
 	}
 }
 

@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Reprendre » (ResumeWidget): up to three titles in progress, or one sentence. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/resume_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+    <TextView
+        android:id="@+id/resume_head"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/widget_resume_name"
+        android:textColor="#B3FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/resume_message"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="@string/widget_loading"
+        android:textColor="#CCFFFFFF"
+        android:textSize="14sp" />
+    <LinearLayout
+        android:id="@+id/resume_row0"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:id="@+id/resume_image0"
+            android:layout_width="88dp"
+            android:layout_height="50dp"
+            android:background="@drawable/widget_tile"
+            android:clipToOutline="true"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/resume_title0"
+                style="@style/WidgetTitle" />
+            <TextView
+                android:id="@+id/resume_line0"
+                style="@style/WidgetLine" />
+            <ProgressBar
+                android:id="@+id/resume_bar0"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="6dp"
+                android:max="1000"
+                android:progressBackgroundTint="#33FFFFFF"
+                android:progressTint="#FFE8142C" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/resume_row1"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:id="@+id/resume_image1"
+            android:layout_width="88dp"
+            android:layout_height="50dp"
+            android:background="@drawable/widget_tile"
+            android:clipToOutline="true"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/resume_title1"
+                style="@style/WidgetTitle" />
+            <TextView
+                android:id="@+id/resume_line1"
+                style="@style/WidgetLine" />
+            <ProgressBar
+                android:id="@+id/resume_bar1"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="6dp"
+                android:max="1000"
+                android:progressBackgroundTint="#33FFFFFF"
+                android:progressTint="#FFE8142C" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/resume_row2"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:id="@+id/resume_image2"
+            android:layout_width="88dp"
+            android:layout_height="50dp"
+            android:background="@drawable/widget_tile"
+            android:clipToOutline="true"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/resume_title2"
+                style="@style/WidgetTitle" />
+            <TextView
+                android:id="@+id/resume_line2"
+                style="@style/WidgetLine" />
+            <ProgressBar
+                android:id="@+id/resume_bar2"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="6dp"
+                android:max="1000"
+                android:progressBackgroundTint="#33FFFFFF"
+                android:progressTint="#FFE8142C" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

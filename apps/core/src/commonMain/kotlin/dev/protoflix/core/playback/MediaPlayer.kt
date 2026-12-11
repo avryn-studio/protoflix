@@ -104,6 +104,13 @@ interface MediaPlayer {
     /** The token in the media addresses: a renewal swaps it in the next requests, with no hiccup. */
     fun setToken(token: String?)
 
+    /**
+     * The text subtitles chosen, as a WebVTT address ([language] its language), or null for none. The app draws them
+     * over its own picture from the cues Playback reads; a player that shows them itself (a Cast receiver) takes the
+     * address. The default ignores it.
+     */
+    fun showText(url: String?, language: String?) {}
+
     fun release()
 }
 

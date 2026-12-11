@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,6 +180,11 @@ class AndroidMusic(
             }
         })
         scope.launch {
+            // The home screen's music widget: the song and play or pause, told at each change of either.
+            state.distinctUntilChangedBy { n -> n?.let { Triple(it.album.id, it.index, it.playing) } }
+                .collect { MusicWidget.show(context, it) }
+        }
+        scope.launch {
             // Some 30 seconds before the end, the next song is made ready.
             while (true) {
                 delay(1_000)
@@ -252,6 +258,14 @@ class AndroidMusic(
     override fun durationMs(): Long = exo.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: state.value?.track?.duration_ms ?: 0
 
     /** The signed-in account's API, for another app that browses or plays before the app was opened. */
+    /** The album's cover for what plays, readable by the session's controllers and Android Auto (CoverProvider). */
+    private fun cover(album: Album): Uri? {
+        val uri = CoverProvider.uriFor(context, album.cover_url) ?: return null
+        session?.connectedControllers?.forEach { CoverProvider.grant(context, it.packageName, uri) }
+        CoverProvider.grant(context, MusicLibrary.ANDROID_AUTO, uri)
+        return uri
+    }
+
     private fun accountApi(): Api? = api ?: (context.applicationContext as? MobileApp)?.session?.api
 
     /** The session, made for [service] at its first connection. */
@@ -274,11 +288,11 @@ class AndroidMusic(
     /** An album, a playlist or one of their tracks, chosen in another app from the library. */
     private fun take(items: List<MediaItem>, startIndex: Int) {
         val chosen = items.getOrNull(startIndex) ?: items.firstOrNull() ?: return
-        val (id, playlist, index) = MusicLibrary.parse(chosen.mediaId) ?: return
+        val pick = MusicLibrary.parse(chosen.mediaId) ?: return
         val api = accountApi() ?: return
         scope.launch {
-            val album = runCatching { MusicLibrary.load(api, id, playlist) }.getOrNull() ?: return@launch
-            play(api, album, index ?: 0, playlist)
+            val album = runCatching { MusicLibrary.load(api, pick.id, pick.playlist) }.getOrNull() ?: return@launch
+            play(api, album, pick.indexIn(album) ?: return@launch, pick.playlist)
         }
     }
 
@@ -374,6 +388,7 @@ class AndroidMusic(
             .setArtist(track.artist)
             .setAlbumTitle(track.album_title ?: album.title)
             .setTrackNumber(track.number.takeIf { it > 0 })
+            .setArtworkUri(cover(album))
             .build()
         val item = MediaItem.Builder().setUri(Uri.parse(api.absolute(s.delivery.url))).setMediaMetadata(meta)
         if (s.delivery.protocol.startsWith("hls")) item.setMimeType(MimeTypes.APPLICATION_M3U8)

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -67,16 +68,17 @@ fun ArrivalOverlay(percent: Int, ring: Dp, modifier: Modifier = Modifier, label:
 @Composable
 fun ArrivalLine(a: Arrival, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         // Large enough for its percentage to be read from the sofa.
         ArrivalRing(a.percent, 88.dp)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             T(stringResource(R.string.arrival_line), Type.Label, Tok.Text, maxLines = 1)
             val when_ = when {
-                a.paused -> context.getString(R.string.arrival_paused)
-                a.watchable_in_s == 0 -> context.getString(R.string.arrival_now)
-                a.watchable_in_s > 0 -> context.getString(R.string.arrival_in, (a.watchable_in_s + 59) / 60)
-                else -> context.getString(R.string.arrival_unknown)
+                a.paused -> resources.getString(R.string.arrival_paused)
+                a.watchable_in_s == 0 -> resources.getString(R.string.arrival_now)
+                a.watchable_in_s > 0 -> resources.getString(R.string.arrival_in, (a.watchable_in_s + 59) / 60)
+                else -> resources.getString(R.string.arrival_unknown)
             }
             T(when_, Type.Small, Tok.TextSecondary, maxLines = 1)
         }

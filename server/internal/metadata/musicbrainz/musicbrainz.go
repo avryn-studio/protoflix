@@ -73,7 +73,7 @@ func (c *Client) Search(ctx context.Context, album, artist string) ([]metadata.M
 	q := url.Values{"fmt": {"json"}, "limit": {"25"}, "query": {query}}
 	r, err := c.o.HTTP.Get(ctx, c.o.APIBase+"/release/?"+q.Encode(), http.Header{"Accept": {"application/json"}})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", metadata.ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", metadata.ErrUnavailable, err)
 	}
 	switch {
 	case r.Status == http.StatusOK:
@@ -126,7 +126,7 @@ func (c *Client) Cover(ctx context.Context, kind, id string) ([]byte, error) {
 	}
 	resp, err := c.o.Files.Do(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", metadata.ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", metadata.ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	switch {
@@ -138,7 +138,7 @@ func (c *Client) Cover(ctx context.Context, kind, id string) ([]byte, error) {
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxCover+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", metadata.ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", metadata.ErrUnavailable, err)
 	}
 	if len(b) > maxCover {
 		return nil, metadata.ErrNotFound

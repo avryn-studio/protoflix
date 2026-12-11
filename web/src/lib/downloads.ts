@@ -31,6 +31,8 @@ export type ApiDownload = {
   bytes_total: number | null
   bytes_done: number
   rate_bps: number
+  /** Torrents being fetched: how many peers the module has now; null otherwise. */
+  peers?: number | null
   eta_ms: number | null
   destination_library_id: string
   destination_auto?: boolean
@@ -42,9 +44,23 @@ export type ApiDownload = {
   work?: { item_id: string; kind: string; title: string; image?: string; gone?: boolean }
   /** Music fetched by the YouTube Music module (ADR 0051). */
   origin?: 'youtube'
+  /** What its name says it is, found when it was added (server paths for the pictures); work says better once there. */
+  guess?: ApiDownloadGuess
+  /** needs_album: what « Quel album ? » proposes, from the tracks' tags and the name. */
+  album_hint?: { artist: string; album: string }
   error: { code: string; message: string } | null
   created_at: string
   finished_at: string | null
+}
+
+export type ApiDownloadGuess = {
+  kind: 'movie' | 'series' | 'album'
+  source: 'tmdb' | 'library' | 'musicbrainz'
+  title: string
+  year?: number
+  artist?: string
+  image?: string
+  backdrop?: string
 }
 
 export type DebridAccount = {

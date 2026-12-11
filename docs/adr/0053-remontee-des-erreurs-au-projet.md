@@ -1,6 +1,6 @@
 # ADR 0053 — Faire remonter les erreurs au projet, avec l'accord de l'administrateur
 
-- **Statut** : Proposé, le 2026-11-28. **Lot 0 fait le même jour** (voir « Lot 0 : ce qui est construit ») : rapport par liste blanche, fenêtre à chaque erreur importante, « Copier le rapport », page des erreurs récentes. **Lot 1 construit le même jour ; réception déployée sur l'OVH le 2026-11-28 (accord de l'utilisateur), aucun serveur ne l'utilise encore** (voir « Lot 1 : ce qui est construit ») : réception dans `pfclub`, « Envoyer » et envoi automatique côté serveur. Le 2026-11-29, à la demande de l'utilisateur, l'envoi se règle dans les paramètres du serveur (un interrupteur, désactivé par défaut), plus seulement par une variable d'environnement. Le 2026-11-28, l'utilisateur fixe le mode d'envoi : une fenêtre demande à chaque erreur importante, l'envoi automatique est un choix de l'administrateur (§ 2). Les autres choix de la fin l'attendent.
+- **Statut** : Proposé, le 2026-11-28. **Lot 0 fait le même jour** (voir « Lot 0 : ce qui est construit ») : rapport par liste blanche, fenêtre à chaque erreur importante, « Copier le rapport », page des erreurs récentes. **Lot 1 construit le même jour ; réception déployée sur l'OVH le 2026-11-28 (accord de l'utilisateur), aucun serveur ne l'utilise encore** (voir « Lot 1 : ce qui est construit ») : réception dans `pfclub`, « Envoyer » et envoi automatique côté serveur. Le 2026-11-29, à la demande de l'utilisateur, l'envoi se règle dans les paramètres du serveur (un interrupteur, désactivé par défaut), plus seulement par une variable d'environnement. Le 2026-11-28, l'utilisateur fixe le mode d'envoi : une fenêtre demande à chaque erreur importante, l'envoi automatique est un choix de l'administrateur (§ 2). Les autres choix de la fin l'attendent. Le 2026-12-11 (V2) : journaux sur disque, paquet de diagnostic, alerte d'une erreur qui se répète et source maps gardées par le projet (voir « V2 » en fin de page).
 - **Date** : 2026-11-28
 
 ## Contexte
@@ -224,6 +224,16 @@ La session web a essayé la fenêtre sur le Pixel et a fait deux remarques.
   - Le **message d'erreur n'entre toujours pas dans le rapport** : c'est du texte libre, qui peut citer un titre. L'administrateur le lit, avec la pile, dans Erreurs récentes sur son serveur.
   - `pfclub` a été redéployé le 2026-11-29 (accord de l'utilisateur) pour accepter ce format.
 - **« Plus tard » revenait à chaque page.** Il tient maintenant un jour sur l'appareil (`localStorage`). Une réponse que le serveur n'a pas prise revient, elle, à la page suivante.
+
+## V2 : journaux sur disque, diagnostic, alertes, source maps (2026-12-11)
+
+Demandé pour la V2 (feuille de route, « Journaux »). Le détail est dans `docs/operations/observability.md`, § 2.
+
+- **Fichiers sur disque**, en plus de journald ou de Docker : `DATA_DIR/logs/protoflix.log`, mis de côté à 10 Mio ou 24 h et compressé, gardé 14 jours et 200 Mio au plus (`PROTOFLIX_LOG_DIR`, `PROTOFLIX_LOG_MAX_MIB`, `PROTOFLIX_LOG_KEEP_DAYS`). Bibliothèque standard seule (`compress/gzip`). Un fichier qui ne s'écrit pas n'arrête jamais le journal.
+- **Paquet de diagnostic**, à copier ou télécharger depuis Erreurs récentes (`GET /api/v1/admin/diagnostic`). Il est fait comme un rapport : chaque partie est choisie champ par champ, et chaque texte passe par le même réducteur. Les lignes du journal sont reconstruites par liste blanche (`errorreport.ReduceLogLine`), pas filtrées. Un test y piège des titres, des chemins Unix et Windows, des IP, des jetons, des identifiants et des noms de bibliothèque.
+  - Écart avec le § 1 : le paquet garde l'heure des lignes, à la seconde. Il sert à lire un journal, ce qu'on ne fait pas sans l'ordre et l'écart des lignes. Il ne part jamais seul : l'administrateur le copie ou le télécharge, et choisit à qui le donner.
+- **Une erreur qui se répète** (10 lignes du même groupe, niveau `ERROR`, en une heure) prévient les administrateurs par une notification `errors.repeated` (ADR 0034) : une par erreur et par jour, une au plus toutes les 30 minutes. Une ligne d'une requête que son client a abandonnée ne compte pas : contexte annulé, erreur `canceled`, ou `EPIPE` et `ECONNRESET` pendant une requête. Le groupe la garde pour la page, avec son compte habituel.
+- **Source maps du web** : faites à la construction de production, sorties de ce qui est servi, gardées par le projet dans une archive non publiée, et lues par `web/scripts/unmap.mjs` (décodeur écrit ici, vérifié contre `source-map-js` sur 452 081 positions : 87 écarts, tous à des colonnes que deux correspondances partagent dans une bibliothèque). Le serveur refuse tout `.map`.
 
 ## Suites
 

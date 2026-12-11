@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">ProtoFlix</string>
+    <string name="servers_title">Servers</string>
+    <string name="servers_searching">Searching the Wi-Fi…</string>
+    <string name="servers_hint">The watch must be on the same Wi-Fi as the server.</string>
+    <string name="pair_title">Sign in</string>
+    <string name="pair_lead">On your phone: Account › Sign in a TV or a watch, then enter this code.</string>
+    <string name="pair_web">Or open %1$s</string>
+    <string name="server_unreachable">The server does not answer.</string>
+    <string name="other_server">Another server</string>
+    <string name="tvs_title">TVs</string>
+    <string name="tvs_none">No TV is on with ProtoFlix.</string>
+    <string name="tv_idle">Nothing playing</string>
+    <string name="tv_gone">The TV no longer answers.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="other_tvs">Other TVs</string>
+    <string name="back10">Back 10 seconds</string>
+    <string name="fwd10">Forward 10 seconds</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="volume_down">Volume down</string>
+    <string name="volume_up">Volume up</string>
+    <string name="type_address">Type an address</string>
+    <string name="address_hint">For example 192.168.1.20:8097</string>
+    <string name="address_go">Connect</string>
+    <string name="cancel">Cancel</string>
+    <string name="changed_title">Another server</string>
+    <string name="changed_lead">The address no longer leads to your server: it does not prove it is the same. Nothing was sent to it.</string>
+</resources>

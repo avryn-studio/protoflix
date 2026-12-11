@@ -49,7 +49,11 @@ ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=yes
 DevicePolicy=closed
+# Nvidia: the card is named nvidia-frontend in /proc/devices with older drivers,
+# nvidia with recent ones (620 on a laptop RTX 3050, 2026-12-11): with only the
+# first, CUDA and NVENC were refused under the unit and no Nvidia chain was found.
 DeviceAllow=char-nvidia-frontend rw
+DeviceAllow=char-nvidia rw
 DeviceAllow=char-nvidia-uvm rw
 DeviceAllow=char-drm rw
 ProtectKernelTunables=yes

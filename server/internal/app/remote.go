@@ -192,13 +192,17 @@ func remotePreviews(libs *library.Service, files previewFiles, store *transcodin
 				}
 				next := transcoding.RemotePreviewsNext{Files: []transcoding.PreviewSource{}}
 				for _, f := range list {
-					if f.DVProfile == 5 { // no picture without Dolby Vision processing
+					// Profile 5 has no picture without Dolby Vision processing,
+					// which a worker of an older version would not ask for:
+					// it would make sheets of wrong colours. Not handed out.
+					if f.DVProfile == 5 {
 						next.Skipped++
 						continue
 					}
 					s := transcoding.PreviewSource{FileID: f.FileID, Size: f.Size, MTime: f.MTime, Root: src.Root, RelPath: f.RelPath,
 						VideoIndex: f.VideoIndex, Width: f.Width, Height: f.Height, DurationMs: f.DurationMs,
-						ToneMap: f.HDR == string(mediaanalysis.HDR10) || f.HDR == string(mediaanalysis.HLG) || f.HDR == string(mediaanalysis.DolbyVision)}
+						ToneMap: f.HDR == string(mediaanalysis.HDR10) || f.HDR == string(mediaanalysis.HLG) || f.HDR == string(mediaanalysis.DolbyVision),
+						HLG:     f.HDR == string(mediaanalysis.HLG)}
 					if store.Settled(s) {
 						continue
 					}

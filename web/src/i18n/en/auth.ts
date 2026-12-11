@@ -32,6 +32,8 @@ const auth: typeof fr = {
     welcomeLead: (server: string) => `Sign in to ${server}`,
     thisServer: 'this ProtoFlix server',
     sessionEnded: 'Your session has ended. Sign in again: you will be back where you were.',
+    forDevice: (code: string) => `Sign in to connect the TV: its code ${code} is waiting right after.`,
+    forDeviceNoCode: 'Sign in to connect the TV: you will enter its code right after.',
     wrongCode: (left: number) => `Wrong code · ${count('en', left, 'try left', 'tries left')}`,
     demoPin: (pin: string) => `Demo: ${pin}`,
     demoPassword: (password: string) => `Demo: password “${password}”`,

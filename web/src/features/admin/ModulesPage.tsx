@@ -1,8 +1,9 @@
-import { AlertTriangle, ChevronRight, CloudOff, SearchX } from 'lucide-react'
-import { Fragment, lazy, Suspense, useEffect, useId, useState } from 'react'
-import type { CSSProperties, KeyboardEvent } from 'react'
+import { AlertTriangle, CloudOff, SearchX } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '../../design/primitives/Button'
+import { Dialog } from '../../design/primitives/Dialog'
 import { buttonClass } from '../../design/primitives/buttonClass'
 import { EmptyState } from '../../design/primitives/EmptyState'
 import { Skeleton } from '../../design/primitives/Skeleton'
@@ -13,14 +14,15 @@ import { updateFor, useModuleStore } from '../../lib/moduleStore'
 import type { ModuleOffer } from '../../lib/moduleStore'
 import { t } from '../../i18n'
 import { CatalogView, Search, SourcesView } from './ModuleCatalog'
-import { Mark, ModuleDetail } from './ModuleDetail'
-import { useReveal, useToggle } from './moduleToggle'
+import { ModuleDetail } from './ModuleDetail'
+import { Family, Tile, TileState } from './ModuleTile'
+import { useToggle } from './moduleToggle'
 import type { Open } from './moduleToggle'
 import { ModuleFlow } from './ModuleFlow'
 import type { FlowStart } from './ModuleFlow'
 import parts from './ModuleParts.module.css'
 import styles from './ModulesPage.module.css'
-import { categoryLabel, lookOf, moveInList, needsAttention, stateLabel } from './modulesMeta'
+import { categoryLabel, lookOf, needsAttention, stateLabel } from './modulesMeta'
 import { PageHeader } from './ui'
 
 /*
@@ -45,66 +47,64 @@ const filters: Record<Filter, (m: Module) => boolean> = {
 const TYPING = 'input, textarea, select, [contenteditable]'
 // i18n-ignore: CSS selector
 const SEARCH = '#modules-view input[type="search"]'
-// i18n-ignore: CSS selector
-const CURRENT_ROW = '#modules-view [data-row][aria-current="true"]'
 const matches = (m: Module, q: string) => !q || [m.name, m.description, categoryLabel(m.category).title].some((x) => x.toLocaleLowerCase().includes(q.toLocaleLowerCase()))
 
-/**
- * One module in the list: its mark, what it is, and, only when it asks for
- * a hand, its state in words under the name. On or off is the switch's
- * alone, in the neutral colour: the module's colour stays in its mark.
- */
-function Row({ m, catalog, selected, onSelect, flow, update }: { m: Module; catalog: Catalog; selected: boolean; onSelect: () => void; flow: Open; update?: ModuleOffer }) {
-  const sw = useToggle(m, catalog, flow)
+/** What a tile says at its foot: the state in words when it asks for a hand, else on or off; and a newer version. */
+function ModuleStatus({ m, update }: { m: Module; update?: ModuleOffer }) {
   const tm = t.server.modules
-  const { hue } = lookOf(m)
-  const desc = useId()
   const asks = m.state === 'needs_setup' || m.state === 'error' || m.state === 'unavailable'
   return (
-    <li className={styles.row} data-selected={selected || undefined} style={{ '--hue': hue } as CSSProperties}>
-      <button className={styles.rowMain} data-row onClick={onSelect} aria-current={selected || undefined} aria-label={tm.rowLabel(m.name, stateLabel(m.state))} aria-describedby={desc}>
-        <Mark m={m} />
-        <span className={styles.rowText}>
-          <span className={styles.rowName}>
-            {m.name}
-            {m.installation && !m.installation.official && <span className={parts.badge} data-tone="danger">{tm.thirdParty}</span>}
-            {m.support === 'experimental' && <span className={parts.badge}>{tm.experimental}</span>}
-            {/* A newer version, said where the module is: its page installs it. */}
-            {update && (
-              <span className={parts.badge} data-tone="info">
-                {tm.store.updateBadge(update.version)}
-              </span>
-            )}
-          </span>
-          <span className={styles.rowDesc} id={desc}>
-            {m.description}
-          </span>
-          {asks && (
-            <span className={styles.rowState} data-state={m.state}>
-              <AlertTriangle size={12} aria-hidden="true" />
-              {stateLabel(m.state)}
-            </span>
-          )}
-        </span>
-        <ChevronRight size={16} className={styles.chevron} aria-hidden="true" />
-      </button>
-      <span className={styles.rowSwitch}>
-        <Switch label={sw.on ? tm.disableName(m.name) : tm.enableName(m.name)} checked={sw.on} disabled={sw.busy || m.state === 'unavailable'} onChange={sw.toggle} />
-      </span>
-    </li>
+    <>
+      {asks ? (
+        <TileState tone={m.state === 'needs_setup' ? 'warning' : 'danger'} icon={AlertTriangle}>
+          {stateLabel(m.state)}
+        </TileState>
+      ) : (
+        <TileState tone={m.state === 'disabled' ? 'muted' : 'success'}>{stateLabel(m.state)}</TileState>
+      )}
+      {/* A newer version, said where the module is: its panel installs it. */}
+      {update && <TileState tone="info">{tm.store.updateBadge(update.version)}</TileState>}
+    </>
   )
 }
 
-/** While the server's catalogue is read: the list and the detail in their own shapes. */
+/** One module of the wall: lit while it is on; its switch in the corner, the rest of it opens its panel. */
+function ModuleTile({ m, catalog, current, onOpen, flow, update, i }: { m: Module; catalog: Catalog; current: boolean; onOpen: () => void; flow: Open; update?: ModuleOffer; i: number }) {
+  const sw = useToggle(m, catalog, flow)
+  const tm = t.server.modules
+  const { hue, icon } = lookOf(m)
+  return (
+    <Tile
+      hue={hue}
+      icon={icon}
+      lit={sw.on}
+      name={m.name}
+      i={i}
+      current={current}
+      onOpen={onOpen}
+      id={m.id}
+      label={tm.rowLabel(m.name, stateLabel(m.state))}
+      tone={m.state === 'needs_setup' ? 'warning' : m.state === 'error' ? 'danger' : undefined}
+      text={m.description}
+      badges={
+        <>
+          {m.installation && !m.installation.official && <span className={parts.badge} data-tone="danger">{tm.thirdParty}</span>}
+          {m.support === 'experimental' && <span className={parts.badge}>{tm.experimental}</span>}
+        </>
+      }
+      status={<ModuleStatus m={m} update={update} />}
+      corner={<Switch label={sw.on ? tm.disableName(m.name) : tm.enableName(m.name)} checked={sw.on} disabled={sw.busy || m.state === 'unavailable'} onChange={sw.toggle} />}
+    />
+  )
+}
+
+/** While the server's catalogue is read: the wall in its own shape. */
 function Loading() {
   return (
-    <div className={styles.split} aria-busy="true" aria-label={t.common.loading}>
-      <div className={styles.listPane}>
-        <Skeleton height={38} />
-        <Skeleton height={56} count={6} />
-      </div>
-      <div className={`${styles.detailPane} ${styles.skeletonPane}`}>
-        <Skeleton shape="card" height={420} />
+    <div className={styles.loading} aria-busy="true" aria-label={t.common.loading}>
+      <Skeleton shape="line" width="220px" height={22} />
+      <div className={styles.loadingWall}>
+        <Skeleton shape="card" height={200} count={4} />
       </div>
     </div>
   )
@@ -119,16 +119,15 @@ function InstalledView({ catalog, chosen, select, flow, store, filter, setFilter
   const groups = [...order, ...new Set(all.map((m) => m.category).filter((c) => !order.includes(c)))]
     .map((c) => ({ c, list: shown.filter((m) => m.category === c) }))
     .filter((g) => g.list.length > 0)
-  // On a wide screen a module is always shown: the one chosen, else the first that needs a hand, else the first.
-  const open = all.find((m) => m.id === chosen) ?? all.find(needsAttention) ?? groups[0]?.list[0] ?? all[0]
-  const pane = useReveal(open?.id)
-  // A module uninstalled leaves the list: the next one is shown (else the one before), and the focus goes to it.
+  // Its panel is open while it is in the address.
+  const open = chosen ? all.find((m) => m.id === chosen) : undefined
+  // A module uninstalled leaves the wall: its panel closes, and the focus goes to the next tile (else the one before).
   const removed = (id: string) => {
     const seen = groups.flatMap((g) => g.list)
     const i = seen.findIndex((m) => m.id === id)
     const next = seen[i + 1] ?? seen[i - 1]
-    select(next?.id ?? null)
-    window.setTimeout(() => document.querySelector<HTMLButtonElement>(CURRENT_ROW)?.focus(), 60)
+    select(null)
+    window.setTimeout(() => document.querySelector<HTMLButtonElement>(`#modules-view [data-module="${next?.id}"] [data-row]`)?.focus(), 80)
   }
   const tabs = (Object.keys(filters) as Filter[]).filter((f) => f !== 'attention' || counts.attention > 0)
 
@@ -161,76 +160,71 @@ function InstalledView({ catalog, chosen, select, flow, store, filter, setFilter
       />
     )
 
+  let rank = 0
   return (
-    <div className={styles.split} data-chosen={chosen ? true : undefined}>
-      <div className={styles.listPane} onKeyDown={moveInList}>
-        <div className={styles.listTools}>
-          <Search value={q} onChange={setQ} label={tm.search} />
-          <div className={styles.filters} role="radiogroup" aria-label={tm.filters.label} onKeyDown={onFilterKey}>
-            {tabs.map((f) => (
-              <button
-                key={f}
-                role="radio"
-                aria-checked={filter === f}
-                tabIndex={filter === f ? 0 : -1}
-                data-filter={f}
-                className={styles.filter}
-                data-tone={f === 'attention' ? 'warning' : undefined}
-                aria-disabled={!usable.includes(f) || undefined}
-                onClick={() => usable.includes(f) && setFilter(f)}
-              >
-                {tm.filters[f]}
-                <span className="tabular">{counts[f]}</span>
-              </button>
-            ))}
-          </div>
+    <div className={styles.view} data-wall>
+      <div className={styles.toolbar}>
+        <Search value={q} onChange={setQ} label={tm.search} />
+        <div className={styles.filters} role="radiogroup" aria-label={tm.filters.label} onKeyDown={onFilterKey}>
+          {tabs.map((f) => (
+            <button
+              key={f}
+              role="radio"
+              aria-checked={filter === f}
+              tabIndex={filter === f ? 0 : -1}
+              data-filter={f}
+              className={styles.filter}
+              data-tone={f === 'attention' ? 'warning' : undefined}
+              aria-disabled={!usable.includes(f) || undefined}
+              onClick={() => usable.includes(f) && setFilter(f)}
+            >
+              {tm.filters[f]}
+              <span className="tabular">{counts[f]}</span>
+            </button>
+          ))}
         </div>
-        {/* Said as the list changes: searching and filtering are heard, not only seen. */}
-        <p className="visually-hidden" aria-live="polite">
-          {tm.results(shown.length)}
+      </div>
+      {/* Said as the wall changes: searching and filtering are heard, not only seen. */}
+      <p className="visually-hidden" aria-live="polite">
+        {tm.results(shown.length)}
+      </p>
+      {catalog.error && (
+        <p className={parts.error} role="alert">
+          {catalog.error}
         </p>
-        {catalog.error && (
-          <p className={parts.error} role="alert">
-            {catalog.error}
-          </p>
-        )}
-        {/* Nothing to show: said, with the way back to everything. */}
-        {groups.length === 0 && (
-          <EmptyState
-            icon={SearchX}
-            title={q ? tm.noResult : tm.noneInFilter}
-            text={q ? tm.noMatch(q) : undefined}
-            action={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setQ('')
-                  setFilter('all')
-                }}
-              >
-                {q ? tm.clearSearch : tm.showAll}
-              </Button>
-            }
-          />
-        )}
-        {groups.map((g) => (
-          <section key={g.c} className={styles.group} aria-labelledby={`cat-${g.c}`}>
-            <h2 id={`cat-${g.c}`} className={styles.groupTitle} title={categoryLabel(g.c)?.hint}>
-              {categoryLabel(g.c)?.title ?? g.c}
-              <span className="tabular">{g.list.length}</span>
-            </h2>
-            <ul className={styles.rows}>
-              {g.list.map((m) => (
-                <Row key={m.id} m={m} catalog={catalog} selected={m.id === open?.id} onSelect={() => select(m.id)} flow={flow} update={updateFor(store.overview, m.id)} />
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-      <div className={styles.detailPane} ref={pane}>
-        {open && <ModuleDetail m={open} all={all} catalog={catalog} store={store} flow={flow} onBack={() => select(null)} onRemoved={removed} />}
-      </div>
+      )}
+      {/* Nothing to show: said, with the way back to everything. */}
+      {groups.length === 0 && (
+        <EmptyState
+          icon={SearchX}
+          title={q ? tm.noResult : tm.noneInFilter}
+          text={q ? tm.noMatch(q) : undefined}
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setQ('')
+                setFilter('all')
+              }}
+            >
+              {q ? tm.clearSearch : tm.showAll}
+            </Button>
+          }
+        />
+      )}
+      {groups.map((g) => (
+        <Family key={g.c} id={`cat-${g.c}`} title={categoryLabel(g.c)?.title ?? g.c} hint={categoryLabel(g.c)?.hint} count={g.list.length}>
+          {g.list.map((m) => (
+            <ModuleTile key={m.id} m={m} catalog={catalog} current={m.id === open?.id} onOpen={() => select(m.id)} flow={flow} update={updateFor(store.overview, m.id)} i={rank++} />
+          ))}
+        </Family>
+      ))}
+      {open && (
+        <Dialog placement="side" size="wide" labelledBy="module-name" onClose={() => select(null)}>
+          <ModuleDetail m={open} all={all} catalog={catalog} store={store} flow={flow} onBack={() => select(null)} onRemoved={removed} />
+        </Dialog>
+      )}
     </div>
   )
 }
@@ -290,17 +284,6 @@ function Modules() {
   }, [])
   const openFlow: Open = (id, start) => setFlow({ id, start })
   const tm = t.server.modules
-  const active = catalog.modules.filter((m) => m.state !== 'disabled').length
-  const asking = catalog.modules.filter(needsAttention).length
-  const summary: { f: Filter; text: string; tone?: string }[] = [
-    { f: 'all', text: tm.installedN(catalog.modules.length) },
-    { f: 'on', text: tm.activeN(active) },
-    ...(asking ? [{ f: 'attention' as Filter, text: tm.attentionN(asking), tone: 'warning' }] : []),
-  ]
-  const showFilter = (f: Filter) => {
-    setFilter(f)
-    go({ vue: 'installes' })
-  }
   const updates = store.overview?.offers.filter((o) => o.update).length ?? 0
   const views: { id: View; label: string; count?: number; tone?: string }[] = [
     { id: 'installes', label: tm.tabs.installed, count: catalog.status === 'ready' ? catalog.modules.length : undefined },
@@ -332,21 +315,8 @@ function Modules() {
           </Link>
         }
       />
-      {/* The counts under the title, each one a way into the list. Only once the server's list is there. */}
-      {catalog.status === 'ready' && (
-        <p className={styles.summary}>
-          {summary.map((x, i) => (
-            <Fragment key={x.f}>
-              {i > 0 && <span aria-hidden="true">·</span>}
-              <button className={styles.summaryItem} data-tone={x.tone} onClick={() => showFilter(x.f)}>
-                {x.text}
-              </button>
-            </Fragment>
-          ))}
-          {catalog.source === 'demo' && <small>{tm.demo}</small>}
-        </p>
-      )}
-      {views.length > 1 && (
+      {(views.length > 1 || catalog.source === 'demo') && (
+        <div className={styles.tabsRow}>
         <div className={styles.tabs} role="tablist" aria-label={tm.tabs.label} onKeyDown={onTabKey}>
           {views.map((v) => (
             <button
@@ -367,6 +337,8 @@ function Modules() {
               )}
             </button>
           ))}
+        </div>
+        {catalog.source === 'demo' && <small className={styles.demo}>{tm.demo}</small>}
         </div>
       )}
       <div id="modules-view" role={views.length > 1 ? 'tabpanel' : undefined} aria-labelledby={views.length > 1 ? `tab-${view}` : undefined}>

@@ -1,6 +1,6 @@
 # ADR 0020 — Coordinateur et workers distants
 
-- **Statut** : **Accepté en partie** (2026-12-10, V2 étapes 3a à 3c) : API interne, enrôlement, conversions hors-ligne, analyse des fichiers, aperçus, génériques et volume sonore sur un worker distant, implémentés et essayés entre deux machines. L'étape 3d (conversion pendant la lecture) reste à faire. Voir « Ce que l'étape 3a a fixé » et les sections suivantes en fin de page.
+- **Statut** : **Accepté** (2026-12-10 et 2026-12-11, V2 étapes 3a à 3d) : API interne, enrôlement, conversions hors-ligne, analyse des fichiers, aperçus, génériques, volume sonore, et conversion pendant la lecture sur un worker distant, implémentés et essayés entre deux machines. Voir « Ce que l'étape 3a a fixé » et les sections suivantes en fin de page.
 - **Date** : 2026-11-05
 
 ## Contexte
@@ -132,6 +132,32 @@ Essai du 2026-12-10 : coordinateur sur une machine Debian avec `PROTOFLIX_REMOTE
 - **Le worker suit son coordinateur.** Le coordinateur dit sa version au `hello`. Un worker lancé par son unité (`PROTOFLIX_SELF_UPDATE=1`) fait tourner le service de mises à jour du serveur (ADR 0027) en mode « prévenir » : quand le coordinateur a une version plus récente et que c'est la dernière du canal, il la demande, entre deux tâches. Il ne la devance jamais : un worker plus récent que son coordinateur aurait ses analyses refusées.
 - **L'installation relance les services activés.** `update-apply` arrête et démarre le serveur, le worker, ou les deux, selon ce qui est activé. Un worker n'a pas d'adresse : il est jugé en bonne santé quand le binaire installé a la bonne version et que l'unité reste active 15 s de suite.
 
-Essai du 2026-12-10 : un paquet construit avec les vraies unités et les vrais scripts, installé dans un conteneur Debian 13 avec systemd. La première installation démarre le serveur, comme avant, et laisse le worker installé sans l'activer. Une fois le worker réglé et activé, et le serveur désactivé, le worker a fait sous systemd l'analyse et les aperçus d'un film pour un coordinateur sur une autre machine. Une réinstallation du paquet a relancé le worker et laissé le serveur éteint, réglages gardés. `systemd-analyze security` donne 1,9 pour les deux unités. Le chemin complet d'une mise à jour signée (canal, `update-apply`) n'est vérifié que par les tests : il demande une version publiée.
+Essai du 2026-12-10 : un paquet construit avec les vraies unités et les vrais scripts, installé dans un conteneur Debian 13 avec systemd. La première installation démarre le serveur, comme avant, et laisse le worker installé sans l'activer. Une fois le worker réglé et activé, et le serveur désactivé, le worker a fait sous systemd l'analyse et les aperçus d'un film pour un coordinateur sur une autre machine. Une réinstallation du paquet a relancé le worker et laissé le serveur éteint, réglages gardés. `systemd-analyze security` donne 1,9 pour les deux unités. Essai de la vraie mise à jour signée, le 2026-12-10 vers 23 h 55 :
+- le coordinateur était le binaire officiel 1.2.0, de l'archive publiée, sur une machine Debian ;
+- le worker était un binaire 1.2.0-dev du tag v1.2.0, avec l'adresse du canal stable et la seule clé racine, installé par un paquet d'essai dans un conteneur Debian 13 avec systemd.
 
-Ce qui reste : l'étape 3d.
+Résultats :
+- Dès le `hello`, le worker a vu la 1.2.0 et vérifié qu'elle était la dernière du canal. Il l'a demandée.
+- `update-apply` a installé le vrai paquet 1.2.0, signé, téléchargé sur updates.protoflix.club, en 4 s de processeur. Il a relancé le worker seul : le serveur est resté éteint et désactivé, et `worker.env` a été gardé.
+- Le résultat est `ok`. L'administration du coordinateur montre le worker en 1.2.0, et il a fait une analyse juste après.
+
+Ce que l'essai a appris :
+- Une installation ratée faisait redemander la même version à chaque redémarrage du worker, jusqu'à ce que systemd bloque `protoflix-update.service`. Ici, l'échec venait du paquet d'essai, sans dossier web, que la sauvegarde exige.
+- Corrigé : une version dont l'installation a échoué n'est redemandée qu'au bout de 6 h. Après correction, un seul essai, puis le worker attend.
+
+Ce qui restait : l'étape 3d, ci-dessous.
+
+## Ce que l'étape 3d a fixé (2026-12-11)
+
+Écarts avec « Transcodage distant », et pourquoi :
+
+- **Le worker envoie ses segments ; il ne les sert pas.** L'étape 3a a choisi qu'un worker ne prenne aucune connexion : il pourrait être derrière un pare-feu ou un NAT, et le coordinateur n'a pas à le joindre. Le worker fait donc la conversion avec son propre `transcoding.Manager` et envoie chaque segment au coordinateur dès qu'il est écrit (`PUT /internal/v1/play/{session}/{étape}/files/{nom}`), puis la liste de lecture. Le coordinateur garde ces fichiers dans un dossier à lui (`worker-playback/` dans le cache) et les sert au lecteur avec le jeton de lecture qu'il vérifie. Le lecteur ne parle qu'au coordinateur. Le coordinateur n'écrit dans la liste qu'il donne au lecteur que des fichiers qu'il a déjà.
+- **Ordres par interrogation retenue.** Le worker demande sans cesse ce qu'il doit faire (`POST /internal/v1/play/poll`). La réponse attend jusqu'à 2 s qu'il y ait un ordre : démarrer, arrêter, dire où en est le lecteur, ou dire si sa carte décode tel format. Un ordre part donc dès qu'il existe, sans connexion entrante. La même demande dit au coordinateur l'état de chaque conversion du worker. Un worker qui ne demande plus rien depuis 8 s est tenu pour perdu.
+- **Le worker est une chaîne de plus.** Le worker propose sa première chaîne de conversion (sa carte, ou son processeur). Tant qu'un worker en propose une, la lecture prévoit chaque conversion sur toutes les chaînes, comme avec le réglage « toutes les cartes » (ADR 0061). Elle prévoit sur les chaînes de ce serveur (ses cartes si ce réglage est mis, sinon sa chaîne habituelle) et sur celle de chaque worker, avec les capacités de chacune. Le classement habituel décide : la meilleure image d'abord, puis la chaîne qui garde le plus de place. À image égale, ce serveur passe avant le worker. Si ce serveur n'a pas de place, la chaîne suivante est essayée. Ce que la carte du worker décode lui est demandé à la première rencontre d'un format, au plus tard au moment où la page d'un titre prépare sa lecture.
+- **Ce qui reste sur ce serveur.** Un film encore en téléchargement (sa lecture suit le fichier sur ce serveur) et un sous-titre stylé à incruster (son script et ses polices sont dans le cache de ce serveur) ne vont pas sur un worker. Les autres chaînes les prennent.
+- **Un worker du même numéro de version que son coordinateur.** Sinon il n'est proposé à personne, avec un avertissement dans le journal : le plan qu'il reçoit est une structure interne. Il se met de toute façon à la version de son coordinateur (« Unité et mises à jour du worker »).
+- **Reprise sur une autre chaîne, dans la même liste de lecture.** Si le worker est perdu, redémarré, ou si sa conversion échoue, le coordinateur continue la liste de lecture ailleurs, à partir du dernier segment qu'il a. Il essaie dans l'ordre l'autre chaîne prévue au départ, un autre worker, puis lui-même, avec le même plan qu'il adapte à sa propre carte. La suite est une partie de plus, comme quand « ne jamais faire attendre » baisse la taille de l'image. Elle numérote ses segments après le dernier gardé. Ses temps suivent ceux d'avant, et son son commence là où finit celui du dernier segment. Le lecteur voit une discontinuité, pas une fin, et continue sans renégocier. Les clients n'ont donc rien à changer.
+- **Un saut** recommence une liste de lecture sur la chaîne prévue. Si son worker n'est plus là, le saut va sur la chaîne suivante.
+- **Sur le worker**, aucune conversion ne s'arrête d'avance pour rendre sa place (ADR 0062), et la taille de l'image ne baisse pas en route : chaque étape doit rester une seule partie, numérotée par le coordinateur. Une étape reprise sur ce serveur peut encore s'arrêter d'avance, mais ne baisse pas non plus la taille de l'image.
+- **`PROTOFLIX_WORKER_PLAYBACK=0`** empêche un worker de proposer sa chaîne. Par défaut, un worker qui a FFmpeg la propose.
+

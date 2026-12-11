@@ -1,5 +1,7 @@
 package dev.protoflix.core.playback
 
+import android.os.Build
+
 /**
  * The decoders an app carries itself (ADR 0042): Media3's FFmpeg extension and ProtoFlix's video decoder beside it,
  * when the app was built with them. Found by
@@ -37,8 +39,11 @@ internal object CarriedDecoders {
     /** Names our decoders start with, as Media3 reports the decoder in use. */
     const val VIDEO_DECODER_NAME = "ffmpeg-"
 
-    /** The video formats the carried FFmpeg decodes; empty without it. */
-    fun video(): List<String> = runCatching {
+    /**
+     * The video formats the carried FFmpeg decodes; empty without it, and on Android 8.0: FFmpeg decodes pictures in
+     * an isolated process (IsolatedFfmpegVideoRenderer), which hands them back through SharedMemory, API 27.
+     */
+    fun video(): List<String> = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) emptyList() else runCatching {
         val supports = Class.forName(VIDEO_DECODER).getDeclaredMethod("supports", String::class.java).apply { isAccessible = true }
         VIDEO.filter { (_, mime) -> supports.invoke(null, mime) as Boolean }.map { it.first }
     }.getOrDefault(emptyList())

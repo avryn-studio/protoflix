@@ -1,5 +1,5 @@
-import { rmSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
@@ -39,12 +39,49 @@ function demoData(set: 'none' | 'open', drop: string[]): Plugin {
   }
 }
 
+/*
+ * The source maps of a production build (ADR 0053): made without the comment
+ * that points a browser to them ("hidden"), then moved out of dist/ into
+ * dist-maps/, so no server ever serves them. The release keeps them apart
+ * (deploy/package/build.sh) and scripts/unmap.mjs reads an error's stack
+ * with them.
+ */
+function mapsApart(): Plugin {
+  let outDir = 'dist'
+  let maps = 'dist-maps'
+  return {
+    name: 'protoflix:maps-apart',
+    apply: 'build',
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir)
+      maps = resolve(c.root, 'dist-maps')
+    },
+    closeBundle() {
+      rmSync(maps, { recursive: true, force: true })
+      const walk = (d: string) => {
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+          const p = join(d, e.name)
+          if (e.isDirectory()) walk(p)
+          else if (e.name.endsWith('.map')) {
+            const to = join(maps, relative(outDir, p))
+            mkdirSync(dirname(to), { recursive: true })
+            renameSync(p, to)
+          }
+        }
+      }
+      walk(outDir)
+    },
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
   const open = process.env.VITE_DEMO === 'open'
   const demo = open || (process.env.VITE_DEMO ? process.env.VITE_DEMO === 'true' : command === 'serve' || mode === 'test')
   return {
     base: open ? '/essayer/' : '/',
-    plugins: [react(), ...(open ? [demoData('open', ['media', 'medias'])] : demo ? [] : [demoData('none', ['media', 'open', 'medias'])])],
+    plugins: [react(), ...(open ? [demoData('open', ['media', 'medias'])] : demo ? [] : [demoData('none', ['media', 'open', 'medias']), mapsApart()])],
+    // A production build makes its source maps, kept out of dist/ (mapsApart).
+    build: { sourcemap: open || demo ? false : 'hidden' },
     define: { 'import.meta.env.VITE_DEMO': JSON.stringify(String(demo)), 'import.meta.env.VITE_DEMO_OPEN': JSON.stringify(String(open)) },
     // In development the API comes from the Go server (server/, port 8096): same
     // origin for the browser, so session cookies and CSRF work as in production.

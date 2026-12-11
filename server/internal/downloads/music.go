@@ -264,6 +264,7 @@ func (s *Service) musicFolder(ctx context.Context, d *Download, root string, a a
 		if c, ok := s.confirmAlbum(ctx, g, a.count); ok {
 			g = c
 		} else if a.ask {
+			s.proposeAlbum(ctx, *d, g)
 			return "", errNeedsAlbum
 		} else if g.album == "" {
 			return "", nil // nothing to go on, and no one to ask: at the root, as before
@@ -327,14 +328,17 @@ func existingDir(root, dir, name string) string {
 
 // albumHint is what the question proposes: the download's name, cleaned.
 func albumHint(d Download) (artist, album string) {
-	name := containerName(d.Name)
+	name := mediaExt.ReplaceAllString(containerName(d.Name), "")
 	if a, b, ok := sceneName(name); ok {
 		return a, b
 	}
-	if a, b, ok := strings.Cut(name, " - "); ok {
-		return strings.TrimSpace(a), strings.TrimSpace(b)
+	if !strings.ContainsRune(name, ' ') {
+		name = strings.ReplaceAll(name, "_", " ")
 	}
-	return "", name
+	if a, b, ok := strings.Cut(name, " - "); ok {
+		return strings.TrimSpace(a), cleanAlbum(b)
+	}
+	return "", cleanAlbum(name)
 }
 
 // ClassifyAlbum answers the question of a download that waits for it: the

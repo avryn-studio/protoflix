@@ -59,6 +59,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -205,7 +206,8 @@ fun LiveScreen() {
 private fun RecordingsView(recordings: List<Recording>, channels: List<Channel>, tabs: FocusRequester) {
     val nav = LocalNav.current
     val context = LocalContext.current
-    val locale = context.resources.configuration.locales[0]
+    val configuration = LocalConfiguration.current
+    val locale = configuration.locales[0]
     val zone = ZoneId.systemDefault()
     val days = remember(recordings) {
         recordings.sortedByDescending { it.start.orEmpty() }

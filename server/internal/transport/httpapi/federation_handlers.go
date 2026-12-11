@@ -28,6 +28,8 @@ func (a *federationAPI) register(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/v1/federation", a.authed(a.handleInfo))
 	mux.HandleFunc("GET /api/v1/federation/meet", a.authed(a.handleMeet))
+	// For the TV and the phones of any account: their way home through the boxes (ADR 0067).
+	mux.HandleFunc("GET /api/v1/away", a.authed(a.handleAway))
 	if a.mods != nil {
 		mux.HandleFunc("PATCH /api/v1/federation/meet", a.authed(a.handleMeetSettings))
 	}

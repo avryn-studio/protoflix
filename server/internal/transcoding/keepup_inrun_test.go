@@ -351,3 +351,23 @@ func TestInRunMarksOnlyTheProcessor(t *testing.T) {
 		t.Error("marked without the ability")
 	}
 }
+
+// With the whole chain given at each change (patch 0103), HDR mapped to SDR
+// is lowered within the run too, and every marked run gives its chain.
+func TestInRunTakesTonesWithTheGraph(t *testing.T) {
+	m := &Manager{hardware: Hardware{ResizeInRun: true, ResizeGraph: true}}
+	s := keepUpSpec(ladder)
+	e := *s.Encode
+	e.ToneMap, e.SoftToneMap = true, true
+	s.Encode = &e
+	if s = m.inRun(s); !s.KeepUp.InRun || !s.KeepUp.Graph {
+		t.Fatalf("HDR to SDR: %+v", *s.KeepUp)
+	}
+	if s := m.inRun(keepUpSpec(ladder)); !s.KeepUp.Graph {
+		t.Fatal("SDR without its graph")
+	}
+	m.hardware.ResizeGraph = false
+	if s = m.inRun(s); s.KeepUp.InRun || s.KeepUp.Graph {
+		t.Fatal("tones in the run without the graph")
+	}
+}

@@ -1,5 +1,6 @@
 package dev.protoflix.tv
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -18,6 +19,8 @@ class MainActivity : ComponentActivity() {
         setContent { AppRoot() }
     }
 
+    // Android's own Activity.dispatchKeyEvent, public; lint sees androidx.core's restricted copy (RestrictedApi).
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (Saver.key(event)) return true
         // A key with nothing focused in the app goes nowhere: focus is put back on the page instead.

@@ -90,6 +90,16 @@ UPDATE devices SET last_seen_at = ?, last_network = ?, name = ?, client = ?, cli
 -- name: SeenDevice :exec
 UPDATE devices SET last_seen_at = ?, last_network = ? WHERE id = ?;
 
+-- name: ListAwayDeviceHashes :many
+-- The apps' devices that may come home through the boxes (ADR 0067): not revoked, seen lately, with a session.
+SELECT DISTINCT d.secret_hash
+FROM devices d
+JOIN account_sessions s ON s.device_id = d.id
+WHERE d.revoked_at IS NULL AND d.client IN ('android-mobile', 'androidtv') AND d.last_seen_at >= ?
+  AND s.state <> 'revoked' AND s.absolute_expires_at > ?
+ORDER BY d.last_seen_at DESC
+LIMIT 500;
+
 -- name: ListDevicesForAccount :many
 SELECT d.*, s.last_used_at AS session_last_used_at
 FROM devices d

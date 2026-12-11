@@ -66,7 +66,8 @@ const shell = {
   },
   userMenu: {
     links: 'Liens entre serveurs',
-    account: 'Compte et préférences',
+    account: 'Mon compte',
+    connectTv: 'Connecter une TV',
     playback: 'Préférences de lecture',
     /** « VO · Sous-titres français »: the subtitle label comes capitalised. */
     playbackDetail: (audio: string, subtitles: string) => `${audio} · Sous-titres ${subtitles.toLowerCase()}`,

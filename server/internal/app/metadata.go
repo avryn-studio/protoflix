@@ -215,6 +215,10 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 		m.mods.Recheck(ctx, livetv.IPTVModuleID)
 	})
 	m.cache = &catalog.ArtworkCache{Dir: filepath.Join(cfg.CacheDir, "artwork"), Provider: m.provider}
+	if m.downloads != nil {
+		// A download says what it is from the moment it is added (V2).
+		m.downloads.SetRecognizer(m.recognizer(catDB))
+	}
 	if err := m.mods.Start(ctx); err != nil {
 		return nil, fmt.Errorf("modules: %w", err)
 	}

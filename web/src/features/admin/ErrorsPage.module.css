@@ -298,3 +298,9 @@
   justify-content: flex-end;
   gap: var(--sp-3);
 }
+
+.diagnosticActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}

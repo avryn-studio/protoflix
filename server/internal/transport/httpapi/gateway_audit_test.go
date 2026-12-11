@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"log/slog"
 	"net/http/httptest"
 	"net/netip"
 	"testing"
@@ -22,6 +23,30 @@ func TestContainerGatewayIsNotHome(t *testing.T) {
 		r.RemoteAddr = addr
 		if got := a.meta(r).Network; got != want {
 			t.Errorf("%s: %v, want %v", addr, got, want)
+		}
+	}
+}
+
+// The gateway is told apart, so that the first administrator can be created
+// through it with the setup code; a forwarded request never is the gateway.
+func TestContainerGatewayIsMarked(t *testing.T) {
+	a := &authAPI{log: slog.New(slog.DiscardHandler), localNets: config.DefaultLocalNetworks, notLocal: []netip.Addr{netip.MustParseAddr("172.17.0.1")}}
+	for _, c := range []struct {
+		addr, fwd string
+		want      bool
+	}{
+		{"172.17.0.1:5000", "", true},
+		{"[::ffff:172.17.0.1]:5000", "", true},
+		{"192.168.1.20:5000", "", false},
+		{"172.17.0.1:5000", "203.0.113.9", false},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.addr
+		if c.fwd != "" {
+			r.Header.Set("X-Forwarded-For", c.fwd)
+		}
+		if got := a.meta(r).ContainerGateway; got != c.want {
+			t.Errorf("%s (forwarded %q): %v, want %v", c.addr, c.fwd, got, c.want)
 		}
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"protoflix/server/internal/blueprint/review"
 	"slices"
 	"syscall"
+	"time"
 
 	"protoflix/server/internal/app"
 	"protoflix/server/internal/modules/sandbox"
@@ -169,7 +170,23 @@ func serve(args []string, stderr io.Writer) int {
 	}
 
 	// The latest warnings and errors stay in memory too, for the admin page.
-	log := logging.NewWith(stderr, logging.Options{Format: cfg.LogFormat, Level: logging.NewLevel(cfg.LogLevel), Recent: logging.NewRecent(0, 0)})
+	// The same lines go to files too, for the diagnostic bundle (ADR 0053).
+	lopts := logging.Options{Format: cfg.LogFormat, Level: logging.NewLevel(cfg.LogLevel), Recent: logging.NewRecent(0, 0)}
+	var filesErr error
+	if cfg.LogDir != "" {
+		files, err := logging.OpenFiles(logging.FileOptions{Dir: cfg.LogDir, MaxTotal: int64(cfg.LogMaxMiB) << 20,
+			Keep: time.Duration(cfg.LogKeepDays) * 24 * time.Hour})
+		if err != nil {
+			filesErr = err
+		} else {
+			defer files.Close()
+			lopts.Files = files
+		}
+	}
+	log := logging.NewWith(stderr, lopts)
+	if filesErr != nil {
+		log.Warn("log files not written: the journal keeps the lines", slog.String("dir", cfg.LogDir), slog.Any("error", filesErr))
+	}
 	confineMedia(cfg, log)
 	// A crash in any goroutine leaves its stack here; the next start logs it as an error (ADR 0053).
 	if c, err := logging.WatchCrashes(filepath.Join(cfg.DataDir, "crash.log"), log); err != nil {

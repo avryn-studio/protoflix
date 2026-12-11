@@ -1,5 +1,7 @@
 package dev.protoflix.mobile.android
 
+import dev.protoflix.core.away.AwayRoute
+import dev.protoflix.mobile.ServerPin
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -65,6 +67,9 @@ private object ImagesOnly : CacheStrategy {
         if (ok(networkResponse.code)) CacheStrategy.DEFAULT.write(cacheResponse, networkRequest, networkResponse, options) else CacheStrategy.WriteResult.DISABLED
 }
 
+/** What the server said of its meeting point (ADR 0067): `host:port`, or off. */
+private const val AWAY_MEET = "away_meet"
+
 class MobileApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
@@ -79,24 +84,42 @@ class MobileApp : Application(), SingletonImageLoader.Factory {
     /** The client without the gate: what asks a server to prove who it is. */
     private val bare: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // At home directly, away through the boxes (ADR 0067): the same addresses either way.
+            .socketFactory(away.socketFactory)
+            .dns(away.dns)
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }
 
+    /**
+     * The way to the saved server (ADR 0067): directly, or through the boxes by the meeting point, with the key pinned
+     * at the first contact and this device's secret. Another network chooses again; the pooled connections then go.
+     */
+    val away: AwayRoute by lazy {
+        AwayRoute(
+            this,
+            server = { platform.settings["server"] },
+            pinnedKey = { platform.settings["server"]?.let { ServerPin.read(platform.settings, it) } },
+            deviceSecret = { platform.settings["server"]?.let { session.deviceSecret(it) } },
+            loadMeet = { platform.settings[AWAY_MEET] },
+            saveMeet = { platform.settings[AWAY_MEET] = it },
+        ).also { route -> route.onReset = { runCatching { bare.connectionPool.evictAll() } } }
+    }
+
     /** Holds what goes to the saved server until it proved it holds its pinned key (audit V1, 6.6). */
     private val gate: ServerGate by lazy { ServerGate(this, { platform.settings }, { session }, bare) }
 
     /** One client for the app: API, images and media share its connections, behind the gate. */
-    val http: OkHttpClient by lazy { bare.newBuilder().addInterceptor(gate).build() }
-    val platform: Platform by lazy { AndroidPlatform(this, http, authed) }
+    val http: OkHttpClient by lazy { gate.install(bare.newBuilder()) }
+    val platform: Platform by lazy { AndroidPlatform(this, http, authed) { away } }
 
     /**
      * The session's token on every request to the session's own server, never another host: images, and what the player
      * reads outside the films' tokened addresses (live TV's streams, the box's recordings).
      */
-    private val authed: OkHttpClient by lazy {
+    internal val authed: OkHttpClient by lazy {
         http.newBuilder()
             .addInterceptor { chain ->
                 val token = session.token
@@ -123,8 +146,17 @@ class MobileApp : Application(), SingletonImageLoader.Factory {
     }
 }
 
-private class AndroidPlatform(private val context: Context, private val okHttp: OkHttpClient, private val media: OkHttpClient) : Platform {
+private class AndroidPlatform(
+    private val context: Context,
+    private val okHttp: OkHttpClient,
+    private val media: OkHttpClient,
+    private val away: () -> AwayRoute,
+) : Platform {
     override val http: Http = OkHttpTransport(okHttp)
+
+    override val connection get() = away().path
+
+    override suspend fun learnAway(api: dev.protoflix.core.api.Api) = away().refresh(api)
 
     private val prefs = context.getSharedPreferences("protoflix", Context.MODE_PRIVATE)
 
@@ -136,6 +168,7 @@ private class AndroidPlatform(private val context: Context, private val okHttp: 
 
     override val client = "android-mobile"
     override val clientVersion: String = BuildConfig.VERSION_NAME
+    override val clientCommit: String = BuildConfig.COMMIT
 
     override fun findServers(onFound: (FoundServer) -> Unit): () -> Unit {
         val search = ServerSearch(context, onFound)
@@ -155,7 +188,9 @@ private class AndroidPlatform(private val context: Context, private val okHttp: 
 
     override fun newPlayer(): MediaPlayer = Media3Player(context, media, slow = slowFormats)
 
-    override val keeper: Keeper = AndroidKeeper(context)
+    override val casting: dev.protoflix.mobile.cast.Casting by lazy { dev.protoflix.mobile.android.cast.AndroidCasting(context) }
+
+    override val keeper: Keeper = AndroidKeeper(context) { dev.protoflix.mobile.screens.OfflineChoices(settings).wifiOnly }
 
     // Installed by the Play Store, the app is the store's to update: no offer from the server (ADR 0063).
     override val installer: AppInstaller? = if (InstallSource.byStore(context)) null else AndroidInstaller(context)
@@ -167,6 +202,8 @@ private class AndroidPlatform(private val context: Context, private val okHttp: 
     override fun signedOut() {
         NotificationCheck.cancel(context)
         Push.forget(context)
+        // The home screen's « Reprendre » no longer shows the account's titles.
+        ResumeWidget.update(context)
     }
 
     override fun languageName(code: String): String? {

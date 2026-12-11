@@ -113,6 +113,25 @@ func TestRunResize(t *testing.T) {
 	}
 }
 
+// With KeepUp.Graph, each change gives FFmpeg the whole chain again at its
+// size, first: the tones run at the new size (patch 0103).
+func TestRunResizeGivesTheGraph(t *testing.T) {
+	enc := transcoding.VideoEncode{Width: 1920, Height: 800, Bitrate: 6e6, SoftToneMap: true, ToneMap: true, ToneFilter: true, TonePeakNits: 1000, ToneDynamic: true}
+	r := &run{reinit: filepath.Join(t.TempDir(), reinitFile), encode: &enc}
+	if _, err := r.Resize(960, 400, 2e6); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(r.reinit)
+	want := "@graph zscale=w=960:h=400:f=bicubic,tonemap_protoflix=peak=1000:dynamic=1,format=yuv420p\n" +
+		"pts=2000000|video_size=960x400:b=2000000:maxrate=2000000:bufsize=4000000:force_reinit=1\n"
+	if string(b) != want {
+		t.Fatalf("file:\n%s", b)
+	}
+	if enc.Width != 1920 {
+		t.Fatal("the run's own encode changed")
+	}
+}
+
 // What the startup check reads: the second init segment, after a
 // discontinuity, and its file.
 func TestResizedPlaylist(t *testing.T) {
@@ -196,6 +215,63 @@ func TestResizeWithARealFFmpeg(t *testing.T) {
 	}
 	v := probeVideo(t, probe, filepath.Join(dir, "joined.mp4")).Streams[0]
 	if v.Width != 640 || v.Height != 360 {
+		t.Fatalf("after the change: %dx%d", v.Width, v.Height)
+	}
+}
+
+// HDR mapped to SDR lowered within the run (patch 0103): FFmpeg takes the
+// whole chain with the change, and the segments after it are at the new size.
+func TestResizeTheTonesWithARealFFmpeg(t *testing.T) {
+	ff, probe := tools(t)
+	ctx := context.Background()
+	e := Engine{Path: ff}
+	hw := e.Processor(ctx)
+	if !hw.ResizeGraph || !hw.ToneFilter {
+		t.Skip("this FFmpeg keeps tones at the planned size: they keep the restart")
+	}
+	src := gen(t, ff, "hdr.mkv", "-f", "lavfi", "-t", "10", "-i", "testsrc2=size=1920x800:rate=24",
+		"-vf", "format=yuv420p10le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc", "-c:v", "ffv1")
+	ku := &transcoding.KeepUp{Rungs: []transcoding.Rung{{Width: 1280, Height: 534, Bitrate: 4e6}, {Width: 640, Height: 266, Bitrate: 1e6}}, InRun: true, Graph: true}
+	spec := transcoding.Spec{Root: src, RelPath: "hdr.mkv", VideoIndex: 0, VideoCodec: "ffv1", AudioIndex: -1,
+		Encode: &transcoding.VideoEncode{Width: 1280, Height: 534, Bitrate: 4e6, ToneMap: true, SoftToneMap: true, ToneFilter: true, TonePeakNits: 1000}, KeepUp: ku}
+	dir := t.TempDir()
+	r, err := e.Start(ctx, spec, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.(transcoding.Resizer).Resize(640, 266, 1e6); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-r.Done():
+	case <-time.After(time.Minute):
+		r.Stop()
+		t.Fatal("run did not end")
+	}
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !resizedPlaylist(dir) {
+		b, _ := os.ReadFile(filepath.Join(dir, transcoding.PlaylistName))
+		t.Fatalf("playlist:\n%s", b)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, reinitFile))
+	if !strings.HasPrefix(string(b), "@graph zscale=w=640:h=266:") {
+		t.Fatalf("asked:\n%s", b)
+	}
+	pl, _ := os.ReadFile(filepath.Join(dir, transcoding.PlaylistName))
+	var last string
+	for _, l := range strings.Split(string(pl), "\n") {
+		if strings.HasPrefix(l, "seg") {
+			last = l
+		}
+	}
+	init1, _ := os.ReadFile(filepath.Join(dir, "init1.mp4"))
+	seg, _ := os.ReadFile(filepath.Join(dir, last))
+	if err := os.WriteFile(filepath.Join(dir, "joined.mp4"), append(init1, seg...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if v := probeVideo(t, probe, filepath.Join(dir, "joined.mp4")).Streams[0]; v.Width != 640 || v.Height != 266 {
 		t.Fatalf("after the change: %dx%d", v.Width, v.Height)
 	}
 }

@@ -220,11 +220,42 @@ data class Download(
     val origin: String? = null,
     /** What the file became in the catalogue (the album of a track), once it is there. */
     val work: DownloadWork? = null,
-)
+    /** What its name says it is, found by the server when it was added, before any file is there. */
+    val guess: DownloadGuess? = null,
+    /** With the error needs_album: the artist and album the server proposes (the tracks' tags, the name). */
+    val album_hint: AlbumHint? = null,
+) {
+    /** It waits for its owner to say whether it is a film or a series. */
+    val needsChoice: Boolean get() = error?.code == "needs_choice"
+
+    /** It waits for its album to be named. */
+    val needsAlbum: Boolean get() = error?.code == "needs_album"
+
+    /** The work it is, as best known: what its file became, else what its name named. */
+    val workTitle: String? get() = work?.takeIf { !it.gone && it.title.isNotBlank() }?.title ?: guess?.title?.takeIf { it.isNotBlank() }
+
+    /** Its picture (a server path), wide first: the work its file became, else the one its name named. */
+    val picture: String? get() = work?.takeIf { !it.gone }?.image ?: guess?.backdrop ?: guess?.image
+}
 
 /** What a download became. [gone]: its file has since left the library; it leads nowhere and has no cover. */
 @Serializable
 data class DownloadWork(val item_id: String, val kind: String = "", val title: String = "", val image: String? = null, val gone: Boolean = false)
+
+/** What a download's name says it is (V2): a film, a series or an album, found at [source]; pictures are server paths. */
+@Serializable
+data class DownloadGuess(
+    val kind: String,
+    val source: String = "",
+    val title: String = "",
+    val year: Int? = null,
+    val artist: String? = null,
+    val image: String? = null,
+    val backdrop: String? = null,
+)
+
+@Serializable
+data class AlbumHint(val artist: String = "", val album: String = "")
 
 /** A link or a magnet as pasted or shared: what it is for the server, or null when it is neither. */
 fun downloadSource(text: String): DownloadSource? {
@@ -241,6 +272,16 @@ private data class PasswordConfirm(val password: String)
 
 @Serializable
 private data class DownloadAction(val action: String)
+
+/** The answer to a download's question: film or series (with a TMDB id or link, or empty), or its album. */
+@Serializable
+internal data class DownloadClassify(
+    val action: String = "classify",
+    val kind: String,
+    val tmdb: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+)
 
 @Serializable
 private data class ScanRequest(val kind: String)
@@ -334,6 +375,19 @@ suspend fun Api.addDownload(r: DownloadRequest): Download =
 
 suspend fun Api.pauseDownload(id: String, pause: Boolean) {
     send("PATCH", "/api/v1/downloads/${esc(id)}", Wire.encodeToString(DownloadAction.serializer(), DownloadAction(if (pause) "pause" else "resume")))
+}
+
+/** Says what a download waiting with needs_choice is: [kind] "movie" or "series", [tmdb] optional; it resumes. */
+suspend fun Api.classifyDownload(id: String, kind: String, tmdb: String = "") {
+    send("PATCH", "/api/v1/downloads/${esc(id)}", Wire.encodeToString(DownloadClassify.serializer(), DownloadClassify(kind = kind, tmdb = tmdb.trim())))
+}
+
+/** Names the album of a download waiting with needs_album; an empty artist is « Artiste inconnu ». It resumes. */
+suspend fun Api.classifyAlbum(id: String, artist: String, album: String) {
+    send(
+        "PATCH", "/api/v1/downloads/${esc(id)}",
+        Wire.encodeToString(DownloadClassify.serializer(), DownloadClassify(kind = "music", artist = artist.trim(), album = album.trim())),
+    )
 }
 
 suspend fun Api.removeDownload(id: String) {

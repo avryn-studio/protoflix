@@ -17,7 +17,7 @@ import (
 
 // ParserVersion changes when the normalisation changes meaningfully;
 // files analysed with an older version are analysed again.
-const ParserVersion = 6 // 2: interlacing; 3: colours from the first frame; 4: HDR peak; 5: tags of audio files; 6: WPP of HEVC
+const ParserVersion = 7 // 2: interlacing; 3: colours from the first frame; 4: HDR peak; 5: tags of audio files; 6: WPP of HEVC; 7: fonts by MIME type and name
 
 // Kind of stream.
 type Kind string

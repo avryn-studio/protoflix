@@ -1,7 +1,8 @@
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, Download, PackageSearch, Plus, RefreshCw, Search as SearchIcon, SearchX, ShieldAlert, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, Check, Download, PackageSearch, Plus, RefreshCw, Search as SearchIcon, SearchX, ShieldAlert, ShieldCheck, Trash2, Upload, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { Button } from '../../design/primitives/Button'
+import { IconButton } from '../../design/primitives/IconButton'
 import { EmptyState } from '../../design/primitives/EmptyState'
 import { toast } from '../../design/primitives/toast'
 import { Dialog } from '../../design/primitives/Dialog'
@@ -14,8 +15,9 @@ import parts from './ModuleParts.module.css'
 import det from './ModuleDetail.module.css'
 import { confinementReason } from '../../lib/moduleText'
 import styles from './ModulesPage.module.css'
-import { categoryLabel, moveInList, offerLook } from './modulesMeta'
-import { useReveal } from './moduleToggle'
+import { categoryLabel, offerLook } from './modulesMeta'
+import { Family, Tile, TileState } from './ModuleTile'
+import tiles from './ModuleTile.module.css'
 import type { ModuleCategory } from '../../lib/catalog'
 
 /*
@@ -28,38 +30,47 @@ const matches = (q: string, ...texts: string[]) => !q || texts.some((x) => x.toL
 
 const offerKey = (o: ModuleOffer) => (o.token ? `fichier/${o.token}` : `${o.source}/${o.id}`)
 
-/** What a row says on its right: what can be done with it, or that it is there. */
-function offerStatus(o: ModuleOffer) {
+/** What a tile says at its foot: what can be done with it, or that it is there. */
+function OfferStatus({ o }: { o: ModuleOffer }) {
   const ts = t.server.modules.store
-  if (o.update) return { tone: 'info', text: ts.update }
-  if (o.installed_version) return { tone: 'success', text: ts.installed }
-  return { tone: undefined, text: o.version }
+  if (o.update)
+    return (
+      <>
+        <TileState tone="info">{ts.update}</TileState>
+        <span className={`${tiles.meta} tabular`}>
+          {o.installed_version} → {o.version}
+        </span>
+      </>
+    )
+  if (o.installed_version)
+    return (
+      <TileState tone="success" icon={Check}>
+        {ts.installed}
+      </TileState>
+    )
+  return (
+    <span className={`${tiles.meta} tabular`}>
+      {o.version} · {formatBytes(o.size)}
+    </span>
+  )
 }
 
-function OfferRow({ o, selected, onSelect }: { o: ModuleOffer; selected: boolean; onSelect: () => void }) {
+function OfferTile({ o, current, onOpen, i }: { o: ModuleOffer; current: boolean; onOpen: () => void; i: number }) {
   const ts = t.server.modules.store
-  const { icon: Icon, hue } = offerLook(o)
-  const status = offerStatus(o)
+  const { icon, hue } = offerLook(o)
   return (
-    <li className={styles.row} data-selected={selected || undefined} style={{ '--hue': hue } as CSSProperties}>
-      <button className={styles.rowMain} data-row onClick={onSelect} aria-current={selected || undefined}>
-        <span className={parts.mark} data-off={(!!o.installed_version && !o.update) || undefined} aria-hidden="true">
-          <Icon size={18} strokeWidth={1.8} />
-        </span>
-        <span className={styles.rowText}>
-          <span className={styles.rowName}>
-            {o.name}
-            {!o.official && <span className={parts.badge} data-tone="danger">{ts.unofficial}</span>}
-          </span>
-          <span className={styles.rowDesc}>{o.description}</span>
-        </span>
-        <span className={styles.rowStatus} data-tone={status.tone}>
-          {status.tone === 'success' && <Check size={13} aria-hidden="true" />}
-          {status.text}
-        </span>
-        <ChevronRight size={16} className={styles.chevron} aria-hidden="true" />
-      </button>
-    </li>
+    <Tile
+      hue={hue}
+      icon={icon}
+      lit={!o.installed_version || o.update}
+      name={o.name}
+      text={o.description}
+      i={i}
+      current={current}
+      onOpen={onOpen}
+      badges={!o.official && <span className={parts.badge} data-tone="danger">{ts.unofficial}</span>}
+      status={<OfferStatus o={o} />}
+    />
   )
 }
 
@@ -77,7 +88,7 @@ function OfferDetail({ o, store, onBack, onOpenInstalled }: { o: ModuleOffer; st
   const widened = !!o.update && o.added_capabilities.length > 0
   const [acceptedWider, setAcceptedWider] = useState(false)
   const ready = (o.official || accepted) && (!widened || acceptedWider)
-  const { icon: Icon, hue } = offerLook(o)
+  const { icon: Glyph, hue } = offerLook(o)
   const installed = !!o.installed_version && !o.update
   const source = store.overview?.sources.find((s) => s.id === o.source)
   const facts: [string, string][] = [
@@ -90,17 +101,22 @@ function OfferDetail({ o, store, onBack, onOpenInstalled }: { o: ModuleOffer; st
     void store.install(o, !o.official && accepted).then((ok) => {
       if (!ok) return
       const td = t.server.modules.done
+      // Done here: the panel gives way, and the notice says where it went.
+      onBack()
       toast(o.update ? td.updated(o.name) : td.installed(o.name), { action: { label: td.open, run: () => onOpenInstalled(o.id) } })
     })
 
   return (
-    <article className={det.detail} style={{ '--hue': hue } as CSSProperties} aria-labelledby="offer-name" key={offerKey(o)}>
-      <button className={det.back} onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" /> {tc.back}
-      </button>
+    <article className={det.detail} style={{ '--hue': hue } as CSSProperties} data-offer aria-labelledby="offer-name" key={offerKey(o)}>
+      <span className={det.scene} aria-hidden="true">
+        <Glyph className={det.glyph} strokeWidth={1.1} />
+      </span>
+      <IconButton label={t.common.close} variant="floating" size="sm" tooltip="none" /* i18n-ignore: a prop value */ className={det.close} onClick={onBack}>
+        <X size={18} />
+      </IconButton>
       <header className={det.detailHead}>
-        <span className={parts.mark} data-size="lg" aria-hidden="true">
-          <Icon size={30} strokeWidth={1.8} />
+        <span className={det.bigMark} aria-hidden="true">
+          <Glyph size={30} strokeWidth={1.8} />
         </span>
         <div className={det.detailTitle}>
           <h2 id="offer-name">{o.name}</h2>
@@ -186,8 +202,7 @@ function OfferDetail({ o, store, onBack, onOpenInstalled }: { o: ModuleOffer; st
 /** Official updates that ask for nothing more: those can go all at once. */
 const quietUpdate = (o: ModuleOffer) => o.update && o.official && o.added_capabilities.length === 0
 
-/** The catalogue: updates first, then what can be installed, then what already is; the chosen one beside. */
-
+/** The catalogue: updates first, then what can be installed, then what already is; the one chosen in the side panel. */
 export function CatalogView({ store, chosen, select, onSources, onOpenInstalled }: { store: ModuleStore; chosen: string | null; select: (key: string | null) => void; onSources: () => void; onOpenInstalled: (id: string) => void }) {
   const ts = t.server.modules.store
   const tc = t.server.modules.catalog
@@ -195,8 +210,6 @@ export function CatalogView({ store, chosen, select, onSources, onOpenInstalled 
   const [pending, setPending] = useState<ModuleOffer | null>(null)
   const [bulk, setBulk] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  // Before any early return: the order of hooks never changes.
-  const pane = useReveal(chosen ?? undefined)
   const { overview } = store
   if (!overview) return null
   const offers = overview.offers.filter((o) => matches(q, o.name, o.description, o.source_name))
@@ -205,8 +218,9 @@ export function CatalogView({ store, chosen, select, onSources, onOpenInstalled 
     { key: 'available', title: tc.available, list: offers.filter((o) => !o.installed_version) },
     { key: 'installed', title: tc.alreadyInstalled, list: offers.filter((o) => o.installed_version && !o.update) },
   ].filter((g) => g.list.length > 0)
-  const all = [pending, ...groups.flatMap((g) => g.list)].filter((o): o is ModuleOffer => !!o)
-  const open = all.find((o) => offerKey(o) === chosen) ?? all[0]
+  const all = [pending, ...overview.offers].filter((o): o is ModuleOffer => !!o)
+  // Its panel is open while it is in the address.
+  const open = chosen ? all.find((o) => offerKey(o) === chosen) : undefined
   const quiet = overview.offers.filter(quietUpdate)
   const onFile = (f?: File) => {
     if (f)
@@ -229,9 +243,10 @@ export function CatalogView({ store, chosen, select, onSources, onOpenInstalled 
   const checked = !!overview.checked_at
   const noSource = overview.sources.length === 0
   const showList = checked && !noSource && overview.offers.length > 0
+  let rank = 0
 
   return (
-    <div className={styles.view}>
+    <div className={styles.view} data-wall>
       <div className={styles.toolbar}>
         {showList && <Search value={q} onChange={setQ} label={tc.search} />}
         <div className={styles.toolbarEnd}>
@@ -242,11 +257,6 @@ export function CatalogView({ store, chosen, select, onSources, onOpenInstalled 
           {checked && !noSource && (
             <Button variant="secondary" size="sm" icon={<RefreshCw size={15} />} busy={store.busy && !bulk} disabled={store.busy} onClick={() => void store.check()}>
               {tc.recheck}
-            </Button>
-          )}
-          {quiet.length > 1 && (
-            <Button size="sm" icon={<Download size={15} />} busy={bulk} disabled={store.busy} onClick={() => void updateAll()}>
-              {tc.updateAll(quiet.length)}
             </Button>
           )}
           <input
@@ -314,53 +324,55 @@ export function CatalogView({ store, chosen, select, onSources, onOpenInstalled 
           />
         )
       ) : (
-        <div className={styles.split} data-chosen={chosen ? true : undefined}>
-          <div className={styles.listPane} onKeyDown={moveInList}>
-            {pending && (
-              <section className={styles.group} aria-labelledby="offers-file">
-                <h2 id="offers-file" className={styles.groupTitle}>
-                  {tc.fromFile}
-                </h2>
-                <ul className={styles.rows}>
-                  <OfferRow o={pending} selected={open === pending} onSelect={() => select(offerKey(pending))} />
-                </ul>
-              </section>
-            )}
-            {groups.length === 0 && q && (
-              <EmptyState
-                icon={SearchX}
-                title={t.server.modules.noResult}
-                text={tc.noMatch(q)}
-                action={
-                  <Button variant="secondary" size="sm" onClick={() => setQ('')}>
-                    {t.server.modules.clearSearch}
+        <>
+          {pending && (
+            <Family id="offers-file" title={tc.fromFile}>
+              <OfferTile o={pending} current={open === pending} onOpen={() => select(offerKey(pending))} i={rank++} />
+            </Family>
+          )}
+          {groups.length === 0 && q && (
+            <EmptyState
+              icon={SearchX}
+              title={t.server.modules.noResult}
+              text={tc.noMatch(q)}
+              action={
+                <Button variant="secondary" size="sm" onClick={() => setQ('')}>
+                  {t.server.modules.clearSearch}
+                </Button>
+              }
+            />
+          )}
+          {groups.map((g) => (
+            <Family
+              key={g.key}
+              id={`offers-${g.key}`}
+              title={g.title}
+              count={g.list.length}
+              action={
+                // Official updates that ask for nothing more go all at once, from their own family.
+                g.key === 'updates' &&
+                quiet.length > 1 && (
+                  <Button size="sm" variant="contrast" icon={<Download size={15} />} busy={bulk} disabled={store.busy} onClick={() => void updateAll()}>
+                    {tc.updateAll(quiet.length)}
                   </Button>
-                }
-              />
-            )}
-            {groups.map((g) => (
-              <section key={g.key} className={styles.group} aria-labelledby={`offers-${g.key}`}>
-                <h2 id={`offers-${g.key}`} className={styles.groupTitle}>
-                  {g.title}
-                  <span className="tabular">{g.list.length}</span>
-                </h2>
-                <ul className={styles.rows}>
-                  {g.list.map((o) => (
-                    <OfferRow key={offerKey(o)} o={o} selected={o === open} onSelect={() => select(offerKey(o))} />
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-          <div className={styles.detailPane} ref={pane}>
-            {open && <OfferDetail o={open} store={store} onBack={() => select(null)} onOpenInstalled={onOpenInstalled} />}
-          </div>
-        </div>
+                )
+              }
+            >
+              {g.list.map((o) => (
+                <OfferTile key={offerKey(o)} o={o} current={o === open} onOpen={() => select(offerKey(o))} i={rank++} />
+              ))}
+            </Family>
+          ))}
+        </>
+      )}
+      {open && (
+        <Dialog placement="side" size="wide" labelledBy="offer-name" onClose={() => select(null)}>
+          <OfferDetail o={open} store={store} onBack={() => select(null)} onOpenInstalled={onOpenInstalled} />
+        </Dialog>
       )}
     </div>
   )
 }
-
 
 /** A key, short enough to read and compare: its start and its end. */
 const shortKey = (k?: string) => {
@@ -383,38 +395,55 @@ function SourceRow({ s, store }: { s: ModuleSource; store: ModuleStore }) {
     })
   return (
     <li className={styles.source} data-official={s.official || undefined}>
-      <span className={styles.sourceMark} aria-hidden="true">
-        {s.official ? <ShieldCheck size={20} /> : <ShieldAlert size={20} />}
+      <span className={styles.sourceScene} aria-hidden="true">
+        {s.official ? <ShieldCheck className={styles.sourceGlyph} strokeWidth={1.1} /> : <ShieldAlert className={styles.sourceGlyph} strokeWidth={1.1} />}
       </span>
-      <div className={styles.sourceText}>
-        <span className={styles.rowName}>
-          {s.name}
-          {!s.official && <span className={parts.badge} data-tone="danger">{ts.unofficial}</span>}
+      <div className={styles.sourceHead}>
+        <span className={styles.sourceMark} aria-hidden="true">
+          {s.official ? <ShieldCheck size={20} /> : <ShieldAlert size={20} />}
         </span>
-        <span className={styles.sourceTrust}>{s.official ? tv.official : tv.thirdParty}</span>
-        <span className={styles.sourceUrl}>{s.url}</span>
+        <div className={styles.sourceTitle}>
+          <h3 className={styles.sourceName}>
+            {s.name}
+            {!s.official && <span className={parts.badge} data-tone="danger">{ts.unofficial}</span>}
+          </h3>
+          <span className={styles.sourceTrust}>{s.official ? tv.official : tv.thirdParty}</span>
+        </div>
+      </div>
+      <dl className={styles.sourceFacts}>
+        <div>
+          <dt>{ts.sourceUrl}</dt>
+          <dd className={styles.sourceUrl}>{s.url}</dd>
+        </div>
         {s.public_key && (
-          <span className={styles.sourceKey}>
-            {tv.key} <code>{shortKey(s.public_key)}</code>
-          </span>
+          <div>
+            <dt>{tv.key}</dt>
+            <dd>
+              <code>{shortKey(s.public_key)}</code>
+            </dd>
+          </div>
         )}
-        {s.error && (
-          // What it means first; the server's own words folded, for whoever must fix it.
-          <span className={styles.sourceError}>
-            <span>
-              <AlertTriangle size={13} aria-hidden="true" /> {tv.failed} : {tv.failedWhy}
-            </span>
+      </dl>
+      {s.error && (
+        // What it means first; the server's own words folded, for whoever must fix it.
+        <div className={styles.sourceError}>
+          <AlertTriangle size={15} aria-hidden="true" />
+          <div>
+            <b>{tv.failed}</b>
+            <p>{tv.failedWhy}</p>
             <details>
               <summary>{tv.failedDetail}</summary>
               <code>{s.error}</code>
             </details>
-          </span>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
       {!s.official && (
-        <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={ts.removeSource(s.name)} disabled={store.busy} onClick={() => remove()}>
-          {t.server.modules.sourcesView.remove}
-        </Button>
+        <div className={styles.sourceFoot}>
+          <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={ts.removeSource(s.name)} disabled={store.busy} onClick={() => remove()}>
+            {t.server.modules.sourcesView.remove}
+          </Button>
+        </div>
       )}
     </li>
   )
@@ -486,34 +515,27 @@ export function SourcesView({ store }: { store: ModuleStore }) {
     <div className={styles.view}>
       <div className={styles.toolbar}>
         <p className={styles.lead}>{tv.lead}</p>
-        <div className={styles.toolbarEnd}>
-          <Button size="sm" variant="secondary" icon={<Plus size={15} />} onClick={() => setAdding(true)}>
-            {tv.add}
-          </Button>
-        </div>
       </div>
       {store.error && !adding && (
         <p className={parts.error} role="alert">
           {store.error}
         </p>
       )}
-      {overview.sources.length === 0 ? (
-        <EmptyState
-          icon={ShieldCheck}
-          title={tv.none}
-          action={
-            <Button size="sm" icon={<Plus size={15} />} onClick={() => setAdding(true)}>
-              {tv.add}
-            </Button>
-          }
-        />
-      ) : (
-        <ul className={styles.sources}>
-          {overview.sources.map((s) => (
-            <SourceRow key={s.id} s={s} store={store} />
-          ))}
-        </ul>
-      )}
+      <ul className={styles.sources}>
+        {overview.sources.map((s) => (
+          <SourceRow key={s.id} s={s} store={store} />
+        ))}
+        {/* Adding one is a place of the wall, as adding a library is. */}
+        <li className={styles.addSource}>
+          <button onClick={() => setAdding(true)}>
+            <span className={styles.addIcon} aria-hidden="true">
+              <Plus size={20} />
+            </span>
+            <b>{tv.add}</b>
+            <small>{overview.sources.length === 0 ? tv.none : tv.addHint}</small>
+          </button>
+        </li>
+      </ul>
       {adding && <AddSourceDialog store={store} onClose={() => setAdding(false)} />}
     </div>
   )

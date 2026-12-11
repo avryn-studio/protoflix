@@ -26,12 +26,20 @@ func (a *authAPI) handleStartPairing(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	out := map[string]any{
 		"code":        identity.FormatPairingCode(p.Code),
 		"poll_token":  p.PollToken,
 		"expires_at":  p.ExpiresAt.Format(time.RFC3339),
 		"interval_ms": identity.PairingPollEvery.Milliseconds(),
-	})
+	}
+	// The address a phone opens from anywhere, when the admin gave one (welcome module, ADR 0040): the TV
+	// reaches the server by its home address, which a phone on mobile data cannot open.
+	if a.welcome != nil {
+		if wi, on := a.welcome.Current(); on && wi.PublicURL != "" {
+			out["public_url"] = wi.PublicURL
+		}
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 func (a *authAPI) handlePollPairing(w http.ResponseWriter, r *http.Request) {

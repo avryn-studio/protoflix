@@ -1,6 +1,6 @@
 # ADR 0031 — Migration depuis Jellyfin, Emby et Plex
 
-- **Statut** : Accepté. Lot 1 implémenté le 2026-11-08 (Jellyfin par son API : état de lecture et favoris). Les lots suivants restent proposés, voir « Lots ».
+- **Statut** : Accepté. Lot 1 implémenté le 2026-11-08 (Jellyfin par son API : état de lecture et favoris). Le 2026-12-11 : Plex par son API locale et les métadonnées verrouillées des trois sources (une partie du lot 3). Le reste demeure proposé, voir « Lots ».
 - **Date** : 2026-11-08
 - **Voir aussi** : [ADR 0022](0022-catalogue-de-modules.md) (modules intégrés), [ADR 0024](0024-modules-telechargeables.md) (modules externes), [ADR 0014](0014-modele-catalogue.md) (catalogue), [ADR 0009](0009-authentification-sessions-opaques.md) (comptes)
 
@@ -69,6 +69,7 @@ Pour un serveur qui ne démarre plus, ou qu'on a déjà arrêté :
 - Réponses en JSON seulement avec `Accept: application/json`. Pagination par `X-Plex-Container-Start` et `X-Plex-Container-Size`.
 - `GET /identity`, puis `GET /library/sections` (`key`, `type`, `title`, `Location@path`), puis `GET /library/sections/{key}/all?type=1|4&includeGuids=1`. Chaque élément porte `Guid@id` (`imdb://…`, `tmdb://…`, `tvdb://…`), `Media/Part@file`, `viewCount`, `viewOffset` (en millisecondes) et `lastViewedAt`.
 - **Les autres comptes** : le jeton du serveur ne donne que l'état de l'administrateur. Pour les comptes gérés et les amis, il faut leur jeton, que **plex.tv** délivre à l'administrateur (`/api/servers/{machineId}/shared_servers`). C'est un appel à un service extérieur : il sera annoncé dans la page avant l'import, et rien ne partira sans l'accord de l'administrateur.
+- **Fait le 2026-12-11, sans plex.tv** : `/identity` d'abord, sans jeton, pour dire qu'un autre serveur n'est pas un Plex (`source_not_plex`). Puis `/`, `/library/sections`, `/library/sections/{key}/all?type=1|2|4&includeGuids=1` par pages de 500, `/accounts` et `/status/sessions/history/all`. Le propriétaire (compte local 1) a son état par les listes. Chaque autre compte a, par l'historique du serveur, ses films et épisodes vus, avec leur dernière date et leur nombre, mais pas ses positions. Ces comptes portent `partial` dans le rapport. Les identifiants viennent de `Guid` (agents actuels) ou de l'ancien `guid` (`com.plexapp.agents.imdb`, `themoviedb`, `thetvdb`). Vérifié sur le N100 (Plex 1.43.6) : une liste n'a ni les éléments `Field` (les verrous), ni le dossier d'une série, et seulement une partie des genres. Films et séries sont donc relus en entier par `/library/metadata/{k1},{k2},…`, par lots de 100 ; les épisodes non. Plex 1.43 ne propose plus les anciens agents : leur `guid` n'a été vérifié que contre le faux Plex. Sur accord coché dans la page (décision du propriétaire du 2026-12-11 : « si c'est gratuit »), un seul `GET https://plex.tv/api/servers/{machineId}/shared_servers` avec le jeton du propriétaire donne l'`accessToken` de chaque ami (`userID` = identifiant local du compte). L'état de l'ami se lit alors comme celui du propriétaire, positions comprises. C'est gratuit (partager avec des amis ne demande pas de Plex Pass), rien n'est écrit chez plex.tv, et les jetons ne vivent que le temps de la lecture. Les utilisateurs gérés (Plex Home) n'y sont pas : leur jeton ne vient que de `POST /api/home/users/{id}/switch`, une écriture chez plex.tv qu'on n'envoie pas. Un refus ou un silence de plex.tv n'arrête pas la migration (`plex_tv` du rapport). La base SQLite reste à faire.
 - **Hors ligne** : `com.plexapp.plugins.library.db`, sous `Plug-in Support/Databases` (sous Linux, dans `/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/`). L'état se trouve dans `metadata_item_settings` (`account_id`, `guid`, `view_offset`, `view_count`, `last_viewed_at`), les fichiers dans `media_parts.file`. Plex ne publie pas ce schéma, qui ne vient que des forums. Plex modifie aussi son SQLite : seules ses tables ordinaires se lisent, en lecture seule, sur une copie. Le lecteur vérifiera les colonnes dont il a besoin et refusera une base qu'il ne reconnaît pas.
 
 ### Comment on fait correspondre les fichiers et les œuvres
@@ -127,7 +128,8 @@ Disposition :
 - `jellyfin.go` : lecteur Jellyfin et Emby ;
 - `sqlstore/` : index du catalogue et écritures ;
 - `jellyfintest/` : le faux Jellyfin des tests ;
-- `plex.go` et les lecteurs hors ligne viendront à côté. Chacun rend le même `Snapshot`, si bien que la correspondance, l'aperçu et l'import restent communs.
+- `plex.go` : lecteur Plex (API locale), et `plextest/` : le faux Plex des tests ;
+- les lecteurs hors ligne viendront à côté. Chacun rend le même `Snapshot`, si bien que la correspondance, l'aperçu et l'import restent communs.
 
 ## Lots
 
@@ -135,7 +137,7 @@ Disposition :
 |---|---|---|
 | 1 | Jellyfin par l'API : vu, reprise, historique, favoris ; correspondance par chemin, identifiants et nom ; aperçu, import, page ; faux Jellyfin | **Fait** (2026-11-08) |
 | 2 | Comptes → invitations avec l'état en attente ; bibliothèques proposées puis créées ; listes de lecture vidéo (schéma à élargir) ; essai sur un vrai Emby, puis ouverture | Proposé |
-| 3 | Plex par l'API et plex.tv ; métadonnées et images verrouillées ; collections ; sous-titres gardés par la source | Proposé |
+| 3 | Plex par l'API et plex.tv ; métadonnées et images verrouillées ; collections ; sous-titres gardés par la source | **En partie** (2026-12-11) : Plex par l'API locale sans plex.tv ; métadonnées verrouillées (titre, titre original, titre de tri, année, résumé, genres) pour Jellyfin, Emby et Plex. Restent : plex.tv, images, collections, sous-titres |
 | 4 | Lectures hors ligne (`jellyfin.db`, `library.db`, base de Plex) ; import en job durable | Proposé |
 
 Le lot 1 n'a été essayé que contre le faux Jellyfin. Il reste à l'essayer contre le Jellyfin du Pixel. Avant cet essai, prévenir les sessions qui déploient sur `protoflix-test`.

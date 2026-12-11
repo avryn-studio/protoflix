@@ -114,7 +114,7 @@ It prints a code and the link to the page where you use it. This code is valid f
 
 ## Two-step sign-in
 
-Everyone can turn it on for their own account, in **Account and preferences**, section **Sign-in**, **Two-step sign-in**. It is never required. Signing in with the password then also asks for the 6-digit code from an authenticator app. When the server answers from the Internet, the **Overview** advises you to turn it on for your account.
+Everyone can turn it on for their own account, in **My account**, section **Sign-in**, **Two-step sign-in**. It is never required. Signing in with the password then also asks for the 6-digit code from an authenticator app. When the server answers from the Internet, the **Overview** advises you to turn it on for your account.
 
 If someone has lost their phone and their recovery codes, open their account and **Turn off two-step sign-in**: their password will be enough again, and they can turn it back on.
 
@@ -133,6 +133,6 @@ The page doesn't delete accounts: it disables them.
 - **Playback history** is the exception: in **Now playing**, the **Latest plays** section says who watched what, on which device and when. You set how long it is kept there (**Keep**), and can erase it with **Clear history**. Current plays there also show who is watching what; a file from a private library stays hidden.
 - **On a shared device**, the **Who's signing in?** screen shows the name and color of the accounts already used on that device, never their address.
 
-Each person signs out their own devices in **Account and preferences**, section **Signed-in devices**. The administrator cannot sign out a device of another account: they can disable the account, which closes all its sessions.
+Each person signs out their own devices in **My account**, section **Signed-in devices**. The administrator cannot sign out a device of another account: they can disable the account, which closes all its sessions.
 
 An honest limit: whoever has the server's machine (its disk, its backups) can read this data. Privacy protects from other accounts and from the administrator going through ProtoFlix, not from the person who holds the machine.

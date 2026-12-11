@@ -19,7 +19,7 @@ func TestWebInterfaceIsServed(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"index.html": "<!doctype html>page", "assets/app-abc.js": "code", "logo.svg": "<svg/>"} {
+	for name, body := range map[string]string{"index.html": "<!doctype html>page", "assets/app-abc.js": "code", "assets/app-abc.js.map": "{\"mappings\":\"\"}", "logo.svg": "<svg/>"} {
 		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -42,6 +42,7 @@ func TestWebInterfaceIsServed(t *testing.T) {
 		{"/assets/app-abc.js", "code", 200},
 		{"/logo.svg", "<svg/>", 200},
 		{"/assets/absent.js", "", 404},
+		{"/assets/app-abc.js.map", "", 404}, // a source map, even left by a build (ADR 0053)
 		{"/../secret.txt", "", 404},
 		{"/assets/../../secret.txt", "", 404},
 	} {

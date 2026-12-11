@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -105,6 +106,10 @@ class ServerGuard(private val context: Context, private val session: Session, pr
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
         session.network = { runCatching { cm.activeNetwork }.getOrNull() }
         session.onNetworkMoved = { main.post { recheck() } }
+        proofOrigin = { session.server }
+        proveNow = ::proveNow
+        // A broken connection to the server: checked again before anything else is sent.
+        Proof.onLost = { main.post { recheck() } }
         runCatching {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
@@ -124,7 +129,7 @@ class ServerGuard(private val context: Context, private val session: Session, pr
             val pinned = store.pinnedKey(server)
             // The proof holds for the network it was made on (Session.stillValid).
             val net = session.network()
-            val result = ServerIdentity.check(tvApi(server, { null }, { null }), pinned)
+            val result = ServerIdentity.check(probeApi(server), pinned)
             if (session.server != server) return
             when (result) {
                 is Check.Same -> {
@@ -162,7 +167,30 @@ class ServerGuard(private val context: Context, private val session: Session, pr
         }
     }
 
+    /**
+     * For the proof's window, just before a request leaves when the last proof no longer counts (OkHttp retrying a
+     * broken connection, a credential after five minutes): the server proves its pinned key now, or the request fails
+     * unsent. Only what [run] accepts without looking elsewhere; the rest is left to [recheck].
+     */
+    private fun proveNow(): Boolean {
+        val server = session.server ?: return false
+        val pinned = store.pinnedKey(server)
+        val net = session.network()
+        val ok = when (val r = runBlocking { ServerIdentity.check(probeApi(server), pinned) }) {
+            is Check.Same -> true.also { trusted(server, r.key, net) }
+            is Check.Succeeded -> true.also { store.pin(server, r.key); trusted(server, r.key, net) }
+            is Check.NotPinned -> true.also {
+                if (r.key != null && session.token != null) store.pin(server, r.key)
+                trusted(server, r.key, net)
+            }
+            else -> false
+        }
+        if (!ok) main.post { recheck(force = true) }
+        return ok
+    }
+
     private fun trusted(server: String, key: String?, net: Any?) {
+        Proof.proven(server)
         proven = key?.let { server to it }
         session.verifiedOn = net
         session.verified = server
@@ -188,7 +216,7 @@ class ServerGuard(private val context: Context, private val session: Session, pr
                 for (next in found) {
                     // Another fingerprint may be a key that succeeded the pinned one: a few of them are asked too.
                     if (next.fp != fp && others++ >= MAX_OTHERS) continue
-                    val proof = ServerIdentity.check(tvApi(next.url, { null }, { null }), pinned)
+                    val proof = ServerIdentity.check(probeApi(next.url), pinned)
                     if (proof is Check.Same || proof is Check.Succeeded) return@withTimeoutOrNull next to proof
                 }
                 null

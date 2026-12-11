@@ -91,7 +91,7 @@ The code changes every 10 minutes: if it is refused, copy the one the TV shows n
 ### The phone
 
 1. Install the ProtoFlix app on the Android phone.
-2. In the browser, open **Account and preferences**, section **Connect a phone**, then **Show the QR code** (the list's **Connect a phone** step leads there).
+2. In the browser, open **My account**, section **Connect a phone**, then **Show the QR code** (the list's **Connect a phone** step leads there).
 3. In the app, tap "Scan a QR code" and point it at the code.
 
 The QR code works once, and is replaced after 2 minutes. The **Connect a device** page shows it too. If the page says the browser reaches the server as "localhost", open it again at the server's address on the network (for example `http://192.168.1.20:8097`): the phone cannot reach "localhost".

@@ -90,6 +90,12 @@ func enter(p Policy, argv []string) error {
 			dirs = append(dirs, d)
 		}
 		env = append(env, mediaexec.VADriversEnv(program, strings.Join(dirs, ":"))...)
+		// CUDA's cache in the engine's folder, as under HOME, but named from the
+		// folder itself: a reserve's folder becomes a run's by a rename
+		// (transcoding/ffmpeg/reserve.go), and HOME's path would then lead to
+		// nothing, every filter's kernels compiled again (600 ms a seek on a
+		// laptop's RTX 3050).
+		env = append(env, "CUDA_CACHE_PATH=.nv/ComputeCache")
 	}
 	return fmt.Errorf("start the module: %w", unix.Exec(program, argv, env))
 }

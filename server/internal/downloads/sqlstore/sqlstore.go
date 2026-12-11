@@ -4,6 +4,7 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -22,6 +23,9 @@ var _ downloads.Store = (*Store)(nil)
 
 const cols = `id, owner_id, library_id, name, source_kind, source_sealed, route, state, remote_ref, cached_ratio,
 	bytes_total, bytes_done, rate_bps, imported_as, import_done, error_code, error_message, created_at, updated_at, finished_at, destination_auto, tmdb_id, music_artist, music_album`
+
+// colsRead are cols and the guess, which only SetGuess writes.
+const colsRead = cols + `, guess`
 
 func ms(t time.Time) int64 { return t.UnixMilli() }
 
@@ -56,9 +60,10 @@ func scan(r scanner) (downloads.Download, []byte, error) {
 		total, finished  sql.NullInt64
 		created, updated int64
 		auto             int64
+		guess            string
 	)
 	err := r.Scan(&did, &owner, &lib, &d.Name, &d.SourceKind, &sealed, &d.Route, &state, &d.RemoteRef, &ratio, &total,
-		&d.BytesDone, &d.RateBps, &d.ImportedAs, &d.ImportDone, &d.ErrCode, &d.ErrMsg, &created, &updated, &finished, &auto, &d.TMDB, &d.MusicArtist, &d.MusicAlbum)
+		&d.BytesDone, &d.RateBps, &d.ImportedAs, &d.ImportDone, &d.ErrCode, &d.ErrMsg, &created, &updated, &finished, &auto, &d.TMDB, &d.MusicArtist, &d.MusicAlbum, &guess)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, nil, downloads.ErrNotFound
 	}
@@ -81,6 +86,9 @@ func scan(r scanner) (downloads.Download, []byte, error) {
 		t := total.Int64
 		d.BytesTotal = &t
 	}
+	if guess != "" {
+		_ = json.Unmarshal([]byte(guess), &d.Guess) // unreadable: found again
+	}
 	d.CreatedAt, d.UpdatedAt = tm(created), tm(updated)
 	if finished.Valid {
 		t := tm(finished.Int64)
@@ -91,14 +99,14 @@ func scan(r scanner) (downloads.Download, []byte, error) {
 
 // Get returns one download with its sealed source.
 func (s *Store) Get(ctx context.Context, downloadID id.ID) (downloads.Download, []byte, error) {
-	return scan(s.db.Reader().QueryRowContext(ctx, `SELECT `+cols+` FROM downloads WHERE id = ?`, downloadID.Bytes()))
+	return scan(s.db.Reader().QueryRowContext(ctx, `SELECT `+colsRead+` FROM downloads WHERE id = ?`, downloadID.Bytes()))
 }
 
 // List returns downloads, newest first; owner nil: every account.
 func (s *Store) List(ctx context.Context, owner *id.ID) ([]downloads.Download, error) {
-	q, args := `SELECT `+cols+` FROM downloads ORDER BY created_at DESC LIMIT 500`, []any{}
+	q, args := `SELECT `+colsRead+` FROM downloads ORDER BY created_at DESC LIMIT 500`, []any{}
 	if owner != nil {
-		q, args = `SELECT `+cols+` FROM downloads WHERE owner_id = ? ORDER BY created_at DESC LIMIT 500`, []any{owner.Bytes()}
+		q, args = `SELECT `+colsRead+` FROM downloads WHERE owner_id = ? ORDER BY created_at DESC LIMIT 500`, []any{owner.Bytes()}
 	}
 	rows, err := s.db.Reader().QueryContext(ctx, q, args...)
 	if err != nil {
@@ -130,6 +138,18 @@ func (s *Store) Update(ctx context.Context, d downloads.Download) error {
 			return downloads.ErrNotFound
 		}
 		return nil
+	})
+}
+
+// SetGuess writes what a download's name says it is; the job's updates leave it alone.
+func (s *Store) SetGuess(ctx context.Context, downloadID id.ID, g downloads.Guess) error {
+	b, err := json.Marshal(g)
+	if err != nil {
+		return err
+	}
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE downloads SET guess = ? WHERE id = ?`, string(b), downloadID.Bytes())
+		return err
 	})
 }
 

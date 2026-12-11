@@ -32,6 +32,7 @@ const (
 	DownloadDone    = "download.done"        // the download's owner: name
 	DownloadFailed  = "download.failed"      // the download's owner: name, code
 	LinkDead        = "federation.link_dead" // the link's account: name (the other server), since (RFC 3339)
+	// ErrorsRepeated: see errors.go.
 )
 
 // Keep is how long a notification stays readable: an app that was off for a
@@ -68,6 +69,9 @@ type Options struct {
 	Guardian func(ctx context.Context) ([]Alert, error)
 	// Update returns the state of the updates and the version on offer.
 	Update func() (state, version string)
+	// Errors lists the groups of recent errors, read every minute for the
+	// repeated-error alert.
+	Errors func() []ErrorGroup
 	// Targets keeps the phones registered for push; Pusher sends to them. Both
 	// nil: no push, the apps' periodic check only.
 	Targets Targets
@@ -78,7 +82,8 @@ type Options struct {
 
 // Service follows the server and keeps the notifications.
 type Service struct {
-	o Options
+	o       Options
+	repeats repeats
 }
 
 // New returns a service; Run starts it.
@@ -193,6 +198,8 @@ func (s *Service) Run(ctx context.Context) {
 	defer updates.Stop()
 	purge := time.NewTicker(24 * time.Hour)
 	defer purge.Stop()
+	errs := time.NewTicker(time.Minute)
+	defer errs.Stop()
 	s.checkUpdate(ctx)
 	s.checkGuardian(ctx)
 	for ctx.Err() == nil {
@@ -200,7 +207,7 @@ func (s *Service) Run(ctx context.Context) {
 		if s.o.Bus != nil {
 			sub, _, _ = s.o.Bus.Subscribe(0)
 		}
-		s.follow(ctx, sub, updates.C, purge.C)
+		s.follow(ctx, sub, updates.C, purge.C, errs.C)
 		if sub != nil {
 			sub.Close()
 		}
@@ -213,7 +220,7 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-func (s *Service) follow(ctx context.Context, sub *events.Subscription, updates, purge <-chan time.Time) {
+func (s *Service) follow(ctx context.Context, sub *events.Subscription, updates, purge, errs <-chan time.Time) {
 	var evs <-chan events.Event
 	if sub != nil {
 		evs = sub.C()
@@ -229,6 +236,8 @@ func (s *Service) follow(ctx context.Context, sub *events.Subscription, updates,
 			s.handle(ctx, ev)
 		case <-updates:
 			s.checkUpdate(ctx)
+		case <-errs:
+			s.checkErrors(ctx)
 		case <-purge:
 			if n, err := s.o.Store.Purge(ctx, s.o.Now().Add(-Keep)); err != nil {
 				s.o.Logger.WarnContext(ctx, "notify: purge failed", slog.Any("error", err))

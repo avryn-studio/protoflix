@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="exit_again">Appuyez de nouveau sur Retour pour quitter</string>
     <string name="nav_search">Recherche</string>
     <string name="nav_home">Accueil</string>
@@ -190,11 +190,16 @@
     <string name="connect_same_name">Plusieurs serveurs portent ce nom : choisissez celui dont vous connaissez l’adresse.</string>
     <string name="connect_found">Serveurs trouvés sur ce réseau</string>
     <string name="pair_title">Connectez cette TV</string>
-    <string name="pair_scan">Scannez ce code avec un téléphone déjà connecté à ProtoFlix.</string>
-    <string name="pair_open">Ou ouvrez %1$s et saisissez le code ci-dessus.</string>
-    <string name="pair_use_password">Utiliser un mot de passe</string>
-    <string name="pair_use_code">Utiliser un code</string>
-    <string name="pair_waiting">En attente d’un téléphone…</string>
+    <string name="pair_detail">Avec votre téléphone, sans rien installer.</string>
+    <string name="pair_step_scan">Scannez le code QR avec l’appareil photo du téléphone.</string>
+    <string name="pair_step_confirm">Connectez-vous si on vous le demande, puis touchez « Connecter la TV ».</string>
+    <string name="pair_no_qr">Sans code QR, ouvrez dans le navigateur du téléphone</string>
+    <string name="pair_enter_code">et saisissez ce code :</string>
+    <string name="pair_same_wifi">Le téléphone doit être sur le même Wi-Fi que la TV.</string>
+    <string name="pair_no_phone">Pas de téléphone ?</string>
+    <string name="pair_use_password">Se connecter avec e-mail et mot de passe</string>
+    <string name="pair_use_code">Se connecter avec mon téléphone</string>
+    <string name="pair_waiting">En attente du téléphone…</string>
     <string name="live_guide">Guide</string>
     <string name="pref_audio">Langue audio</string>
     <string name="pref_subtitles">Sous-titres</string>
@@ -250,6 +255,15 @@
     <string name="quality_720">720p</string>
     <string name="quality_480">480p</string>
     <string name="account_server">Serveur : %1$s</string>
+    <string name="away_local">Connexion : réseau local</string>
+    <string name="away_public">Connexion : directe, par l\'adresse publique</string>
+    <string name="away_through">Connexion : à distance, par le rendez-vous à travers les box (%1$s, %2$s s)</string>
+    <string name="away_meet_off">Hors de la maison : le rendez-vous n\'est pas allumé sur le serveur</string>
+    <string name="away_no_way">Hors de la maison : pas de chemin à travers les box (ouvrir un port, ou un VPN)</string>
+    <string name="away_not_there">Hors de la maison : le serveur ne répond pas au rendez-vous</string>
+    <string name="away_key_changed">Hors de la maison : la clé du serveur a changé, connectez-vous une fois chez vous</string>
+    <string name="away_outdated">Hors de la maison : le serveur doit être mis à jour</string>
+    <string name="away_not_possible">Hors de la maison : le serveur n\'est joignable qu\'à son adresse</string>
     <string name="account_logout">Se déconnecter</string>
     <string name="account_change_server">Changer de serveur</string>
     <string name="about_version">ProtoFlix pour Android TV %1$s</string>
@@ -471,20 +485,21 @@
     <string name="shared_by">Partagé par %1$s</string>
     <string name="also_here">Aussi sur ce serveur</string>
     <string name="also_shared">Aussi partagé par %1$s</string>
-    <!-- The window about an important error (ADR 0053): admins only, when the server can send. -->
-    <plurals name="report_title">
+    <!-- The window about an important error (ADR 0053): admins only, when the server can send. Never shown for zero
+         reports, so French "one" (0 and 1) needs no number: ImpliedQuantity is ignored on these three. -->
+    <plurals name="report_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">ProtoFlix a rencontré une erreur</item>
         <item quantity="other">ProtoFlix a rencontré %1$d erreurs</item>
     </plurals>
     <string name="report_text">Envoyer le rapport à l’équipe ProtoFlix l’aidera à la corriger. Il ne contient ni titre, ni nom de fichier, ni adresse, ni identifiant : le détail se lit sur le site, dans Gestion › Serveur › Erreurs récentes.</string>
     <string name="report_send_failed">Le rapport n’est pas parti : la réception du projet ne répond pas. Réessayez plus tard.</string>
-    <plurals name="report_send">
+    <plurals name="report_send" tools:ignore="ImpliedQuantity">
         <item quantity="one">Envoyer le rapport</item>
         <item quantity="other">Envoyer les rapports</item>
     </plurals>
     <string name="report_decline">Ne pas envoyer</string>
     <string name="report_later">Plus tard</string>
-    <plurals name="report_sent">
+    <plurals name="report_sent" tools:ignore="ImpliedQuantity">
         <item quantity="one">Rapport envoyé à l’équipe ProtoFlix. Merci !</item>
         <item quantity="other">%1$d rapports envoyés à l’équipe ProtoFlix. Merci !</item>
     </plurals>

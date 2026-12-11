@@ -122,6 +122,7 @@ import dev.protoflix.mobile.remote.RemoteIcons
 import dev.protoflix.mobile.remote.Cast
 import dev.protoflix.core.remote.RemoteCommand
 import dev.protoflix.core.offline.Kept
+import dev.protoflix.mobile.res.keep_season
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.safeDrawing
@@ -381,9 +382,9 @@ private fun Actions(d: Detail, wide: Boolean) {
         ListAction(d.id)
         if (resuming) Action(Icons.RotateCcw, stringResource(Res.string.title_restart), { nav.open(Route.Player(d.id, null, fromStart = true)) }, enabled = available)
         CopyFromLinkAction(d) // shared by another ProtoFlix, and allowed: onto this server
-        if (film && session.account?.mayKeep == true) KeepAction(KeptTitle(d.id, d.title, d.kind, image = d.backdrop?.url, durationMs = d.duration_ms ?: 0), available && arrival == null)
+        if (film && session.account?.mayKeep == true) KeepAction(KeptTitle(d.id, d.title, d.kind, image = d.backdrop?.url, durationMs = d.duration_ms ?: 0, originalBytes = d.version?.technical?.size_bytes ?: 0), available && arrival == null)
         // On a TV (ADR 0044): its account's resume point; this one's when the TV is another account's.
-        if (film && available && Cast.targets.isNotEmpty()) {
+        if (film && available && Cast.any) {
             Action(RemoteIcons.Cast, stringResource(Res.string.title_on_tv), { Cast.pick(RemoteCommand.play(d.id), p?.takeIf { !it.completed }?.position_ms) })
         }
     }
@@ -548,7 +549,10 @@ private fun Episodes(seasonId: String, seriesId: String, seriesTitle: String, se
     when (val state = load.state) {
         Load.Loading -> Box(Modifier.fillMaxWidth().padding(Tok.Sp6), contentAlignment = Alignment.Center) { Spinner() }
         is Load.Failed -> Failure(state.error, load.retry)
-        is Load.Ready -> Column(Modifier.padding(top = Tok.Sp3)) { state.value.forEach { Episode(it, seriesId, seriesTitle, seasonTitle) } }
+        is Load.Ready -> Column(Modifier.padding(top = Tok.Sp3)) {
+            KeepSeason(state.value, seriesId, seriesTitle, seasonTitle)
+            state.value.forEach { Episode(it, seriesId, seriesTitle, seasonTitle) }
+        }
     }
 }
 
@@ -581,10 +585,26 @@ private fun Episode(e: Item, seriesId: String, seriesTitle: String, seasonTitle:
             e.duration_ms?.takeIf { it > 0 }?.let { T(duration(it), Type.Caption, Tok.TextMuted) }
         }
         if (LocalSession.current.account?.mayKeep == true) {
-            val episodeLine = listOf(seasonTitle, line).filter { it.isNotEmpty() }.joinToString(" · ")
-            KeepIcon(KeptTitle(e.id, e.title, e.kind, seriesId, seriesTitle, episodeLine, e.backdrop?.url, e.duration_ms ?: 0), e.availability == "available")
+            KeepIcon(episodeKept(e, seriesId, seriesTitle, seasonTitle, line), e.availability == "available")
         }
     }
+}
+
+private fun episodeKept(e: Item, seriesId: String, seriesTitle: String, seasonTitle: String, line: String) =
+    KeptTitle(e.id, e.title, e.kind, seriesId, seriesTitle, listOf(seasonTitle, line).filter { it.isNotEmpty() }.joinToString(" · "), e.backdrop?.url, e.duration_ms ?: 0)
+
+/** « Download the season »: the episodes not yet on the device, one choice of quality for all. */
+@Composable
+private fun KeepSeason(episodes: List<Item>, seriesId: String, seriesTitle: String, seasonTitle: String) {
+    if (LocalSession.current.account?.mayKeep != true) return
+    val keep = LocalKeep.current ?: return
+    val missing = episodes.filter { it.availability == "available" && keptOf(it.id).let { k -> k == null || k.state == Kept.FAILED } }
+        .map { it to stringResource(Res.string.title_episode, it.index_number ?: 0, it.shownTitle()) }
+    if (missing.size < 2) return
+    Button(
+        stringResource(Res.string.keep_season), { keep.chooseAll(missing.map { (e, line) -> episodeKept(e, seriesId, seriesTitle, seasonTitle, line) }) },
+        Modifier.padding(horizontal = Tok.Gutter).padding(bottom = Tok.Sp2), kind = ButtonKind.Ghost, icon = Icons.Download,
+    )
 }
 
 @Composable

@@ -89,6 +89,8 @@ class PlaybackTest {
         override fun selectAudio(index: Int, count: Int, language: String?) {}
         override fun takeThroughput(): Long? = throughput
         override fun setToken(token: String?) {}
+        val texts = mutableListOf<Pair<String?, String?>>()
+        override fun showText(url: String?, language: String?) { texts += url to language }
         override fun release() {}
     }
 
@@ -125,6 +127,24 @@ class PlaybackTest {
         p.start("itm_1", null, fromStart = true)
         runCurrent()
         assertEquals(Lowered("ps_1", 540), p.lowered.value)
+    }
+
+    /** A player that shows the subtitles itself (a Cast receiver) is given the chosen track's address, then none. */
+    @Test
+    fun theChosenSubtitlesGoToThePlayer() = runTest {
+        val withText = DIRECT.replace("\"url\":\"/api/v1/media/s/tok/file\"}",
+            "\"url\":\"/api/v1/media/s/tok/file\",\"subtitles\":[{\"track_id\":\"s1\",\"url\":\"/api/v1/media/s/tok/subtitles/s1.vtt\",\"language\":\"fre\"}]}")
+        assertTrue("s1.vtt" in withText)
+        val player = Player()
+        val p = directPlayback(Server(withText), player)
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        p.chooseSubtitle(dev.protoflix.core.api.Track("s1", "subtitle", language = "fre"))
+        runCurrent()
+        assertEquals("http://srv/api/v1/media/s/tok/subtitles/s1.vtt" to "fre", player.texts.last())
+        p.chooseSubtitle(null)
+        runCurrent()
+        assertEquals(null to null, player.texts.last())
     }
 
     /** The heartbeat's reply carries the size « Jamais de pause » lowered to; an older server leaves it out. */

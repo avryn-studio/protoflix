@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -82,6 +83,8 @@ fun Curtain(
     over: String? = null,
     under: String? = null,
     modifier: Modifier = Modifier,
+    /** False: nothing loads here (a film playing on a TV), the title rises above the middle and no line runs. */
+    waiting: Boolean = true,
 ) {
     val lift = remember { Animatable(0f) }
     var gone by remember { mutableStateOf(false) }
@@ -123,7 +126,7 @@ fun Curtain(
         }
         Aura(tone, maxOf(maxWidth, maxHeight) * 0.9f)
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 40.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 40.dp).offset(y = if (waiting) 0.dp else -maxHeight * 0.24f),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Tok.Sp2),
         ) {
@@ -142,7 +145,7 @@ fun Curtain(
             if (logo != null && title != null && over != null) Rising(320) { T(title, Type.Body, Tok.TextSecondary, maxLines = 1) }
             if (under != null) Rising(380) { T(under, Type.Caption, Tok.TextMuted, maxLines = 1) }
             Spacer(Modifier.height(Tok.Sp3))
-            Rising(440) { LoadingLine(lifted, tone) }
+            if (waiting) Rising(440) { LoadingLine(lifted, tone) }
         }
     }
 }

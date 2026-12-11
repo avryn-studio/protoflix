@@ -14,6 +14,8 @@ import dev.protoflix.core.remote.RemoteTarget
 import dev.protoflix.core.remote.listenRemote
 import dev.protoflix.core.remote.remoteTargets
 import dev.protoflix.core.remote.sendRemote
+import dev.protoflix.mobile.cast.CastDevice
+import dev.protoflix.mobile.LocalPlatform
 import dev.protoflix.mobile.ui.LocalSession
 import kotlin.time.TimeSource
 
@@ -24,6 +26,15 @@ import kotlin.time.TimeSource
 object Cast {
     /** The TVs announced, those this account may drive first. */
     var targets by mutableStateOf<List<RemoteTarget>>(emptyList())
+
+    /** Cast receivers of the network (Chromecast, Google TV): they play a film's address themselves, the phone their remote. */
+    var receivers by mutableStateOf<List<CastDevice>>(emptyList())
+
+    /** Something to send a film to: a TV with ProtoFlix or a Cast receiver. */
+    val any: Boolean get() = targets.isNotEmpty() || receivers.isNotEmpty()
+
+    /** The picker was opened from a film playing on a Cast receiver: it offers this phone, and replaces that player. */
+    var fromCast by mutableStateOf(false)
 
     /** The TV this phone drove last: the bar at the bottom follows it. */
     var active by mutableStateOf<String?>(null)
@@ -61,9 +72,10 @@ object Cast {
     }
 
     /** Opens the picker; [command] is sent to the TV chosen. */
-    fun pick(command: RemoteCommand?, resumeMs: Long? = null) {
+    fun pick(command: RemoteCommand?, resumeMs: Long? = null, fromCast: Boolean = false) {
         toSend = command
         resumeHint = resumeMs
+        this.fromCast = fromCast
         picking = true
     }
 
@@ -134,6 +146,19 @@ fun CastSync() {
         if (session.token == null || !session.foreground) return@LaunchedEffect
         api.listenRemote { e ->
             if (e is RemoteEvent.Connected) Cast.refresh(api) else Cast.heard(e)
+        }
+    }
+    // The Cast receivers, looked for while the app is in front and signed in: mDNS on the local network only.
+    val casting = LocalPlatform.current.casting
+    if (casting != null) {
+        LaunchedEffect(session.token, session.foreground) {
+            if (session.token == null || !session.foreground) return@LaunchedEffect
+            val stop = casting.look()
+            try {
+                casting.devices.collect { Cast.receivers = it }
+            } finally {
+                stop()
+            }
         }
     }
 }

@@ -305,7 +305,7 @@ yt-dlp 2026.12.06 et yt-dlp-ejs 0.9.0 sont reportés dans le module 1.0.10 (voir
 - **Repli sans Premium** : le module attendait déjà les publicités pour tout compte (`adWait` lit la réponse du lecteur). Il compte maintenant les sons du compte connecté venus après des publicités ; à partir de deux de suite, la gestion dit que le compte n'a pas, ou plus, YouTube Premium. Non essayé avec un compte sans Premium.
 - **Paroles de YouTube** : `ytmusic.lyrics` lit l'onglet « Lyrics » du lecteur (`MPLYt…`) ; route `GET /music/youtube/lyrics/{videoId}`, montrées par le panneau des paroles pour un titre de passage, avec leur fournisseur. Essai réel sans compte : 70 lignes, source Musixmatch, en 0,6 s. Non synchronisées : les paroles minutées de YouTube passent par un autre client, pas essayé.
 
-### Sans `network_raw` (module 1.0.12, 2026-12-10, pas encore publié)
+### Sans `network_raw` (module 1.0.12, publié le 2026-12-10)
 
 Le système de modules accepte des suffixes d'hôtes dans `network_hosts` (ADR 0024, « Suffixes d'hôtes »). Le module déclare `music.youtube.com`, `www.youtube.com`, `oauth2.googleapis.com`, `*.googlevideo.com`, `*.ytimg.com`, `*.googleusercontent.com` et `*.ggpht.com`, et n'a plus de socket : toutes ses requêtes passent par `net.fetch` (`protocol.FetchTransport`). `netguard.go` garde la vérification des noms comme seconde ligne et perd celle des adresses, que fait le serveur. Les essais réels (`YTM_*`) passent par les mêmes contrôles que sur un serveur (`servernet_test.go`).
 
@@ -316,7 +316,9 @@ Le système de modules accepte des suffixes d'hôtes dans `network_hosts` (ADR 0
 
 Une mise à jour de 1.0.11 vers 1.0.12 ne redemande pas l'accord de l'administrateur : des hôtes nommés remplacent `network_raw`, c'est moins.
 
-**Publication : avec la prochaine version du serveur** (choix du propriétaire, 2026-12-10). Un serveur 1.1.1 refuse le manifeste de la 1.0.12 (« bad host » sur `*.`), et l'index du dépôt ne garde que la dernière version d'un module : publiée seule, la 1.0.12 ferait disparaître YouTube Music du catalogue de ces serveurs (la 1.0.11 installée continuerait sans mise à jour). Elle se publie donc une fois sortie une version du serveur qui contient 042da941, en séquence 12 ; puis recopier `upstream.json` et `yt.go` pour la veille.
+**Publié sur le dépôt officiel le 2026-12-10 vers 23 h 46, séquence 12** (index 1796942794), juste après le serveur 1.2.0 (v1.2.0 = 7a43b748, qui contient 042da941) ; la veille OVH a reçu `upstream.json` et `yt.go` de cette version. L'index en ligne donne `downloads.ytmusic` 1.0.12 (lu à 23 h 46). Sur le Pixel (paquet 1.2.0, sans Landlock), la mise à jour attend le clic de l'administrateur (Gestion > Modules > Vérifier, Mettre à jour) : à 23 h 47 il faisait encore tourner la 1.0.11 (`versions/11-…`). Reste à essayer après ce clic : un titre YouTube lu (itag 251 ou 774 dans le journal de `protoflix`).
+
+Pourquoi après le serveur (choix du propriétaire, 2026-12-10) : un serveur 1.1.1 refuse le manifeste de la 1.0.12 (« bad host » sur `*.`), et l'index du dépôt ne garde que la dernière version d'un module : publiée seule, la 1.0.12 ferait disparaître YouTube Music du catalogue de ces serveurs (la 1.0.11 installée continuerait sans mise à jour). Elle s'est donc publiée une fois sortie une version du serveur qui contient 042da941.
 
 ### Mémoire du module (2026-12-10)
 

@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -104,7 +105,7 @@ fun MyLibraryScreen() {
     val films = (videos as? Load.Ready)?.value.orEmpty()
     val photos = album.photos
     val months = remember(photos.size, photos.firstOrNull()?.id) { monthsOf(photos.toList()) }
-    val locale = LocalContext.current.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
 
     if (album.total == 0 && films.isEmpty() && space is Load.Ready) {
         EmptyState(Icons.FolderLock, stringResource(R.string.mylib_empty_title), stringResource(R.string.mylib_empty_text), Modifier.padding(start = Tok.PageStart))
@@ -229,7 +230,7 @@ fun PhotoViewerScreen(args: Screen.Photo) {
 
 @Composable
 private fun PhotoInfo(p: Photo, index: Int, total: Int, playing: Boolean, modifier: Modifier) {
-    val locale = LocalContext.current.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
     val date = p.moment?.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.LONG, FormatStyle.SHORT).withLocale(locale))
     Column(
         modifier

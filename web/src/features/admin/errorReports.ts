@@ -49,6 +49,28 @@ export const loggingApi = {
     api<LoggingState>('/api/v1/admin/logging', { method: 'PUT', body: { level, minutes } }).finally(() => invalidate(loggingResource)), // i18n-ignore: API path
 }
 
+export type DiagnosticBundle = components['schemas']['DiagnosticBundle']
+
+/** The diagnostic bundle (ADR 0053): what describes the server, reduced like a report. */
+export const diagnosticApi = {
+  get: () => api<DiagnosticBundle>('/api/v1/admin/diagnostic'), // i18n-ignore: API path
+}
+
+/** The bundle as the text copied or downloaded: indented JSON. */
+export function diagnosticText(b: DiagnosticBundle): string {
+  return JSON.stringify(b, null, 2) + '\n'
+}
+
+/** The file name a download gets: protoflix-diagnostic-20261211-1405.json. */
+export function diagnosticName(b: DiagnosticBundle): string {
+  const d = new Date(b.made)
+  const p = (n: number) => String(n).padStart(2, '0')
+  const stamp = Number.isNaN(d.getTime())
+    ? 'now'
+    : `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`
+  return `protoflix-diagnostic-${stamp}.json` // i18n-ignore: file name
+}
+
 export const errorReportsApi = {
   report: (group: string) => api<ErrorReport>(`/api/v1/admin/errors/${encodeURIComponent(group)}/report`), // i18n-ignore: API path
   answer: (ids: string[], decision: 'copied' | 'declined') =>

@@ -34,18 +34,27 @@ const maxBody = 64 << 20
 
 // NewJellyfin returns a reader for a Jellyfin or Emby server.
 func NewJellyfin(kind SourceKind, rawURL, key string, client *http.Client) (Reader, error) {
+	base, key, err := checkSource(rawURL, key)
+	if err != nil {
+		return nil, err
+	}
+	return &jellyfinReader{kind: kind, base: base, key: key, client: client}, nil
+}
+
+// checkSource checks a source's address and key, as typed by the administrator.
+func checkSource(rawURL, key string) (string, string, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, badRequest("the server address must be an http:// or https:// URL")
+		return "", "", badRequest("the server address must be an http:// or https:// URL")
 	}
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, badRequest("the server address must not carry a user, a query or a fragment")
+		return "", "", badRequest("the server address must not carry a user, a query or a fragment")
 	}
 	key = strings.TrimSpace(key)
 	if key == "" {
-		return nil, badRequest("an API key of the source server is required")
+		return "", "", badRequest("an API key of the source server is required")
 	}
-	return &jellyfinReader{kind: kind, base: strings.TrimSuffix(u.String(), "/"), key: key, client: client}, nil
+	return strings.TrimSuffix(u.String(), "/"), key, nil
 }
 
 func (j *jellyfinReader) get(ctx context.Context, path string, q url.Values, out any) error {
@@ -73,7 +82,14 @@ func (j *jellyfinReader) fetch(ctx context.Context, path string, q url.Values, s
 		// the api_key query can be turned off on 10.11.
 		req.Header.Set("Authorization", `MediaBrowser Client="ProtoFlix", Device="ProtoFlix migration", DeviceId="protoflix-migration", Version="1", Token="`+j.key+`"`)
 	}
-	resp, err := j.client.Do(req)
+	return getJSON(j.client, req, path, string(j.kind), out)
+}
+
+// getJSON sends one GET to a source and decodes its answer, telling a wrong
+// key from an unreachable server.
+func getJSON(client *http.Client, req *http.Request, path, kind string, out any) error {
+	ctx := req.Context()
+	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -95,7 +111,7 @@ func (j *jellyfinReader) fetch(ctx context.Context, path string, q url.Values, s
 	}
 	dec := json.NewDecoder(io.LimitReader(resp.Body, maxBody))
 	if err := dec.Decode(out); err != nil {
-		return sourceError("source_unexpected", "the source server's answer to "+path+" is not what a "+string(j.kind)+" server sends")
+		return sourceError("source_unexpected", "the source server's answer to "+path+" is not what a "+kind+" server sends")
 	}
 	return nil
 }
@@ -200,6 +216,13 @@ type jfItem struct {
 	IndexNumber       *int
 	RunTimeTicks      int64
 	UserData          *jfUserData
+	// With Fields=Settings,OriginalTitle,Overview,Genres: what the
+	// administrator locked. LockData locks the whole item.
+	OriginalTitle string
+	Overview      string
+	Genres        []string
+	LockData      bool
+	LockedFields  []string
 }
 
 type jfPage struct {
@@ -288,7 +311,7 @@ func (j *jellyfinReader) items(ctx context.Context, userID, filter string, each 
 	q.Set("Limit", strconv.Itoa(pageSize))
 	q.Set("SortBy", "SortName")
 	if userID == "" {
-		q.Set("Fields", "Path,ProviderIds")
+		q.Set("Fields", "Path,ProviderIds,Settings,OriginalTitle,Overview,Genres")
 		q.Set("EnableUserData", "false")
 	} else {
 		q.Set("Filters", filter)
@@ -329,6 +352,7 @@ func toItem(it jfItem) (Item, bool) {
 	default:
 		return out, false
 	}
+	out.Locked = jfLocked(it)
 	for k, v := range it.ProviderIDs {
 		switch strings.ToLower(k) {
 		case "tmdb", "imdb", "tvdb":
@@ -348,4 +372,44 @@ func libraryKind(collectionType string) string {
 		return "music"
 	}
 	return "other"
+}
+
+// jfLocked is what an item keeps from Jellyfin's refreshes: everything with
+// LockData, else the fields named in LockedFields (MetadataField: Name,
+// Overview, Genres, Cast, Studios, Tags, OfficialRating…), of which ProtoFlix
+// keeps the title, the synopsis and the genres.
+func jfLocked(it jfItem) *Locked {
+	var l Locked
+	set := false
+	if it.LockData {
+		l.Title, l.Synopsis, l.Genres = &it.Name, &it.Overview, nonNilStrings(it.Genres)
+		if it.OriginalTitle != "" {
+			l.OriginalTitle = &it.OriginalTitle
+		}
+		if it.ProductionYear > 0 {
+			l.Year = &it.ProductionYear
+		}
+		return &l
+	}
+	for _, f := range it.LockedFields {
+		switch f {
+		case "Name":
+			l.Title, set = &it.Name, true
+		case "Overview":
+			l.Synopsis, set = &it.Overview, true
+		case "Genres":
+			l.Genres, set = nonNilStrings(it.Genres), true
+		}
+	}
+	if !set {
+		return nil
+	}
+	return &l
+}
+
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

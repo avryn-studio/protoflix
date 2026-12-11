@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         (application as MobileApp).session.foreground = false
+        // The home screen's « Reprendre » shows where the film was left, once the player told the server.
+        ResumeWidget.update(this, after = 3_000)
     }
 
     override fun onResume() {

@@ -59,6 +59,7 @@ admin	GET /api/v1/admin/blueprints/drafts/{draftId}/package
 admin	GET /api/v1/admin/blueprints/examples
 account	GET /api/v1/admin/catalog/review
 account	GET /api/v1/admin/devices/refusals
+admin	GET /api/v1/admin/diagnostic
 account	GET /api/v1/admin/downloads/debrid
 admin	GET /api/v1/admin/error-reports
 admin	GET /api/v1/admin/errors
@@ -90,6 +91,7 @@ admin	GET /api/v1/admin/updates
 account	GET /api/v1/admin/welcome/checks
 admin	GET /api/v1/admin/workers
 account	GET /api/v1/artwork/{artworkId}
+account	GET /api/v1/away
 account	GET /api/v1/clients/android-mobile
 account	GET /api/v1/clients/android-mobile/apk
 account	GET /api/v1/clients/android-tv
@@ -102,6 +104,7 @@ public	GET /api/v1/devices/current/accounts
 account	GET /api/v1/downloads
 account	GET /api/v1/downloads/hosters
 account	GET /api/v1/downloads/{downloadId}/files
+account	GET /api/v1/downloads/{downloadId}/image
 account	GET /api/v1/events
 account	GET /api/v1/federation
 account	GET /api/v1/federation/copies
@@ -204,6 +207,9 @@ public	GET /livez
 public	GET /readyz
 account	HEAD /api/v1/downloads/{downloadId}/files/{index}
 account	HEAD /api/v1/me/library/uploads/{uploadId}
+public	OPTIONS /api/v1/media/s/{playbackToken}/file
+public	OPTIONS /api/v1/media/s/{playbackToken}/hls/{name}
+public	OPTIONS /api/v1/media/s/{playbackToken}/subtitles/{name}
 account	PATCH /api/v1/accounts/{accountId}
 account	PATCH /api/v1/admin/items/{itemId}
 admin	PATCH /api/v1/admin/metadata-sources/{sourceId}

@@ -314,6 +314,8 @@ func (s *Service) fairPriority(ctx context.Context, c Copy) int {
 
 // ConvertSpec chooses what to keep and what to encode for a quality: the
 // default audio track and the main picture; a picture that already fits is copied.
+// Fitting includes the rate: a quality's rate is a ceiling the account is shown
+// as a size, so a copied picture never goes above it either.
 func ConvertSpec(media catalog.Playable, q Quality) transcoding.ConvertSpec {
 	spec := transcoding.ConvertSpec{Root: media.SourceRoot, RelPath: media.RelPath, VideoIndex: -1, AudioIndex: -1,
 		Duration: media.Duration, Height: q.Height, VideoBitrate: q.Bitrate, AudioChannels: 2}
@@ -334,10 +336,12 @@ func ConvertSpec(media catalog.Playable, q Quality) transcoding.ConvertSpec {
 	if video != nil {
 		spec.VideoIndex = video.Index
 		fits := video.Codec == "h264" && video.BitDepth <= 8 && video.HDR == ma.SDR && !video.Interlaced &&
-			(q.Height == 0 || video.Height <= q.Height) && video.BitRate > 0 && video.BitRate <= q.Bitrate*5/4
+			(q.Height == 0 || video.Height <= q.Height) && video.BitRate > 0 && video.BitRate <= q.Bitrate
 		spec.CopyVideo = fits
 		spec.Deinterlace = video.Interlaced
 		spec.ToneMap = video.HDR != ma.SDR && video.HDR != ""
+		spec.HLG = video.HDR == ma.HLG
+		spec.DoVi = video.HDR == ma.DolbyVision && video.DVProfile == 5
 		if q.Height > 0 && video.Height > 0 && video.Height < q.Height {
 			spec.Height = 0 // never made larger
 		}

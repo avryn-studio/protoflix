@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -239,7 +240,8 @@ private fun HistoryGrid() {
     val session = LocalSession.current
     val nav = LocalNav.current
     val context = LocalContext.current
-    val locale = context.resources.configuration.locales[0]
+    val configuration = LocalConfiguration.current
+    val locale = configuration.locales[0]
     val loaded by rememberLoad("history", TITLES_REFRESH_MS) { session.api!!.history().items }
     when (val l = loaded) {
         Load.Loading -> Unit

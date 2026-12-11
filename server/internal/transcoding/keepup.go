@@ -387,9 +387,10 @@ func (m *Manager) keepUpCheck(e *entry, run Run, now time.Time, paused bool) boo
 // stopping the run (Hardware.ResizeInRun): an encode on the processor, not a
 // part continuing another. Burnt subtitles keep the restart: not tried.
 //
-// HDR mapped to SDR keeps it too. Within the run, FFmpeg only scales the
-// output of our filters: zscale and the tones stay at the planned size, and
-// the tones cost by the pixel. On the laptop (2 threads shared with another
+// HDR mapped to SDR keeps it too unless FFmpeg takes the whole filter chain
+// with the change (Hardware.ResizeGraph, patch 0103). Otherwise it only
+// scales the output of our filters: zscale and the tones stay at the planned
+// size, and the tones cost by the pixel. On the laptop (2 threads shared with another
 // conversion), Forrest 4K HDR10 went on at 0.81-1.00× after the change
 // within the run, against 1.01-1.32× after a restart, and its player waited
 // twice as long (12 s against 4-6 s in 2 min); the change itself came no
@@ -402,12 +403,14 @@ func (m *Manager) inRun(spec Spec) Spec {
 	}
 	e := spec.Encode
 	in := m.hardware.ResizeInRun && spec.Part == nil && spec.Follow == nil && !spec.Hybrid &&
-		e != nil && e.Hardware == "" && !e.Hybrid && !e.HWDecode && e.BurnSubtitle == nil && !e.ToneMap && !e.SoftToneMap
-	if spec.KeepUp.InRun == in {
+		e != nil && e.Hardware == "" && !e.Hybrid && !e.HWDecode && e.BurnSubtitle == nil &&
+		(m.hardware.ResizeGraph || !e.ToneMap && !e.SoftToneMap)
+	graph := in && m.hardware.ResizeGraph
+	if spec.KeepUp.InRun == in && spec.KeepUp.Graph == graph {
 		return spec
 	}
 	ku := *spec.KeepUp // shared with the plan and the parts: a copy
-	ku.InRun = in
+	ku.InRun, ku.Graph = in, graph
 	spec.KeepUp = &ku
 	return spec
 }
@@ -647,4 +650,12 @@ func (m *Manager) joinedPlaylist(e *entry) {
 	m.mu.Lock()
 	e.plSize, e.plTime, e.plPart = info.Size(), info.ModTime(), part
 	m.mu.Unlock()
+}
+
+// PlaylistSoundEnd: where the sound of a playlist's last segment ends, read
+// in that segment and in the init segment of its last part, both in dir
+// (Part.SoundEnd). A coordinator continuing a remote worker's playlist on
+// another chain asks it (ADR 0020, step 3d).
+func PlaylistSoundEnd(dir string, playlist []byte) (time.Duration, bool) {
+	return keptSoundEnd(dir, []playlistPart{parsePlaylist(playlist)})
 }

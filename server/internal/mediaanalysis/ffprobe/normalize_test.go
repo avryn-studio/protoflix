@@ -47,6 +47,29 @@ func TestNormalizeDolbyVisionAndDispositions(t *testing.T) {
 	}
 }
 
+// Font attachments FFmpeg calls "unknown" (MIME types registered after its
+// table, font/ttf) are fonts all the same; other attachments are not.
+func TestNormalizeFontAttachments(t *testing.T) {
+	const out = `{"streams": [
+  {"index": 0, "codec_type": "attachment", "codec_name": "ttf", "tags": {"mimetype": "application/x-truetype-font", "filename": "a.ttf"}},
+  {"index": 1, "codec_type": "attachment", "codec_name": "unknown", "tags": {"mimetype": "font/ttf", "filename": "DejaVuSans.ttf"}},
+  {"index": 2, "codec_type": "attachment", "codec_name": "unknown", "tags": {"MIMETYPE": "Font/OTF", "filename": "b"}},
+  {"index": 3, "codec_type": "attachment", "codec_name": "unknown", "tags": {"mimetype": "application/octet-stream", "filename": "c.TTC"}},
+  {"index": 4, "codec_type": "attachment", "codec_name": "unknown", "tags": {"mimetype": "image/jpeg", "filename": "cover.ttf"}},
+  {"index": 5, "codec_type": "attachment", "codec_name": "unknown", "tags": {"filename": "notes.txt"}}
+ ], "format": {"format_name": "matroska,webm", "duration": "60"}}`
+	a, err := Normalize([]byte(out), "ffprobe test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"ttf", "ttf", "otf", "ttf", "unknown", "unknown"}
+	for i, w := range want {
+		if s := a.Streams[i]; s.Kind != ma.Attachment || s.Codec != w {
+			t.Errorf("stream %d: %s %q, want attachment %q", i, s.Kind, s.Codec, w)
+		}
+	}
+}
+
 func TestNormalizeInterlaced(t *testing.T) {
 	for order, want := range map[string]bool{"tt": true, "bb": true, "tb": true, "bt": true, "progressive": false, "unknown": false, "": false} {
 		a, err := Normalize([]byte(`{"streams":[{"codec_type":"video","codec_name":"h264","field_order":"`+order+`"}],"format":{}}`), "")

@@ -383,6 +383,13 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		},
 		ExternalAllowed: func() bool { return meta != nil && meta.tmdb.VideosAllowed() }})
 	go meta.runMusicBrainz(ctx, libs, cat, log)
+	if meta.downloads != nil {
+		// A filed album's card links its cover only when it has one.
+		meta.downloads.SetCoverCheck(func(ctx context.Context, item string) bool {
+			album, err := id.Decode(id.Item, item)
+			return err == nil && cat.HasAlbumCover(ctx, album)
+		})
+	}
 	cat.SetReview(catDB, meta.choose)
 	cat.SetCuration(catDB, meta.provider)
 	cat.SetSavedSubtitles(meta.subtitles.Store.Saved)
@@ -418,13 +425,14 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if cfg.FFmpegPath == "" {
 		log.WarnContext(ctx, "ffmpeg not found: only files playable as they are will play (set PROTOFLIX_FFMPEG_PATH)")
 	} else {
-		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath, ReadAhead: readAhead},
+		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath, ReadAhead: readAhead, ReserveDir: cfg.TranscodeDir},
 			transcoding.Options{Dir: cfg.TranscodeDir, Hybrid: cfg.TranscodeHybrid, Logger: log.With(slog.String("component", "transcoding"))})
 		if err != nil {
 			return err
 		}
 		defer mgr.Shutdown()
 		popts.Runner = mgr
+		ffmpeg.SetReserveGate(mgr.CardRoom)     // a waiting reserve never takes a viewer's place
 		popts.Hybrid = mgr                      // the administrator's choice (playback.TranscodeSettings)
 		popts.Policy = mgr                      // the power mode (ADR 0062)
 		mgr.SetBenchPlanner(playback.BenchPlan) // the quick bench plans as playback does (ADR 0062)
@@ -439,6 +447,17 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		defer subs.Shutdown()
 		popts.Subtitles = subs
 	}
+	var playHub *workerapi.PlayHub
+	if popts.Runner != nil && cfg.InternalAddr != "" {
+		// Conversions during playback on remote workers too (ADR 0020, step 3d).
+		playHub, err = workerapi.NewPlayHub(workerapi.PlayOptions{Dir: filepath.Join(cfg.CacheDir, "worker-playback"), Version: buildinfo.Version,
+			Logger: log.With(slog.String("component", "workerapi"))})
+		if err != nil {
+			return err
+		}
+		popts.Runner = playHub.Runner(popts.Runner)
+		go playHub.Run(ctx)
+	}
 	fed, err := newFederation(cfg, cdb, libs, ids, meta.welcome, log)
 	if err != nil {
 		return fmt.Errorf("federation: %w", err)
@@ -448,6 +467,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	fed.SetImported(cat.ForgetTwins)
 	go forgetTwinsOnChange(ctx, bus, cat) // a scan may bring a film a link shares too
 	popts.Remote = fed.Remote()
+	popts.NoConvertHere = cfg.FederationNoConvertHere
 	popts.Runner = fed.Runner(popts.Runner) // the conversions of linked servers too
 	cat.SetOnChange(libs.CatalogChanged)
 	libs.OnCatalogChange(func(id.ID) { cat.ForgetTotals() })
@@ -640,20 +660,22 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if cfg.InternalAddr != "" {
 		// The internal API of the remote workers, in TLS with the installation key (ADR 0020).
 		api := workerapi.NewServer(workerapi.Options{Version: buildinfo.Version, Queue: queue, Store: workers, Kinds: remoteKinds(remoteParts{cfg: cfg, db: cdb.db, libs: libs, queue: queue, catDB: catDB, previews: previews, guard: guard}), Key: serverKey,
-			Dir: filepath.Join(cfg.CacheDir, "worker-uploads"), Logger: log.With(slog.String("component", "workerapi"))})
+			Dir: filepath.Join(cfg.CacheDir, "worker-uploads"), Play: playHub, Logger: log.With(slog.String("component", "workerapi"))})
 		go func() {
 			if err := api.Serve(ctx, cfg.InternalAddr); err != nil {
 				log.ErrorContext(ctx, "internal API for remote workers not open", slog.String("address", cfg.InternalAddr), slog.Any("error", err))
 			}
 		}()
 	}
+	reports := errorReports(cfg, log, bus, sys)
 	handler := httpapi.NewHandler(httpapi.Options{
 		Logger:                   log,
+		Diagnostic:               newDiagnostic(log, started, sys, play, meta.mods, guard, reports),
 		ServerKey:                serverKey,
 		KeyHistory:               keyHistory,
 		RecentErrors:             logging.RecentOf(log),
 		LogLevel:                 logging.LevelOf(log),
-		ErrorReports:             errorReports(cfg, log, bus, sys),
+		ErrorReports:             reports,
 		Build:                    buildinfo.Get(),
 		Roles:                    roles,
 		TrustedProxies:           cfg.TrustedProxies,
@@ -696,10 +718,11 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		Federation:               fed,
 		Remote:                   tvs,
 		MusicPlayer:              player,
-		Migration:                migration.NewService(migsqlstore.New(cdb.db), migration.Options{}),
+		Migration:                migration.NewService(migsqlstore.New(cdb.db), migration.Options{Changed: libs.CatalogChanged}),
 		System:                   sys,
 	})
 	srv := httpapi.NewServer(cfg.HTTPAddr, handler, log)
+	fed.SetAppHandler(handler) // the apps' ways through the boxes reach the same API (ADR 0067)
 
 	if ln == nil {
 		var err error

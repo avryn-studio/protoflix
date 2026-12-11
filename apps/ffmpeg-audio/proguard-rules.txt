@@ -14,3 +14,5 @@
 -keep class androidx.media3.decoder.DecoderOutputBuffer { <fields>; }
 # The sound decoded in an isolated process (isolated/): the phone's players find its renderer by name.
 -keep class androidx.media3.decoder.ffmpeg.IsolatedFfmpegAudioRenderer { <init>(...); }
+# The pictures decoded in an isolated process: the phone's player finds its renderer by name.
+-keep class androidx.media3.decoder.ffmpeg.IsolatedFfmpegVideoRenderer { <init>(...); }

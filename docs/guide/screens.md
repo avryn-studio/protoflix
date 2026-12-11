@@ -26,14 +26,14 @@ Ensuite, chaque application demande à votre serveur s'il porte une version plus
 ## Connecter une TV
 
 1. Ouvrez ProtoFlix sur la TV. Elle cherche votre serveur sur le réseau et l'affiche sous **Serveurs trouvés sur ce réseau**. S'il n'y est pas, saisissez son **Adresse du serveur**, celle que vous utilisez dans le navigateur.
-2. La TV affiche **Connectez cette TV**, un code de 8 caractères (par exemple `ABCD-2345`) et un code QR.
+2. La TV affiche **Connectez cette TV**, un code QR, l'adresse à ouvrir et un code de 8 caractères (par exemple `ABCD-2345`).
 3. Au choix :
-   - Scannez le code QR avec un téléphone déjà connecté à ProtoFlix : la page de connexion s'ouvre avec le code déjà rempli.
-   - Sur un ordinateur ou un téléphone connecté, ouvrez `adresse-du-serveur/appareil` (la TV l'affiche), saisissez le **Code de la TV**, puis **Connecter**.
+   - Scannez le code QR avec l'appareil photo du téléphone, sans application. Connectez-vous si la page le demande : elle revient ensuite à **Connecter la TV ?** avec le code déjà rempli. Touchez **Connecter la TV**.
+   - Sans code QR, ouvrez dans le navigateur d'un téléphone ou d'un ordinateur l'adresse que la TV affiche (par exemple `192.168.1.20:8096/appareil`), saisissez le code (majuscules et tiret au choix), puis **Connecter**. Une fois connecté au site, le menu du compte mène aussi à **Connecter une TV**.
    - Dans l'application du téléphone : **Mon compte**, **Connecter une TV**, saisissez le code, puis **Connecter**.
-4. La page affiche « … est connectée à votre compte ».
+4. La page affiche « … est connectée » et la TV s'ouvre sur votre compte.
 
-Le code change toutes les 10 minutes. Si la page répond **Code inconnu**, reprenez celui que la TV montre maintenant. Pour vous connecter autrement, la TV propose aussi **Utiliser un mot de passe**.
+L'adresse de la maison ne répond que sur le Wi-Fi de la maison : la TV le rappelle. Si l'administrateur a donné une **Adresse publique du serveur** (module **Accueil des proches**), la TV montre celle-ci, qui marche aussi hors du Wi-Fi. Le code change toutes les 10 minutes : si la page répond **Code inconnu ou expiré**, reprenez celui que la TV montre maintenant. Sans téléphone, la TV propose **Se connecter avec e-mail et mot de passe**, à taper avec la télécommande.
 
 ![La page Connecter un appareil, dans le navigateur](../captures/ecrans-connecter-appareil.webp "Connecter une TV ou un téléphone")
 
@@ -43,7 +43,7 @@ Le code change toutes les 10 minutes. Si la page répond **Code inconnu**, repre
 
 Le plus simple passe par un navigateur déjà connecté :
 
-1. Dans le navigateur : menu du compte, **Compte et préférences**, section **Connecter un téléphone**, **Afficher le code QR**.
+1. Dans le navigateur : menu du compte, **Mon compte**, section **Connecter un téléphone**, **Afficher le code QR**.
 2. Dans l'application du téléphone, choisissez votre serveur (**Votre serveur**), puis touchez **Scanner un code QR** et visez le code.
 3. Le téléphone demande **Se connecter à ce serveur ?** : touchez **Se connecter**.
 
@@ -54,11 +54,11 @@ Autres façons :
 - **Se connecter avec un code** : le téléphone affiche un code, à saisir sur la page `/appareil` d'un appareil déjà connecté.
 - L'adresse e-mail et le mot de passe, comme dans le navigateur.
 
-![Le code QR de connexion du téléphone, dans Compte et préférences](../captures/ecrans-telephone-qr.webp "Connecter un téléphone sans mot de passe")
+![Le code QR de connexion du téléphone, dans Mon compte](../captures/ecrans-telephone-qr.webp "Connecter un téléphone sans mot de passe")
 
 ## Les appareils connectés
 
-Dans **Compte et préférences**, la liste **Appareils connectés** montre chaque navigateur, TV et téléphone connecté à votre compte. **Déconnecter** en retire un ; **Déconnecter les autres appareils** les retire tous sauf celui-ci. Changer de mot de passe déconnecte aussi les autres appareils.
+Dans **Mon compte**, la liste **Appareils connectés** montre chaque navigateur, TV et téléphone connecté à votre compte. **Déconnecter** en retire un ; **Déconnecter les autres appareils** les retire tous sauf celui-ci. Changer de mot de passe déconnecte aussi les autres appareils.
 
 ## Piloter la TV depuis le téléphone
 

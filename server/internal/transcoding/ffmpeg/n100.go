@@ -40,6 +40,12 @@ const (
 	// VAAPI's low-power encoder drives the same block 5 to 7 % slower than
 	// QSV (2026-11-28): its share counted 7 % higher.
 	n100EncodeVAAPI = n100Encode * 1.07
+	// n100EncodeHEVC10: VAAPI's HEVC Main 10 encoder after the tones in
+	// 10 bits (SDR10, CardTonesP010). 30 s of Forrest to 1080p took the video
+	// engine 4.23 s against 3.68 with QSV's H.264, 0.50 ms more per output
+	// megapixel; it held 6 in real time (1.13×), a seventh fell behind
+	// (0.966×), where H.264 holds 7 (README, "N100, matin", 2026-12-11).
+	n100EncodeHEVC10 = n100Encode + 0.50
 	// n100Budget: the video engine's seconds per second of film that still
 	// hold real time (29.7 for 30).
 	n100Budget = 0.99
@@ -70,7 +76,8 @@ func isAlderLakeN(dev string) bool {
 
 // n100Cost: a conversion's share of the N100's video engine
 // (Hardware.EncodeCost), QSV's encoder or VAAPI's. What was not
-// measured (another source codec, HEVC out, HDR kept, interlaced, subtitles
+// measured (another source codec, HEVC out other than Main 10 after the
+// card's tones, HDR kept, interlaced, subtitles
 // drawn, tones not on the card through Vulkan, hybrid, a source not
 // described) counts at least a fifth, as the fixed count of five did: it never
 // gets more than before.
@@ -80,8 +87,10 @@ func n100Cost(s transcoding.Spec) float64 {
 		return 0
 	}
 	w, h, fps, depth := e.SourceWidth, e.SourceHeight, e.SourceFrameRate, e.SourceBitDepth
+	// HEVC out measured only as Main 10 after the card's tones in 10 bits.
+	hevc10 := e.HEVC && e.SDR10 && e.CardTonesP010 && e.ToneMap
 	measured := w > 0 && h > 0 && fps > 0 && depth > 0 && s.VideoCodec == "hevc" && e.HWDecode &&
-		!e.HEVC && !e.KeepHDR && !e.Deinterlace && e.BurnSubtitle == nil && (!e.ToneMap || vulkanVAAPITones(*e))
+		(!e.HEVC || hevc10) && !e.KeepHDR && !e.Deinterlace && e.BurnSubtitle == nil && (!e.ToneMap || vulkanVAAPITones(*e))
 	if w <= 0 || h <= 0 {
 		w, h = 3840, 2160
 	}
@@ -95,7 +104,10 @@ func n100Cost(s transcoding.Spec) float64 {
 		dec = n100Decode8
 	}
 	enc := n100EncodeVAAPI
-	if e.QSV {
+	switch {
+	case hevc10:
+		enc = n100EncodeHEVC10
+	case e.QSV:
 		enc = n100Encode
 	}
 	// The encoder's part never under a quarter of the source's pixels, the

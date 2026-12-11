@@ -587,6 +587,45 @@ func (q *Queries) ListAccounts(ctx context.Context, db DBTX) ([]Account, error) 
 	return items, nil
 }
 
+const listAwayDeviceHashes = `-- name: ListAwayDeviceHashes :many
+SELECT DISTINCT d.secret_hash
+FROM devices d
+JOIN account_sessions s ON s.device_id = d.id
+WHERE d.revoked_at IS NULL AND d.client IN ('android-mobile', 'androidtv') AND d.last_seen_at >= ?
+  AND s.state <> 'revoked' AND s.absolute_expires_at > ?
+ORDER BY d.last_seen_at DESC
+LIMIT 500
+`
+
+type ListAwayDeviceHashesParams struct {
+	LastSeenAt        int64
+	AbsoluteExpiresAt int64
+}
+
+// The apps' devices that may come home through the boxes (ADR 0067): not revoked, seen lately, with a session.
+func (q *Queries) ListAwayDeviceHashes(ctx context.Context, db DBTX, arg ListAwayDeviceHashesParams) ([][]byte, error) {
+	rows, err := db.QueryContext(ctx, listAwayDeviceHashes, arg.LastSeenAt, arg.AbsoluteExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var secret_hash []byte
+		if err := rows.Scan(&secret_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, secret_hash)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDevicesForAccount = `-- name: ListDevicesForAccount :many
 SELECT d.id, d.secret_hash, d.name, d.client, d.client_version, d.created_at, d.last_seen_at, d.last_network, d.revoked_at, s.last_used_at AS session_last_used_at
 FROM devices d

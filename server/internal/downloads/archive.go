@@ -90,37 +90,52 @@ const stagingDir = ".protoflix"
 // incoming folder). A library out of reach, or a folder that is not a plain
 // one, and it is the incoming folder.
 func (s *Service) stagePath(ctx context.Context, d *Download, rel string) string {
-	fallback := s.extractPath(d.ID)
+	at, err := s.stageAt(ctx, d, rel)
+	if err != nil {
+		return s.extractPath(d.ID)
+	}
+	return at
+}
+
+// errNoStaging: the library's staging folder cannot be used.
+var errNoStaging = errors.New("no staging folder in the library")
+
+// stageAt is stagePath, saying why the library's folder cannot be used: a
+// folder read-only for the server (EROFS) is not one that is offline.
+func (s *Service) stageAt(ctx context.Context, d *Download, rel string) (string, error) {
 	lib := d.Library
 	if d.DestinationAuto {
 		l, err := s.libraryFor(ctx, d, rel)
 		if err != nil {
-			return fallback
+			return "", err
 		}
 		lib = l
 	}
 	private, err := s.isPrivate(ctx, lib)
 	if err != nil {
-		return fallback
+		return "", err
 	}
 	at := *d
 	at.Library = lib
 	src, err := s.destination(ctx, &at, private)
-	if err != nil || src == nil {
-		return fallback
+	if err != nil {
+		return "", err
+	}
+	if src == nil {
+		return "", errNoStaging
 	}
 	root, err := os.OpenRoot(src.Root)
 	if err != nil {
-		return fallback
+		return "", err
 	}
 	defer root.Close()
 	if err := root.Mkdir(stagingDir, 0o750); err != nil && !errors.Is(err, os.ErrExist) {
-		return fallback
+		return "", err
 	}
 	if st, err := root.Lstat(stagingDir); err != nil || !st.IsDir() {
-		return fallback // a link planted there would lead the file elsewhere
+		return "", errNoStaging // a link planted there would lead the file elsewhere
 	}
-	return filepath.Join(src.Root, stagingDir, d.ID.String()+".x.part")
+	return filepath.Join(src.Root, stagingDir, d.ID.String()+".x.part"), nil
 }
 
 // newPart is where a download is written: beside the library its name points

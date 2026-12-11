@@ -148,6 +148,17 @@ func confident(title string, cands []metadata.Candidate, scores []float64) bool 
 	return scores[0] > scores[1] || (cands[0].Popularity > 0 && cands[0].Popularity >= popularityLead*cands[1].Popularity)
 }
 
+// Best is the candidate the catalogue would take without asking, if any: the
+// ranking of Rank, and the same certainty as matching (a download's name is
+// recognised as a file's would be).
+func Best(title string, year int, cands []metadata.Candidate) (metadata.Candidate, bool) {
+	cands, scores := Rank(title, year, cands)
+	if len(cands) == 0 || !confident(title, cands, scores) {
+		return metadata.Candidate{}, false
+	}
+	return cands[0], true
+}
+
 // popularityLead: how much better known a homonym must be to go without asking.
 const popularityLead = 2
 

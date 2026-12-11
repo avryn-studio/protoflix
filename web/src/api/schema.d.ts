@@ -314,7 +314,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Crée le premier administrateur — accessible uniquement tant qu'aucun compte n'existe */
+        /**
+         * Crée le premier administrateur — accessible uniquement tant qu'aucun compte n'existe
+         * @description Depuis le réseau de la maison seulement (`403 remote_access_denied` sinon). Dans un conteneur, la passerelle compte comme l'extérieur, mais le bon code d'installation suffit à travers elle : c'est par là qu'arrive le navigateur de la machine qui fait tourner Docker (`http://localhost:8097`, Docker Desktop).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2656,6 +2659,8 @@ export interface paths {
                             /** Format: date-time */
                             expires_at: string;
                             interval_ms: number;
+                            /** @description L'adresse publique du serveur (module « Accueil des proches »), quand l'administrateur en a donné une. L'appareil la montre et la met dans son code QR plutôt que son adresse de la maison, qu'un téléphone hors du Wi-Fi ne joint pas. */
+                            public_url?: string;
                         };
                     };
                 };
@@ -4037,7 +4042,9 @@ export interface paths {
          * @description Droit `offline_allowed` (désactivé par défaut, activé pour les administrateurs ; `403 offline_forbidden`).
          *     `quality: original` (par défaut) garde le fichier tel quel quand l'appareil le lit, d'après ses capacités et
          *     la même décision qu'une lecture ; sinon une conversion H.264/AAC en MP4 est faite par une tâche, en `high`.
-         *     `high`, `medium`, `low` : une conversion de 1080p, 720p ou 480p au plus. La même demande renvoie la copie
+         *     `high`, `medium`, `low` : une conversion de 1080p, 720p ou 480p au plus, à 6, 3 ou 1,2 Mb/s au plus pour
+         *     l'image (le poids annoncé est un plafond) ; une image H.264 SDR qui tient déjà dans la taille et le débit
+         *     est copiée telle quelle. La même demande renvoie la copie
          *     déjà faite ; une copie échouée est refaite. 50 copies au plus par compte (`409 offline_too_many`) ;
          *     `409 offline_cannot_convert` sans FFmpeg ; `507 offline_no_space` quand la conversion laisserait moins
          *     de 10 Gio libres sur le disque du serveur (audit V1, 11.5).
@@ -6931,7 +6938,7 @@ export interface paths {
          *     un nouveau scan ne le ramène pas. Administrateur au mot de passe confirmé seulement (`403` après un
          *     code rapide). Un film seulement (`422` pour une série, une saison ou un épisode) ; `409` s'il arrive
          *     encore d'un téléchargement. Un fichier déjà absent n'est pas une erreur ; une source en lecture seule
-         *     arrête la suppression, et ce qui est effacé le reste.
+         *     pour le serveur arrête la suppression (409 `library_read_only`), et ce qui est effacé le reste.
          */
         delete: {
             parameters: {
@@ -7896,7 +7903,33 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
+        /**
+         * Pré-vol CORS — implémenté
+         * @description Le récepteur Cast (page web de Google) lit l'adresse avec fetch : toute réponse de ces adresses porte
+         *     `Access-Control-Allow-Origin: *`, sans jamais de cookie ni d'identifiants (le jeton du chemin est le seul).
+         *     Le pré-vol d'un `Range` est accepté ici sans toucher la session.
+         */
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Jeton de lecture court, lié à une session de lecture ; masqué dans les journaux (ADR 0009) */
+                    playbackToken: components["parameters"]["PlaybackToken"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description GET et HEAD permis */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         head?: never;
         patch?: never;
         trace?: never;
@@ -7947,7 +7980,34 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
+        /**
+         * Pré-vol CORS — implémenté
+         * @description Le récepteur Cast (page web de Google) lit l'adresse avec fetch : toute réponse de ces adresses porte
+         *     `Access-Control-Allow-Origin: *`, sans jamais de cookie ni d'identifiants (le jeton du chemin est le seul).
+         *     Le pré-vol d'un `Range` est accepté ici sans toucher la session.
+         */
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Jeton de lecture court, lié à une session de lecture ; masqué dans les journaux (ADR 0009) */
+                    playbackToken: components["parameters"]["PlaybackToken"];
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description GET et HEAD permis */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         head?: never;
         patch?: never;
         trace?: never;
@@ -8019,7 +8079,35 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
+        /**
+         * Pré-vol CORS — implémenté
+         * @description Le récepteur Cast (page web de Google) lit l'adresse avec fetch : toute réponse de ces adresses porte
+         *     `Access-Control-Allow-Origin: *`, sans jamais de cookie ni d'identifiants (le jeton du chemin est le seul).
+         *     Le pré-vol d'un `Range` est accepté ici sans toucher la session.
+         */
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Jeton de lecture court, lié à une session de lecture ; masqué dans les journaux (ADR 0009) */
+                    playbackToken: components["parameters"]["PlaybackToken"];
+                    /** @description Piste de `delivery.subtitles` : `s3.vtt` */
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description GET et HEAD permis */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         head?: never;
         patch?: never;
         trace?: never;
@@ -12406,6 +12494,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/diagnostic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Paquet de diagnostic, à copier ou télécharger (admin, ADR 0053) — implémenté
+         * @description Ce qui décrit le serveur pour expliquer un problème : version et commit, système, moteur, dossiers du serveur
+         *     (par leur identifiant, jamais leur chemin), chaînes de conversion, modules, disques (sans nom ni numéro de série),
+         *     erreurs récentes sous forme de rapports (ADR 0053), et dernières lignes du journal écrit sur disque.
+         *     Chaque texte passe par le réducteur des rapports d'erreur. Chaque ligne du journal est reconstruite à partir
+         *     de ses parties permises : heure à la seconde, niveau, message, composant, endroit du code ; erreur et autres
+         *     textes libres réduits ; nombres, booléens et mots simples tels quels. Les identifiants (corrélation, compte,
+         *     session, job, route), et toute clé qui nomme un lieu, une personne, un titre ou un secret, en sont retirés.
+         *     Sans fichiers de journal (`PROTOFLIX_LOG_DIR=off`), `log` est vide et `log_note` vaut `no_files`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Lignes du journal (1 à 2000). */
+                    lines?: number;
+                    /** @description `1` : la réponse porte `Content-Disposition: attachment`. */
+                    download?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le paquet */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiagnosticBundle"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/logging": {
         parameters: {
             query?: never;
@@ -13069,15 +13211,25 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Aperçu à blanc d'une migration (admin) — implémenté pour Jellyfin
+         * Aperçu à blanc d'une migration (admin) — Jellyfin, Emby et Plex
          * @description Lit le serveur source (requêtes GET seulement, rien n'y est modifié), fait correspondre ses fichiers et
          *     ses œuvres avec le catalogue, et rend ce qu'un import écrirait, sans rien écrire. La clé d'API de la source
          *     vient avec chaque requête : elle n'est ni conservée, ni journalisée, ni renvoyée. Une migration à la fois
          *     (409 `migration_running`). Erreurs de la source en 502 : `source_unauthorized` (clé refusée),
          *     `source_forbidden` (clé sans droits d'administration), `source_unreachable`, `source_unexpected`,
          *     `source_is_jellyfin` / `source_is_emby` (la source choisie n'est pas le logiciel qui répond, reconnu par
-         *     `/System/Info/Public` avant tout envoi de la clé).
-         *     Emby et Plex : 422 `source_not_supported` pour l'instant.
+         *     `/System/Info/Public` avant tout envoi de la clé), `source_not_plex` (Plex choisi, mais `/identity` ne
+         *     répond pas comme un Plex Media Server).
+         *
+         *     Plex se lit par son API locale avec le jeton `X-Plex-Token` du propriétaire du serveur, mis dans `api_key`.
+         *     Le propriétaire a ses vus, ses positions et leurs dates. Les autres comptes du serveur n'ont que leurs vus
+         *     datés, tirés de l'historique du serveur, et portent `partial` dans le rapport. Avec `plex_tv: true`, accord
+         *     de l'administrateur, un seul GET part vers plex.tv (`/api/servers/{machineId}/shared_servers`) : il donne
+         *     le jeton de chaque ami pour ce serveur, et l'état de l'ami se lit alors en entier, positions comprises. Les
+         *     jetons ne sont pas gardés après la lecture, et rien n'est écrit chez plex.tv. Les utilisateurs gérés (Plex
+         *     Home) n'y sont pas : leur jeton ne s'obtient que par un POST à plex.tv, qu'une migration n'envoie pas.
+         *     `plex_tv` du rapport dit comment c'est allé (`ok`, `refused`, `unreachable`) ; un refus n'arrête pas la
+         *     migration.
          */
         post: {
             parameters: {
@@ -13124,9 +13276,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Import d'une migration (admin) — implémenté pour Jellyfin
+         * Import d'une migration (admin) — Jellyfin, Emby et Plex
          * @description Relit la source et écrit ce qui a trouvé sa correspondance : position de reprise, « vu » et historique,
-         *     favoris dans « Ma liste ». Un état ProtoFlix aussi récent ou plus récent est gardé (compté dans
+         *     favoris dans « Ma liste », et les métadonnées que la source a verrouillées (titre, titre original, titre de
+         *     tri, année, résumé, genres), qui deviennent des corrections manuelles verrouillées. Un champ que ProtoFlix
+         *     a déjà corrigé à la main est gardé. Un état ProtoFlix aussi récent ou plus récent est gardé (compté dans
          *     `written.kept`). Relancer l'import reprend là où il s'est arrêté et n'écrit rien deux fois. Inscrit au
          *     journal d'audit (`migration.imported`), sans la clé.
          */
@@ -13261,7 +13415,7 @@ export interface paths {
          *     Les `path` ne servent jamais de chemins sur le serveur : ils disent seulement ce qu'est le fichier (album,
          *     série, épisode). Un chemin absolu, avec `..`, un lecteur Windows, un caractère nul ou finissant par `/`
          *     refuse tout le dépôt : 422 `upload_unsafe`. Les fichiers sont écrits dans le dossier caché `.protoflix` de
-         *     la bibliothèque visée ; hors ligne : 409 `library_offline`. Sans morceau pendant 10 minutes, le dépôt
+         *     la bibliothèque visée ; hors ligne : 409 `library_offline` ; en lecture seule pour le serveur : 409 `library_read_only`. Sans morceau pendant 10 minutes, le dépôt
          *     passe en pause (`error.code` `upload_waiting`) et reprend avec le morceau suivant.
          */
         post: {
@@ -13515,6 +13669,57 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/downloads/{downloadId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                downloadId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Image de l'œuvre que le nom du téléchargement désigne (`guess`) — implémenté
+         * @description Pour qui voit le téléchargement. Passe par le cache d'images du serveur ; gardée un jour. `404` sans image, ou quand le nom a changé depuis.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    kind?: "poster" | "backdrop";
+                    w?: 360 | 720 | 1440 | 2880;
+                };
+                header?: never;
+                path: {
+                    downloadId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Image */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": string;
+                        "image/png": string;
+                        "image/webp": string;
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/downloads/search": {
@@ -14268,6 +14473,53 @@ export interface paths {
                             may_link: boolean;
                             /** @description Dix octets du SHA-256 de la clé du serveur, en base32 par groupes de quatre */
                             fingerprint: string;
+                        };
+                    };
+                };
+                401: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/away": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le chemin des applis à travers les box (ADR 0067), tout compte connecté — implémenté
+         * @description Dit à la TV ou au téléphone s'il peut joindre ce serveur hors de la maison par le point de rendez-vous :
+         *     `on` quand la fonction `system.meet` est allumée, et `meet`, l'adresse UDP du point de rendez-vous. L'appli y
+         *     annonce alors le jeton de son appareil, tiré du SHA-256 de son secret d'appareil, et ouvre QUIC
+         *     (ALPN `protoflix-app/1`) vers la clé épinglée du serveur. 404 sur un serveur d'avant.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description L'état */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            on: boolean;
+                            /** @example meet.protoflix.club:7845 */
+                            meet?: string;
                         };
                     };
                 };
@@ -15305,7 +15557,7 @@ export interface components {
             source: "jellyfin" | "emby" | "plex";
             /** @description Adresse du serveur source, http:// ou https://, avec son préfixe éventuel (/emby, /jellyfin) */
             url: string;
-            /** @description Clé d'API d'un administrateur de la source ; jamais conservée */
+            /** @description Clé d'API d'un administrateur de la source (pour Plex, le jeton X-Plex-Token du propriétaire du serveur) ; jamais conservée */
             api_key: string;
             /** @description Réécritures de dossiers, le plus long préfixe d'abord ; les dossiers laissés de côté reçoivent une proposition évidente (même nom de dernier dossier) */
             path_map?: components["schemas"]["MigrationPathMap"][];
@@ -15313,6 +15565,8 @@ export interface components {
             users?: {
                 [key: string]: string;
             };
+            /** @description Plex : l'administrateur accepte qu'on demande à plex.tv les jetons des amis du serveur (un GET, rien de gardé, rien d'écrit) */
+            plex_tv?: boolean;
         };
         MigrationPathMap: {
             from: string;
@@ -15330,7 +15584,9 @@ export interface components {
             progress: number;
             history: number;
             list: number;
-            /** @description Déjà dans ProtoFlix, aussi récent ou plus : gardé */
+            /** @description Champs de métadonnées écrits comme corrections manuelles verrouillées */
+            locked: number;
+            /** @description Déjà dans ProtoFlix, aussi récent ou plus (ou déjà corrigé à la main) : gardé */
             kept: number;
         };
         MigrationReport: {
@@ -15359,10 +15615,17 @@ export interface components {
                 name: string;
                 admin: boolean;
                 disabled: boolean;
+                /** @description La source ne donne que les vus datés de cet utilisateur, pas ses positions (comptes Plex autres que le propriétaire) */
+                partial?: boolean;
                 account_id?: string;
                 account_name?: string;
-                /** @description Compte trouvé par le nom, pas choisi */
+                /** @description Compte trouvé seul, pas choisi */
                 auto?: boolean;
+                /**
+                 * @description Comment le compte a été trouvé seul : par le nom, ou parce que c'est le seul administrateur de la source et le seul de ProtoFlix
+                 * @enum {string}
+                 */
+                auto_by?: "name" | "admin";
                 played: components["schemas"]["MigrationCount"];
                 in_progress: components["schemas"]["MigrationCount"];
                 favorites: components["schemas"]["MigrationCount"];
@@ -15375,6 +15638,8 @@ export interface components {
                 by_name: number;
                 unmatched: number;
             };
+            /** @description Œuvres dont la source a verrouillé des métadonnées, et combien ont trouvé leur œuvre ici */
+            locked: components["schemas"]["MigrationCount"];
             /** @description Les 500 premiers éléments sans correspondance */
             unmatched: {
                 /** @enum {string} */
@@ -15390,6 +15655,11 @@ export interface components {
             }[];
             unmatched_total: number;
             written: components["schemas"]["MigrationWritten"];
+            /**
+             * @description Comment s'est passée la demande à plex.tv, quand elle a été acceptée ; absent sinon
+             * @enum {string}
+             */
+            plex_tv?: "ok" | "refused" | "unreachable";
         };
         /**
          * @description Identifiant opaque préfixé (ADR 0008)
@@ -15420,7 +15690,7 @@ export interface components {
          * @description Codes stables ; la liste ne fait que s'allonger.
          * @enum {unknown}
          */
-        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "session_expired" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "rate_limited" | "internal" | "unavailable" | "invitation_expired" | "sign_in_link_expired" | "sign_in_link_used" | "password_reset_invalid" | "invalid_credentials" | "session_locked" | "setup_done" | "email_taken" | "device_unknown" | "csrf_rejected" | "quick_code_locked" | "quick_code_not_allowed" | "remote_access_denied" | "https_required" | "age_restricted" | "last_admin" | "media_unavailable" | "storage_offline" | "file_unreadable" | "no_compatible_profile" | "transcoder_unavailable" | "resources_exhausted" | "unsupported_track" | "playback_session_expired" | "session_interrupted" | "session_limit_reached" | "quota_exceeded" | "module_disabled" | "debrid_not_configured" | "debrid_auth_failed" | "debrid_unavailable" | "debrid_source_rejected" | "torrents_disabled" | "confirmation_required" | "module_dependency" | "module_enabled" | "tv_tuner_busy" | "tv_stream_failed" | "tv_stream_no_data" | "tv_playlist_unavailable" | "tv_unavailable" | "tv_guide_unavailable" | "freebox_unreachable" | "freebox_not_paired" | "freebox_pairing_pending" | "freebox_pairing_denied" | "freebox_apps_denied" | "freebox_insufficient_rights" | "freebox_token_unreadable" | "migration_running" | "source_unauthorized" | "source_forbidden" | "source_unreachable" | "source_unexpected" | "source_is_jellyfin" | "source_is_emby" | "source_not_supported";
+        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "session_expired" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "rate_limited" | "internal" | "unavailable" | "invitation_expired" | "sign_in_link_expired" | "sign_in_link_used" | "password_reset_invalid" | "invalid_credentials" | "session_locked" | "setup_done" | "email_taken" | "device_unknown" | "csrf_rejected" | "quick_code_locked" | "quick_code_not_allowed" | "remote_access_denied" | "https_required" | "age_restricted" | "last_admin" | "media_unavailable" | "storage_offline" | "file_unreadable" | "no_compatible_profile" | "transcoder_unavailable" | "resources_exhausted" | "unsupported_track" | "playback_session_expired" | "session_interrupted" | "session_limit_reached" | "quota_exceeded" | "module_disabled" | "debrid_not_configured" | "debrid_auth_failed" | "debrid_unavailable" | "debrid_source_rejected" | "torrents_disabled" | "confirmation_required" | "module_dependency" | "module_enabled" | "tv_tuner_busy" | "tv_stream_failed" | "tv_stream_no_data" | "tv_playlist_unavailable" | "tv_unavailable" | "tv_guide_unavailable" | "freebox_unreachable" | "freebox_not_paired" | "freebox_pairing_pending" | "freebox_pairing_denied" | "freebox_apps_denied" | "freebox_insufficient_rights" | "freebox_token_unreadable" | "migration_running" | "source_unauthorized" | "source_forbidden" | "source_unreachable" | "source_unexpected" | "source_is_jellyfin" | "source_is_emby" | "source_not_plex" | "source_not_supported";
         FreeboxStatus: {
             /** @enum {unknown} */
             state: "absent" | "detected" | "pending" | "linked" | "denied";
@@ -15969,7 +16239,8 @@ export interface components {
             id: components["schemas"]["Id"];
             /**
              * @description `guardian.alert` (`kind`, `severity` : warning ou critical), `job.failed` (`label`),
-             *     `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`).
+             *     `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`),
+             *     `errors.repeated` (`component`, `message`, `count` : fois dans la dernière heure, `others` : autres erreurs qui se répètent en même temps, `group` : le groupe dans les erreurs récentes ; ADR 0053).
              *     Des sortes peuvent s'ajouter.
              * @example guardian.alert
              */
@@ -16759,7 +17030,7 @@ export interface components {
         };
         PlanReason: {
             /**
-             * @description server_too_slow : le processeur seul ne convertira pas à temps (params.speed, fois le temps réel prévu) ; la lecture se lance quand même. file_arriving : fichier encore en téléchargement, lu par le serveur. not_arrived_yet : position ramenée à ce qui est arrivé, params.reachable_ms (ADR 0048)
+             * @description converted_by_linked_server : le fichier part tel quel vers le serveur lié qui l'a demandé, et qui le convertit lui-même (ADR 0050). server_too_slow : le processeur seul ne convertira pas à temps (params.speed, fois le temps réel prévu) ; la lecture se lance quand même. file_arriving : fichier encore en téléchargement, lu par le serveur. not_arrived_yet : position ramenée à ce qui est arrivé, params.reachable_ms (ADR 0048)
              * @example video_codec_unsupported
              * @example video_refused_by_device
              * @example video_interlaced
@@ -16773,6 +17044,7 @@ export interface components {
              * @example file_arriving
              * @example not_arrived_yet
              * @example server_too_slow
+             * @example converted_by_linked_server
              */
             code: string;
             /** @enum {unknown} */
@@ -17657,6 +17929,92 @@ export interface components {
              */
             until?: string;
         };
+        DiagnosticBundle: {
+            /** @description Version du format. */
+            schema: number;
+            /** Format: date-time */
+            made: string;
+            software: {
+                version: string;
+                commit?: string;
+                date?: string;
+                go_version?: string;
+            };
+            machine: {
+                os: string;
+                arch: string;
+                cpus: number;
+                uptime_s: number;
+            };
+            engine?: {
+                state: string;
+                version?: string;
+                software?: string;
+                hardware?: string;
+                database?: string;
+            };
+            storage: {
+                id: string;
+                /** Format: int64 */
+                used_bytes: number;
+                /** Format: int64 */
+                free_bytes?: number;
+                /** Format: int64 */
+                total_bytes?: number;
+            }[];
+            chains: {
+                /** @description Sorte et périphérique (`vaapi:/dev/dri/renderD128`), `worker` pour la chaîne d'un worker distant. */
+                name: string;
+                label?: string;
+                kind?: string;
+                driver?: string;
+                integrated: boolean;
+                enabled: boolean;
+                abilities?: string[];
+                max_runs: number;
+                runs: number;
+                load: number;
+            }[];
+            modules: {
+                id: string;
+                state: string;
+                version?: string;
+                support?: string;
+            }[];
+            disks: {
+                kind?: string;
+                state: string;
+                model?: string;
+                /** Format: int64 */
+                size_bytes?: number;
+                rotational: boolean;
+                removable: boolean;
+                read_only: boolean;
+                server_data: boolean;
+                redundant: boolean;
+                /** Format: int64 */
+                io_errors?: number;
+                alerts: number;
+                volumes: number;
+                smart?: {
+                    passed?: boolean;
+                    temperature_c?: number;
+                    power_on_hours?: number;
+                    reallocated?: number;
+                    pending?: number;
+                    uncorrectable?: number;
+                    media_errors?: number;
+                    percent_used?: number;
+                    unavailable?: boolean;
+                };
+            }[];
+            /** @description Les 40 derniers groupes d'erreurs récentes, en rapports. */
+            errors: components["schemas"]["ErrorReport"][];
+            /** @description Dernières lignes du journal, chacune un objet JSON reconstruit (au plus 512 Kio). */
+            log: string[];
+            /** @enum {string} */
+            log_note?: "no_files" | "read_error";
+        };
         /** @description Rapport d'erreur pour le projet (ADR 0053) : tout ce qui quitterait le serveur, rien d'autre. */
         ErrorReport: {
             /** @description Version du format ; change avec la liste des champs. */
@@ -17868,6 +18226,40 @@ export interface components {
                 image?: string;
                 /** @description Vrai quand le fichier a quitté la bibliothèque depuis (supprimé de son dossier) : le téléchargement ne mène plus à rien. Absent sinon. */
                 gone?: boolean;
+            };
+            /**
+             * @description Ce que le nom du téléchargement dit qu'il est, cherché dès l'ajout, avant tout fichier : TMDB pour un film ou
+             *     une série (classé comme le catalogue classe ses fichiers), la bibliothèque de musique puis MusicBrainz pour un
+             *     album. Absent tant que rien n'est trouvé sûrement, et quand le nom change (on cherche de nouveau). Une fois le
+             *     fichier au catalogue, `work` dit mieux. Rien n'est rangé d'après lui : l'import lit les fichiers.
+             */
+            guess?: {
+                /** @enum {unknown} */
+                kind: "movie" | "series" | "album";
+                /**
+                 * @description Où l'œuvre a été trouvée
+                 * @enum {unknown}
+                 */
+                source: "tmdb" | "library" | "musicbrainz";
+                title: string;
+                /** @description Absent quand on ne le sait pas */
+                year?: number;
+                /** @description L'artiste d'un album */
+                artist?: string;
+                /** @description Chemin d'une image du serveur : `GET /downloads/{downloadId}/image` (affiche ou pochette), ou la pochette d'un album déjà dans la bibliothèque. Absent sans image. */
+                image?: string;
+                /** @description Chemin d'un fond sans texte (films et séries), `GET /downloads/{downloadId}/image?kind=backdrop`. Absent sans fond. */
+                backdrop?: string;
+            };
+            /**
+             * @description Avec l'erreur `needs_album` seulement : ce que « Quel album ? » propose, l'artiste et l'album lus dans les
+             *     étiquettes et les dossiers des morceaux quand la question a été posée, sinon l'album trouvé d'après le nom,
+             *     sinon le nom nettoyé (site, année, notes d'extraction ôtés). Le formulaire part de là.
+             */
+            album_hint?: {
+                /** @description Vide quand rien ne le dit */
+                artist: string;
+                album: string;
             };
             /** Format: date-time */
             created_at?: string;

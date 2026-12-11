@@ -14,8 +14,8 @@ android {
         applicationId = "dev.protoflix.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.0.0"
+        versionCode = 20
+        versionName = "1.1.0"
         buildConfigField("String", "COMMIT", "\"${rootProject.extra["buildCommit"]}\"")
     }
 
@@ -81,6 +81,10 @@ android {
         buildConfig = true
     }
 
+    // The way home through the boxes (ADR 0067), once built (apps/away/build.sh): without it, the app reaches its
+    // server directly only, and says so.
+    sourceSets["main"].jniLibs.srcDir("../away/out/jniLibs")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -89,9 +93,14 @@ android {
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "DebugProbesKt.bin", "kotlin-tooling-metadata.json")
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":mobile"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")

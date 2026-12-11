@@ -329,6 +329,8 @@ type Options struct {
 	TLSPublic string
 	// KeyHistory: the acts of succession of the installation key (ADR 0066).
 	KeyHistory []installkey.Act
+	// AppDevices: the devices of the apps that may come home through the boxes (ADR 0067). Nil: none.
+	AppDevices AppDevices
 	// LocalNetworks: plain HTTP is allowed to these addresses only, and to
 	// private and loopback ones.
 	LocalNetworks []netip.Prefix

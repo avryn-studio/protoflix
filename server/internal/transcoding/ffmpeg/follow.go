@@ -27,6 +27,9 @@ const (
 // followInput opens the confined file and returns the read end of a pipe
 // that carries it from its start as it grows.
 func followInput(ctx context.Context, spec transcoding.Spec) (*os.File, func(), error) {
+	if spec.Remote != nil {
+		return remoteInput(ctx, spec)
+	}
 	root, err := storage.OpenRoot(spec.Root)
 	if err != nil {
 		return nil, nil, err
@@ -149,6 +152,10 @@ func (r *spliced) Read(p []byte) (int, error) {
 // head ends and the cluster to go on from (fl.Head, fl.From, fl.At). Not
 // Matroska, or nothing found: left as they are, FFmpeg reads from the start.
 func splice(spec transcoding.Spec, fl *transcoding.Follow) {
+	if spec.Remote != nil {
+		spliceRemote(spec, fl)
+		return
+	}
 	root, err := storage.OpenRoot(spec.Root)
 	if err != nil {
 		return
