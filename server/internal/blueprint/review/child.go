@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"protoflix/server/internal/blueprint"
@@ -58,7 +59,7 @@ func Child(args []string) (int, bool) {
 }
 
 func runChild(in io.Reader, out io.Writer) int {
-	capMemory(childMemoryMiB)
+	capMemory(childMemoryMiB + raceMiB)
 	debug.SetMemoryLimit((childMemoryMiB - 128) << 20)
 	var c childIn
 	if err := json.NewDecoder(io.LimitReader(in, maxChildInput)).Decode(&c); err != nil {
@@ -119,7 +120,7 @@ func trialInChild(ctx context.Context, c childIn, add func(rule, level, format s
 		}
 	}
 	if err := cmd.Run(); err != nil {
-		return fail(err.Error())
+		return fail(childFailure(err, errOut.Bytes()))
 	}
 	var res childOut
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
@@ -129,6 +130,21 @@ func trialInChild(ctx context.Context, c childIn, add func(rule, level, format s
 		add(f.Rule, f.Level, "%s", f.Message)
 	}
 	return res.Line
+}
+
+// childFailure says how a child ended and, when it left one, the first line it
+// wrote on its errors: "exit status 2" alone told neither memory nor threads
+// apart (public CI, 2026-12-12). Only our code and Go's runtime write there.
+func childFailure(err error, stderr []byte) string {
+	for line := range strings.Lines(string(stderr)) {
+		if line = strings.TrimSpace(strings.ToValidUTF8(line, "?")); line != "" {
+			if r := []rune(line); len(r) > 200 {
+				line = string(r[:200]) + "…"
+			}
+			return err.Error() + ": " + line
+		}
+	}
+	return err.Error()
 }
 
 // limitedBuffer keeps at most max bytes of what is written to it.
