@@ -140,7 +140,7 @@ Remote access for the apps with no open port, migration from Plex, Chromecast an
 
 ### Improved — 2026-12-11 (transcoder)
 
-- **Pixel: AV1 decoded by the chip**: on the Google Tensor, AV1 goes through the BigOcean block when it answers at startup, with the same pictures as the processor's decoder. 30 s of 4K HDR10 to 1080p: 6.2 s instead of 18.7, and 4.7 s of processor instead of 72.
+- **Pixel: AV1 decoded by the chip**: on the Google Tensor, AV1 goes through the BigOcean block when it answers at startup, with the same pictures as the processor's decoder. 30 s of 4K HDR10 to 1080p: 6.2 s instead of 18.7, and 4.7 s of processor instead of 72. *Correction (2026-12-12): measured with FFmpeg on its own; in 1.3.0 and 1.3.1 as installed, AV1 stays on the processor.*
 - **Faster DTS on ARM**: DTS-HD MA decodes 19 to 22 % faster on arm64, bit-exact.
 - **Faster seeks on Nvidia**: a seek starts 110 to 175 ms sooner. A standby FFmpeg keeps the card open, ready as soon as a title's page opens, and given back after 60 s without playback.
 - **HDR too drops in size without a restart**: when the machine can no longer keep up with the conversion, playback moves to a lower definition without restarting FFmpeg, including for an HDR film brought to SDR, whose whole filter chain is rebuilt at the new size. On an N100 (2 cores, another encode started alongside): switch in 3.5 to 6.3 s instead of 6.4 to 8.5, and 2.9 to 3.1 s of waiting over 2 minutes of playback instead of 4.3 to 5.4.
