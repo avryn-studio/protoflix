@@ -14,7 +14,7 @@ Accès à distance des applications sans port ouvert, migration depuis Plex, Chr
 
 ### Modifié — 2026-12-12 (HEVC de la carte Nvidia)
 
-- **Le HEVC de NVENC est plus beau et plus rapide à produire** : en SDR 8 bits, le serveur prend le réglage rapide de la carte (p1). Mesuré sur une RTX 3050 avec trois films, au même débit que notre H.264 : une image au moins aussi bonne, meilleure surtout sur les scènes difficiles, et une conversion 16 à 17 % plus courte. Il part vers les clients qui lisent le HEVC (TV, téléphone, Safari, Chrome avec décodage matériel).
+- **Le HEVC 8 bits de NVENC est plus rapide à produire** : en SDR 8 bits, le serveur prend le réglage rapide de la carte (p1). Mesuré sur une RTX 3050 : une conversion 16 à 17 % plus courte que notre H.264. *Corrigé le 2026-12-12 : ce gain ne vaut que pour une sortie en 8 bits. Un film HDR envoyé à un appareil qui lit le HEVC 10 bits garde l'ancien réglage (p4) et ne va pas plus vite. La qualité annoncée au départ venait d'un réglage que le serveur n'envoie pas ; elle est remesurée.* Il part vers les clients qui lisent le HEVC (TV, téléphone, Safari, Chrome avec décodage matériel).
 
 ### Amélioré — 2026-12-12 (transcodeur)
 

@@ -14,7 +14,7 @@ Remote access for the apps with no open port, migration from Plex, Chromecast an
 
 ### Changed — 2026-12-12 (the Nvidia card's HEVC)
 
-- **NVENC's HEVC looks better and is faster to make**: in 8-bit SDR, the server uses the card's fast preset (p1). Measured on an RTX 3050 with three films, at the same bitrate as our H.264: a picture at least as good, better mostly on the hard scenes, and a conversion 16 to 17 % shorter. It goes to the clients that play HEVC (TV, phone, Safari, Chrome with hardware decoding).
+- **NVENC's 8-bit HEVC is faster to make**: in 8-bit SDR, the server uses the card's fast preset (p1). Measured on an RTX 3050: a conversion 16 to 17 % shorter than our H.264. *Corrected on 2026-12-12: this gain only holds for 8-bit output. An HDR film sent to a device that plays 10-bit HEVC keeps the earlier preset (p4) and is no faster. The quality first announced came from a setting the server does not send; it is being measured again.* It goes to the clients that play HEVC (TV, phone, Safari, Chrome with hardware decoding).
 
 ### Improved — 2026-12-12 (transcoder)
 
