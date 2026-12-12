@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+### Corrigé — 2026-12-12 (serveur)
+
+- **Accès à distance des applis et liens entre serveurs** : fermer une voie n'attend plus la réponse de l'autre côté, et un délai repoussé pendant un envoi ne coupe plus cet envoi.
+- **Téléchargement depuis un serveur qui limite les connexions** (réponses 403, 429 ou 503) : une seule connexion continue, les autres lui laissent leur part. Elles redemandaient toutes ensemble, et le téléchargement s'arrêtait après quelques secondes avant de recommencer.
+
 ## [1.3.1] — 2026-12-12
 
 HEVC des cartes Nvidia corrigé, son encodé avec moins de processeur, début de certains films corrigé sur les Pixel, éditeur de modules plus clair, lecture qui ne casse plus tout à la fin d'un film.

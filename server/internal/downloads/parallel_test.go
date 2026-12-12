@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -74,5 +75,55 @@ func TestAFileComesOverSeveralConnections(t *testing.T) {
 				t.Errorf("ranges asked of a server without them: %d", ranged.Load())
 			}
 		})
+	}
+}
+
+// A server that takes one connection at a time is left alone by the others
+// once it has refused them: they do not come back while it serves the one it
+// took. They used to, all together, so that a block could be refused four
+// times and the download fail (public CI, 2026-12-12).
+func TestRefusedConnectionsDoNotComeBack(t *testing.T) {
+	body := make([]byte, 5*parallelBlock+12345)
+	if _, err := rand.Read(body); err != nil {
+		t.Fatal(err)
+	}
+	copy(body, []byte{0x1A, 0x45, 0xDF, 0xA3}) // not a web page
+	e := newEnv(t)
+	others := int32(e.s.connections() - 1)
+	var taken, refused, during atomic.Int32
+	var one sync.Mutex
+	allRefused := make(chan struct{})
+	base := serve(t, func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "video/x-matroska")
+		if r.Header.Get("Range") != "" {
+			if !one.TryLock() {
+				if refused.Add(1) == others {
+					close(allRefused)
+				}
+				http.Error(rw, "too many", http.StatusTooManyRequests)
+				return
+			}
+			defer one.Unlock()
+			if taken.Add(1) == 1 {
+				select {
+				case <-allRefused:
+				case <-time.After(20 * time.Second):
+				}
+				time.Sleep(1300 * time.Millisecond) // past the first wait before another try
+				during.Store(refused.Load())
+			}
+		}
+		http.ServeContent(rw, r, "Film.mkv", time.Time{}, bytes.NewReader(body))
+	})
+	d, err := e.fetch(base+"/Film.mkv", 1)
+	if err != nil || d.State != Completed {
+		t.Fatalf("%+v %v", d, err)
+	}
+	got, err := os.ReadFile(filepath.Join(e.root, filepath.FromSlash(d.ImportedAs)))
+	if err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("the file differs (%d bytes, %v)", len(got), err)
+	}
+	if n := during.Load(); n != others {
+		t.Errorf("%d refusals while the one connection was served, want %d", n, others)
 	}
 }

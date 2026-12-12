@@ -1022,133 +1022,155 @@ func (c *demuxConn) ReadFrom(b []byte) (int, net.Addr, error) {
 	}
 }
 
-// streamConn is a QUIC stream as a connection, for HTTP. Deadlines become
-// the stream's contexts; a read woken because its deadline changed is read
-// again, or ends as a timeout when the new deadline has passed (net/http
-// aborts a pending read so, and takes any other error for a closed client).
-// The stream's read context may not change during a read (net/http sets the
-// deadline from another goroutine): a new one waits in rnext, and the read
-// takes it before reading again.
+// streamConn is a QUIC stream as a connection, for HTTP. As net.Conn promises,
+// its calls may come from several goroutines at once (net/http sets deadlines
+// and closes from others than the one that reads or writes), save two reads or
+// two writes together. The stream itself does not allow it: see streamDeadline.
 type streamConn struct {
-	st *quic.Stream
-	qc *quic.Conn
-
-	mu       sync.Mutex
-	rcancel  context.CancelFunc
-	wcancel  context.CancelFunc
-	rdl, wdl time.Time
-	rgen     int             // read deadlines set so far
-	reading  bool            // a Read is in the stream's Read
-	rnext    context.Context // the read context to set before the next one
+	st   *quic.Stream
+	qc   *quic.Conn
+	r, w streamDeadline
 }
 
 func newStreamConn(st *quic.Stream, qc *quic.Conn) *streamConn {
-	return &streamConn{st: st, qc: qc}
+	c := &streamConn{st: st, qc: qc}
+	c.r.apply, c.w.apply = st.SetReadContext, st.SetWriteContext
+	return c
+}
+
+// streamDeadline is the deadline of one direction of a stream, given to it as
+// a context. The stream's context may not change during a call that reads it:
+// a new one then waits in next, and the old one is cancelled, which wakes the
+// call; do takes the new one and calls again.
+type streamDeadline struct {
+	apply func(context.Context) // the stream's SetReadContext or SetWriteContext
+
+	mu     sync.Mutex
+	at     time.Time
+	cancel context.CancelFunc // of the last context
+	gen    int                // deadlines set so far
+	busy   bool               // a call is in the stream
+	next   context.Context    // to apply before the next call
+}
+
+func (d *streamDeadline) set(t time.Time) {
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if t.IsZero() {
+		ctx, cancel = context.WithCancel(context.Background())
+	} else {
+		ctx, cancel = context.WithDeadline(context.Background(), t)
+	}
+	d.mu.Lock()
+	if d.busy {
+		d.next = ctx
+	} else {
+		d.apply(ctx)
+	}
+	old := d.cancel
+	d.cancel, d.at = cancel, t
+	d.gen++
+	d.mu.Unlock()
+	if old != nil {
+		old() // wakes a call waiting on the old deadline
+	}
+}
+
+// do runs call, a read or a write of the stream, and runs it again when it was
+// woken only because the deadline changed. It ends as a timeout when the
+// deadline has passed (net/http aborts a pending read so, and takes any other
+// error for a closed client).
+func (d *streamDeadline) do(call func() error) error {
+	for {
+		d.mu.Lock()
+		gen := d.gen
+		if d.next != nil {
+			d.apply(d.next)
+			d.next = nil
+		}
+		d.busy = true
+		d.mu.Unlock()
+		err := call()
+		d.mu.Lock()
+		d.busy = false
+		changed, at := d.gen != gen, d.at
+		if d.next != nil {
+			d.apply(d.next)
+			d.next = nil
+		}
+		d.mu.Unlock()
+		if err == nil {
+			return nil
+		}
+		past := !at.IsZero() && !time.Now().Before(at)
+		if errors.Is(err, context.DeadlineExceeded) || (changed && past) {
+			return os.ErrDeadlineExceeded
+		}
+		if !changed || !errors.Is(err, context.Canceled) {
+			return err
+		}
+	}
+}
+
+// release frees the timer of the last deadline.
+func (d *streamDeadline) release() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cancel != nil {
+		d.cancel()
+	}
 }
 
 func (c *streamConn) Read(b []byte) (int, error) {
-	for {
-		c.mu.Lock()
-		gen := c.rgen
-		if c.rnext != nil {
-			c.st.SetReadContext(c.rnext)
-			c.rnext = nil
+	var n int
+	var end error // came with the last bytes
+	err := c.r.do(func() (err error) {
+		if n, err = c.st.Read(b); n > 0 {
+			end, err = err, nil
 		}
-		c.reading = true
-		c.mu.Unlock()
-		n, err := c.st.Read(b)
-		c.mu.Lock()
-		c.reading = false
-		changed, dl := c.rgen != gen, c.rdl
-		c.mu.Unlock()
-		if err == nil || n > 0 {
-			return n, err
-		}
-		past := !dl.IsZero() && !time.Now().Before(dl)
-		if errors.Is(err, context.DeadlineExceeded) || (changed && past) {
-			return 0, os.ErrDeadlineExceeded
-		}
-		if changed && errors.Is(err, context.Canceled) {
-			continue
-		}
-		return n, err
-	}
-}
-
-func (c *streamConn) Write(b []byte) (int, error) {
-	n, err := c.st.Write(b)
+		return err
+	})
 	if err == nil {
-		err = c.st.Flush()
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		c.mu.Lock()
-		dl := c.wdl
-		c.mu.Unlock()
-		if !dl.IsZero() && !time.Now().Before(dl) {
-			err = os.ErrDeadlineExceeded
-		}
+		err = end
 	}
 	return n, err
 }
 
+func (c *streamConn) Write(b []byte) (int, error) {
+	var n int
+	err := c.w.do(func() error {
+		m, err := c.st.Write(b[n:]) // the rest, when woken in the middle
+		n += m
+		return err
+	})
+	if err == nil {
+		err = c.st.Flush()
+	}
+	return n, err
+}
+
+// Close ends both directions, which wakes the calls that wait. What was
+// written is still sent, as by a TCP connection. The stream's own Close would
+// wait for the other end to acknowledge it, for as long as the write context
+// allows: it would read that context while SetWriteDeadline may change it,
+// and hold http.Server.Close, which closes its connections one by one.
 func (c *streamConn) Close() error {
-	c.mu.Lock()
-	if c.rcancel != nil {
-		c.rcancel()
-	}
-	if c.wcancel != nil {
-		c.wcancel()
-	}
-	c.mu.Unlock()
-	return c.st.Close()
+	err := errors.Join(c.st.CloseRead(), c.st.CloseWrite())
+	c.r.release()
+	c.w.release()
+	return err
 }
 
 func (c *streamConn) LocalAddr() net.Addr  { return net.UDPAddrFromAddrPort(c.qc.LocalAddr()) }
 func (c *streamConn) RemoteAddr() net.Addr { return net.UDPAddrFromAddrPort(c.qc.RemoteAddr()) }
 
 func (c *streamConn) SetDeadline(t time.Time) error {
-	_ = c.SetReadDeadline(t)
-	return c.SetWriteDeadline(t)
-}
-
-func deadlineCtx(t time.Time) (context.Context, context.CancelFunc) {
-	if t.IsZero() {
-		return context.WithCancel(context.Background())
-	}
-	return context.WithDeadline(context.Background(), t)
-}
-
-func (c *streamConn) SetReadDeadline(t time.Time) error {
-	ctx, cancel := deadlineCtx(t)
-	c.mu.Lock()
-	if c.reading {
-		c.rnext = ctx
-	} else {
-		c.st.SetReadContext(ctx)
-		c.rnext = nil
-	}
-	old := c.rcancel
-	c.rcancel, c.rdl = cancel, t
-	c.rgen++
-	c.mu.Unlock()
-	if old != nil {
-		old() // wakes a read waiting on the old deadline
-	}
+	c.r.set(t)
+	c.w.set(t)
 	return nil
 }
-
-func (c *streamConn) SetWriteDeadline(t time.Time) error {
-	ctx, cancel := deadlineCtx(t)
-	c.st.SetWriteContext(ctx)
-	c.mu.Lock()
-	old := c.wcancel
-	c.wcancel, c.wdl = cancel, t
-	c.mu.Unlock()
-	if old != nil {
-		old()
-	}
-	return nil
-}
+func (c *streamConn) SetReadDeadline(t time.Time) error  { c.r.set(t); return nil }
+func (c *streamConn) SetWriteDeadline(t time.Time) error { c.w.set(t); return nil }
 
 func sameAddr(a, b netip.AddrPort) bool {
 	return a.Addr().Unmap() == b.Addr().Unmap() && a.Port() == b.Port()

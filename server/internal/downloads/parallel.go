@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,8 +44,9 @@ type rangedBody struct {
 
 	mu      sync.Mutex
 	cond    *sync.Cond
-	claimed int // next block to fetch
-	next    int // next block to hand on
+	claimed int   // next block to fetch
+	back    []int // claimed, then handed back by a worker that left
+	next    int   // next block to hand on
 	got     map[int][]byte
 	failed  map[int]error
 	workers int // allowed at once
@@ -86,30 +88,15 @@ func (s *Service) newRangedBody(ctx context.Context, url string, from, total int
 
 // work claims blocks and fetches them, while there are some within reach.
 func (b *rangedBody) work() {
-	defer func() {
-		b.mu.Lock()
-		b.running--
-		b.cond.Broadcast()
-		b.mu.Unlock()
-	}()
 	for {
-		b.mu.Lock()
-		for b.ctx.Err() == nil && b.claimed < b.blocks && (b.claimed >= b.next+parallelAhead || b.running > b.workers) {
-			if b.running > b.workers {
-				b.mu.Unlock()
-				return // fewer connections now
-			}
-			b.cond.Wait()
-		}
-		if b.ctx.Err() != nil || b.claimed >= b.blocks {
-			b.mu.Unlock()
+		i, ok := b.claim()
+		if !ok {
 			return
 		}
-		i := b.claimed
-		b.claimed++
-		b.mu.Unlock()
-
-		data, err := b.fetchBlock(i)
+		data, left, err := b.fetchBlock(i)
+		if left {
+			return
+		}
 		b.mu.Lock()
 		if err != nil {
 			b.failed[i] = err
@@ -121,8 +108,54 @@ func (b *rangedBody) work() {
 	}
 }
 
-// fetchBlock asks for block i, a few times.
-func (b *rangedBody) fetchBlock(i int) ([]byte, error) {
+// claim gives the next block to fetch, those handed back first. When there is
+// none, or when fewer connections are allowed now, the worker has left: it is
+// no longer counted once the lock is released, so that two never leave
+// together where one had to stay.
+func (b *rangedBody) claim() (int, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for {
+		switch {
+		case b.ctx.Err() != nil || b.running > b.workers || (b.claimed >= b.blocks && len(b.back) == 0):
+			b.leave()
+			return 0, false
+		case len(b.back) > 0:
+			i := slices.Min(b.back)
+			b.back = slices.DeleteFunc(b.back, func(j int) bool { return j == i })
+			return i, true
+		case b.claimed < b.next+parallelAhead:
+			b.claimed++
+			return b.claimed - 1, true
+		}
+		b.cond.Wait()
+	}
+}
+
+// leave takes the worker off the count. Under the lock.
+func (b *rangedBody) leave() {
+	b.running--
+	b.cond.Broadcast()
+}
+
+// handBack leaves block i to the workers that stay, when there are more than
+// allowed. Once true, the worker has left.
+func (b *rangedBody) handBack(i int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.running <= b.workers {
+		return false
+	}
+	b.back = append(b.back, i)
+	b.leave()
+	return true
+}
+
+// fetchBlock asks for block i, a few times. left: the server wants fewer
+// connections, this worker gave its block back and is gone. Were it to try
+// again beside the others, each would get the others refused, until one block
+// had used up its tries and the whole download failed.
+func (b *rangedBody) fetchBlock(i int) (data []byte, left bool, err error) {
 	start := b.from + int64(i)*parallelBlock
 	end := min(start+parallelBlock, b.total) - 1
 	var last error
@@ -130,13 +163,16 @@ func (b *rangedBody) fetchBlock(i int) ([]byte, error) {
 		if try > 0 {
 			select {
 			case <-b.ctx.Done():
-				return nil, b.ctx.Err()
+				return nil, false, b.ctx.Err()
 			case <-time.After(time.Duration(try) * time.Second):
+			}
+			if b.handBack(i) { // refused to another meanwhile
+				return nil, true, nil
 			}
 		}
 		data, refused, err := b.get(start, end)
 		if err == nil {
-			return data, nil
+			return data, false, nil
 		}
 		last = err
 		if refused {
@@ -148,9 +184,12 @@ func (b *rangedBody) fetchBlock(i int) ([]byte, error) {
 			}
 			b.cond.Broadcast()
 			b.mu.Unlock()
+			if b.handBack(i) {
+				return nil, true, nil
+			}
 		}
 	}
-	return nil, last
+	return nil, false, last
 }
 
 // get fetches start..end inclusive. refused: the server said too many.
@@ -207,7 +246,7 @@ func (b *rangedBody) Read(p []byte) (int, error) {
 				b.mu.Unlock()
 				return 0, err
 			}
-			if b.running == 0 && b.claimed <= b.next {
+			if b.running == 0 {
 				b.mu.Unlock()
 				return 0, errors.New("download: no connection left")
 			}

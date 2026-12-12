@@ -4,6 +4,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+### Fixed — 2026-12-12 (server)
+
+- **Remote access from the apps and links between servers**: closing a way no longer waits for the other side to answer, and a deadline pushed back during a transfer no longer cuts that transfer.
+- **Downloading from a server that limits connections** (403, 429 or 503 answers): a single connection carries on and the others hand it their share. They used to ask again all together, and the download stopped after a few seconds before starting over.
+
 ## [1.3.1] — 2026-12-12
 
 Nvidia HEVC fixed, sound encoded with less processor, the start of some films fixed on Pixel phones, a clearer module editor, playback that no longer breaks at the very end of a film.

@@ -3,7 +3,6 @@ package sqlstore_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -47,12 +46,13 @@ func TestFilesUnderPastTheVariableLimit(t *testing.T) {
 		    VALUES (?, ?, 'movie', ?, 'k', 'Longue', 'longue', 0, '[]', 'unmatched', 0, 0, 0)`, item.Bytes(), lib.Bytes(), item.Bytes())
 		ex(`INSERT INTO editions (id, item_id, label, created_at) VALUES (?, ?, '', 0)`, ed.Bytes(), item.Bytes())
 		ex(`INSERT INTO media_versions (id, edition_id, created_at) VALUES (?, ?, 0)`, ver.Bytes(), ed.Bytes())
-		for i := 0; i < files && err == nil; i++ {
-			f := id.New().Bytes()
-			ex(`INSERT INTO media_files (id, source_id, rel_path, size_bytes, mtime, presence, presence_since, first_seen_at, last_seen_at, created_at, updated_at, version_id, identify_state)
-			    VALUES (?, ?, ?, 1, 1, 'present', 0, 0, 0, 0, 0, ?, 'linked')`, f, src.Bytes(), fmt.Sprintf("e%05d.mkv", i), ver.Bytes())
-			ex(`INSERT INTO media_streams (file_id, stream_index, kind, codec) VALUES (?, 0, 'video', 'h264'), (?, 1, 'audio', 'aac')`, f, f)
-		}
+		// Written by SQLite itself, two statements in all: one by one, these rows took most of
+		// two minutes under the race detector.
+		ex(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?)
+		    INSERT INTO media_files (id, source_id, rel_path, size_bytes, mtime, presence, presence_since, first_seen_at, last_seen_at, created_at, updated_at, version_id, identify_state)
+		    SELECT randomblob(16), ?, printf('e%05d.mkv', i), 1, 1, 'present', 0, 0, 0, 0, 0, ?, 'linked' FROM n`, files, src.Bytes(), ver.Bytes())
+		ex(`INSERT INTO media_streams (file_id, stream_index, kind, codec)
+		    SELECT id, 0, 'video', 'h264' FROM media_files UNION ALL SELECT id, 1, 'audio', 'aac' FROM media_files`)
 		return err
 	})
 	if err != nil {

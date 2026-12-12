@@ -18,34 +18,37 @@ func TestCatalogEventsAreSparseAndNameOnlyTheLibrary(t *testing.T) {
 	e := newEnv(t)
 	e.write("Films", "Secret (1999).mkv", "a")
 	e.sync("Films")
-	bus := events.NewBus(64)
-	const every = 300 * time.Millisecond
-	libs := library.NewService(libstore.New(e.db), library.Options{Bus: bus, CatalogEventEvery: every})
 	films, perso := e.srcs["Films"].LibraryID, e.srcs["Perso"].LibraryID
-	sub, _, _ := bus.Subscribe(0)
-	defer sub.Close()
 
-	next := func(topic string, within time.Duration) *events.Event {
-		t.Helper()
-		limit := time.After(within)
-		for {
-			select {
-			case ev := <-sub.C():
-				if ev.Topic == topic {
-					return &ev
+	// watched gives a service that bounds its events to one per period, and what
+	// waits for its next catalogue event.
+	watched := func(every time.Duration) (*library.Service, func(within time.Duration) *events.Event) {
+		bus := events.NewBus(64)
+		sub, _, _ := bus.Subscribe(0)
+		t.Cleanup(sub.Close)
+		return library.NewService(libstore.New(e.db), library.Options{Bus: bus, CatalogEventEvery: every}), func(within time.Duration) *events.Event {
+			limit := time.After(within)
+			for {
+				select {
+				case ev := <-sub.C():
+					if ev.Topic == "catalog" {
+						return &ev
+					}
+				case <-limit:
+					return nil
 				}
-			case <-limit:
-				return nil
 			}
 		}
 	}
+	// An event reads the database before it goes out: on a loaded machine under the race
+	// detector, that passed the 150 ms this test once allowed (public CI, 2026-12-12).
+	const slow = 30 * time.Second
 
-	// A burst: the first change at once, the others as one event at the end.
-	start := time.Now()
-	for range 5 {
-		libs.CatalogChanged(films)
-	}
-	first := next("catalog", every/2)
+	// The first change goes out without waiting for the period, here far longer than the
+	// test, and another library does not wait for this one.
+	libs, next := watched(time.Hour)
+	libs.CatalogChanged(films)
+	first := next(slow)
 	if first == nil || first.Type != "changed" {
 		t.Fatalf("first change not told at once: %+v", first)
 	}
@@ -59,30 +62,29 @@ func TestCatalogEventsAreSparseAndNameOnlyTheLibrary(t *testing.T) {
 	if strings.Contains(string(raw), "Secret") {
 		t.Fatalf("a title in the event: %s", raw)
 	}
-	second := next("catalog", 3*every)
-	if second == nil {
+	libs.CatalogChanged(perso)
+	if ev := next(slow); ev == nil || *ev.Audience.Library != perso {
+		t.Fatalf("another library waits for the first: %+v", ev)
+	}
+
+	// A burst: the first change at once, the others as one event at the end.
+	const every = time.Second
+	libs, next = watched(every)
+	start := time.Now()
+	for range 5 {
+		libs.CatalogChanged(films)
+	}
+	if next(slow) == nil {
+		t.Fatal("the start of the burst was not told")
+	}
+	if next(slow) == nil {
 		t.Fatal("the end of the burst was not told")
 	}
 	if d := time.Since(start); d < every-50*time.Millisecond {
 		t.Fatalf("second event after %s", d)
 	}
-	if extra := next("catalog", 2*every); extra != nil {
+	if extra := next(every + every/2); extra != nil {
 		t.Fatalf("more than two events: %+v", extra)
-	}
-
-	// Another library does not wait for this one.
-	libs.CatalogChanged(films)
-	libs.CatalogChanged(perso)
-	got := []id.ID{}
-	for range 2 {
-		ev := next("catalog", every/2)
-		if ev == nil {
-			t.Fatalf("libraries seen: %v", got)
-		}
-		got = append(got, *ev.Audience.Library)
-	}
-	if !slices.Contains(got, films) || !slices.Contains(got, perso) {
-		t.Fatalf("libraries: %v", got)
 	}
 }
 
