@@ -4,6 +4,24 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.3.2] — 2026-12-12
+
+Lighter conversion on the processor, for the picture and the sound, AV1 on Pixel phones through the chip, downloads that no longer stop on servers that limit connections.
+
+### Improved — 2026-12-12 (transcoder)
+
+- **Faster conversion on the processor**: a 4K film takes 14 to 16% less time on the film measured (Intel N100 and Ryzen 5 5600H), and the first segment arrives earlier. The picture is equal or better on average at the same bitrate; at 2 Mb/s in 720p, some scenes lose a tenth of a VMAF point.
+- **AAC sound encoded with much less processor**: 37 to 42% less than 1.3.1 on the Intel N100, in 5.1 as in stereo. The sound changes very little: the average ViSQOL score is the same within 0.005 points over five films. Its speed on ARM is not measured yet.
+
+### Fixed — 2026-12-12 (media service)
+
+- **The separate media service starts with the project's systemd unit**: it was denied `chown`, which it needs to give its socket to its group (`--group`), and the server waited for it without starting. A normal installation does not use it.
+- **Video conversions are no longer refused when a named network exists on the machine** (`ip netns`, for example), on a server set up with `PROTOFLIX_MEDIA_SERVICE`. The program took its own connection to the service for an input file and closed it: "recvmsg: bad file descriptor".
+
+### Fixed — 2026-12-12 (Pixel)
+
+- **AV1 at last goes through the Pixel's chip**: announced in 1.3.0, it stayed on the processor in 1.3.0 and 1.3.1. Conversions run isolated, without the right to open a socket, and the AV1 block is reached through a socket. Only the conversion of an AV1 film gets that right, and for that type of socket only. With the media service, the samples of the startup test were also unreadable for its account: the decoders tried that way (AV1, and on cards MPEG-2 and VP9) were taken for absent.
+
 ### Fixed — 2026-12-12 (server)
 
 - **Remote access from the apps and links between servers**: closing a way no longer waits for the other side to answer, and a deadline pushed back during a transfer no longer cuts that transfer.

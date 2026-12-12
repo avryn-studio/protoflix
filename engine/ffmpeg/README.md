@@ -8805,7 +8805,20 @@ Avec les fils automatiques (4) : Heart 5.1 0,769 → 0,540 s, Interstellar 5.1 0
 
 - À 384 kb/s, les bandes au-dessus du seuil sur Heart : 7,7 % (0), 8,7 % (4), 15,3 % (fdk). Interstellar y est 0,7 dB derrière fdk, dans les deux réglages, pour un fichier 12 % plus petit ; tout y reste sous le seuil.
 - En stéréo à 192 kb/s, cette mesure ne départage pas : la moyenne est au niveau de fdk ou mieux, sauf Heart (−12,8 contre −13,3), mais plus de bandes passent le seuil (au plus 3,8 % contre 0,6 %), avec la recherche longue déjà. La stéréo d'intensité et le bruit de substitution y comptent comme du bruit. ViSQOL, plus haut, y donnait la vitesse 4 à 0,008 au plus de la vitesse 0, et la vitesse 0 à 0,06 en moyenne au-dessus de fdk.
-- **ViSQOL n'a pas été refait** : il n'est sur aucune machine accessible à cette session. La vitesse 4 n'a donc jamais été notée en 5.1.
+- **Noté par ViSQOL le même jour** (`bench/aac_visqol_n100.sh`, 16:42-17:32 UTC, N100, FFmpeg réduit à l'AAC construit depuis `main` à d1ecd6a5) : 5 films, 3 passages de 15 s chacun (à 10, 45 et 80 s de nos extraits), référence PCM 16 bits, chaque canal noté à part sauf le LFE puis moyenne, 135 notes. « Avant » = `main` sans la 0111. fdk = le FFmpeg de Jellyfin. Moyennes de MOS-LQO (environ 4,73 au mieux) :
+
+| Film | 5.1 640 kb/s : avant · **après** · fdk | 5.1 384 kb/s : avant · **après** · fdk | Stéréo 192 kb/s : avant · **après** · fdk |
+|---|---|---|---|
+| Heart | 4,706 · **4,703** · 4,606 | 4,540 · **4,528** · 4,469 | 4,674 · **4,670** · 4,557 |
+| Parfaits | 4,716 · **4,715** · 4,644 | 4,585 · **4,578** · 4,522 | 4,709 · **4,709** · 4,629 |
+| Odyssée | 4,713 · **4,712** · 4,716 | 4,673 · **4,670** · 4,636 | 4,673 · **4,674** · 4,679 |
+| Forrest | 4,729 · **4,729** · 4,728 | 4,719 · **4,719** · 4,715 | 4,718 · **4,719** · 4,724 |
+| Interstellar | 4,730 · **4,730** · 4,729 | 4,726 · **4,726** · 4,728 | 4,721 · **4,720** · 4,726 |
+| **Les 5** | 4,719 · **4,718** · 4,685 | 4,649 · **4,644** · 4,614 | 4,699 · **4,698** · 4,663 |
+
+- La 0111 coûte 0,001 à 0,005 en moyenne, 0,026 au pire (Heart à 80 s, 5.1 à 384 kb/s, encore 0,086 devant fdk).
+- Face à fdk, en moyenne +0,033, +0,030 et +0,035. Les grands écarts sont pour nous (jusqu'à +0,30 sur Heart en stéréo) ; nos retards restent à 0,028 au plus, avec ou sans la 0111, surtout en stéréo, où fdk est devant sur 8 passages sur 15 (Forrest, Interstellar, Odyssée). En 5.1 : 22 passages sur 30 devant.
+- `build-visqol.sh` ne marchait plus : Bitbucket ne sert plus `pffft`. Le même commit est pris sur un miroir GitHub.
 
 **Les vérifications :** mêmes sorties avec 1 et 4 fils, et avec `-cpuflags` à 0 ou `sse4.1` (52 réglages) ; rien à `-fsanitize=address,undefined` (4 sons extrêmes, 3 débits, 3 jeux d'instructions). Les patchs s'appliquent tous sur FFmpeg 9.1.
 
@@ -9870,6 +9883,52 @@ Les images B coûtent 10 à 12 % de temps. `p1 -bf 3` reste 6 à 9 % plus court 
 - **TV de référence** (HYUNDAI 4K, décodeur Realtek en mode tunnel, application d'essai 0.2.18) : Heart en HEVC 8 bits `p1 -bf 3`, et Interstellar en Main 10 HDR10 gardé (`p4`), en 1080p. Première image confirmée par `OMX_EventOnFirstTunnelFrameReady`, rythme normal, aucune erreur du décodeur. Un saut de 30 s sur Heart : lecture reprise en 0,3 s environ (position relevée toutes les 0,3 s). Le Main 10 SDR n'a pas été essayé sur la TV, qui prend le HDR.
 - **Défaut trouvé, pas propre au HEVC** : sauter au bout d'un film converti arrêtait la lecture sur la TV (« Cette lecture s'est arrêtée »). La conversion partait de la dernière image, il n'en restait aucune à encoder, et FFmpeg échouait (`hw_frames_ctx must be set`), en H.264 aussi. Corrigé sur la même branche : elle part au plus tard 2 s avant la fin. Vérifié par l'API sur deux films (deux segments, liste finie, aucune erreur), pas rejoué sur la TV.
 
+## ProtoFlix 1.3.1 contre Jellyfin 12.4 sur la RTX 3050 (2026-12-12)
+
+**Conditions.**
+- **Machine :** portable (Ryzen 5 5600H, RTX 3050 Laptop 4 Go, pilote 620.73.04, Ubuntu 26.04), sur secteur, réservée au banc. De 18 h 37 à 19 h 33, tout dans la même session.
+- **ProtoFlix :** serveur construit depuis l'étiquette v1.3.1, FFmpeg amd64 de la 1.3.1 (clé `b7578c09c45b0150`), réglages par défaut.
+- **Jellyfin :** 12.4 officiel (paquet Ubuntu, empreinte du dépôt vérifiée), jellyfin-ffmpeg 8.1.3, jemalloc comme dans son paquet. NVENC, décodage NVDEC amélioré pour tous les formats, tons bt2390 à 100 nits par la carte ; préréglage laissé en automatique (p1). Ni ralentissement de la conversion, ni effacement des morceaux.
+- **Extraits :** les cinq films 4K de 2 min et Parfaits 1080p (image gardée, son converti). Client qui lit H.264 et AAC, 1080p. Les deux serveurs envoient la même définition d'image.
+- **Banc :** `banc_portable.py`, un serveur à la fois, chacun dans son unité systemd, cache de fichiers vidé avant chaque lecture, processeur reposé. Une passe d'échauffement écartée, puis trois passes alternées ; valeurs médianes.
+
+**Par le serveur** (ProtoFlix · **Jellyfin**)
+
+| | Heart SDR | Interstellar HDR10 | Forrest HDR10 | Odyssée HDR10 | Odyssée DV | Parfaits |
+|---|---|---|---|---|---|---|
+| Premier segment (s) | 0,34 · 0,67 | 0,22 · 0,86 | 0,18 · 0,76 | 0,19 · 0,86 | 0,21 · 0,85 | 0,15 · 0,74 |
+| 30 s prêtes, depuis le clic (s) | 1,64 · 1,86 | 2,15 · 2,22 | 1,69 · 1,81 | 1,88 · 2,33 | 2,09 · 2,42 | 0,55 · 1,28 |
+| 30 s prêtes, depuis le premier segment (s) | 1,30 · 1,19 | 1,93 · 1,36 | 1,51 · 1,05 | 1,69 · 1,47 | 1,88 · 1,56 | 0,40 · 0,54 |
+| Saut à 30 % (s) | 0,41 · 0,22 | 0,54 · 0,32 | 0,54 · 0,21 | 0,81 · 0,42 | 0,71 · 0,41 | 0,18 · 0,22 |
+| Saut à 50 % (s) | 0,42 · 1,02 | 0,58 · 1,22 | 0,45 · 1,12 | 0,57 · 1,42 | 0,64 · 1,31 | 0,17 · 0,52 |
+| Saut à 70 % (s) | 0,46 · 1,12 | 0,35 · 1,11 | 0,59 · 1,01 | 0,58 · 1,31 | 0,36 · 1,21 | 0,18 · 0,72 |
+| Processeur pour 30 s (s) | 1,5 · 2,6 | 1,7 · 2,4 | 0,4 · 1,5 | 0,5 · 1,1 | 1,4 · 2,1 | 1,4 · 1,8 |
+| Mémoire des programmes, au-dessus du repos (Mo) | 77 · 93 | 67 · 107 | 56 · 104 | 67 · 105 | 70 · 121 | 15 · 52 |
+| Mémoire des programmes, repos compris (Mo) | 99 · 196 | 105 · 210 | 94 · 204 | 106 · 211 | 109 · 218 | 35 · 142 |
+| Cache de fichiers (Mo) | 111 · 99 | 45 · 52 | 31 · 46 | 118 · 104 | 53 · 49 | 38 · 43 |
+| Mémoire de la carte, tout compris (Mo) | 253 · 435 | 463 · 829 | 401 · 693 | 423 · 829 | 463 · 833 | — |
+| Débit envoyé (Mb/s) | 13,3 · 13,7 | 6,1 · 11,2 | 4,1 · 10,0 | 13,0 · 13,6 | 7,4 · 10,9 | 6,9 · 8,6 |
+
+**La conversion seule** (`duel_commandes.py` : la commande exacte de chaque serveur, image et son, 30 s, rien d'écrit ; médiane de 4 essais alternés, après un essai écarté)
+
+| ProtoFlix · Jellyfin | Heart | Interstellar | Forrest | Odyssée HDR10 | Odyssée DV |
+|---|---|---|---|---|---|
+| Durée (s) | 1,73 · 1,76 | 2,44 · **2,02** | 1,94 · **1,65** | 2,18 · 2,16 | 2,45 · **2,29** |
+| Processeur (s) | 1,41 · 1,43 | 1,83 · **1,61** | 0,62 · 0,61 | 0,65 · 0,67 | 1,58 · 1,53 |
+| Mémoire du programme, bibliothèques comprises (Mo) | 418 · **394** | 589 · **458** | 496 · **405** | 485 · **456** | 592 · **460** |
+| Mémoire de la carte ajoutée (Mo) | **249** · 423 | **459** · 821 | **397** · 681 | **387** · 817 | **459** · 825 |
+| **Conversions à la fois sans échec** | **12 au moins** · 8 | **8** · 4 | **10** · 5 | **9** · 4 | **8** · 4 |
+| Vitesse de la plus lente, à ce nombre | 1,77× · 2,64× | 1,80× · 4,40× | 2,19× · 5,45× | 1,78× · 4,07× | 1,83× · 3,80× |
+
+- **ProtoFlix devant :** premier segment 2 à 5 fois plus tôt ; sauts à 50 et 70 % 1,7 à 4 fois plus courts ; moins de processeur et de mémoire dans le serveur ; 42 à 49 % de mémoire de carte en moins par le serveur, tout compris (41 à 53 % pour la commande seule), donc 1,5 à 2,25 fois plus de conversions à la fois. La limite est la mémoire de la carte (4 Go) des deux côtés, jamais le temps réel. Heart n'a pas été essayé au-delà de 12.
+- **Jellyfin devant :** la conversion seule d'Interstellar, de Forrest et de l'Odyssée DV (7 à 21 % de temps en plus pour nous) ; la préparation de 30 s une fois le premier segment parti, sur les cinq films 4K ; le saut à 30 % de ces films, à peu près deux fois plus court ; la mémoire du programme FFmpeg pris seul ; la vitesse à nombre égal de conversions HDR.
+- **Le saut à 30 %** tombe vers la 37e seconde, juste après les 30 s déjà demandées. Le banc y demande toujours une nouvelle conversion (`PATCH`), alors que le lecteur web et l'appli sautent seuls dans un passage déjà prêt : la ligne nous désavantage sans doute. Mesure comme un vrai lecteur à venir.
+- **Les premiers segments n'ont pas la même longueur :** 1 s chez nous, 3 s chez Jellyfin.
+- **Les réglages d'encodage ne sont pas les mêmes :** p3 ou p4 et un débit adapté à la source chez nous, p1 et un débit plus haut chez Jellyfin. La qualité n'a pas été mesurée ici.
+- **Les conversions à la fois** sont des commandes lancées ensemble, pas des spectateurs servis par les serveurs.
+
+**Deux essais écartés avant celui-ci.** Dans le premier, Jellyfin était coupé d'internet et attendait 100 s des réponses qui ne venaient pas. Il y a aussi perdu la durée des films : il envoie alors une liste « en direct » qui s'allonge, et les sauts du banc tombaient dans des morceaux déjà faits (0,01 s). `banc_portable.py` refuse maintenant un film sans durée ou une liste incomplète. Une coupure de courant (18 h 23 à 18 h 24, sur batterie) a en plus faussé une passe du deuxième. Les chiffres de ProtoFlix y étaient les mêmes qu'ici.
+
 ## Trois films entiers à la fois sur la RTX, avec la 1.3.1 (2026-12-12)
 
 **Conditions.**
@@ -10087,55 +10146,149 @@ En 720p à 2 Mb/s, quatre scènes perdent 0,04 à 0,13 VMAF en moyenne. CAMBI mo
 
 ## Pixel 6 Pro : ProtoFlix 1.3.1 face à Jellyfin, Emby et Plex (2026-12-12)
 
-**Série en cours : chiffres provisoires.** Une seule passe pour l'instant, et seulement ProtoFlix et le Jellyfin modifié. Jellyfin officiel, Emby, Plex, les passes suivantes, les spectateurs, le repos et la qualité suivent.
+**Série en cours : chiffres provisoires.** Les six serveurs ont une passe ; les suivantes, les spectateurs, le repos et la qualité suivent.
 
 **Conditions.** Pixel 6 Pro (Tensor G1, la puce du Pixel 6, mais un autre appareil avec plus de mémoire), noyau 7.0.6-1-gs101, pilote MFC et module `tas-sans-cache` du 12 décembre. Un serveur à la fois, dans un réseau fermé, sans limite de processeur ni de mémoire. Le client tourne sur le même téléphone : profil de navigateur, H.264 8 bits, 1080p au plus, 12 Mb/s demandés, AAC. Chaque mesure part au calme, sous 48 °C si possible. Cinq sauts par extrait.
 - *ProtoFlix* : le paquet 1.3.1, avec service média, comme sur le Pixel 6. Une passe de 15:48 à 16:07.
 - *Jellyfin modifié* : celui du propriétaire (12.2+pixelserver4, FFmpeg gs101 pixelserver12 et son enveloppe), avec sa configuration. Une passe de 16:07 à 16:22.
+- *Jellyfin 12.4* (officiel, jellyfin-ffmpeg8) : « puce » avec l'accélération V4L2, « processeur » sans accélération. Passes de 17:09 à 17:43, puis de 17:46 à 18:34.
+- *Emby 4.10.3.0 sans Premiere, Plex 1.43.6 sans Pass* : versions gratuites, donc conversion au processeur. Passes de 18:36 à 19:28, puis jusqu'à 20:12.
+- La coupure de courant de 18:23 a laissé le téléphone une minute sur sa batterie, pendant Jellyfin sans puce (HLG).
 - *Processeur* : toutes les unités du serveur et de ses conversions. *Mémoire* : le pic des programmes. *Énergie et puissance* : les onze rails mesurés en continu de la puce (repos compris, environ 0,55 W), pas la prise.
 
 | Extrait | Serveur | Premier segment | 30 s prêtes | Saut | Processeur | Mémoire | Énergie | Puissance | Débit |
 |---|---|---|---|---|---|---|---|---|---|
 | Forrest Gump, 4K HEVC HDR10 | ProtoFlix | 0,51 s | 5,78 s | 0,58 s | 1,7 s | 81 Mo | 8,6 J | 1,48 W | 3,9 Mb/s |
 | Forrest Gump, 4K HEVC HDR10 | Jellyfin modifié | 1,91 s | 7,40 s | 2,91 s | 10,0 s | 381 Mo | 13,7 J | 1,84 W | 8,9 Mb/s |
+| Forrest Gump, 4K HEVC HDR10 | Jellyfin 12.4, puce | 6,87 s | 25,94 s | 10,22 s | 152,5 s | 975 Mo | 78,9 J | 3,04 W | 8,9 Mb/s |
+| Forrest Gump, 4K HEVC HDR10 | Jellyfin 12.4, processeur | 8,44 s | 32,03 s | 13,73 s | 212,5 s | 1298 Mo | 102,9 J | 3,21 W | 2,7 Mb/s |
+| Forrest Gump, 4K HEVC HDR10 | Emby | 6,52 s | 39,94 s | 22,45 s | 263,1 s | 814 Mo | 123,0 J | 3,08 W | 2,4 Mb/s |
+| Forrest Gump, 4K HEVC HDR10 | Plex | 3,04 s | 28,17 s | 3,05 s | 186,9 s | 708 Mo | 89,2 J | 3,17 W | 4,5 Mb/s |
 | Interstellar, 4K HEVC HDR10 | ProtoFlix | 0,65 s | 7,53 s | 0,81 s | 8,1 s | 92 Mo | 11,8 J | 1,56 W | 6,0 Mb/s |
 | Interstellar, 4K HEVC HDR10 | Jellyfin modifié | 1,69 s | 9,36 s | 3,75 s | 14,1 s | 393 Mo | 13,7 J | 1,46 W | 9,6 Mb/s |
+| Interstellar, 4K HEVC HDR10 | Jellyfin 12.4, puce | 6,64 s | 27,98 s | 12,22 s | 163,6 s | 1166 Mo | 89,5 J | 3,19 W | 9,6 Mb/s |
+| Interstellar, 4K HEVC HDR10 | Jellyfin 12.4, processeur | 8,16 s | 36,35 s | 15,84 s | 226,2 s | 1540 Mo | 118,6 J | 3,26 W | 3,0 Mb/s |
+| Interstellar, 4K HEVC HDR10 | Emby | 6,89 s | 47,98 s | 24,61 s | 312,5 s | 1016 Mo | 147,2 J | 3,07 W | 2,2 Mb/s |
+| Interstellar, 4K HEVC HDR10 | Plex | 2,84 s | 30,73 s | 3,24 s | 199,8 s | 889 Mo | 99,8 J | 3,25 W | 3,1 Mb/s |
 | Heart, 4K HEVC SDR | ProtoFlix | 0,49 s | 6,67 s | 0,67 s | 6,8 s | 76 Mo | 9,6 J | 1,44 W | 12,4 Mb/s |
 | Heart, 4K HEVC SDR | Jellyfin modifié | 1,12 s | 7,36 s | 2,83 s | 9,8 s | 413 Mo | 10,2 J | 1,38 W | 12,1 Mb/s |
+| Heart, 4K HEVC SDR | Jellyfin 12.4, puce | 5,31 s | 22,90 s | 10,08 s | 144,1 s | 847 Mo | 72,0 J | 3,14 W | 12,2 Mb/s |
+| Heart, 4K HEVC SDR | Jellyfin 12.4, processeur | 7,20 s | 30,21 s | 16,73 s | 206,6 s | 1133 Mo | 96,1 J | 3,18 W | 3,0 Mb/s |
+| Heart, 4K HEVC SDR | Emby | 5,72 s | 38,97 s | 23,61 s | 257,5 s | 680 Mo | 120,6 J | 3,10 W | 2,6 Mb/s |
+| Heart, 4K HEVC SDR | Plex | 2,84 s | 32,81 s | 3,02 s | 223,2 s | 544 Mo | 103,6 J | 3,15 W | 6,2 Mb/s |
 | L'Odyssée, 4K HEVC HDR10 | ProtoFlix | 0,57 s | 6,44 s | 0,78 s | 2,5 s | 72 Mo | 9,6 J | 1,48 W | 12,2 Mb/s |
 | L'Odyssée, 4K HEVC HDR10 | Jellyfin modifié | 1,48 s | 8,13 s | 3,15 s | 8,1 s | 413 Mo | 11,6 J | 1,42 W | 12,2 Mb/s |
+| L'Odyssée, 4K HEVC HDR10 | Jellyfin 12.4, puce | 7,45 s | 36,39 s | 19,45 s | 233,6 s | 1025 Mo | 114,5 J | 3,15 W | 12,2 Mb/s |
+| L'Odyssée, 4K HEVC HDR10 | Jellyfin 12.4, processeur | 11,09 s | 53,45 s | 28,03 s | 359,4 s | 1406 Mo | 164,9 J | 3,08 W | 4,3 Mb/s |
+| L'Odyssée, 4K HEVC HDR10 | Emby | 7,62 s | 56,54 s | 36,20 s | 381,9 s | 963 Mo | 171,8 J | 3,04 W | 4,0 Mb/s |
+| L'Odyssée, 4K HEVC HDR10 | Plex | 3,35 s | 43,95 s | 3,35 s | 300,2 s | 827 Mo | 135,5 J | 3,08 W | 5,3 Mb/s |
 | L'Odyssée, 4K Dolby Vision 8 | ProtoFlix | 0,45 s | 6,96 s | 0,86 s | 5,8 s | 70 Mo | 11,5 J | 1,65 W | 6,9 Mb/s |
 | L'Odyssée, 4K Dolby Vision 8 | Jellyfin modifié | 1,66 s | 9,16 s | 3,95 s | 11,5 s | 428 Mo | 13,2 J | 1,43 W | 9,7 Mb/s |
+| L'Odyssée, 4K Dolby Vision 8 | Jellyfin 12.4, puce | 7,78 s | 33,11 s | 15,84 s | 206,2 s | 1216 Mo | 106,1 J | 3,21 W | 9,7 Mb/s |
+| L'Odyssée, 4K Dolby Vision 8 | Jellyfin 12.4, processeur | 11,48 s | 47,24 s | 22,81 s | 325,5 s | 1599 Mo | 148,9 J | 3,15 W | 4,6 Mb/s |
+| L'Odyssée, 4K Dolby Vision 8 | Emby | 8,50 s | 62,56 s | 34,79 s | 413,2 s | 1077 Mo | 189,2 J | 3,02 W | 4,0 Mb/s |
+| L'Odyssée, 4K Dolby Vision 8 | Plex | 3,75 s | 40,51 s | 5,16 s | 277,6 s | 931 Mo | 129,1 J | 3,19 W | 5,3 Mb/s |
 | Parfaits, son seul | ProtoFlix | 0,35 s | 1,24 s | 0,40 s | 3,4 s | 74 Mo | 2,2 J | 1,74 W | 6,3 Mb/s |
 | Parfaits, son seul | Jellyfin modifié | 1,11 s | 1,75 s | 1,12 s | 3,7 s | 452 Mo | 2,0 J | 1,14 W | 6,5 Mb/s |
+| Parfaits, son seul | Jellyfin 12.4, puce | 1,18 s | 2,04 s | 0,34 s | 4,4 s | 459 Mo | 2,4 J | 1,15 W | 6,5 Mb/s |
+| Parfaits, son seul | Jellyfin 12.4, processeur | 1,24 s | 2,06 s | 0,42 s | 4,0 s | 487 Mo | 2,4 J | 1,15 W | 6,5 Mb/s |
+| Parfaits, son seul | Emby | 0,96 s | 3,28 s | 1,02 s | 3,8 s | 194 Mo | 4,0 J | 1,22 W | 6,3 Mb/s |
+| Parfaits, son seul | Plex | 1,44 s | 10,61 s | 0,85 s | 62,8 s | 300 Mo | 29,0 J | 2,73 W | 4,4 Mb/s |
 | HEVC 10 bits 1080p | ProtoFlix | 0,23 s | 2,76 s | 0,45 s | 3,4 s | 74 Mo | 3,9 J | 1,40 W | 2,0 Mb/s |
 | HEVC 10 bits 1080p | Jellyfin modifié | 1,22 s | 5,58 s | 0,24 s | 22,2 s | 435 Mo | 9,6 J | 1,71 W | 12,4 Mb/s |
+| HEVC 10 bits 1080p | Jellyfin 12.4, puce | 2,07 s | 6,98 s | 0,38 s | 37,9 s | 601 Mo | 19,1 J | 2,73 W | 12,4 Mb/s |
+| HEVC 10 bits 1080p | Jellyfin 12.4, processeur | 3,50 s | 12,80 s | 0,85 s | 74,1 s | 877 Mo | 36,4 J | 2,84 W | 2,1 Mb/s |
+| HEVC 10 bits 1080p | Emby | 2,58 s | 14,20 s | 1,25 s | 80,7 s | 489 Mo | 39,1 J | 2,75 W | 1,9 Mb/s |
+| HEVC 10 bits 1080p | Plex | 1,02 s | 11,42 s | 1,74 s | 67,4 s | 341 Mo | 31,9 J | 2,79 W | 3,1 Mb/s |
 | AV1 4K HDR10 | ProtoFlix | 0,61 s | 14,93 s | 2,33 s | 50,7 s | 411 Mo | 35,7 J | 2,39 W | 1,9 Mb/s |
 | AV1 4K HDR10 | Jellyfin modifié | 1,21 s | 6,33 s | 0,33 s | 6,9 s | 421 Mo | 9,2 J | 1,45 W | 10,7 Mb/s |
+| AV1 4K HDR10 | Jellyfin 12.4, puce | 4,48 s | 18,21 s | 0,32 s | 101,8 s | 921 Mo | 53,0 J | 2,91 W | 10,7 Mb/s |
+| AV1 4K HDR10 | Jellyfin 12.4, processeur | 5,62 s | 21,17 s | 0,30 s | 137,7 s | 1207 Mo | 69,8 J | 3,30 W | 2,1 Mb/s |
+| AV1 4K HDR10 | Emby | 3,76 s | 23,48 s | 0,02 s | 135,8 s | 766 Mo | 70,2 J | 2,99 W | 1,9 Mb/s |
+| AV1 4K HDR10 | Plex | 1,41 s | 15,69 s | 2,83 s | 86,8 s | 644 Mo | 45,0 J | 2,87 W | 2,2 Mb/s |
 | Dolby Vision 5, 4K | ProtoFlix | 3,40 s | 101,70 s | 6,49 s | 384,3 s | 520 Mo | 291,0 J | 2,86 W | 11,9 Mb/s |
 | Dolby Vision 5, 4K | Jellyfin modifié | 5,40 s | 77,17 s | 0,35 s | 426,0 s | 1345 Mo | 267,7 J | 3,47 W | 11,7 Mb/s |
+| Dolby Vision 5, 4K | Jellyfin 12.4, puce | 23,53 s | 140,04 s | 0,19 s | 756,2 s | 1237 Mo | 388,2 J | 2,77 W | 12,1 Mb/s |
+| Dolby Vision 5, 4K | Jellyfin 12.4, processeur | 26,32 s | 152,79 s | 0,18 s | 860,6 s | 1625 Mo | 427,6 J | 2,80 W | 8,2 Mb/s |
+| Dolby Vision 5, 4K | Emby | 14,82 s | 161,33 s | 0,05 s | 1049,4 s | 1080 Mo | 451,6 J | 2,80 W | 6,8 Mb/s |
+| Dolby Vision 5, 4K | Plex | refusé | — | — | — | — | — | — | — |
 | HLG 4K | ProtoFlix | 1,11 s | 24,09 s | 2,82 s | 102,5 s | 319 Mo | 67,2 J | 2,79 W | 4,6 Mb/s |
 | HLG 4K | Jellyfin modifié | 2,22 s | 19,52 s | 0,33 s | 28,3 s | 577 Mo | 36,1 J | 1,85 W | 9,7 Mb/s |
+| HLG 4K | Jellyfin 12.4, puce | 5,97 s | 22,52 s | 0,32 s | 124,7 s | 1064 Mo | 66,2 J | 2,94 W | 9,7 Mb/s |
+| HLG 4K | Jellyfin 12.4, processeur | 7,79 s | 26,18 s | 0,25 s | 157,3 s | 1421 Mo | 84,1 J | 3,21 W | 1,5 Mb/s |
+| HLG 4K | Emby | 6,61 s | 37,01 s | 0,02 s | 227,4 s | 935 Mo | 112,9 J | 3,05 W | 1,2 Mb/s |
+| HLG 4K | Plex | 2,92 s | 22,99 s | 4,59 s | 129,6 s | 789 Mo | 67,5 J | 2,93 W | 1,5 Mb/s |
 | VP9 | ProtoFlix | 0,59 s | 4,53 s | 0,77 s | 14,6 s | 103 Mo | 10,1 J | 2,22 W | 6,8 Mb/s |
 | VP9 | Jellyfin modifié | 1,11 s | 5,83 s | 0,36 s | 28,9 s | 534 Mo | 14,8 J | 2,54 W | 11,9 Mb/s |
+| VP9 | Jellyfin 12.4, puce | 1,72 s | 5,77 s | 0,41 s | 29,4 s | 537 Mo | 14,7 J | 2,54 W | 11,9 Mb/s |
+| VP9 | Jellyfin 12.4, processeur | 3,11 s | 11,37 s | 0,33 s | 64,3 s | 809 Mo | 30,6 J | 2,69 W | 2,6 Mb/s |
+| VP9 | Emby | 1,97 s | 11,02 s | 0,02 s | 58,9 s | 431 Mo | 28,7 J | 2,60 W | 2,3 Mb/s |
+| VP9 | Plex | 1,13 s | 10,68 s | 1,13 s | 62,2 s | 274 Mo | 28,7 J | 2,68 W | 4,4 Mb/s |
 | MPEG-2 | ProtoFlix | 0,36 s | 3,47 s | 0,25 s | 9,5 s | 83 Mo | 3,5 J | 1,01 W | 3,7 Mb/s |
 | MPEG-2 | Jellyfin modifié | 1,13 s | 4,53 s | 0,34 s | 17,1 s | 457 Mo | 7,5 J | 1,62 W | 7,5 Mb/s |
+| MPEG-2 | Jellyfin 12.4, puce | 1,51 s | 4,30 s | 0,33 s | 16,8 s | 444 Mo | 6,8 J | 1,58 W | 7,5 Mb/s |
+| MPEG-2 | Jellyfin 12.4, processeur | 1,84 s | 4,98 s | 0,31 s | 23,6 s | 552 Mo | 11,0 J | 2,20 W | 1,3 Mb/s |
+| MPEG-2 | Emby | 2,85 s | 16,54 s | 0,02 s | 41,4 s | 258 Mo | 15,3 J | 0,92 W | 1,1 Mb/s |
+| MPEG-2 | Plex | 4,41 s | 16,95 s | 1,00 s | 62,1 s | 195 Mo | 21,4 J | 1,26 W | 3,7 Mb/s |
 | H.264 1080i | ProtoFlix | 1,11 s | 17,15 s | 1,16 s | 51,2 s | 154 Mo | 21,2 J | 1,24 W | 12,7 Mb/s |
 | H.264 1080i | Jellyfin modifié | 0,98 s | 1,75 s | 0,42 s | 3,6 s | 450 Mo | 2,0 J | 1,13 W | 13,1 Mb/s |
+| H.264 1080i | Jellyfin 12.4, puce | 1,22 s | 2,00 s | 0,36 s | 3,9 s | 441 Mo | 2,0 J | 0,98 W | 13,1 Mb/s |
+| H.264 1080i | Jellyfin 12.4, processeur | 1,12 s | 1,87 s | 0,42 s | 3,7 s | 450 Mo | 1,9 J | 1,00 W | 13,1 Mb/s |
+| H.264 1080i | Emby | 3,38 s | 19,40 s | 0,02 s | 102,8 s | 559 Mo | 52,9 J | 2,73 W | 2,7 Mb/s |
+| H.264 1080i | Plex | 2,39 s | 22,78 s | 1,58 s | 114,4 s | 355 Mo | 52,0 J | 2,28 W | 3,0 Mb/s |
 | Heart, sous-titres PGS incrustés | ProtoFlix | 1,20 s | 15,34 s | 1,00 s | 47,0 s | 169 Mo | 28,6 J | 1,86 W | 12,5 Mb/s |
 | Heart, sous-titres PGS incrustés | Jellyfin modifié | 2,35 s | 23,95 s | 0,28 s | 76,8 s | 561 Mo | 31,4 J | 1,31 W | 12,1 Mb/s |
+| Heart, sous-titres PGS incrustés | Jellyfin 12.4, puce | 6,08 s | 23,89 s | 0,32 s | 145,3 s | 948 Mo | 72,0 J | 3,00 W | 12,1 Mb/s |
+| Heart, sous-titres PGS incrustés | Jellyfin 12.4, processeur | 7,58 s | 27,38 s | 0,28 s | 183,3 s | 1249 Mo | 88,8 J | 3,24 W | 3,0 Mb/s |
+| Heart, sous-titres PGS incrustés | Emby | 7,15 s | 46,98 s | 0,02 s | 296,7 s | 780 Mo | 143,9 J | 3,06 W | 2,7 Mb/s |
+| Heart, sous-titres PGS incrustés | Plex | 3,26 s | 36,02 s | 3,85 s | 237,0 s | 619 Mo | 112,8 J | 3,13 W | 6,2 Mb/s |
 | Parfaits, sous-titres PGS incrustés | ProtoFlix | 0,85 s | 15,57 s | 0,91 s | 51,5 s | 147 Mo | 19,1 J | 1,23 W | 6,8 Mb/s |
 | Parfaits, sous-titres PGS incrustés | Jellyfin modifié | 2,05 s | 13,88 s | 0,35 s | 38,8 s | 531 Mo | 16,2 J | 1,16 W | 7,5 Mb/s |
+| Parfaits, sous-titres PGS incrustés | Jellyfin 12.4, puce | 2,39 s | 10,03 s | 0,38 s | 44,8 s | 661 Mo | 19,0 J | 1,89 W | 7,5 Mb/s |
+| Parfaits, sous-titres PGS incrustés | Jellyfin 12.4, processeur | 3,27 s | 11,76 s | 0,28 s | 68,4 s | 943 Mo | 34,1 J | 2,90 W | 2,5 Mb/s |
+| Parfaits, sous-titres PGS incrustés | Emby | 3,21 s | 16,49 s | 0,03 s | 79,9 s | 511 Mo | 39,7 J | 2,41 W | 2,2 Mb/s |
+| Parfaits, sous-titres PGS incrustés | Plex | 1,21 s | 12,37 s | 1,10 s | 72,6 s | 330 Mo | 35,5 J | 2,86 W | 4,5 Mb/s |
 | Sous-titres ASS incrustés | ProtoFlix | 0,81 s | 6,07 s | 0,55 s | 10,8 s | 170 Mo | 6,5 J | 1,08 W | 7,0 Mb/s |
 | Sous-titres ASS incrustés | Jellyfin modifié | 1,24 s | 11,94 s | 0,31 s | 28,2 s | 555 Mo | 13,1 J | 1,09 W | 7,5 Mb/s |
+| Sous-titres ASS incrustés | Jellyfin 12.4, puce | 2,84 s | 9,90 s | 0,34 s | 37,2 s | 691 Mo | 17,1 J | 1,73 W | 7,5 Mb/s |
+| Sous-titres ASS incrustés | Jellyfin 12.4, processeur | 3,87 s | 12,23 s | 0,34 s | 67,3 s | 975 Mo | 33,5 J | 2,73 W | 2,5 Mb/s |
+| Sous-titres ASS incrustés | Emby | 2,60 s | 12,06 s | 0,02 s | 60,7 s | 575 Mo | 32,2 J | 2,67 W | 2,3 Mb/s |
+| Sous-titres ASS incrustés | Plex | 1,28 s | 10,77 s | 0,95 s | 64,2 s | 394 Mo | 30,3 J | 2,79 W | 4,5 Mb/s |
 | Forrest, film de 10 min | ProtoFlix | 0,51 s | 5,70 s | 0,74 s | 1,7 s | 91 Mo | 8,5 J | 1,49 W | 3,9 Mb/s |
 | Forrest, film de 10 min | Jellyfin modifié | 1,42 s | 6,98 s | 2,21 s | 6,0 s | 425 Mo | 12,3 J | 1,76 W | 9,0 Mb/s |
+| Forrest, film de 10 min | Jellyfin 12.4, puce | 5,68 s | 25,07 s | 11,92 s | 146,4 s | 1037 Mo | 76,0 J | 3,03 W | 9,0 Mb/s |
+| Forrest, film de 10 min | Jellyfin 12.4, processeur | 7,14 s | 30,22 s | 11,29 s | 202,8 s | 1355 Mo | 98,1 J | 3,25 W | 2,7 Mb/s |
+| Forrest, film de 10 min | Emby | 5,46 s | 38,12 s | 9,43 s | 255,4 s | 861 Mo | 119,5 J | 3,13 W | 2,4 Mb/s |
+| Forrest, film de 10 min | Plex | 2,65 s | 27,40 s | 4,76 s | 183,0 s | 707 Mo | 88,6 J | 3,22 W | 4,5 Mb/s |
 | Heart, film de 10 min | ProtoFlix | 0,52 s | 6,60 s | 0,56 s | 6,5 s | 105 Mo | 9,3 J | 1,41 W | 12,4 Mb/s |
 | Heart, film de 10 min | Jellyfin modifié | 1,27 s | 7,50 s | 1,48 s | 9,6 s | 438 Mo | 10,2 J | 1,36 W | 12,2 Mb/s |
+| Heart, film de 10 min | Jellyfin 12.4, puce | 5,45 s | 23,09 s | 6,49 s | 144,8 s | 871 Mo | 72,0 J | 3,12 W | 12,2 Mb/s |
+| Heart, film de 10 min | Jellyfin 12.4, processeur | 7,08 s | 29,71 s | 10,44 s | 203,1 s | 1155 Mo | 95,5 J | 3,21 W | 3,0 Mb/s |
+| Heart, film de 10 min | Emby | 5,39 s | 38,78 s | 8,56 s | 254,5 s | 705 Mo | 120,1 J | 3,10 W | 2,7 Mb/s |
+| Heart, film de 10 min | Plex | 3,14 s | 33,20 s | 2,62 s | 224,5 s | 544 Mo | 104,2 J | 3,14 W | 6,2 Mb/s |
 
 **À lire avec ces chiffres.**
 - **Les débits servis diffèrent** (Forrest 3,9 contre 8,9 Mb/s, AV1 1,9 contre 10,7) : la qualité n'est pas encore comparée.
-- **Sauts** : les extraits durent peu, et Jellyfin convertit en avance ; sur ceux qu'il a finis, le saut ne convertit rien. Les deux films de 10 min sont les bons repères.
+- **Sauts** : les extraits durent peu, et Jellyfin et Emby convertissent en avance ; sur ceux qu'ils ont finis, le saut ne convertit rien. Une partie des sauts de Plex échoue (erreur 404) sur les extraits les plus courts, et seuls les réussis comptent. Les deux films de 10 min sont les bons repères.
 - **H.264 1080i** : Jellyfin copie l'image entrelacée, ProtoFlix la désentrelace. Ce n'est pas le même travail.
-- **Jellyfin est devant** en AV1, HLG, Dolby Vision 5, Parfaits avec PGS incrustés, et de peu en énergie sur Parfaits (son seul). En Dolby Vision 5, aucun des deux ne suit la lecture.
+- **Le Jellyfin modifié est devant** en AV1, HLG, Dolby Vision 5, Parfaits avec PGS incrustés, et de peu en énergie sur Parfaits (son seul). Jellyfin officiel avec la puce est aussi devant ProtoFlix en HLG et sur Parfaits avec PGS incrustés. En Dolby Vision 5, aucun serveur ne suit la lecture, et Plex refuse le film.
+- **Plus lents que la lecture** (plus de 30 s pour 30 s de film), hors Dolby Vision 5 : Jellyfin sans puce, Emby et Plex sur la plupart des films 4K HEVC, Jellyfin avec la puce sur L'Odyssée.
 - **L'AV1 de ProtoFlix** est celui de la 1.3.1 publiée, resté au processeur par un défaut, corrigé depuis : voir « L'AV1 du Pixel sur le bloc BigOcean ».
+
+## Pixel 6 : ProtoFlix 1.3.1 face à Jellyfin, Emby et Plex, lecture directe et spectateurs (2026-12-12)
+
+**Série en cours.** La lecture directe est finie ; un spectateur, plusieurs spectateurs, démarrage, repos et grande médiathèque suivent. Ces mesures se font en entier sur le Pixel 6, les conversions en entier sur le Pixel 6 Pro (section précédente) : les deux appareils ne se mélangent dans aucune comparaison.
+
+**Conditions.** Pixel 6, même noyau, mêmes pilotes et même banc que le Pro, un serveur du banc à la fois, dans un réseau fermé. Différences : 7,6 Go de mémoire, et les serveurs du propriétaire (ProtoFlix, Jellyfin, domotique) restent allumés, au repos, à côté. Versions figées dans des copies : la 1.3.2 posée sur le téléphone à 20 h n'y change rien.
+
+**Lecture directe**, film H.264 1080p de 2 min (107 Mo) en MP4 sur la mémoire interne, départ et sauts sans cache de fichiers, débit sur 2 Go avec, client sur le même téléphone, 18:05-18:20, médianes de 3 passes :
+
+| Serveur | 2 premiers Mo | Saut | Débit | Processeur par Go servi | Mémoire au plus haut |
+|---|---|---|---|---|---|
+| ProtoFlix | 0,07 s | 0,03 s | 1 149 Mo/s | 0,7 s | 59 Mo |
+| Jellyfin modifié | 0,70 s | 0,11 s | 428 Mo/s | 6,2 s | 318 Mo |
+| Jellyfin 12.4 | 0,80 s | 0,10 s | 448 Mo/s | 5,4 s | 318 Mo |
+| Emby | 0,40 s | 0,03 s | 1 127 Mo/s | 3,0 s | 125 Mo |
+| Plex | 0,07 s | 0,03 s | 1 259 Mo/s | 0,7 s | 23 Mo |
+
+Plex fait jeu égal avec ProtoFlix, avec un peu plus de débit et moins de mémoire. Aucun réseau réel n'est en jeu : tous dépassent de loin ce que demande un film, et le coût du processeur par Go est l'écart utile.

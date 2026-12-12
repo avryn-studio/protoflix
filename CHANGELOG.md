@@ -4,6 +4,24 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.3.2] — 2026-12-12
+
+Conversion plus légère sur le processeur, pour l'image comme pour le son, AV1 des Pixel par la puce, téléchargements qui ne s'arrêtent plus sur les serveurs qui limitent les connexions.
+
+### Amélioré — 2026-12-12 (transcodeur)
+
+- **Conversion plus rapide sur le processeur** : un film 4K demande 14 à 16 % de temps en moins sur le film mesuré (Intel N100 et Ryzen 5 5600H), et le premier segment arrive plus tôt. L'image est égale ou meilleure en moyenne au même débit ; à 2 Mb/s en 720p, certaines scènes perdent un dixième de point de VMAF.
+- **Son AAC encodé avec bien moins de processeur** : 37 à 42 % de moins que la 1.3.1 sur l'Intel N100, en 5.1 comme en stéréo. Le son change très peu : la note ViSQOL moyenne est égale à 0,005 point près sur cinq films. Pas encore mesuré en vitesse sur ARM.
+
+### Corrigé — 2026-12-12 (service média)
+
+- **Le service média séparé démarre avec l'unité systemd du projet** : elle lui interdisait `chown`, dont il a besoin pour donner son socket à son groupe (`--group`), et le serveur l'attendait sans démarrer. L'installation normale ne l'utilise pas.
+- **Les conversions vidéo ne sont plus refusées quand un réseau nommé existe sur la machine** (`ip netns`, par exemple), sur un serveur réglé avec `PROTOFLIX_MEDIA_SERVICE`. Le programme prenait sa propre connexion au service pour un fichier d'entrée et la fermait : « recvmsg: bad file descriptor ».
+
+### Corrigé — 2026-12-12 (Pixel)
+
+- **L'AV1 passe enfin par la puce du Pixel** : annoncé en 1.3.0, il restait au processeur en 1.3.0 et en 1.3.1. Les conversions tournent isolées, sans droit d'ouvrir un socket, et le bloc AV1 se joint justement par un socket. Seule la conversion d'un film AV1 reçoit ce droit, et pour ce type de socket seulement. Avec le service média, les échantillons de l'essai du démarrage étaient en plus illisibles pour son compte : les décodeurs essayés ainsi (AV1, et sur les cartes MPEG-2 et VP9) passaient pour absents.
+
 ### Corrigé — 2026-12-12 (serveur)
 
 - **Accès à distance des applis et liens entre serveurs** : fermer une voie n'attend plus la réponse de l'autre côté, et un délai repoussé pendant un envoi ne coupe plus cet envoi.

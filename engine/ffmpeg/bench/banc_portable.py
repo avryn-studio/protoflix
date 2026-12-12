@@ -179,7 +179,7 @@ class Sampler:
     def _nv_read(self):
         for line in self.nvsmi.stdout:
             try:
-                self.nv.append([int(x) for x in line.replace(' ', '').split(',')])
+                self.nv.append([round(float(x)) for x in line.replace(' ', '').split(',')])
             except ValueError:
                 pass
 
@@ -220,6 +220,9 @@ class Sampler:
              'memoire_pic_mo': round((top - self.mem0) / mb), 'memoire_service_pic_mo': round(top / mb),
              'memoire_moy_mo': round((sum(self.mem) / len(self.mem) - self.mem0) / mb) if self.mem else None,
              'memoire_programmes_pic_mo': round((max((a for a, _ in self.split), default=self.split0[0]) - self.split0[0]) / mb),
+             # the whole service, what it keeps at rest included (the reserve's ready FFmpeg)
+             'memoire_programmes_repos_mo': round(self.split0[0] / mb),
+             'memoire_programmes_total_pic_mo': round(max((a for a, _ in self.split), default=self.split0[0]) / mb),
              'cache_fichiers_pic_mo': round((max((c for _, c in self.split), default=self.split0[1]) - self.split0[1]) / mb),
              'disque_lu_mo': round(read / mb, 1), 'disque_mo_s': round(read / mb / el, 1) if el else None,
              'recu_mo': round(rx / mb, 1), 'reseau_mbps': round(rx * 8 / 1e6 / el, 1) if el else None,
@@ -230,7 +233,8 @@ class Sampler:
             if self.nv:
                 n = len(self.nv)
                 r['nvidia'] = {'calcul_pct': round(sum(x[0] for x in self.nv) / n), 'encodeur_pct': round(sum(x[1] for x in self.nv) / n),
-                               'decodeur_pct': round(sum(x[2] for x in self.nv) / n), 'memoire_pic_mo': max(x[3] for x in self.nv) - self.nv0}
+                               'decodeur_pct': round(sum(x[2] for x in self.nv) / n), 'memoire_pic_mo': max(x[3] for x in self.nv) - self.nv0,
+                               'memoire_repos_mo': self.nv0, 'memoire_total_pic_mo': max(x[3] for x in self.nv)}
                 if len(self.nv[0]) > 4:
                     r['nvidia']['temperature_debut_c'] = self.nv[0][4]
                     r['nvidia']['temperature_pic_c'] = max(x[4] for x in self.nv)
@@ -283,7 +287,20 @@ def segments(url, text):
     return (urllib.parse.urljoin(url, m.group(1)) if m else None), out
 
 
-def fetch(url, start=0, seconds=0.0, limit=60):
+FIRST = []  # the first bytes of the last playback: init and first segment, for what each server sends
+
+
+def sent():
+    """What the player receives: codec, size, depth. BANC_FFPROBE: ffprobe's path (none: not read)."""
+    fp = os.environ.get('BANC_FFPROBE')
+    if not fp or not FIRST:
+        return None
+    r = subprocess.run([fp, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,pix_fmt', '-of', 'csv=p=0', '-'],
+                       input=b''.join(FIRST[:2]), capture_output=True)
+    return r.stdout.decode().split('\n')[0].strip() or None
+
+
+def fetch(url, start=0, seconds=0.0, limit=int(os.environ.get('BANC_LIMITE', '60'))):
     """Fetches the segments of a playlist from index `start`, in order, until
     `seconds` of video (0: one segment). A growing playlist is read again."""
     t0, got, i, init_done = time.time(), 0.0, start, False
@@ -291,10 +308,12 @@ def fetch(url, start=0, seconds=0.0, limit=60):
         u, text = playlist(url)
         init, segs = segments(u, text)
         if init and not init_done:
-            req('GET', init, raw=True)
+            FIRST[:] = [req('GET', init, raw=True)]
             init_done = True
         while i < len(segs):
-            req('GET', segs[i][0], raw=True)
+            b = req('GET', segs[i][0], raw=True)
+            if i == 0 and len(FIRST) < 2:
+                FIRST.append(b)
             got += segs[i][1]
             i += 1
             if got >= seconds:
@@ -410,11 +429,19 @@ def mb_items(uid):
         items = req('GET', f'/Users/{uid}/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']
         if len([i for i in items if (i.get('Path') or '').startswith(DIR)]) < len(CLIPS):
             req('POST', '/Library/Refresh', raw=True)
-    for _ in range(300):
+    for n in range(300):
         items = req('GET', f'/Users/{uid}/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,MediaSources')['Items']
-        if len([i for i in items if (i.get('Path') or '').startswith(DIR)]) >= len(CLIPS):
+        here = [i for i in items if (i.get('Path') or '').startswith(DIR)]
+        # without its duration, a film gets a live playlist that only grows: jumps would then land in parts already made
+        blank = [i for i in here if not i.get('RunTimeTicks')]
+        if len(here) >= len(CLIPS) and not blank:
             break
+        if blank and n % 15 == 0:
+            for i in blank:
+                req('POST', f"/Items/{i['Id']}/Refresh?metadataRefreshMode=FullRefresh&imageRefreshMode=None&replaceAllMetadata=false", raw=True)
         time.sleep(2)
+    else:
+        sys.exit(f'{SERVER}: films missing, or without a duration')
     return {next(c for c in CLIPS if c in i['Path']): i['Id'] for i in items if any(c in (i.get('Path') or '') for c in CLIPS)}
 
 
@@ -462,6 +489,7 @@ def mb_run(uid, item):
     res['cpu30'] = round(cpu() - c0, 1)
     u, text = playlist(url)
     _, segs = segments(u, text)
+    assert '#EXT-X-ENDLIST' in text, 'the playlist is not the whole film: jumps would mean nothing'
     sauts = []
     for share in SHARES:
         cold()
@@ -541,7 +569,9 @@ for c in CLIPS:
         print(json.dumps({'serveur': SERVER, 'essai': LABEL, 'extrait': c, 'erreur': 'absent'}), flush=True)
         continue
     try:
+        FIRST.clear()
         r = run(items[c])
+        r['sortie'] = sent()
     except Exception as e:
         r = {'erreur': f'{type(e).__name__}: {e}'[:300]}
     print(json.dumps({'serveur': SERVER, 'essai': LABEL, 'extrait': c, **r}, ensure_ascii=False), flush=True)
