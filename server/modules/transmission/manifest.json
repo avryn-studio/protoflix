@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "id": "client.transmission",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Transmission",
   "description": "Confie les liens magnet à un Transmission que vous faites tourner vous-même, puis copie les fichiers terminés dans la bibliothèque choisie. Le serveur ne rejoint jamais le réseau pair-à-pair : c'est votre client qui le fait, et il garde ses fichiers.",
   "category": "acquisition",

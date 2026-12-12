@@ -344,7 +344,7 @@ Trial of 2026-12-10: coordinator on a Debian machine, worker on another machine 
 
 ## 9. BitTorrent Downloads module (if enabled)
 
-The BitTorrent client is not embedded in the binary: it runs as an **isolated external daemon** (ADR 0017), under a dedicated account, with writes limited to `DOWNLOADS_DIR`, without access to the libraries or the database. Incoming port closed by default; seeding disabled by default. The choice of daemon and a deployment example are to be set with the ADR.
+The BitTorrent client is not embedded in the binary: it is a **module to install** from Administration › Modules, `downloads.bittorrent` (ADR 0017 and 0024). It runs in a confined process, writes only in its own folder, and has access to neither the libraries nor the database. Incoming connections and sending to others are off by default; nothing is shared once the file has arrived. The server's IP address is visible to the other participants.
 - Alternatives to an open port (mesh VPN, tunnel): documented as the administrator's choice, not integrated into the product.
 
 ## 10. Forgotten password (ADR 0056)

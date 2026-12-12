@@ -340,6 +340,32 @@ button.rowMain:hover .rowGo {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
 
+/*
+ * On the home, a row is a row: it scrolls sideways like the site's own,
+ * whatever the number of cards, rather than pushing what follows down.
+ */
+.homeRow .cards {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 168px;
+  justify-content: start;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  /* Room for the cards' shadows inside the scroll box. */
+  padding: 8px 2px 20px;
+  margin: -8px -2px -12px;
+}
+
+.homeRow .cards[data-shape='wide'] {
+  grid-auto-columns: 280px;
+}
+
+.homeRow .cards > li {
+  scroll-snap-align: start;
+}
+
 .card {
   composes: rise from '../../design/motion.module.css';
 }

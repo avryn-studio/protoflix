@@ -54,7 +54,7 @@ export function Palette({
     timer.current = window.setTimeout(() => setSheet(null), 220)
   }
   const usable = cards.filter((c) => !c.only || (c.only === 'function') === inFunction)
-  const found = search(usable, query, locale)
+  const found = search(usable, query, locale, docs)
   return (
     <nav className={styles.palette} aria-label={ts.palette.title}>
       <input

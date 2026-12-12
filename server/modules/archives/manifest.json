@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "id": "downloads.archives.more",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "name": "Archives RAR",
   "description": "Ajoute le format RAR (versions 1.5 à 5) au module Archives : un téléchargement qui arrive en RAR est ouvert, et seuls ses fichiers vidéo et audio vont dans la bibliothèque, vérifiés comme tout téléchargement. Le module n'a ni réseau, ni base, ni clé, et n'écrit rien : il lit l'archive par le serveur et lui rend les fichiers, que le serveur écrit lui-même sous les mêmes bornes qu'un ZIP. Archives chiffrées et en plusieurs parties refusées.",
   "category": "acquisition",

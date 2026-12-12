@@ -3222,6 +3222,7 @@ paths:
                   partial: { type: boolean }
                   reasons: { type: array, items: { $ref: '#/components/schemas/PlanReason' } }
                   output: { $ref: '#/components/schemas/PlanOutput' }
+                  video_encoder: { $ref: '#/components/schemas/VideoEncoder' }
                   support: { enum: [validated, experimental] }
                   client_profile: { type: string, examples: ['web-chromium@1'] }
                   playable_now: { type: boolean }
@@ -8111,6 +8112,12 @@ components:
             Débit du flux entier, image et son. En conversion, plafond de l'encodeur plus le son.
             En copie, débit de la piste vidéo ou du fichier, son compris. À comparer au débit du
             lien pour savoir s'il faut plus de tampon au démarrage.
+    VideoEncoder:
+      enum: [hardware, software]
+      description: >-
+        Ce qui convertit l'image : hardware, une carte graphique ou une puce vidéo ; software, le
+        processeur. Absent quand l'image est gardée. Le nom de l'encodeur n'est donné qu'aux
+        administrateurs (AdminPlaybackSession).
     PlanReason:
       type: object
       properties:
@@ -8161,6 +8168,7 @@ components:
         output_complete: { type: boolean, description: 'Conversions : tout est produit (la playlist porte EXT-X-ENDLIST)' }
         seek_to_continue: { type: boolean, description: 'Conversions : production arrêtée à son budget disque ; PATCH de la position pour continuer' }
         software_fallback: { type: boolean, description: 'La chaîne matérielle a échoué au démarrage : le processeur a pris le relais' }
+        video_encoder: { $ref: '#/components/schemas/VideoEncoder' }
         lowered: { $ref: '#/components/schemas/LoweredSize' }
         conversion_speed: { type: number, description: 'Conversions : vitesse de production, en multiple du temps réel ; sous 1, le lecteur attendra' }
         support: { enum: [validated, experimental] }

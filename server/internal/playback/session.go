@@ -485,7 +485,7 @@ func placesAll(pl Placer) bool {
 func (s *Service) startPlaced(ctx context.Context, rec *Record, m catalog.Playable, cands []candidate) error {
 	specs := make([]transcoding.Spec, len(cands))
 	for i, c := range cands {
-		specs[i] = specOf(c.plan, m.SourceRoot, m.RelPath, time.Duration(rec.PositionMs)*time.Millisecond)
+		specs[i] = specOf(c.plan, m.SourceRoot, m.RelPath, convertFrom(rec.PositionMs, rec.DurationMs))
 		s.styled(ctx, &specs[i], c.plan, m.FileID, m.Size, m.MTime)
 		if m.Arrival != nil {
 			specs[i].Follow = s.follow(*m.Arrival)
@@ -557,6 +557,29 @@ func (s *Service) Preview(ctx context.Context, p identity.Principal, r Request) 
 		w.Wake()
 	}
 	return plan, err
+}
+
+// VideoEncoder is all an ordinary account learns of what converts a picture:
+// never the encoder's name, which tells the machine's hardware.
+type VideoEncoder string
+
+const (
+	EncoderHardware VideoEncoder = "hardware" // a graphics card or a video chip
+	EncoderSoftware VideoEncoder = "software" // the processor
+)
+
+// VideoEncoder says what the plan converts the picture with; empty when the
+// picture is kept. Decoded on the processor, encoded by the card: hardware.
+func (p Plan) VideoEncoder() VideoEncoder {
+	for _, t := range p.Tracks {
+		if t.Kind == "video" && t.Action == "transcode" {
+			if t.Encoder == "" || t.Encoder == softwareEncoder {
+				return EncoderSoftware
+			}
+			return EncoderHardware
+		}
+	}
+	return ""
 }
 
 // onHardware: a video converted with the card, to decode or to encode.
@@ -643,7 +666,7 @@ func (s *Service) startLocal(ctx context.Context, p identity.Principal, r Reques
 		unlock() // kept: the account's next start counts it
 	}
 	if plan.Mode != DirectPlay && len(cands) == 0 {
-		spec := specOf(plan, m.SourceRoot, m.RelPath, time.Duration(rec.PositionMs)*time.Millisecond)
+		spec := specOf(plan, m.SourceRoot, m.RelPath, convertFrom(rec.PositionMs, rec.DurationMs))
 		spec.KeepUp = s.keepUp(ctx, plan)
 		s.styled(ctx, &spec, plan, m.FileID, m.Size, m.MTime)
 		if m.Arrival != nil {
@@ -811,6 +834,20 @@ func (s *Service) executable(p Plan) bool {
 }
 
 // specOf translates a plan for the engine.
+// endMargin: a conversion starts no closer to the film's end. At the very end
+// no picture is left to encode, and FFmpeg fails (seen on the reference TV,
+// 2026-12-12); the picture may also stop a little before the sound.
+const endMargin = 2 * time.Second
+
+// convertFrom is where a conversion asked from positionMs starts.
+func convertFrom(positionMs, durationMs int64) time.Duration {
+	at := time.Duration(positionMs) * time.Millisecond
+	if durationMs <= 0 {
+		return at
+	}
+	return max(0, min(at, time.Duration(durationMs)*time.Millisecond-endMargin))
+}
+
 func specOf(p Plan, root, rel string, seek time.Duration) transcoding.Spec {
 	spec := transcoding.Spec{Root: root, RelPath: rel, Seek: seek, VideoIndex: -1, AudioIndex: -1}
 	var burn *int
@@ -919,7 +956,7 @@ func (s *Service) Seek(ctx context.Context, p identity.Principal, sessionID id.I
 	if !f.Online {
 		return View{}, ErrStorage
 	}
-	spec := specOf(r.Plan, f.Root, f.RelPath, time.Duration(positionMs)*time.Millisecond)
+	spec := specOf(r.Plan, f.Root, f.RelPath, convertFrom(positionMs, r.DurationMs))
 	spec.KeepUp = s.keepUp(ctx, r.Plan)
 	s.styled(ctx, &spec, r.Plan, r.FileID, f.Size, f.MTime)
 	if s.arrival != nil {
@@ -1529,6 +1566,8 @@ type View struct {
 	ConversionSpeed float64 `json:"conversion_speed,omitempty"`
 	// SoftwareFallback: the hardware failed, the processor took over.
 	SoftwareFallback bool `json:"software_fallback,omitempty"`
+	// VideoEncoder: what converts the picture now; empty when it is kept.
+	VideoEncoder VideoEncoder `json:"video_encoder,omitempty"`
 	// Lowered: "never pause" lowered the picture to this size (keepup.go).
 	Lowered  *Lowered `json:"lowered,omitempty"`
 	Selected struct {
@@ -1581,7 +1620,7 @@ func (s *Service) buildView(r Record, withToken bool) View {
 		v.TokenExpiresAt, v.RenewAfterMs = exp, RenewAfter.Milliseconds()
 	}
 	v.DurationMs, v.PositionMs = r.DurationMs, r.PositionMs
-	v.Output = r.Plan.Output
+	v.Output, v.VideoEncoder = r.Plan.Output, r.Plan.VideoEncoder()
 	v.Selected.VersionID = id.Encode(id.Version, r.VersionID)
 	if r.Plan.Audio != nil {
 		v.Selected.AudioTrackID = "a" + itoa(*r.Plan.Audio)
@@ -1599,6 +1638,9 @@ func (s *Service) buildView(r Record, withToken bool) View {
 			v.SeekToContinue = in.Capped
 			v.ConversionSpeed = in.Speed
 			v.SoftwareFallback = in.SoftwareFallback
+			if v.VideoEncoder != "" && (in.SoftwareFallback || in.Chain == transcoding.ChainProcessor) {
+				v.VideoEncoder = EncoderSoftware // planned on the card, made by the processor
+			}
 			if l := loweredOf(in); l != nil && v.Output != nil {
 				v.Lowered = l
 				out := *v.Output

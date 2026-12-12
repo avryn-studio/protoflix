@@ -404,7 +404,7 @@ export const cardDocs: Record<string, CardDoc> = {
   },
   'list.slice': {
     what: 'Takes a part of a list.',
-    when: 'To show only the first results, or page through a long list.',
+    when: 'To limit or cut a long list: show only the first results, keep the last ones, or page through it.',
     how: [
       'Link “start”: the place of the first element kept, 0 for the first.',
       'Link “count” to keep that many; left empty, the part goes to the end.',

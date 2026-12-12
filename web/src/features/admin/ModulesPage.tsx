@@ -22,7 +22,7 @@ import { ModuleFlow } from './ModuleFlow'
 import type { FlowStart } from './ModuleFlow'
 import parts from './ModuleParts.module.css'
 import styles from './ModulesPage.module.css'
-import { categoryLabel, lookOf, needsAttention, stateLabel } from './modulesMeta'
+import { categoryLabel, isEngine, lookOf, needsAttention, stateLabel } from './modulesMeta'
 import { PageHeader } from './ui'
 
 /*
@@ -39,9 +39,9 @@ type Filter = 'all' | 'on' | 'attention' | 'off'
 const order: ModuleCategory[] = ['acquisition', 'live_tv', 'metadata', 'music', 'system']
 const filters: Record<Filter, (m: Module) => boolean> = {
   all: () => true,
-  on: (m) => m.state !== 'disabled',
+  on: (m) => m.state !== 'disabled' || isEngine(m),
   attention: needsAttention,
-  off: (m) => m.state === 'disabled',
+  off: (m) => m.state === 'disabled' && !isEngine(m),
 }
 // i18n-ignore: CSS selectors
 const TYPING = 'input, textarea, select, [contenteditable]'
@@ -52,6 +52,13 @@ const matches = (m: Module, q: string) => !q || [m.name, m.description, category
 /** What a tile says at its foot: the state in words when it asks for a hand, else on or off; and a newer version. */
 function ModuleStatus({ m, update }: { m: Module; update?: ModuleOffer }) {
   const tm = t.server.modules
+  if (isEngine(m) && m.state === 'disabled')
+    return (
+      <>
+        <TileState tone="success">{tm.engineServes}</TileState>
+        {update && <TileState tone="info">{tm.store.updateBadge(update.version)}</TileState>}
+      </>
+    )
   const asks = m.state === 'needs_setup' || m.state === 'error' || m.state === 'unavailable'
   return (
     <>
@@ -77,13 +84,13 @@ function ModuleTile({ m, catalog, current, onOpen, flow, update, i }: { m: Modul
     <Tile
       hue={hue}
       icon={icon}
-      lit={sw.on}
+      lit={sw.on || isEngine(m)}
       name={m.name}
       i={i}
       current={current}
       onOpen={onOpen}
       id={m.id}
-      label={tm.rowLabel(m.name, stateLabel(m.state))}
+      label={tm.rowLabel(m.name, isEngine(m) && m.state === 'disabled' ? tm.engineServes : stateLabel(m.state))}
       tone={m.state === 'needs_setup' ? 'warning' : m.state === 'error' ? 'danger' : undefined}
       text={m.description}
       badges={
@@ -93,7 +100,7 @@ function ModuleTile({ m, catalog, current, onOpen, flow, update, i }: { m: Modul
         </>
       }
       status={<ModuleStatus m={m} update={update} />}
-      corner={<Switch label={sw.on ? tm.disableName(m.name) : tm.enableName(m.name)} checked={sw.on} disabled={sw.busy || m.state === 'unavailable'} onChange={sw.toggle} />}
+      corner={isEngine(m) ? undefined : <Switch label={sw.on ? tm.disableName(m.name) : tm.enableName(m.name)} checked={sw.on} disabled={sw.busy || m.state === 'unavailable'} onChange={sw.toggle} />}
     />
   )
 }

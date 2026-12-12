@@ -56,6 +56,7 @@ const player = {
     target: (rate: string) => `cible ${rate}`,
     fileBitrate: 'Débit du fichier',
     software: 'Logiciel (libx264)',
+    hardware: 'Carte graphique ou puce vidéo',
   },
 
   /** Chapters: the demo's, and the name of a server chapter without a title (chapter). */

@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "id": "search.torznab",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Recherche par indexeurs",
   "description": "Ajoute une recherche à la page des téléchargements, à travers les indexeurs Torznab que vous ajoutez vous-même, par exemple avec Jackett ou Prowlarr. ProtoFlix n'en fournit ni n'en suggère aucun, et n'indexe rien. Vous êtes responsable de vos sources et de ce que vous en faites.",
   "category": "acquisition",

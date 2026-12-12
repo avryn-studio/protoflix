@@ -318,6 +318,8 @@ Une mise à jour de 1.0.11 vers 1.0.12 ne redemande pas l'accord de l'administra
 
 **Publié sur le dépôt officiel le 2026-12-10 vers 23 h 46, séquence 12** (index 1796942794), juste après le serveur 1.2.0 (v1.2.0 = 7a43b748, qui contient 042da941) ; la veille OVH a reçu `upstream.json` et `yt.go` de cette version. L'index en ligne donne `downloads.ytmusic` 1.0.12 (lu à 23 h 46). Sur le Pixel (paquet 1.2.0, sans Landlock), la mise à jour attend le clic de l'administrateur (Gestion > Modules > Vérifier, Mettre à jour) : à 23 h 47 il faisait encore tourner la 1.0.11 (`versions/11-…`). Reste à essayer après ce clic : un titre YouTube lu (itag 251 ou 774 dans le journal de `protoflix`).
 
+**1.0.13, publiée le 2026-12-12, séquence 13** (index 1797068831) : même code que `main`, reconstruit avec Go 1.27.5 (failles de la bibliothèque standard corrigées depuis la 1.27.4). Essayée avant l'envoi sur un serveur 1.3.0 jetable, par mise à jour depuis la 1.0.12 du dépôt : un titre de 10 min 34 récupéré sans compte en 36 à 39 s sur Zetta (amd64) et en 27 s sur le Pixel 6 Pro (arm64). Le module RAR est passé en 1.2.1 (séquence 4) le même jour, pour la même raison.
+
 Pourquoi après le serveur (choix du propriétaire, 2026-12-10) : un serveur 1.1.1 refuse le manifeste de la 1.0.12 (« bad host » sur `*.`), et l'index du dépôt ne garde que la dernière version d'un module : publiée seule, la 1.0.12 ferait disparaître YouTube Music du catalogue de ces serveurs (la 1.0.11 installée continuerait sans mise à jour). Elle s'est donc publiée une fois sortie une version du serveur qui contient 042da941.
 
 ### Mémoire du module (2026-12-10)

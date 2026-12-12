@@ -6,7 +6,7 @@ import { CardSheet } from './CardSheet'
 import { FAMILIES, familyIcon, familyOf, hueOf } from './families'
 import type { CardDoc } from './families'
 import { Floating } from './Floating'
-import { label } from './model'
+import { label, search } from './model'
 import type { Card } from './model'
 import { takes, typeLabel } from './pins'
 import type { From } from './pins'
@@ -30,12 +30,6 @@ type Props = {
   onClose: () => void
 }
 
-const norm = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-
 export function QuickAdd({ at, cards, locale, inFunction, from, docs, onPick, onClose }: Props) {
   const ts = t.server.studio
   const tq = ts.workbench.quick
@@ -46,23 +40,8 @@ export function QuickAdd({ at, cards, locale, inFunction, from, docs, onPick, on
 
   const found = useMemo(() => {
     const usable = cards.filter((c) => (!c.only || (c.only === 'function') === inFunction) && (!from || takes(c, from)))
-    const q = norm(query.trim())
-    if (!q) return FAMILIES.flatMap((f) => usable.filter((c) => c.family === f))
-    const score = (c: Card) => {
-      const name = norm(label(c.label, locale))
-      if (name.startsWith(q)) return 0
-      if (name.split(/\s+/).some((w) => w.startsWith(q))) return 1
-      if (name.includes(q)) return 2
-      const d = docs?.[c.kind]
-      if (d && norm(`${d.what} ${d.when}`).includes(q)) return 3
-      if (norm(`${c.kind} ${label(c.help, locale)}`).includes(q)) return 4
-      return 9
-    }
-    return usable
-      .map((c) => ({ c, s: score(c) }))
-      .filter((x) => x.s < 9)
-      .sort((a, b) => a.s - b.s)
-      .map((x) => x.c)
+    if (!query.trim()) return FAMILIES.flatMap((f) => usable.filter((c) => c.family === f))
+    return search(usable, query, locale, docs)
   }, [cards, query, inFunction, from, locale, docs])
 
   useEffect(() => input.current?.focus({ preventScroll: true }), [])

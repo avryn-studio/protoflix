@@ -50,6 +50,7 @@ const player: typeof fr = {
     target: (rate: string) => `target ${rate}`,
     fileBitrate: 'File bitrate',
     software: 'Software (libx264)',
+    hardware: 'Graphics card or video chip',
   },
 
   chapters: {

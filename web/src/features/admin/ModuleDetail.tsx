@@ -17,7 +17,7 @@ import { ModuleSetup } from './ModuleSetup'
 import { SurfaceSettings } from '../surfaces/SurfaceSettings'
 import { ModuleSettingsSurfaces } from '../surfaces/Placements'
 import styles from './ModuleDetail.module.css'
-import { genericSettings, lookOf, nextOf, setupOf, stateLabel } from './modulesMeta'
+import { genericSettings, isEngine, lookOf, nextOf, setupOf, stateLabel } from './modulesMeta'
 import { useToggle } from './moduleToggle'
 import type { Open } from './moduleToggle'
 
@@ -77,10 +77,10 @@ export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }
           </p>
         </div>
         <div className={styles.detailSwitch}>
-          <Switch label={sw.on ? tm.disableName(m.name) : tm.enableName(m.name)} checked={sw.on} disabled={sw.busy || m.state === 'unavailable'} onChange={sw.toggle} />
-          <span className={parts.state} data-state={m.state}>
+          {!isEngine(m) && <Switch label={sw.on ? tm.disableName(m.name) : tm.enableName(m.name)} checked={sw.on} disabled={sw.busy || m.state === 'unavailable'} onChange={sw.toggle} />}
+          <span className={parts.state} data-state={isEngine(m) && m.state === 'disabled' ? 'enabled' : m.state}>
             <span className={parts.stateDot} aria-hidden="true" />
-            {stateLabel(m.state)}
+            {isEngine(m) && m.state === 'disabled' ? tm.engineServes : stateLabel(m.state)}
           </span>
         </div>
       </header>

@@ -253,11 +253,32 @@ export const label = (texts: Record<string, string> | undefined, locale: string)
   texts?.[locale.slice(0, 2)] ?? texts?.en ?? texts?.fr ?? ''
 
 /** Cards the palette shows, by search: label, kind or help. */
-export function search(cards: Card[], query: string, locale: string): Card[] {
-  const q = query.trim().toLowerCase()
+export function search(cards: Card[], query: string, locale: string, docs?: Record<string, { what: string; when: string; how?: string[] }> | null): Card[] {
+  const q = plain(query.trim())
   if (!q) return cards
-  return cards.filter((c) => [c.kind, label(c.label, locale), label(c.help, locale)].some((s) => s.toLowerCase().includes(q)))
+  const score = (c: Card) => {
+    const name = plain(label(c.label, locale))
+    if (name.startsWith(q)) return 0
+    if (name.split(/\s+/).some((w) => w.startsWith(q))) return 1
+    if (name.includes(q)) return 2
+    const d = docs?.[c.kind]
+    if (d && plain(`${d.what} ${d.when}`).includes(q)) return 3
+    if (plain(`${c.kind} ${label(c.help, locale)} ${d?.how?.join(' ') ?? ''}`).includes(q)) return 4
+    return 9
+  }
+  return cards
+    .map((c) => ({ c, s: score(c) }))
+    .filter((x) => x.s < 9)
+    .sort((a, b) => a.s - b.s)
+    .map((x) => x.c)
 }
+
+/** A text without its accents nor its capitals, to compare. */
+const plain = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
 
 /** A file's name as the module may use it: lower case, no spaces. */
 export function assetNameOf(file: string): string {

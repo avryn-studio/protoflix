@@ -82,6 +82,11 @@
   overflow: hidden;
 }
 
+/* The three views keep their names whole: the title gives up its width. */
+.heading > [role='radiogroup'] {
+  flex: none;
+}
+
 .editorTitle {
   flex: 0 1 auto;
   min-width: 10ch;
@@ -325,6 +330,21 @@
 .check input:focus-visible {
   outline: 2px solid var(--tone-mark);
   outline-offset: 1px;
+}
+
+.field > .required {
+  color: var(--warning);
+}
+
+.field input[aria-invalid] {
+  box-shadow: inset 0 0 0 1px var(--warning);
+}
+
+.okNote a {
+  margin-left: var(--sp-2);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .field textarea[aria-invalid] {

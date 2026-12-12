@@ -62,6 +62,11 @@ describe('edits', () => {
     expect(search([text], 'paragraphe', 'fr')).toHaveLength(1)
     expect(search([text], 'ui.text', 'fr')).toHaveLength(1)
     expect(search([text], 'requête', 'fr')).toHaveLength(0)
+    // What a card is for finds it too, without accents; its name comes first.
+    const part: Card = { kind: 'list.slice', family: 'data', label: { fr: 'Prendre une partie', en: 'Take a part' } }
+    const docs = { 'list.slice': { what: 'Prend une partie d’une liste.', when: 'Pour limiter une liste aux premiers résultats.' } }
+    expect(search([text, part], 'limiter', 'fr', docs)).toEqual([part])
+    expect(search([text, part], 'resultats', 'fr', docs)).toEqual([part])
   })
 })
 

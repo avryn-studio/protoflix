@@ -47,8 +47,7 @@
   outline-offset: 2px;
 }
 
-/* A bubble under the header: the problems, or the menu. */
-.bubble,
+/* The menu, under its button. */
 .menu {
   position: absolute;
   top: calc(100% + var(--sp-2));
@@ -69,8 +68,8 @@
   composes: ping from '../../../design/motion.module.css';
 }
 
+/* What is wrong: a layer of its own (Floating), the header would cut it. */
 .bubble {
-  left: 0;
   width: min(420px, 80vw);
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
 }

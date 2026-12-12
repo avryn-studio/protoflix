@@ -31,6 +31,8 @@ type Props = {
   surface?: string
   /** Pressed in the header: run again at once. */
   force: number
+  /** The module does not pass yet: said instead of the server's refusal. */
+  blocked: boolean
   stops: Set<string>
   onStep: (step: TrialStep | null) => void
   /** An event's name in words: the screen and what happens to it. */
@@ -171,7 +173,7 @@ export function TrialDrawer(p: Props) {
   const start = useRef<{ y: number; h: number } | null>(null)
   const setHeight = (h: number) => p.onHeight(Math.round(Math.min(MAX, Math.max(MIN, h))))
 
-  const problem = bad ? ts.badJSON : trial.error || problemOf(res)
+  const problem = bad ? ts.badJSON : p.blocked ? t.server.studio.state.fixFirst : trial.error || problemOf(res)
   const step = at >= 0 ? res?.steps[at] : undefined
 
   return (

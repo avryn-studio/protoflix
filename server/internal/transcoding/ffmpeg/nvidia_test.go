@@ -43,6 +43,30 @@ func TestNvidiaArgsKeepThePictureOnTheCardWhenTheyCan(t *testing.T) {
 	if strings.Contains(p, "hwaccel") || strings.Contains(a, "scale_cuda") || !strings.Contains(a, "-c:v h264_nvenc") {
 		t.Errorf("software decode:\n%s\n%s", p, a)
 	}
+	// HDR it does not decode: scaled by the processor, sent at that size, its
+	// tones mapped by the card.
+	tones := transcoding.VideoEncode{ToneMap: true, SoftToneMap: true, ToneFilter: true, ToneDynamic: true, TonePeakNits: 1000, CardTones: true}
+	p, a = args(tones)
+	if strings.Contains(p, "-hwaccel") || !strings.Contains(p, "-init_hw_device cuda=cu -filter_hw_device cu -threads") ||
+		!strings.Contains(p, "-filter_threads 2") || !strings.Contains(p, "-skip_loop_filter noref") ||
+		!strings.Contains(a, "-vf zscale=w=1920:h=1080:f=bicubic,format=p010le,hwupload,tonemap_protoflix_cuda=peak=1000:dynamic=1 -c:v h264_nvenc") {
+		t.Errorf("tones of an uploaded picture:\n%s\n%s", p, a)
+	}
+	// Not without the card's filter, nor for Dolby Vision's reshaping, HEVC
+	// out, a drawn subtitle or an interlaced source: the processor's, as before.
+	for name, change := range map[string]func(*transcoding.VideoEncode){
+		"no card filter": func(e *transcoding.VideoEncode) { e.CardTones = false },
+		"dolby vision":   func(e *transcoding.VideoEncode) { e.ToneDoVi = true },
+		"hevc":           func(e *transcoding.VideoEncode) { e.HEVC = true },
+		"subtitle":       func(e *transcoding.VideoEncode) { e.BurnSubtitle = new(int) },
+		"interlaced":     func(e *transcoding.VideoEncode) { e.Deinterlace = true },
+	} {
+		e := tones
+		change(&e)
+		if p, a = args(e); strings.Contains(p, "cuda") || strings.Contains(a, "cuda") || !strings.Contains(a, "tonemap_protoflix=") {
+			t.Errorf("%s:\n%s\n%s", name, p, a)
+		}
+	}
 	// Subtitles are drawn in memory.
 	sub := 3
 	p, a = args(transcoding.VideoEncode{HWDecode: true, BurnSubtitle: &sub})
@@ -201,15 +225,23 @@ func TestNvidiaPresetByBitrate(t *testing.T) {
 		{transcoding.VideoEncode{Bitrate: 12_000_000}, "p3"},
 		{transcoding.VideoEncode{Bitrate: 20_000_000}, "p3"},
 		{transcoding.VideoEncode{Bitrate: 8_000_000}, "p4"},
-		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true}, "p1"},
-		{transcoding.VideoEncode{Bitrate: 3_000_000, HEVC: true}, "p1"},
-		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true, KeepHDR: true}, "p4"},
+		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true, HEVCBFrames: true}, "p1"},
+		{transcoding.VideoEncode{Bitrate: 3_000_000, HEVC: true, HEVCBFrames: true}, "p1"},
+		{transcoding.VideoEncode{Bitrate: 5_000_000, HEVC: true, SDR10: true, CardTonesP010: true, HEVCBFrames: true}, "p1"},
+		// Pascal, the GTX 1650 TU117: no B-frames in HEVC.
+		{transcoding.VideoEncode{Bitrate: 5_000_000, HEVC: true}, "p4"},
 		{transcoding.VideoEncode{Bitrate: 5_000_000, HEVC: true, SDR10: true, CardTonesP010: true}, "p4"},
+		{transcoding.VideoEncode{Bitrate: 12_000_000, HEVC: true, KeepHDR: true, HEVCBFrames: true}, "p4"},
+		{transcoding.VideoEncode{Bitrate: 8_000_000, HEVCBFrames: true}, "p4"},
 		{transcoding.VideoEncode{Bitrate: 12_000_000, KeepHDR: true}, "p4"},
 	} {
 		a := nvidiaCodec(c.e)
 		if i := slices.Index(a, "-preset"); i < 0 || a[i+1] != c.want {
 			t.Errorf("%+v: %v, want %s", c.e, a, c.want)
+		}
+		// p1 has no B-frames unless asked: never one without the other.
+		if bf := slices.Contains(a, "-bf"); bf != (c.want == "p1") {
+			t.Errorf("%+v: -bf %v with %s", c.e, bf, c.want)
 		}
 	}
 }

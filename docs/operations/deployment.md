@@ -346,7 +346,7 @@ Essai du 2026-12-10 : coordinateur sur une machine Debian, worker sur une autre 
 
 ## 9. Module Téléchargements BitTorrent (si activé)
 
-Le client BitTorrent n'est pas embarqué dans le binaire : il tourne comme **démon externe isolé** (ADR 0017), sous un compte dédié, avec écriture limitée à `DOWNLOADS_DIR`, sans accès aux bibliothèques ni à la base. Port entrant fermé par défaut ; seed désactivé par défaut. Choix du démon et exemple de déploiement à fixer avec l'ADR.
+Le client BitTorrent n'est pas embarqué dans le binaire : c'est un **module à installer** depuis Gestion › Modules, `downloads.bittorrent` (ADR 0017 et 0024). Il tourne dans un processus confiné, n'écrit que dans son propre dossier, et n'a accès ni aux bibliothèques ni à la base. Connexions entrantes et envoi aux autres éteints par défaut ; rien n'est partagé une fois le fichier arrivé. L'adresse IP du serveur est visible des autres participants.
 - Alternatives à un port ouvert (VPN maillé, tunnel) : documentées comme choix de l'administrateur, non intégrées au produit.
 
 ## 10. Mot de passe oublié (ADR 0056)

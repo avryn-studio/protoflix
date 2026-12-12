@@ -243,6 +243,9 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 	hw.EncodesHEVC = hevc
 	if hevc {
 		hw.EncoderHEVC = hevcName
+		// The exact encoder arguments of playback, B-frames asked for.
+		b := transcoding.VideoEncode{Width: 320, Height: 240, Bitrate: 5e5, HEVC: true, HEVCBFrames: true, NVENC11: legacy}
+		hw.HEVCBFrames = e.selfTestIn(ctx, dir, append([]string{"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24", "-frames:v", "12", "-pix_fmt", "yuv420p"}, nvidiaCodec(b)...), "-f", "null", "-") == nil
 	}
 	// Tones on the card: a 10-bit stream the card made, through the exact
 	// chain of playback, scene peaks measured.
@@ -316,6 +319,29 @@ func nvidiaCardTones(e transcoding.VideoEncode) bool {
 	return e.Hardware == hardwareNVIDIA && e.HWDecode && e.SoftToneMap && e.ToneFilter && (!e.ToneDoVi || e.CardTonesDoVi) && e.CardTones
 }
 
+// nvidiaUploadedTones: a HDR picture the card does not decode (HEVC on Kepler
+// or a GTX 750, 10-bit H.264 on a RTX 3050) but whose tones it maps: decoded and
+// scaled on the processor, then sent at the output's size. The tones are most
+// of the processor's filters, above all without AVX2: on an old i5 (Sandy
+// Bridge, 2 cores) 4K HEVC to 1080p leaves it over a third less to do. Sending
+// the 4K picture itself, as hybridCard does, was slower than the processor on a
+// RTX 3050 beside two fast cores (engine/ffmpeg/README.md,
+// « Vieilles machines », 2026-12-12). Dolby Vision profile 5 is not tried so.
+func nvidiaUploadedTones(e transcoding.VideoEncode) bool {
+	return e.Hardware == hardwareNVIDIA && !e.HWDecode && !e.Hybrid && e.SoftToneMap && e.ToneFilter && e.CardTones &&
+		!e.ToneDoVi && !e.HEVC && e.BurnSubtitle == nil && !e.Deinterlace
+}
+
+// nvidiaUploadedFilters: that chain, the picture ending on the card.
+func nvidiaUploadedFilters(e transcoding.VideoEncode) []string {
+	return []string{softScale(e, true), "format=p010le", "hwupload", nvidiaToneFilter(e)}
+}
+
+// nvidiaToneFilter: the processor's filter and its options, on the card.
+func nvidiaToneFilter(e transcoding.VideoEncode) string {
+	return strings.Replace(toneFilter(e), "tonemap_protoflix", "tonemap_protoflix_cuda", 1)
+}
+
 // nvidiaSDR10: those tones in 10 bits, encoded as HEVC Main 10 SDR, for a
 // client that plays it (VideoEncode.SDR10). Not with a subtitle drawn: the
 // card's overlay works on 8 bits.
@@ -361,6 +387,11 @@ func nvidiaDecoderArgs(e transcoding.VideoEncode) []string {
 	if g, ok := hybridCard(e); ok {
 		return hybridDecoderArgs(g)
 	}
+	if nvidiaUploadedTones(e) {
+		// The processor's decoder and scaler, with their usual threads.
+		return append([]string{"-init_hw_device", "cuda=cu", "-filter_hw_device", "cu",
+			"-threads", strconv.Itoa(decodeThreads()), "-filter_threads", "2"}, decoderThreadType(&e)...)
+	}
 	if !e.HWDecode {
 		return nil
 	}
@@ -379,7 +410,7 @@ func nvidiaFilters(e transcoding.VideoEncode) []string {
 	if nvidiaCardTones(e) {
 		// Scaled in 10 bits, then mapped there: the processor's filter, its
 		// options and its picture, on the card.
-		tones := strings.Replace(toneFilter(e), "tonemap_protoflix", "tonemap_protoflix_cuda", 1)
+		tones := nvidiaToneFilter(e)
 		if nvidiaSDR10(e) {
 			tones = withP010(tones)
 		}
@@ -445,15 +476,17 @@ func nvidiaCodec(e transcoding.VideoEncode) []string {
 	// 12 % faster (30 s of 4K HDR10: 1.77 s against 2.01). Below, at 4 Mb/s,
 	// p3 lost 0.8 to 2.5 on the worst frames of four scenes: p4 stays
 	// (engine/ffmpeg/README.md, 2026-11-29).
-	// p1 for HEVC in 8-bit SDR: at 3, 5 and 8 Mb/s on three films, level
-	// with p4 or better (mean and worst 5 % of frames), and the RTX's chain
-	// 19 to 20 % faster, as fast as Jellyfin's (30 s of 4K HDR10: 1.52 s
-	// against 1.88; README, « NVENC sur la RTX », 2026-12-11). HDR kept and
-	// Main 10 SDR are not measured: p4.
-	preset := "p4"
+	// p1 with three B-frames for HEVC in SDR, 8 and 10 bits, on a card that
+	// takes them: in Main 10 at 3, 5 and 8 Mb/s on three films, level with p4
+	// (mean VMAF within 0.1, 0.4 below on the hardest film; worst 5 % of frames
+	// within 0.1 or better), the chain 8 to 13 % faster. By itself p1 has no
+	// B-frames, and loses up to 2.4 points on the worst frames. Without them
+	// (Pascal, the GTX 1650's TU117), and for HDR kept (0.7 below at 3 Mb/s): p4
+	// (engine/ffmpeg/README.md, « NVENC HEVC : les images B », 2026-12-12).
+	preset, frames := "p4", []string(nil)
 	switch {
-	case e.HEVC && !e.KeepHDR && !sdr10(e):
-		preset = "p1"
+	case e.HEVC && !e.KeepHDR && e.HEVCBFrames:
+		preset, frames = "p1", []string{"-bf", "3"}
 	case !e.HEVC && !e.KeepHDR && e.Bitrate >= 12_000_000:
 		preset = "p3"
 	}
@@ -461,7 +494,8 @@ func nvidiaCodec(e transcoding.VideoEncode) []string {
 	// keeps as many as its surfaces less one, 36 MB of the card's memory per
 	// conversion on the RTX 3050; the same stream to the bit, the same speed
 	// alone and seven at once (engine/ffmpeg/README.md, 2026-12-05).
-	return append(codec, "-forced-idr", "1", "-preset", preset, "-tune", "hq", "-rc", "vbr",
+	codec = append(append(codec, "-forced-idr", "1", "-preset", preset), frames...)
+	return append(codec, "-tune", "hq", "-rc", "vbr",
 		"-b:v", rate, "-maxrate", rate, "-bufsize", strconv.FormatInt(e.Bitrate*2, 10),
 		"-delay", "0", "-force_key_frames", keyFrames)
 }

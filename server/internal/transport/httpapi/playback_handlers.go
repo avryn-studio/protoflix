@@ -206,10 +206,47 @@ func (a *playbackAPI) handlePreview(w http.ResponseWriter, r *http.Request, p id
 		a.writeError(w, r, err)
 		return
 	}
-	// The public view of the plan: no job, encoder or path (§9).
-	writeJSON(w, http.StatusOK, map[string]any{"mode": plan.Mode, "partial": plan.Partial, "reasons": plan.Reasons,
-		"support": plan.Support, "client_profile": plan.ClientProfile, "tracks": plan.Tracks, "output": plan.Output,
-		"playable_now": a.svc.CanRun(plan)})
+	writeJSON(w, http.StatusOK, previewOf(plan, a.svc.CanRun(plan)))
+}
+
+// previewTrack is a track's decision as any account may read it, the fields of
+// api/openapi.yaml: what comes in and goes out, never how the machine does it
+// (encoder, hardware decoding, tone filters).
+type previewTrack struct {
+	Kind         string  `json:"kind"`
+	Stream       int     `json:"stream"`
+	Action       string  `json:"action"`
+	Codec        string  `json:"codec"`
+	OutCodec     string  `json:"out_codec,omitempty"`
+	OutWidth     int     `json:"out_width,omitempty"`
+	OutHeight    int     `json:"out_height,omitempty"`
+	InWidth      int     `json:"in_width,omitempty"`
+	InHeight     int     `json:"in_height,omitempty"`
+	InFrameRate  float64 `json:"in_frame_rate,omitempty"`
+	InBitDepth   int     `json:"in_bit_depth,omitempty"`
+	OutBitrate   int64   `json:"out_bitrate,omitempty"`
+	OutChannels  int     `json:"out_channels,omitempty"`
+	InSampleRate int     `json:"in_sample_rate,omitempty"`
+	Deinterlace  bool    `json:"deinterlace,omitempty"`
+}
+
+// previewOf is the public view of the plan: no job, encoder or path
+// (docs/media/playback-decision.md §9).
+func previewOf(plan playback.Plan, playable bool) map[string]any {
+	tracks := make([]previewTrack, 0, len(plan.Tracks))
+	for _, t := range plan.Tracks {
+		tracks = append(tracks, previewTrack{Kind: t.Kind, Stream: t.Stream, Action: t.Action, Codec: t.Codec,
+			OutCodec: t.OutCodec, OutWidth: t.OutWidth, OutHeight: t.OutHeight, InWidth: t.InWidth, InHeight: t.InHeight,
+			InFrameRate: t.InFrameRate, InBitDepth: t.InBitDepth, OutBitrate: t.OutBitrate, OutChannels: t.OutChannels,
+			InSampleRate: t.InSampleRate, Deinterlace: t.Deinterlace})
+	}
+	out := map[string]any{"mode": plan.Mode, "partial": plan.Partial, "reasons": plan.Reasons,
+		"support": plan.Support, "client_profile": plan.ClientProfile, "tracks": tracks, "output": plan.Output,
+		"playable_now": playable}
+	if enc := plan.VideoEncoder(); enc != "" {
+		out["video_encoder"] = enc
+	}
+	return out
 }
 
 func (a *playbackAPI) handleStart(w http.ResponseWriter, r *http.Request, p identity.Principal) {

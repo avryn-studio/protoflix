@@ -338,6 +338,9 @@ func encodeArgs(e transcoding.VideoEncode) []string {
 	if nvidiaGPUFrames(e) {
 		return append([]string{"-vf", strings.Join(nvidiaFilters(e), ",")}, codecArgs(e)...)
 	}
+	if nvidiaUploadedTones(e) {
+		return append([]string{"-vf", strings.Join(nvidiaUploadedFilters(e), ",")}, codecArgs(e)...)
+	}
 	if vulkanCardTones(e) {
 		return append([]string{"-vf", strings.Join(vulkanFilters(e), ",")}, codecArgs(e)...)
 	}

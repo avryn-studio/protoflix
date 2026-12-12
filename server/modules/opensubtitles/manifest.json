@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "id": "subtitles.opensubtitles",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "name": "OpenSubtitles",
   "description": "Cherche des sous-titres pour un film ou un épisode sur OpenSubtitles.com, puis les garde sur ce serveur, sans toucher à vos bibliothèques. Sans compte, OpenSubtitles permet 5 téléchargements par jour pour ce serveur ; avec un compte gratuit, 20 ; avec un compte VIP, davantage. Un sous-titre déjà ajouté n’est jamais téléchargé deux fois.",
   "category": "metadata",

@@ -65,6 +65,8 @@ type Props = {
   canPaste: boolean
   onSelect: (id: string | null) => void
   onPending: (p: PendingLink | null) => void
+  /** A wire was dropped where it cannot go: the input's name, what it takes, what it got. */
+  onRefused?: (pin: string, want: string, got: string) => void
   onConnect: (from: string, to: string, exec: boolean) => void
   onUnlink: (to: string) => void
   onMove: (id: string, at: [number, number]) => void
@@ -763,6 +765,11 @@ export function Canvas(p: Props) {
         p.onConnect(p.pending.from, `${n.id}.${first.name}`, p.pending.exec)
         return
       }
+      // Refused: said, with the input aimed at (or the card's only one).
+      const over = under?.closest<HTMLElement>('[data-pin-in]')?.dataset.ref
+      const ins = (n && n.id !== pinOf(p.pending.from).node && shapes[n.id]?.ins.filter((r) => !r.exec)) || []
+      const aimed = ins.find((r) => `${n.id}.${r.name}` === over) ?? (ins.length === 1 ? ins[0] : undefined)
+      if (aimed && !p.pending.exec) p.onRefused?.(aimed.name, aimed.type, p.pending.type)
     }
     // In the void: the cards that take it.
     if (under && box.current?.contains(under) && (under === box.current || (under as Element).hasAttribute('data-background'))) {
@@ -1325,6 +1332,7 @@ ${tw.hint.via}`}</title>
                           onClick={() => {
                             if (p.pending) {
                               if (fits) p.onConnect(p.pending.from, ref, pin.exec ?? false)
+                              else if (!pin.exec && !p.pending.exec) p.onRefused?.(pin.name, pin.type, p.pending.type)
                             } else if (linked) p.onUnlink(ref)
                             else p.onSelect(n.id)
                           }}

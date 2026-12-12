@@ -4,9 +4,56 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.3.1] — 2026-12-12
+
+HEVC des cartes Nvidia corrigé, son encodé avec moins de processeur, début de certains films corrigé sur les Pixel, éditeur de modules plus clair, lecture qui ne casse plus tout à la fin d'un film.
+
+### Corrigé — 2026-12-12 (éditeur de modules)
+
+- **La liste des problèmes d'un module s'ouvre enfin** : la pastille « 1 problème » ouvrait une liste que l'en-tête cachait. Elle s'affiche par-dessus la page, dit ce qui manque et mène au champ à remplir.
+- **« Pourquoi contacter … ? » est marqué obligatoire** tant qu'il est vide, et « Essayer » et « Installer » disent au survol pourquoi ils sont éteints.
+- **L'accueil suit un module réinstallé** sans recharger la page.
+
+### Amélioré — 2026-12-12 (éditeur de modules)
+
+- **Les cartes se trouvent par ce qu'elles font** : « limiter » ou « premiers » mène à « Prendre une partie », dans la liste de gauche comme dans la recherche rapide.
+- **Un lien refusé dit pourquoi** : le type attendu, le type reçu et quoi faire.
+- **Après l'installation**, le message dit si le module tourne déjà, et mène à l'accueil ou à son activation. Avant, la fenêtre dit quelle version est remplacée.
+- **Une rangée de cartes sur l'accueil défile de côté**, comme les autres, au lieu de s'étaler sur plusieurs lignes ; son titre n'est plus écrit deux fois.
+- **Le moteur des modules sans code** n'est plus affiché « Désactivé » : il sert dès qu'il est installé.
+
+### Corrigé — 2026-12-12 (lecteur web)
+
+- **Le lecteur dit ce qui convertit vraiment l'image** : il annonçait « Logiciel (libx264) » pour toute conversion, même faite par la carte graphique. Il distingue maintenant la carte graphique ou la puce vidéo du processeur, aussi quand le processeur prend le relais d'une carte qui a échoué. Le modèle du matériel reste réservé aux administrateurs.
+
 ### Corrigé — 2026-12-12 (serveur)
 
+- **La prévision de lecture ne dit plus l'encodeur du serveur** : elle donnait à tous les comptes son nom exact (`hevc_nvenc`, par exemple) et d'autres détails de la machine. Elle dit seulement si c'est le matériel ou le processeur qui convertit.
 - **Le banc de conversion est pris en compte dès le démarrage** : avec une seule carte, le nombre de conversions hybrides mesuré par le banc était ignoré après un redémarrage, quand les réglages arrivaient avant la détection de la carte. Le serveur pouvait alors en accepter plus que la machine n'en tient.
+
+### Amélioré — 2026-12-12 (vieilles cartes Nvidia)
+
+- **Films HDR que la carte Nvidia ne sait pas décoder** : la carte convertit maintenant les couleurs du HDR, au lieu de laisser ce travail au processeur. Environ 30 % de processeur en moins sur une RTX 3050. Pas encore essayé sur une carte ancienne.
+
+### Amélioré — 2026-12-12 (transcodeur)
+
+- **Son AAC encodé plus vite sur les processeurs Intel et AMD** : environ 20 % de processeur en moins pour l'encodeur, mesuré sur l'Intel N100. Le son est identique au bit près.
+- **Son AAC encodé plus vite sur ARM** : 5 à 9 % de processeur en moins pour l'encodeur, mesuré sur un Pixel 6 Pro. Le son est identique au bit près.
+- **Conversion plus légère sur les Pixel** : la partie vidéo d'un film 4K demande deux fois moins de processeur à FFmpeg, aux mêmes octets près, mesuré sur un Pixel 6 Pro. Il faut pour cela le nouveau module `tas-sans-cache` de Pixel Server, pas encore publié ; sans lui, rien ne change.
+
+### Corrigé — 2026-12-12 (Pixel)
+
+- **Images abîmées au tout début de certains films HEVC sur les Pixel** : quand un fichier commence par une image clé dont les suivantes dépendent d'images absentes, la puce en rendait quelques-unes fausses. Elles sont maintenant écartées, comme le demande la norme. Les sauts dans un film converti n'étaient pas touchés.
+
+### Corrigé — 2026-12-12 (HEVC de la carte Nvidia)
+
+- **HEVC des cartes Nvidia récentes plus beau** : en 8 bits, la 1.3.0 l'envoyait sans images B, parfois moins beau que le H.264 au même débit. Avec elles, il est au moins aussi bon sur les trois films mesurés (RTX 3050), jusqu'à 4,9 points de VMAF de plus sur les images les plus difficiles. La conversion est 6 à 9 % plus courte qu'en H.264, contre 16 à 17 % sans ces images B.
+- **Films HDR convertis plus vite pour les appareils qui lisent le HEVC 10 bits** : 8 à 13 % de temps en moins sur une RTX 3050. L'image est équivalente, un peu en dessous sur le film le plus difficile (0,4 point de VMAF au plus en moyenne).
+- Une carte qui refuse ces images B (GTX 1080, par exemple) garde le réglage soigné.
+
+### Corrigé — 2026-12-12 (lecture)
+
+- **Sauter tout à la fin d'un film converti par une carte Nvidia** n'arrête plus la lecture sur une erreur.
 
 ## [1.3.0] — 2026-12-12
 
@@ -14,7 +61,7 @@ Accès à distance des applications sans port ouvert, migration depuis Plex, Chr
 
 ### Modifié — 2026-12-12 (HEVC de la carte Nvidia)
 
-- **Le HEVC 8 bits de NVENC est plus rapide à produire** : en SDR 8 bits, le serveur prend le réglage rapide de la carte (p1). Mesuré sur une RTX 3050 : une conversion 16 à 17 % plus courte que notre H.264. *Corrigé le 2026-12-12 : ce gain ne vaut que pour une sortie en 8 bits. Un film HDR envoyé à un appareil qui lit le HEVC 10 bits garde l'ancien réglage (p4) et ne va pas plus vite. La qualité annoncée au départ venait d'un réglage que le serveur n'envoie pas ; elle est remesurée.* Il part vers les clients qui lisent le HEVC (TV, téléphone, Safari, Chrome avec décodage matériel).
+- **Le HEVC 8 bits de NVENC est plus rapide à produire** : en SDR 8 bits, le serveur prend le réglage rapide de la carte (p1). Mesuré sur une RTX 3050 : une conversion 16 à 17 % plus courte que notre H.264. *Corrigé le 2026-12-12 : ce gain ne vaut que pour une sortie en 8 bits. Un film HDR envoyé à un appareil qui lit le HEVC 10 bits garde l'ancien réglage (p4) et ne va pas plus vite. La qualité annoncée au départ venait d'un réglage que le serveur n'envoie pas. Remesurée, au même débit que notre H.264, elle dépend du film : sur les 5 % pires images, 0,1 à 1,2 point de VMAF de moins sur deux films, 0,7 à 3,7 de plus sur le troisième.* Il part vers les clients qui lisent le HEVC (TV, téléphone, Safari, Chrome avec décodage matériel).
 
 ### Amélioré — 2026-12-12 (transcodeur)
 

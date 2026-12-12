@@ -157,6 +157,23 @@ func TestGS101MFCDeviceOnlyArgs(t *testing.T) {
 	}
 }
 
+func TestGS101G2DDeviceOnlyArgs(t *testing.T) {
+	spec := transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1,
+		Encode: &transcoding.VideoEncode{Width: 1920, Height: 802, Bitrate: 5000000, ToneMap: true, HWDecode: true, Hardware: hardwareGS101}}
+	if a := strings.Join(Args(spec), " "); strings.Contains(a, "output_cpu") {
+		t.Errorf("FFmpeg without the option: %s", a)
+	}
+	spec.Encode.G2DDeviceOnly = true
+	if a := strings.Join(Args(spec), " "); !strings.Contains(a, "scale_g2d=w=1920:h=802:format=nv12:tonemap=bt2390:output_cpu=0,format=nv12") {
+		t.Errorf("read by the encoder alone: %s", a)
+	}
+	sub := 2
+	spec.Encode.BurnSubtitle = &sub
+	if a := strings.Join(Args(spec), " "); !strings.Contains(a, "scale_g2d=") || strings.Contains(a, "output_cpu") {
+		t.Errorf("subtitles drawn on it: %s", a)
+	}
+}
+
 func TestGS101HEVCArgs(t *testing.T) {
 	s := strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1,
 		Encode: &transcoding.VideoEncode{Width: 1920, Height: 1080, Bitrate: 5000000, HEVC: true, Hardware: hardwareGS101}}), " ")

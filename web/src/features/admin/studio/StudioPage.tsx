@@ -1,8 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { t, useLocale } from '../../../i18n'
 import { errorText } from '../../../api/errors'
+import { useResource } from '../../../api/store'
+import { adminModulesResource } from '../../../api/resources/admin'
 import { ChevronLeft, Ellipsis, PencilRuler, Play, Workflow, Expand, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Redo2, Shrink, Undo2, WandSparkles, SlidersHorizontal } from 'lucide-react'
 import { Button } from '../../../design/primitives/Button'
 import { IconButton } from '../../../design/primitives/IconButton'
@@ -14,7 +16,7 @@ import { useModuleStore } from '../../../lib/moduleStore'
 import type { ModuleOffer } from '../../../lib/moduleStore'
 import { PageHeader } from '../ui'
 import { SplitPane } from './SplitPane'
-import { shapesOf, typeLabel } from './pins'
+import { pinLabel, shapesOf, typeLabel } from './pins'
 import { arrange, arrangeByEvent } from './layout'
 import { extractFunction } from './extract'
 import type { Lead, PendingLink } from './Canvas'
@@ -304,6 +306,8 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
   const [confirmed, setConfirmed] = useState(false)
   const [installing, setInstalling] = useState(false)
   const [installed, setInstalled] = useState(false)
+  const modules = useResource(adminModulesResource).data
+  const state = modules?.find((m) => m.id === id)?.state
   const [notice, setNotice] = useState('')
   // What was just done, said once: a screen taken over by the designer.
   const [info, setInfo] = useState('')
@@ -616,7 +620,7 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
     },
     kind: (k: string) => label(byKind[k]?.label, locale) || k,
   })
-  const problems = problemsOf(check, namer)
+  const problems = problemsOf(check, namer, present.manifest)
   const blocked = problems.length > 0
   const go = (pr: Problem) => {
     if (pr.screen) {
@@ -625,6 +629,8 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
     }
     if (pr.tab) {
       setMode('module')
+      // The form is drawn first; then its field, in view and ready to type in.
+      if (pr.field) requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(pr.field!)?.focus()))
       return
     }
     if (!pr.node) return
@@ -744,15 +750,25 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
             setForce((n) => n + 1)
           }}
           disabled={blocked}
+          title={blocked ? ts.state.fixFirst : undefined}
         >
           <Play size={14} aria-hidden="true" />
           {ts.tryButton}
         </Button>
-        <Button variant="contrast" size="sm" onClick={install} busy={installing} disabled={blocked}>
+        <Button variant="contrast" size="sm" onClick={install} busy={installing} disabled={blocked} title={blocked ? ts.state.fixFirst : undefined}>
           {ts.install}
         </Button>
       </header>
-      {installed && <p className={styles.okNote}>{ts.installed}</p>}
+      {installed && state && (
+        <p className={styles.okNote} role="status">
+          {state === 'disabled' ? ts.installed : state === 'enabled' ? ts.installedActive : ts.installedWaits}
+          {state === 'enabled' ? (
+            present.manifest.surfaces?.some((s) => s.placement === 'home') && <Link to="/">{ts.seeHome}</Link>
+          ) : (
+            <Link to={`/admin/modules?module=${encodeURIComponent(id)}`}>{state === 'disabled' ? ts.activate : ts.openInModules}</Link>
+          )}
+        </p>
+      )}
       {inLogic.length > 0 && (
         <div className={styles.visualNote} role="note">
           <span>{ts.designer.visualInLogic(inLogic.length)}</span>
@@ -870,6 +886,11 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
             inFunction={fn !== ''}
             docs={docs}
             explainError={(err) => explain(err, namer(fn))}
+            onRefused={(pin, want, got) => {
+              const why = ts.why.wrongType(pinLabel(pin), typeLabel(want), typeLabel(got))
+              setNotice(`${why.text} ${why.fix}`)
+              setTimeout(() => setNotice(''), 9000)
+            }}
             stops={stops}
             canPaste={canPaste}
             onAdd={addAt}
@@ -990,6 +1011,7 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
             }}
             surface={designSurface ?? present.manifest.surfaces?.[0]?.name}
             force={force}
+            blocked={blocked}
             stops={stops}
             onStep={(st) => {
               setStep(st)
@@ -1017,6 +1039,7 @@ function Editor({ id, tidy: tidyOnOpen, onTidied, onClose }: { id: string; tidy?
         <Dialog label={ts.confirm.title(offer.name)} onClose={() => setOffer(null)}>
           <div className={styles.confirm}>
             <h2>{ts.confirm.title(offer.name)}</h2>
+            {offer.installed_version && <p>{ts.confirm.replaces(offer.installed_version)}</p>}
             <p>{ts.confirm.lead}</p>
             <h3 className={styles.confirmHead}>{t.server.modules.store.mayDo}</h3>
             <OfferCapabilities caps={offer} official />

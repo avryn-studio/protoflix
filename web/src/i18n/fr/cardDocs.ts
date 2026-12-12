@@ -415,7 +415,7 @@ export const cardDocs: Record<string, CardDoc> = {
   },
   'list.slice': {
     what: 'Prend une partie d’une liste.',
-    when: 'Pour n’afficher que les premiers résultats, ou paginer une longue liste.',
+    when: 'Pour limiter ou couper une longue liste : n’afficher que les premiers résultats, garder les derniers, ou paginer.',
     how: [
       'Reliez « début » : la place du premier élément gardé, 0 pour le premier.',
       'Reliez « nombre » pour en garder autant ; laissé vide, la partie va jusqu’au bout.',

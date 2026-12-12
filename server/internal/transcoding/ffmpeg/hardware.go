@@ -415,6 +415,9 @@ func (e Engine) gs101Hardware(ctx context.Context) transcoding.Hardware {
 	if gs101("format=p010le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,scale_g2d=w=160:h=120:format=nv12:tonemap=bt2390") == nil {
 		hw.ToneMap = true
 	}
+	// Its output left to the MFC encoder alone, where this FFmpeg knows the
+	// option (Hardware.G2DDeviceOnly).
+	hw.G2DDeviceOnly = gs101("format=nv12,scale_g2d=w=160:h=120:format=nv12:output_cpu=0") == nil
 	return hw
 }
 
@@ -565,6 +568,10 @@ func gs101Filters(e transcoding.VideoEncode) []string {
 	scale := "scale_g2d=w=" + strconv.Itoa(e.Width) + ":h=" + strconv.Itoa(e.Height) + ":format=nv12"
 	if e.ToneMap {
 		scale += ":tonemap=bt2390"
+	}
+	// Only the encoder reads the output, unless subtitles are drawn on it.
+	if e.G2DDeviceOnly && e.BurnSubtitle == nil {
+		scale += ":output_cpu=0"
 	}
 	return append(filters, scale)
 }

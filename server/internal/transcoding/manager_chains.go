@@ -49,8 +49,10 @@ func applyHardware(enc *VideoEncode, hw Hardware) {
 	enc.CardTonesDoVi = hw.CardToneDoVi
 	enc.CardTonesP010 = hw.ToneFilterP010
 	enc.NVENC11 = hw.NVENC11
+	enc.HEVCBFrames = hw.HEVCBFrames
 	enc.FrameQueue1 = hw.FrameQueue1
 	enc.MFCDeviceOnly = hw.MFCDeviceOnly
+	enc.G2DDeviceOnly = hw.G2DDeviceOnly
 	if hw.HEVCHeight16 && (enc.HEVC || enc.KeepHDR) {
 		enc.Height -= enc.Height % 16 // Hardware.HEVCHeight16
 	}

@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "id": "downloads.ytmusic",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "name": "YouTube Music",
   "description": "Récupère les titres, albums et playlists de YouTube Music, et le son des vidéos YouTube, dans la bibliothèque musicale : collez leur lien dans les téléchargements. Les titres arrivent en Opus, étiquetés, avec la pochette de leur album. Sans compte, à 128 kb/s, après quelques secondes d'attente par titre ; avec un compte YouTube Premium connecté par code, à 256 kb/s, sans attente. Le module se présente à YouTube comme ses applications pour TV et pour le web, ce que les conditions de YouTube interdisent : YouTube peut le bloquer à tout moment, et la responsabilité de ce que vous récupérez vous revient.",
   "category": "acquisition",

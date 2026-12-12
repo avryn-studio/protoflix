@@ -179,5 +179,38 @@ Pour aller plus vite, on peut faire **3 avant 1** : c'est un gain rapide et visi
 
 ## Comment on saura que c'est mieux
 
-- **Un essai avec une personne qui n'a jamais vu l'éditeur** : refaire le module RSS à partir d'un brouillon vide, chronométré, avant et après. C'est l'essai d'utilisabilité encore dû au lot 5.
+- **Un essai avec une personne qui n'a jamais vu l'éditeur** : refaire le module RSS à partir d'un brouillon vide, chronométré, avant et après. C'est l'essai d'utilisabilité encore dû au lot 5. Fait le 2026-12-12, voir ci-dessous.
 - **Une critique notée avant et après**, avec les mêmes heuristiques. Aujourd'hui : 21/40.
+
+## Essai d'utilisabilité du 2026-12-12
+
+**Conditions** : serveur 1.3.0 jetable sur Zetta, fenêtre de 1440 × 900, en français. La personne est un agent neuf, sans aucune connaissance de l'éditeur ni du code : c'est un substitut, pas un vrai débutant. Consigne : une rangée d'accueil avec les titres du flux RSS du journal, en partant d'un module vide. La vue TV et l'anglais n'ont pas été essayés.
+
+**Résultat** : réussi sans aide, en environ 50 actions.
+
+| Étape | Temps |
+|---|---|
+| Éditeur ouvert | 0 min 57 |
+| Premier résultat dans l'essai | 4 min 43 |
+| Module installé | 5 min 05 |
+| Rangée vue sur l'accueil | 5 min 46 |
+| Seconde version, limitée à 8 titres | 8 min 45 |
+
+**Corrigé le jour même**, et revu dans le navigateur sur le même serveur :
+
+- la pastille « 1 problème » ouvrait une liste que l'en-tête rognait ;
+- le champ « Pourquoi contacter … ? » n'était pas marqué obligatoire ;
+- « Essayer » et « Installer » étaient éteints sans raison dite ;
+- « limiter » et « premiers » ne trouvaient pas « Prendre une partie » ;
+- un lien refusé ne disait rien ;
+- « Activez-le » s'affichait même pour un module déjà actif, et l'accueil gardait l'ancienne version ;
+- « Rangée de cartes » s'étalait en grille sur l'accueil, avec son titre deux fois ;
+- le moteur paraissait éteint ; deux textes renvoyaient l'un à l'autre pour ajouter un écran.
+
+**Reste** :
+
+- proposer les champs connus d'une valeur (titre, date, image d'un flux) au lieu de les faire taper de mémoire, et guider le choix du type d'une valeur ;
+- un maximum réglable sur « Rangée de cartes » elle-même ;
+- « Surface » dans les noms de cartes, quand l'éditeur dit « écran » partout ailleurs ;
+- les points de lien trop petits sous 50 % de zoom ;
+- un essai avec une vraie personne, la vue TV et l'anglais.

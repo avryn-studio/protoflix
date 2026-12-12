@@ -595,6 +595,8 @@ type fakeRunner struct {
 	hw      transcoding.Hardware
 	wakes   int
 	lowered [2]int // what Info says "never pause" lowered the picture to
+	// fellBack: the card failed, the processor took over.
+	fellBack bool
 }
 
 func (f *fakeRunner) Start(_ context.Context, sid id.ID, spec transcoding.Spec) error {
@@ -608,7 +610,7 @@ func (f *fakeRunner) Start(_ context.Context, sid id.ID, spec transcoding.Spec) 
 func (f *fakeRunner) Stop(sid id.ID) { f.stopped = append(f.stopped, sid); delete(f.live, sid) }
 func (f *fakeRunner) Info(sid id.ID) (transcoding.Info, bool) {
 	sp, ok := f.live[sid]
-	return transcoding.Info{Offset: sp.Seek, LoweredWidth: f.lowered[0], LoweredHeight: f.lowered[1]}, ok
+	return transcoding.Info{Offset: sp.Seek, LoweredWidth: f.lowered[0], LoweredHeight: f.lowered[1], SoftwareFallback: f.fellBack}, ok
 }
 func (f *fakeRunner) File(sid id.ID, name string) (string, bool) {
 	if _, ok := f.live[sid]; !ok || (name != "index.m3u8" && name != "init1.mp4") {
@@ -763,5 +765,45 @@ func TestPreviewWakesTheCard(t *testing.T) {
 	}
 	if p := preview(playback.Request{ItemID: e.mkvID}); p.Mode == playback.Transcode || e.runner.wakes != 1 {
 		t.Fatalf("kept as it is: %s, %d wakes", p.Mode, e.runner.wakes)
+	}
+}
+
+// The owner of a session learns whether the card or the processor converts the
+// picture, and never the encoder's name, which tells the machine's hardware.
+func TestSessionSaysCardOrProcessor(t *testing.T) {
+	nvidia := transcoding.Hardware{Name: "nvidia", Encoder: "h264_nvenc"}
+	for _, c := range []struct {
+		name     string
+		hw       transcoding.Hardware
+		fellBack bool
+		quality  string
+		want     playback.VideoEncoder
+	}{
+		{"card", nvidia, false, "480p", playback.EncoderHardware},
+		{"processor", transcoding.Hardware{}, false, "480p", playback.EncoderSoftware},
+		{"card failed", nvidia, true, "480p", playback.EncoderSoftware},
+		{"picture kept", nvidia, false, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.withRunner()
+			e.runner.hw, e.runner.fellBack = c.hw, c.fellBack
+			v := e.start(e.alice, playback.Request{ItemID: e.mkvID, Quality: c.quality})
+			if v.VideoEncoder != c.want {
+				t.Fatalf("started: %q, want %q", v.VideoEncoder, c.want)
+			}
+			sid, _ := id.Decode(id.Session, v.ID)
+			v, err := e.svc.Get(e.ctx, e.alice, sid)
+			if err != nil || v.VideoEncoder != c.want {
+				t.Fatalf("read again: %q, %v, want %q", v.VideoEncoder, err, c.want)
+			}
+			b, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), "nvenc") || strings.Contains(string(b), "nvidia") {
+				t.Fatalf("the machine's hardware in %s", b)
+			}
+		})
 	}
 }

@@ -18,7 +18,7 @@ ProtoFlix is a self-hosted media server, installed by an administrator for their
 - external metadata providers;
 - clients (web, then native) through the `/api/v1` REST API and the SSE streams.
 
-- the Downloads module (HTTP, BitTorrent through an external daemon) and per-account private libraries.
+- the Downloads module (HTTP, BitTorrent through a confined module) and per-account private libraries.
 
 Out of scope: the security of the host operating system, of the reverse proxy itself, of the NAS and of the home network, beyond configuration recommendations.
 
@@ -72,7 +72,7 @@ flowchart LR
     WK[protoflix worker / scanner roles]
     FF[FFmpeg / ffprobe processes<br/>unprivileged, isolated]
     TMP[(Temporary segments<br/>artwork cache)]
-    DL[Isolated BitTorrent daemon<br/>disabled by default]
+    DL[Confined BitTorrent module<br/>to install, off by default]
     Q[(Downloads<br/>quarantine area)]
   end
 
@@ -113,7 +113,7 @@ Boundaries to defend explicitly:
    - declared hosts only, private addresses refused after DNS resolution, no environment proxy;
    - redirects checked, HTTPS only, responses limited in size;
    - images served only as JPEG, PNG or WebP (no SVG), with `Content-Security-Policy: default-src 'none'`.
-5. **BitTorrent daemon → server**: the daemon and its files are untrusted; the server only imports from quarantine after checks.
+5. **BitTorrent module → server**: the module and its files are untrusted; the server only imports from quarantine after checks.
 6. **Coordinator ↔ remote worker** (ADR 0020): the worker is never a source of truth. It never accesses the database; it receives self-contained payloads and returns results that the coordinator **validates** before applying them.
 7. **Account ↔ account**: an account's private data and private library are inaccessible to other accounts, admin included.
 8. **Stored content → clients**: external or manual metadata is rendered as text, never as HTML.
@@ -207,7 +207,7 @@ Disabled by default; enabled by the admin, authorised account by account, limite
 | I / S | SSRF through an HTTP link supplied by an account (internal addresses, router interface, NAS) | Same filtered outbound client as for providers: `https`/`http` only, private, loopback, link-local and multicast addresses refused **after** DNS resolution and at every redirect, limited redirects, no credentials sent |
 | T / E | Hostile file fetched then analysed automatically | Download into a quarantine area outside the libraries; size and type checks; ffprobe analysis under the same confinement as other files (`transcoder-hardening.md`) |
 | T | Malicious file names in a torrent (`../`, absolute paths, reserved names) | Names recomputed by the server; directory tree normalised and confined to the quarantine; no path from the torrent is used as is |
-| I | Network exposure of the BitTorrent client: incoming ports, DHT, host's public IP visible to peers | BitTorrent client in an **isolated external daemon** (dedicated process or container, dedicated account), with no access to the libraries or the database; incoming port **closed by default**; the admin interface explains that the public IP is visible to peers |
+| I | Network exposure of the BitTorrent client: incoming ports, DHT, host's public IP visible to peers | BitTorrent client in a **confined module** (`downloads.bittorrent`, separate process, ADR 0017 and 0024), with no access to the libraries or the database where the kernel has Landlock; without Landlock, the server says so before installing; incoming port **closed by default**; the admin interface explains that the public IP is visible to peers |
 | R / legal | **Outgoing sharing (seeding) = redistribution** for which the administrator is legally liable | Seeding **disabled by default** (stops when the download ends); explicit activation with a warning; audit of every download (account, source, destination) |
 | D | Disk or bandwidth saturation | Per-account and global quotas, rate limit, bounded number of simultaneous downloads, refusal below a free-space threshold |
 | E | Import into a shared library without permission | Destination designated by identifier and checked in the service (explicit write permission), never by path |

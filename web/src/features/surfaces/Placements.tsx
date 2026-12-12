@@ -21,12 +21,12 @@ export function HomeSurfaces() {
   return (
     <>
       {list.map((s) => (
-        <section key={`${s.module}/${s.name}`} className={styles.placement} aria-label={s.label}>
+        <section key={`${s.module}/${s.name}`} className={`${styles.placement} ${styles.homeRow}`} aria-label={s.label}>
           <header className={styles.placementHead}>
             <h2 className={styles.placementTitle}>{s.label}</h2>
             <ModuleOrigin module={s.module} />
           </header>
-          <Surface module={s.module} name={s.name} compact />
+          <Surface module={s.module} name={s.name} compact under={s.label} />
         </section>
       ))}
     </>

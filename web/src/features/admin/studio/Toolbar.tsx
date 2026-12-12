@@ -3,6 +3,8 @@ import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { AlertTriangle, Check as CheckIcon, ChevronDown } from 'lucide-react'
 import { t } from '../../../i18n'
 import type { Check } from './api'
+import { Floating } from './Floating'
+import type { Anchor } from './Floating'
 import type { Problem } from './problems'
 import styles from './Toolbar.module.css'
 
@@ -12,12 +14,12 @@ import styles from './Toolbar.module.css'
  * keeps one main action; the rest waits in the menu.
  */
 
-/** Closes a bubble on Escape and on a press outside it. */
-function useDismiss(root: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+/** Closes a bubble on Escape and on a press outside it (and outside its layer, drawn elsewhere in the page). */
+function useDismiss(root: RefObject<HTMLElement | null>, open: boolean, close: () => void, layer?: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return
     const down = (e: PointerEvent) => {
-      if (root.current && !root.current.contains(e.target as Node)) close()
+      if (root.current && !root.current.contains(e.target as Node) && !layer?.current?.contains(e.target as Node)) close()
     }
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') close()
@@ -28,7 +30,7 @@ function useDismiss(root: RefObject<HTMLElement | null>, open: boolean, close: (
       document.removeEventListener('pointerdown', down)
       document.removeEventListener('keydown', key)
     }
-  }, [root, open, close])
+  }, [root, open, close, layer])
 }
 
 export function CheckPill({
@@ -45,9 +47,12 @@ export function CheckPill({
 }) {
   const ts = t.server.studio.state
   const root = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
+  const layer = useRef<HTMLDivElement>(null)
+  // The list is drawn above the page: the header cuts what passes its edges.
+  const [at, setAt] = useState<Anchor | null>(null)
+  const open = at !== null
   const list = useId()
-  useDismiss(root, open, () => setOpen(false))
+  useDismiss(root, open, () => setAt(null), layer)
   if (!check) {
     return (
       <span className={styles.pill} data-state="waiting" role="status">
@@ -65,35 +70,42 @@ export function CheckPill({
   }
   return (
     <div className={styles.anchor} ref={root}>
-      <button type="button" className={styles.pill} data-state="problem" aria-expanded={open} aria-controls={list} onClick={() => setOpen(!open)}>
+      <button type="button" className={styles.pill} data-state="problem" aria-expanded={open} aria-controls={list}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setAt(open ? null : { x: r.left, y: r.top, w: r.width, h: r.height })
+        }}
+      >
         <AlertTriangle size={14} aria-hidden="true" />
         {ts.problems(problems.length)}
         <ChevronDown size={14} aria-hidden="true" />
       </button>
-      {open && (
-        <div className={`${styles.bubble} ${styles.popIn}`} id={list} role="region" aria-label={ts.listTitle}>
-          <p className={styles.bubbleTitle}>{ts.listTitle}</p>
-          <ul className={styles.problems}>
-            {problems.map((p, i) => (
-              <li key={i}>
-                <span className={styles.why}>{p.why.text}</span>
-                {p.why.fix && <span className={styles.fix}>{p.why.fix}</span>}
-                {(p.node || p.tab || p.screen) && (
-                  <button
-                    type="button"
-                    className={styles.go}
-                    onClick={() => {
-                      setOpen(false)
-                      onGo(p)
-                    }}
-                  >
-                    {p.node ? ts.showCard(nameOf(p)) : p.screen ? t.server.studio.designer.problem : ts.openModule}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
+      {at && (
+        <Floating anchor={at} side="below" kind="menu" interactive className={styles.bubble} id={list} role="region" label={ts.listTitle}>
+          <div ref={layer}>
+            <p className={styles.bubbleTitle}>{ts.listTitle}</p>
+            <ul className={styles.problems}>
+              {problems.map((p, i) => (
+                <li key={i}>
+                  <span className={styles.why}>{p.why.text}</span>
+                  {p.why.fix && <span className={styles.fix}>{p.why.fix}</span>}
+                  {(p.node || p.tab || p.screen) && (
+                    <button
+                      type="button"
+                      className={styles.go}
+                      onClick={() => {
+                        setAt(null)
+                        onGo(p)
+                      }}
+                    >
+                      {p.node ? ts.showCard(nameOf(p)) : p.screen ? t.server.studio.designer.problem : p.field ? ts.fillField : ts.openModule}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Floating>
       )}
     </div>
   )

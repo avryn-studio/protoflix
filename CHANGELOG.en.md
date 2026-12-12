@@ -4,9 +4,56 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-12
+
+Nvidia HEVC fixed, sound encoded with less processor, the start of some films fixed on Pixel phones, a clearer module editor, playback that no longer breaks at the very end of a film.
+
+### Fixed — 2026-12-12 (module editor)
+
+- **The list of a module's problems opens at last**: the "1 problem" pill opened a list the header hid. It now shows above the page, says what is missing and leads to the field to fill in.
+- **"Why contact …?" is marked as required** while it is empty, and "Try" and "Install" say on hover why they are off.
+- **The home page follows a module installed again**, without reloading the page.
+
+### Improved — 2026-12-12 (module editor)
+
+- **Cards are found by what they do**: "limit" or "first" leads to "Take a part", in the list on the left as in the quick search.
+- **A refused link says why**: the type expected, the type received and what to do.
+- **After installing**, the message says whether the module is already running, and leads to the home page or to turning it on. Before, the window says which version is replaced.
+- **A row of cards on the home page scrolls sideways**, like the others, instead of spreading over several lines; its title is no longer written twice.
+- **The engine of the modules made without code** is no longer shown as "Off": it serves as soon as it is installed.
+
+### Fixed — 2026-12-12 (web player)
+
+- **The player says what really converts the picture**: it showed "Software (libx264)" for every conversion, even one made by the graphics card. It now tells the graphics card or video chip from the processor, also when the processor takes over from a card that failed. The hardware's model stays for administrators only.
+
 ### Fixed — 2026-12-12 (server)
 
+- **The playback forecast no longer tells the server's encoder**: it gave every account its exact name (`hevc_nvenc`, for example) and other details of the machine. It only says whether the hardware or the processor converts.
 - **The conversion bench counts from startup**: with a single card, the number of hybrid conversions the bench measured was ignored after a restart, when the settings came before the card was detected. The server could then accept more of them than the machine can hold.
+
+### Improved — 2026-12-12 (old Nvidia cards)
+
+- **HDR films the Nvidia card cannot decode**: the card now converts the HDR colours, instead of leaving that work to the processor. About 30% less processor on an RTX 3050. Not yet tried on an old card.
+
+### Improved — 2026-12-12 (transcoder)
+
+- **AAC sound encoded faster on Intel and AMD processors**: about 20% less processor for the encoder, measured on the Intel N100. The sound is identical to the bit.
+- **AAC sound encoded faster on ARM**: 5 to 9% less processor for the encoder, measured on a Pixel 6 Pro. The sound is identical to the bit.
+- **Lighter conversion on Pixel phones**: the video part of a 4K film takes half as much processor in FFmpeg, with the same bytes out, measured on a Pixel 6 Pro. It needs Pixel Server's new `tas-sans-cache` module, not published yet; without it, nothing changes.
+
+### Fixed — 2026-12-12 (Pixel)
+
+- **Damaged pictures at the very start of some HEVC films on Pixel phones**: when a file starts with a keyframe whose next pictures depend on missing ones, the chip returned a few wrong pictures. They are now left out, as the standard requires. Seeking in a converted film was not affected.
+
+### Fixed — 2026-12-12 (Nvidia card HEVC)
+
+- **Better looking HEVC from recent Nvidia cards**: in 8 bits, 1.3.0 sent it without B-frames, sometimes worse looking than H.264 at the same bitrate. With them, it is at least as good on the three films measured (RTX 3050), up to 4.9 VMAF points more on the hardest pictures. The conversion is 6 to 9% shorter than in H.264, against 16 to 17% without these B-frames.
+- **HDR films converted faster for devices that play 10-bit HEVC**: 8 to 13% less time on an RTX 3050. The picture is equivalent, slightly below on the hardest film (0.4 VMAF points at most on average).
+- A card that refuses these B-frames (the GTX 1080, for example) keeps the careful preset.
+
+### Fixed — 2026-12-12 (playback)
+
+- **Skipping to the very end of a film converted by an Nvidia card** no longer stops playback with an error.
 
 ## [1.3.0] — 2026-12-12
 
@@ -14,7 +61,7 @@ Remote access for the apps with no open port, migration from Plex, Chromecast an
 
 ### Changed — 2026-12-12 (the Nvidia card's HEVC)
 
-- **NVENC's 8-bit HEVC is faster to make**: in 8-bit SDR, the server uses the card's fast preset (p1). Measured on an RTX 3050: a conversion 16 to 17 % shorter than our H.264. *Corrected on 2026-12-12: this gain only holds for 8-bit output. An HDR film sent to a device that plays 10-bit HEVC keeps the earlier preset (p4) and is no faster. The quality first announced came from a setting the server does not send; it is being measured again.* It goes to the clients that play HEVC (TV, phone, Safari, Chrome with hardware decoding).
+- **NVENC's 8-bit HEVC is faster to make**: in 8-bit SDR, the server uses the card's fast preset (p1). Measured on an RTX 3050: a conversion 16 to 17 % shorter than our H.264. *Corrected on 2026-12-12: this gain only holds for 8-bit output. An HDR film sent to a device that plays 10-bit HEVC keeps the earlier preset (p4) and is no faster. The quality first announced came from a setting the server does not send. Measured again, at the same bitrate as our H.264, it depends on the film: on the worst 5 % of frames, 0.1 to 1.2 VMAF points less on two films, 0.7 to 3.7 more on the third.* It goes to the clients that play HEVC (TV, phone, Safari, Chrome with hardware decoding).
 
 ### Improved — 2026-12-12 (transcoder)
 

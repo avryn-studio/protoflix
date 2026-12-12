@@ -51,7 +51,9 @@ export const surfaceResource = resource<[string, string, string], Loaded>({
     return { module, name, page }
   },
   // Read again at once when its module says it changed; others stay as they are.
+  // A module installed again or updated may draw it otherwise.
   events: {
+    'modules.updated': 'signal',
     'surface.updated': (current, payload) => {
       const p = payload as { module?: string; name?: string } | undefined
       return p?.module === current.module && p?.name === current.name ? RELOAD : current

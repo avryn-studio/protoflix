@@ -35,6 +35,13 @@ export const lookOf = (m: Module) => offerLook(m)
 /** Modules that ask for the administrator's hand: a setting missing, or a fault. */
 export const needsAttention = (m: Module) => m.state === 'needs_setup' || m.state === 'error'
 
+/**
+ * The engine of the modules made without code: installed, it serves them by
+ * itself. Its own switch decides nothing, so it is not shown as « off ».
+ */
+// i18n-ignore: a module's id
+export const isEngine = (m: Pick<Module, 'id'>) => m.id === 'engine.blueprint'
+
 export const stateLabel = (s: ModuleState): string => t.server.modules.states[s]
 
 /** What a module does once on, shown before it is switched on. */

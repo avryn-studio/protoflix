@@ -404,6 +404,13 @@ export function Blocks({ blocks, ctx, depth }: { blocks: Block[] | undefined; ct
   )
 }
 
+/** The blocks; a first section named as what is written above gives its own blocks, without its title. */
+const titled = (blocks: Block[], under?: string): Block[] => {
+  const [first, ...rest] = blocks
+  // i18n-ignore: a block's type
+  return under && first?.type === 'section' && first.title === under && !first.subtitle ? [...first.blocks, ...rest] : blocks
+}
+
 /** One surface, read and kept fresh while it is on screen, its blocks drawn. */
 export function Surface({
   module,
@@ -415,6 +422,7 @@ export function Surface({
   icon,
   iconPaths,
   compact,
+  under,
 }: {
   module: string
   name: string
@@ -427,6 +435,8 @@ export function Surface({
   /** The module's own drawing of it (ADR 0058). */
   iconPaths?: string[]
   compact?: boolean
+  /** The title already written above it: a first section of the same name does not say it again. */
+  under?: string
 }) {
   const [own, setOwn] = useState<Params>({})
   const params = onParams ? (given ?? {}) : { ...given, ...own }
@@ -475,7 +485,7 @@ export function Surface({
       {heading && <ModuleOrigin module={module} />}
       {page.stale && <p className={styles.stale}>{ts.stale}</p>}
       <Blocks
-        blocks={page.blocks as Block[]}
+        blocks={titled(page.blocks as Block[], under)}
         ctx={{ run: runner.run, busy: runner.busy, live, params, setParam, pending: !snap.data, heading: !!heading }}
         depth={1}
       />

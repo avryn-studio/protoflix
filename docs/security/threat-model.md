@@ -16,7 +16,7 @@ ProtoFlix est un serveur multimédia auto-hébergé, installé par un administra
 - les fournisseurs de métadonnées externes ;
 - les clients (web, puis natifs) via l'API REST `/api/v1` et les flux SSE.
 
-- le module Téléchargements (HTTP, BitTorrent via démon externe) et les bibliothèques privées par compte.
+- le module Téléchargements (HTTP, BitTorrent par un module confiné) et les bibliothèques privées par compte.
 
 Hors périmètre : la sécurité du système d'exploitation hôte, du reverse proxy lui-même, du NAS et du réseau domestique, au-delà des recommandations de configuration.
 
@@ -70,7 +70,7 @@ flowchart LR
     WK[protoflix rôles worker / scanner]
     FF[Processus FFmpeg / ffprobe<br/>non privilégiés, isolés]
     TMP[(Segments temporaires<br/>cache artwork)]
-    DL[Démon BitTorrent isolé<br/>désactivé par défaut]
+    DL[Module BitTorrent confiné<br/>à installer, désactivé par défaut]
     Q[(Zone de quarantaine<br/>des téléchargements)]
   end
 
@@ -111,7 +111,7 @@ Frontières à défendre explicitement :
    - hôtes déclarés uniquement, adresses privées refusées après résolution DNS, aucun proxy d'environnement ;
    - redirections vérifiées, HTTPS seul, réponses limitées en taille ;
    - images servies uniquement en JPEG, PNG ou WebP (pas de SVG), avec `Content-Security-Policy: default-src 'none'`.
-5. **Démon BitTorrent → serveur** : le démon et ses fichiers sont non fiables ; le serveur ne fait qu'importer depuis la quarantaine après contrôle.
+5. **Module BitTorrent → serveur** : le module et ses fichiers sont non fiables ; le serveur ne fait qu'importer depuis la quarantaine après contrôle.
 6. **Coordinateur ↔ worker distant** (ADR 0020) : le worker n'est jamais une source de vérité. Il n'accède jamais à la base ; il reçoit des payloads autonomes et renvoie des résultats que le coordinateur **valide** avant de les appliquer.
 7. **Compte ↔ compte** : les données privées et la bibliothèque privée d'un compte sont inaccessibles aux autres comptes, admin compris.
 8. **Contenu stocké → clients** : les métadonnées externes ou manuelles sont rendues comme du texte, jamais comme du HTML.
@@ -205,7 +205,7 @@ Désactivé par défaut ; activé par l'admin, autorisé compte par compte, dest
 | I / S | SSRF via lien HTTP fourni par un compte (adresses internes, interface du routeur, NAS) | Même client sortant filtré que les fournisseurs : `https`/`http` seulement, refus des adresses privées, loopback, link-local et multicast **après** résolution DNS et à chaque redirection, redirections limitées, aucun identifiant transmis |
 | T / E | Fichier hostile récupéré puis analysé automatiquement | Téléchargement dans une zone de quarantaine hors bibliothèque ; contrôle de taille et de type ; analyse ffprobe sous le même confinement que les autres fichiers (`transcoder-hardening.md`) |
 | T | Noms de fichiers malveillants dans un torrent (`../`, chemins absolus, noms réservés) | Noms recalculés par le serveur ; arborescence normalisée et confinée à la quarantaine ; aucun chemin issu du torrent n'est utilisé tel quel |
-| I | Exposition réseau du client BitTorrent : ports entrants, DHT, IP publique de l'hôte visible des pairs | Client BitTorrent dans un **démon externe isolé** (processus ou conteneur dédié, compte dédié), sans accès aux bibliothèques ni à la base ; port entrant **fermé par défaut** ; l'interface admin explique que l'IP publique est visible des pairs |
+| I | Exposition réseau du client BitTorrent : ports entrants, DHT, IP publique de l'hôte visible des pairs | Client BitTorrent dans un **module confiné** (`downloads.bittorrent`, processus séparé, ADR 0017 et 0024), sans accès aux bibliothèques ni à la base là où le noyau a Landlock ; sans Landlock, le serveur l'annonce avant l'installation ; port entrant **fermé par défaut** ; l'interface admin explique que l'IP publique est visible des pairs |
 | R / juridique | **Partage sortant (seed) = redistribution** dont l'administrateur est légalement responsable | Seed **désactivé par défaut** (arrêt à la fin du téléchargement) ; activation explicite avec avertissement ; audit de chaque téléchargement (compte, source, destination) |
 | D | Saturation disque ou bande passante | Quotas par compte et global, limite de débit, nombre de téléchargements simultanés borné, refus sous un seuil d'espace libre |
 | E | Import dans une bibliothèque partagée sans droit | Destination désignée par identifiant et vérifiée dans le service (droit d'écriture explicite), jamais par chemin |

@@ -40,6 +40,8 @@ const rules: [RegExp, (m: string[], n: Names) => Why][] = [
   [/^surface (\S+) is shown by two events$/, (m) => t.server.studio.why.surfaceTwice(m[1])], // i18n-ignore
   [/^action (\S+) is handled by two events$/, (m) => t.server.studio.why.actionTwice(m[1])], // i18n-ignore
   [new RegExp(`^the module has no image ${q}$`), (m) => t.server.studio.why.noImage(m[1])], // i18n-ignore
+  [/^an address \(url\), or a setting holding one, is required$/, () => t.server.studio.why.noAddress()], // i18n-ignore
+  [new RegExp(`^setting ${q} is required$`), (m) => t.server.studio.why.emptyField(t.server.studio.configNames[m[1]] ?? m[1])], // i18n-ignore
   [/^(\d+) cards, (\d+) at most$/, (m) => t.server.studio.why.tooMany(m[1], m[2])], // i18n-ignore
   [new RegExp(`^no (?:input|output|execution output) ${q}$`), (m) => t.server.studio.why.noPin(pinLabel(m[1]))], // i18n-ignore
 ]

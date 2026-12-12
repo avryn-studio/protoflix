@@ -7476,6 +7476,7 @@ export interface paths {
                             partial?: boolean;
                             reasons: components["schemas"]["PlanReason"][];
                             output?: components["schemas"]["PlanOutput"];
+                            video_encoder?: components["schemas"]["VideoEncoder"];
                             /** @enum {unknown} */
                             support?: "validated" | "experimental";
                             /** @example web-chromium@1 */
@@ -17028,6 +17029,11 @@ export interface components {
             /** @description Débit du flux entier, image et son. En conversion, plafond de l'encodeur plus le son. En copie, débit de la piste vidéo ou du fichier, son compris. À comparer au débit du lien pour savoir s'il faut plus de tampon au démarrage. */
             bitrate_bps?: number;
         };
+        /**
+         * @description Ce qui convertit l'image : hardware, une carte graphique ou une puce vidéo ; software, le processeur. Absent quand l'image est gardée. Le nom de l'encodeur n'est donné qu'aux administrateurs (AdminPlaybackSession).
+         * @enum {unknown}
+         */
+        VideoEncoder: "hardware" | "software";
         PlanReason: {
             /**
              * @description converted_by_linked_server : le fichier part tel quel vers le serveur lié qui l'a demandé, et qui le convertit lui-même (ADR 0050). server_too_slow : le processeur seul ne convertira pas à temps (params.speed, fois le temps réel prévu) ; la lecture se lance quand même. file_arriving : fichier encore en téléchargement, lu par le serveur. not_arrived_yet : position ramenée à ce qui est arrivé, params.reachable_ms (ADR 0048)
@@ -17106,6 +17112,7 @@ export interface components {
             seek_to_continue?: boolean;
             /** @description La chaîne matérielle a échoué au démarrage : le processeur a pris le relais */
             software_fallback?: boolean;
+            video_encoder?: components["schemas"]["VideoEncoder"];
             lowered?: components["schemas"]["LoweredSize"];
             /** @description Conversions : vitesse de production, en multiple du temps réel ; sous 1, le lecteur attendra */
             conversion_speed?: number;

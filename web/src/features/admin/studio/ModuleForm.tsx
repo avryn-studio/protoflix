@@ -1,6 +1,7 @@
 import { t } from '../../../i18n'
 import type { Check, Manifest } from './api'
 import { Images } from './Images'
+import { whyField } from './problems'
 import { AdminView, SettingsDesigner } from './SettingsDesigner'
 import styles from './Studio.module.css'
 
@@ -10,6 +11,23 @@ import styles from './Studio.module.css'
  * the author only says why each host is contacted.
  */
 
+
+/** Why an address is contacted: required, and marked so while it is empty. */
+function WhyField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+  const ts = t.server.studio.module
+  const empty = !value.trim()
+  return (
+    <label className={styles.field}>
+      <span>{label} *</span>
+      <input id={id} value={value} maxLength={200} required aria-invalid={empty || undefined} aria-describedby={empty ? `${id}-help` : undefined} placeholder={ts.whyExample} onChange={(e) => onChange(e.target.value)} />
+      {empty && (
+        <span id={`${id}-help`} className={styles.required}>
+          {ts.whyRequired}
+        </span>
+      )}
+    </label>
+  )
+}
 
 export function ModuleForm({ draft, manifest, check, onChange, onAssets }: { draft: string; manifest: Manifest; check: Check | null; onChange: (m: Manifest) => void; onAssets: () => void }) {
   const ts = t.server.studio.module
@@ -46,25 +64,16 @@ export function ModuleForm({ draft, manifest, check, onChange, onAssets }: { dra
         <p className={styles.help}>{ts.capabilitiesHint}</p>
         {!caps.network_hosts?.length && !caps.network_configured && !caps.network_public && <p className={styles.help}>{ts.noNetwork}</p>}
         {caps.network_hosts?.map((h, i) => (
-          <label key={h.host} className={styles.field}>
-            <span>{ts.why(h.host)}</span>
-            <input value={h.why} maxLength={200}
-              onChange={(e) => set('capabilities', { ...caps, network_hosts: caps.network_hosts!.map((x, j) => (j === i ? { ...x, why: e.target.value } : x)) })} />
-          </label>
+          <WhyField key={h.host} id={whyField(h.host)} label={ts.why(h.host)} value={h.why}
+            onChange={(why) => set('capabilities', { ...caps, network_hosts: caps.network_hosts!.map((x, j) => (j === i ? { ...x, why } : x)) })} />
         ))}
         {caps.network_configured && (
-          <label className={styles.field}>
-            <span>{ts.whyConfigured(caps.network_configured.setting)}</span>
-            <input value={caps.network_configured.why} maxLength={200}
-              onChange={(e) => set('capabilities', { ...caps, network_configured: { ...caps.network_configured!, why: e.target.value } })} />
-          </label>
+          <WhyField id={whyField('configured')} label={ts.whyConfigured(caps.network_configured.setting)} value={caps.network_configured.why}
+            onChange={(why) => set('capabilities', { ...caps, network_configured: { ...caps.network_configured!, why } })} />
         )}
         {caps.network_public && (
-          <label className={styles.field}>
-            <span>{ts.whyPublic}</span>
-            <input value={caps.network_public.why} maxLength={200}
-              onChange={(e) => set('capabilities', { ...caps, network_public: { ...caps.network_public!, why: e.target.value } })} />
-          </label>
+          <WhyField id={whyField('public')} label={ts.whyPublic} value={caps.network_public.why}
+            onChange={(why) => set('capabilities', { ...caps, network_public: { ...caps.network_public!, why } })} />
         )}
         {a && (
           <ul className={styles.plain}>

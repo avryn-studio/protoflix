@@ -45,6 +45,8 @@ export type ApiSession = {
   support?: 'validated' | 'experimental'
   /** The hardware chain failed at start: the processor took over. */
   software_fallback?: boolean
+  /** What converts the picture now; absent when it is kept. */
+  video_encoder?: 'hardware' | 'software'
 }
 
 export type ServerQuality = 'auto' | 'original' | '1080p' | '720p' | '480p'
@@ -81,7 +83,7 @@ export function planOf(s: ApiSession, video?: ApiTrack, audio?: ApiTrack): Plan 
     reasons: [...(s.reasons.length ? s.reasons.map((r) => planReason(r, 'self')) : [tp.directReason]), ...(s.software_fallback ? [tp.softwareFallback] : [])],
     // A target for conversions only: the real outgoing rate is not measured.
     bitrate: o.bitrate_bps && s.mode === 'transcode' ? tp.target(`${formatNumber(o.bitrate_bps / 1e6, 1)} ${dict.units.bitrate.mbps}`) : tp.fileBitrate,
-    encoder: s.mode === 'transcode' && !vKept ? tp.software : undefined,
+    encoder: s.mode === 'transcode' && !vKept && s.video_encoder ? tp[s.video_encoder] : undefined,
   }
 }
 

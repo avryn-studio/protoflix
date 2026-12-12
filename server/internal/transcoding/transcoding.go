@@ -226,6 +226,9 @@ type VideoEncode struct {
 	// encoders built on the 11.1 one, h264_nvenc11 and hevc_nvenc11
 	// (Hardware.NVENC11). Set by the Manager.
 	NVENC11 bool
+	// HEVCBFrames: the Nvidia card's HEVC takes B-frames
+	// (Hardware.HEVCBFrames). Set by the Manager.
+	HEVCBFrames bool
 	// CardTonesVAAPI: and through Vulkan between VAAPI's decoder and encoder
 	// (Hardware.ToneFilterVulkanVAAPI), not Vulkan from end to end. Set by
 	// the Manager.
@@ -254,6 +257,9 @@ type VideoEncode struct {
 	// MFCDeviceOnly: the MFC decoder's pictures go to the G2D without cache
 	// maintenance (Hardware.MFCDeviceOnly). Set by the Manager.
 	MFCDeviceOnly bool
+	// G2DDeviceOnly: nor do the G2D's, on their way to the MFC encoder
+	// (Hardware.G2DDeviceOnly). Set by the Manager.
+	G2DDeviceOnly bool
 	// Faster: one of x264's faster settings, for a processor the forecast says
 	// cannot keep up with the usual one. 0: the usual one; 1: veryfast as it
 	// is; 2: superfast (Hardware.SoftwareEncodeFaster).
@@ -298,6 +304,10 @@ type Hardware struct {
 	// NVENC11: the driver refuses the encoders of the 13.0 API (older than
 	// 570), and those built on the 11.1 API work (engine/ffmpeg patch 0100).
 	NVENC11 bool
+	// HEVCBFrames: NVENC's HEVC encodes with B-frames, tried at startup:
+	// Turing and after, but not its GTX 1650 (TU117), nor Pascal. The fast
+	// preset has none by itself and needs them (nvidiaCodec).
+	HEVCBFrames bool
 	// ToneFilterVulkan: on a VAAPI chain, the same card decodes, scales, maps
 	// HDR10 and HLG with ProtoFlix's own filter (tonemap_protoflix_vulkan) and
 	// encodes, through Vulkan: VAAPI's frames cannot be handed to Vulkan there
@@ -412,6 +422,15 @@ type Hardware struct {
 	// processor for the whole system, the same pictures to the bit
 	// (2026-12-11, engine/ffmpeg/README.md).
 	MFCDeviceOnly bool
+	// G2DDeviceOnly: this FFmpeg takes output_cpu=0 on scale_g2d
+	// (engine/ffmpeg patch 0110): the pictures it hands to the MFC encoder come
+	// from the uncached heap, where the kernel has one (Pixel Server's
+	// tas-sans-cache; the usual heap otherwise), and neither chip cleans nor
+	// invalidates their caches. Half of FFmpeg's processor time on the video,
+	// the same stream to the bit (Pixel 6 Pro, 2026-12-12,
+	// engine/ffmpeg/README.md). Not when subtitles are drawn on them: right
+	// all the same, but slow for the processor to read.
+	G2DDeviceOnly bool
 	// OverlayCard: the card draws bitmap subtitles (PGS, VobSub) on the
 	// picture itself (overlay_cuda, overlay_vaapi): it never leaves the card,
 	// only the subtitle is sent there.
