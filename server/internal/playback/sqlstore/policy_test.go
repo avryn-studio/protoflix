@@ -3,6 +3,7 @@ package sqlstore_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,7 +14,9 @@ import (
 )
 
 // fakePolicy stands for the conversions' Manager: it keeps what it is given.
+// mu, as the Manager's: a mode's values are applied in the background.
 type fakePolicy struct {
+	mu      sync.Mutex
 	p       transcoding.Policy
 	bench   *transcoding.Bench
 	sets    int
@@ -36,8 +39,31 @@ func (f *fakePolicy) Fingerprint() string {
 }
 func (f *fakePolicy) Benching() bool { return f.running }
 
-func (f *fakePolicy) Policy() transcoding.Policy     { return f.p }
-func (f *fakePolicy) SetPolicy(p transcoding.Policy) { f.p = p; f.sets++ }
+func (f *fakePolicy) Policy() transcoding.Policy {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.p
+}
+func (f *fakePolicy) SetPolicy(p transcoding.Policy) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.p = p
+	f.sets++
+}
+
+// waitSet returns once the policy has been given n times.
+func (f *fakePolicy) waitSet(t *testing.T, n int) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		f.mu.Lock()
+		done := f.sets >= n
+		f.mu.Unlock()
+		if done {
+			return
+		}
+	}
+	t.Fatal("the mode never reached the conversions")
+}
 func (f *fakePolicy) Chains() []transcoding.ChainState {
 	return []transcoding.ChainState{{Chain: transcoding.Chain{Hardware: transcoding.Hardware{Name: "nvidia", MaxEncodes: 4}, Kind: "nvidia"}, Enabled: true, Room: 4}}
 }
@@ -49,10 +75,16 @@ func (f *fakePolicy) Estimate(p transcoding.Policy) transcoding.Estimate {
 	return transcoding.Estimate{Viewers4K: n}
 }
 func (f *fakePolicy) SetBench(b *transcoding.Bench) { f.bench = b }
-func (f *fakePolicy) SetHybrid(on bool)             { f.p.Hybrid = on }
-func (f *fakePolicy) HybridState() (bool, bool)     { return f.p.Hybrid, true }
-func (f *fakePolicy) ReleaseAhead() time.Duration   { return f.p.ReleaseAhead }
+func (f *fakePolicy) SetHybrid(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.p.Hybrid = on
+}
+func (f *fakePolicy) HybridState() (bool, bool)   { return f.Policy().Hybrid, true }
+func (f *fakePolicy) ReleaseAhead() time.Duration { return f.Policy().ReleaseAhead }
 func (f *fakePolicy) SetReleaseAhead(d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.p.ReleaseAhead = d
 }
 
@@ -71,6 +103,7 @@ func TestTheQuickBenchIsKeptAndBounds(t *testing.T) {
 	if err := svc.ApplyTranscodeSettings(e.ctx); err != nil {
 		t.Fatal(err)
 	}
+	f.waitSet(t, 1)
 	if due, err := svc.BenchDue(e.ctx); err != nil || !due {
 		t.Fatalf("never measured, not due: %v %v", due, err)
 	}

@@ -131,7 +131,7 @@ func TestNoServerIsRetried(t *testing.T) {
 	for text, want := range map[string]string{
 		"No server available for this hoster. Please try again later.": debrid.CodeUnavailable,
 		"Aucun serveur disponible pour cet hébergeur.":                 debrid.CodeUnavailable,
-		"Lien invalide":                                                debrid.CodeRefused,
+		"Lien invalide": debrid.CodeRefused,
 	} {
 		err := refusal(answer{Code: "UNAVAILABLE", Text: text})
 		if got := debrid.CodeOf(err); got != want {

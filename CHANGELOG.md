@@ -4,6 +4,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+### Corrigé — 2026-12-12 (serveur)
+
+- **Le banc de conversion est pris en compte dès le démarrage** : avec une seule carte, le nombre de conversions hybrides mesuré par le banc était ignoré après un redémarrage, quand les réglages arrivaient avant la détection de la carte. Le serveur pouvait alors en accepter plus que la machine n'en tient.
+
 ## [1.3.0] — 2026-12-12
 
 Accès à distance des applications sans port ouvert, migration depuis Plex, Chromecast et Android Auto depuis le téléphone, conversion pendant la lecture sur une autre machine, sauts plus rapides sur Nvidia, applications 1.1.0.

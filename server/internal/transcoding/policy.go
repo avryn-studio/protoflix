@@ -399,14 +399,21 @@ func (m *Manager) Estimate(p Policy) Estimate {
 func (m *Manager) SetBench(b *Bench) {
 	m.mu.Lock()
 	m.bench = b
-	m.hybridBench.Store(-1)
-	if n, ok := m.benchHybrid(m.hardware.Name); ok {
-		m.hybridBench.Store(int32(n))
-	}
+	m.boundHybrid()
 	if bp, over := Bound(Policy{Placement: m.place}, b); len(over) > 0 {
 		m.place.MaxEncodes = bp.MaxEncodes
 	}
 	m.mu.Unlock()
+}
+
+// boundHybrid, under mu: the hybrid ones the bench measured on the card. Asked
+// for again once the detection has named it: at startup, the bench kept in the
+// settings comes first.
+func (m *Manager) boundHybrid() {
+	m.hybridBench.Store(-1)
+	if n, ok := m.benchHybrid(m.hardware.Name); ok {
+		m.hybridBench.Store(int32(n))
+	}
 }
 
 // estimate: provisional, from capacities; the bench's figures where known.

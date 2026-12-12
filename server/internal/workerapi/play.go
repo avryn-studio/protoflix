@@ -19,7 +19,6 @@ package workerapi
 // as when "never pause" lowers the picture's size, and goes on playing.
 
 import (
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -462,5 +461,3 @@ func copyFile(src, dst string) error {
 	}
 	return writeFrom(dst, f, st.Size())
 }
-
-var errNoWorker = errors.New("workerapi: the worker is gone")

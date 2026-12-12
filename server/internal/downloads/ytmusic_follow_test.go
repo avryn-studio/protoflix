@@ -92,7 +92,9 @@ func TestFollowSync(t *testing.T) {
 	child := identity.Principal{AccountID: id.New(), Role: identity.RoleChild, Policy: identity.Policy{DownloadsAllowed: true}}
 	st := &memFollows{rows: map[string]FollowRow{}, seen: map[string]time.Time{}}
 	s := &Service{now: func() time.Time { return now }}
-	s.SetFollows(st, func(_ context.Context, a id.ID) (identity.Principal, bool, error) { return adult, a == adult.AccountID, nil })
+	s.SetFollows(st, func(_ context.Context, a id.ID) (identity.Principal, bool, error) {
+		return adult, a == adult.AccountID, nil
+	})
 	list := songs("aaa", 60)
 	var mu sync.Mutex
 	var asked []string

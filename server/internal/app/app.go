@@ -113,8 +113,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			log.InfoContext(ctx, "modules: each in its own cgroup")
 		}
 		// A module that fills the disk of the database stops (audit V1, 5.2).
+		guard := external.DiskGuard{DataDir: cfg.DataDir, Log: log} // read now: cfg is replaced below
 		start("modules-disk", func(ctx context.Context) error {
-			external.DiskGuard{DataDir: cfg.DataDir, Log: log}.Run(ctx)
+			guard.Run(ctx)
 			return nil
 		})
 	}

@@ -31,11 +31,10 @@ const (
 )
 
 type repeats struct {
-	mu     sync.Mutex
-	seen   map[string][]point
-	told   map[string]time.Time
-	last   time.Time
-	cycles int
+	mu   sync.Mutex
+	seen map[string][]point
+	told map[string]time.Time
+	last time.Time
 }
 
 type point struct {

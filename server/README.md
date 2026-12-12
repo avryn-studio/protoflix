@@ -85,7 +85,7 @@ The tests include two guards:
 - `internal/archtest` checks the dependency rules of `docs/architecture/domains.md` on the real import graph (who may use the database, start processes, depend on the transport);
 - `internal/transport/httpapi/contract_test.go` fails when a served route is missing from `api/openapi.yaml`.
 
-`go.mod` pins the toolchain to go1.27.4 (standard-library security fixes found by govulncheck); an older local Go downloads it automatically. CI (`.github/workflows/server.yml`) runs `scripts/check.sh --full`.
+`go.mod` pins the toolchain to go1.27.5 (standard-library security fixes found by govulncheck); an older local Go downloads it automatically. CI (`.github/workflows/server.yml`) runs `scripts/check.sh --full`.
 
 ## Layout
 

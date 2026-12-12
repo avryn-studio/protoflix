@@ -4,6 +4,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+### Fixed — 2026-12-12 (server)
+
+- **The conversion bench counts from startup**: with a single card, the number of hybrid conversions the bench measured was ignored after a restart, when the settings came before the card was detected. The server could then accept more of them than the machine can hold.
+
 ## [1.3.0] — 2026-12-12
 
 Remote access for the apps with no open port, migration from Plex, Chromecast and Android Auto from the phone, conversion during playback on another machine, faster seeks on Nvidia, 1.1.0 apps.

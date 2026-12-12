@@ -317,6 +317,7 @@ func (m *Manager) detect(autoEncodes, autoRuns bool) {
 		all, cancel := context.WithTimeout(m.ctx, 45*time.Second)
 		chains := d.Chains(all)
 		cancel()
+		m.mu.Lock()
 		if len(chains) > 0 {
 			m.hardware = chains[0].Hardware
 		}
@@ -325,12 +326,16 @@ func (m *Manager) detect(autoEncodes, autoRuns bool) {
 				m.chains = append(m.chains, &chainRun{Chain: c})
 			}
 		}
+		m.mu.Unlock()
 		m.logChains()
 	} else {
-		m.hardware = engine.Hardware(test)
+		hw := engine.Hardware(test)
+		m.mu.Lock()
+		m.hardware = hw
 		if m.hardware.Name != "" {
 			m.chains = []*chainRun{{Chain: Chain{Hardware: m.hardware, Kind: m.hardware.Name, Label: m.hardware.Name}}}
 		}
+		m.mu.Unlock()
 	}
 	if m.hardware.Name == "" && m.hardware.MaxHeight > 0 {
 		o.Logger.Info("transcoding: software encoder timed", slog.Int("max_height", m.hardware.MaxHeight),
@@ -362,6 +367,10 @@ func (m *Manager) detect(autoEncodes, autoRuns bool) {
 			m.mu.Unlock()
 		}
 	}
+	// The bench kept in the settings may have come first (SetBench).
+	m.mu.Lock()
+	m.boundHybrid()
+	m.mu.Unlock()
 }
 
 // Start begins (or, for a seek or a track change, replaces) the run of a

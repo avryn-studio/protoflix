@@ -320,13 +320,6 @@ func (s *Store) DeadNotified(ctx context.Context, linkID id.ID, at time.Time) er
 	return err
 }
 
-func nilIfEmpty(b []byte) any {
-	if len(b) == 0 {
-		return nil
-	}
-	return b
-}
-
 func (s *Store) SetPeerName(ctx context.Context, linkID id.ID, name string) error {
 	_, err := s.db.Writer().ExecContext(ctx, `UPDATE federation_links SET peer_name = ? WHERE id = ?`, name, linkID.Bytes())
 	return err

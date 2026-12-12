@@ -426,7 +426,7 @@ paths:
                             name: { type: string }
                           required: [id, name]
                         album: { $ref: '#/components/schemas/AlbumSummary' }
-                      required: [n, artist, album]
+                      required: ['n', artist, album]
                 required: [mixes]
   /api/v1/music/search:
     get:
@@ -3423,7 +3423,7 @@ paths:
         Le pré-vol d'un `Range` est accepté ici sans toucher la session.
       security: []
       responses:
-        '204': { description: GET et HEAD permis, en-tête Range permis }
+        '204': { description: 'GET et HEAD permis, en-tête Range permis' }
   /api/v1/media/s/{playbackToken}/hls/{name}:
     parameters:
       - $ref: '#/components/parameters/PlaybackToken'
@@ -3451,7 +3451,7 @@ paths:
         Le pré-vol d'un `Range` est accepté ici sans toucher la session.
       security: []
       responses:
-        '204': { description: GET et HEAD permis, en-tête Range permis }
+        '204': { description: 'GET et HEAD permis, en-tête Range permis' }
   /api/v1/media/s/{playbackToken}/subtitles/{name}:
     parameters:
       - $ref: '#/components/parameters/PlaybackToken'
@@ -3498,7 +3498,7 @@ paths:
         Le pré-vol d'un `Range` est accepté ici sans toucher la session.
       security: []
       responses:
-        '204': { description: GET et HEAD permis, en-tête Range permis }
+        '204': { description: 'GET et HEAD permis, en-tête Range permis' }
 
   # ---------- Jobs et événements ----------
   /api/v1/jobs:
@@ -6148,9 +6148,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [on]
+                required: ['on']
                 properties:
-                  on: { type: boolean }
+                  'on': { type: boolean }
                   meet: { type: string, example: 'meet.protoflix.club:7845' }
         '401': { $ref: '#/components/responses/Problem' }
   /api/v1/federation/meet:

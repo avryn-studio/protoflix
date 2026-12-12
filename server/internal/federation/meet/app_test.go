@@ -11,7 +11,7 @@ import (
 func TestAppToken(t *testing.T) {
 	a := sha256.Sum256([]byte("secret of a phone"))
 	b := sha256.Sum256([]byte("secret of a TV"))
-	if AppToken(a[:], 100) != AppToken(a[:], 100) {
+	if first, again := AppToken(a[:], 100), AppToken(a[:], 100); first != again {
 		t.Fatal("not the same token for the same hour")
 	}
 	if AppToken(a[:], 100) == AppToken(a[:], 101) {

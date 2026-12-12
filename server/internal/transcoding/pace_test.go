@@ -2,6 +2,7 @@ package transcoding
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -35,15 +36,19 @@ func TestASlowConversionClosesItsChain(t *testing.T) {
 		speed float64
 		want  error
 	}{{0.8, ErrBusy}, {1.4, nil}} {
-		e := &paceEngine{speeds: map[int]float64{1080: c.speed}}
-		m := paceManager(t, e, 3)
-		if err := m.Start(context.Background(), id.New(), keepUpSpec(nil)); err != nil {
-			t.Fatal(err)
-		}
-		time.Sleep(800 * time.Millisecond)
-		if err := m.Start(context.Background(), id.New(), keepUpSpec(nil)); err != c.want {
-			t.Errorf("beside one at %.1f×: %v", c.speed, err)
-		}
+		// Each with its own test: the first manager stops before the second
+		// one shrinks the times again.
+		t.Run(fmt.Sprintf("%.1f", c.speed), func(t *testing.T) {
+			e := &paceEngine{speeds: map[int]float64{1080: c.speed}}
+			m := paceManager(t, e, 3)
+			if err := m.Start(context.Background(), id.New(), keepUpSpec(nil)); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(800 * time.Millisecond)
+			if err := m.Start(context.Background(), id.New(), keepUpSpec(nil)); err != c.want {
+				t.Errorf("beside one at %.1f×: %v", c.speed, err)
+			}
+		})
 	}
 }
 

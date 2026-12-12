@@ -53,7 +53,6 @@ type fakeRun struct {
 	speed  float64
 	done   chan struct{}
 	once   sync.Once
-	stopAt time.Time
 }
 
 func (e *benchFake) SelfTest(context.Context) error { return nil }

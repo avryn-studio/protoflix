@@ -7921,7 +7921,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description GET et HEAD permis */
+                /** @description GET et HEAD permis, en-tête Range permis */
                 204: {
                     headers: {
                         [name: string]: unknown;
@@ -7999,7 +7999,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description GET et HEAD permis */
+                /** @description GET et HEAD permis, en-tête Range permis */
                 204: {
                     headers: {
                         [name: string]: unknown;
@@ -8099,7 +8099,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description GET et HEAD permis */
+                /** @description GET et HEAD permis, en-tête Range permis */
                 204: {
                     headers: {
                         [name: string]: unknown;
