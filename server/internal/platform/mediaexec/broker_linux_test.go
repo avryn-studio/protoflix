@@ -78,6 +78,24 @@ func TestRunThroughTheService(t *testing.T) {
 	}
 }
 
+// Without an input file, descriptor 3 is whatever Go opened first: its
+// processor limit (cpu.max) as a rule, the socket to the service when it could
+// not read that limit (a named network mounted on the host is enough). Neither
+// is an input: the run goes through, and the engine gets nothing.
+func TestNoInputWhateverDescriptor3Is(t *testing.T) {
+	sock := startService(t, ServiceOptions{Programs: map[string]string{"sh": "/bin/sh"}})
+	for _, godebug := range []string{"", "containermaxprocs=0,updatemaxprocs=0"} {
+		c := client(sock, "sh", "-c", `if [ -e /proc/$$/fd/3 ]; then readlink /proc/$$/fd/3; else echo rien; fi; exit 7`)
+		c.Env = append(c.Env, "GODEBUG="+godebug)
+		var stdout, stderr strings.Builder
+		c.Stdout, c.Stderr = &stdout, &stderr
+		_ = c.Run()
+		if code := c.ProcessState.ExitCode(); code != 7 || strings.TrimSpace(stdout.String()) != "rien" {
+			t.Errorf("GODEBUG=%q: exit %d, descriptor 3 %q, stderr %q", godebug, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
 func TestOnlyKnownPrograms(t *testing.T) {
 	sock := startService(t, ServiceOptions{Programs: map[string]string{"sh": "/bin/sh"}})
 	c := client(sock, "/bin/sh", "-c", "exit 0")

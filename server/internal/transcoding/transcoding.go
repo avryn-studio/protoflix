@@ -261,8 +261,8 @@ type VideoEncode struct {
 	// (Hardware.G2DDeviceOnly). Set by the Manager.
 	G2DDeviceOnly bool
 	// Faster: one of x264's faster settings, for a processor the forecast says
-	// cannot keep up with the usual one. 0: the usual one; 1: veryfast as it
-	// is; 2: superfast (Hardware.SoftwareEncodeFaster).
+	// cannot keep up with the usual one. 0: the usual one; 1: the same
+	// with a coarser motion search; 2: superfast (Hardware.SoftwareEncodeFaster).
 	Faster int
 	// SliceThreads: the source is HEVC with WPP; decoded on the processor, its
 	// threads take rows of one picture rather than whole pictures.

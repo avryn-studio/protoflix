@@ -36,3 +36,17 @@ func TestConfinedEnginesAreBounded(t *testing.T) {
 		t.Errorf("CUDA: %v", c.Args)
 	}
 }
+
+// Only the conversion that decodes AV1 through p6-av1d may open its socket.
+func TestOnlyTheDaemonDecoderGetsItsSocket(t *testing.T) {
+	old := current.Load()
+	t.Cleanup(func() { current.Store(old) })
+	current.Store(&config{launcher: "/opt/protoflix", scratch: t.TempDir()})
+	for decoder, want := range map[string]bool{"av1_bigocean": true, "libdav1d": false, "hevc_v4l2m2m": false} {
+		c := exec.Command("/bin/sh", "-c:v", decoder, "-i", "film.mkv")
+		Confine(c, false)
+		if got := slices.Contains(c.Args, "--unix-packets"); got != want {
+			t.Errorf("%s: %v", decoder, c.Args)
+		}
+	}
+}

@@ -192,12 +192,14 @@ func buildFilter(p Policy, abi, pid int) []unix.SockFilter {
 	ret(deny)
 
 	switch {
-	case p.OwnProc:
+	case p.OwnProc || p.UnixPackets:
 		// CUDA's cuInit binds and listens on an abstract SEQPACKET socket of its
 		// own (@cuda-uvmfd-<pid>-…), and fails without it. Unix sockets of that
 		// type only: D-Bus and the other local services are streams, which it
 		// cannot reach, and Landlock keeps abstract ones within the engine
-		// (scope, Linux 6.12). Internet too with the network, as below.
+		// (scope, Linux 6.12). p6-av1d, the AV1 daemon of the Pixel 6, is one too:
+		// by its path, open to the video group. Internet too with the network,
+		// as below.
 		inet := uint8(0)
 		if p.Network {
 			inet = 2

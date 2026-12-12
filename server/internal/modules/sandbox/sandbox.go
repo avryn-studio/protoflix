@@ -68,6 +68,11 @@ type Policy struct {
 	// same process. And Unix SEQPACKET sockets: CUDA listens on an abstract one
 	// of its own (seccomp_linux.go).
 	OwnProc bool
+	// UnixPackets allows Unix SEQPACKET sockets, as OwnProc does, and nothing
+	// else of it: for an engine that decodes through a local daemon (p6-av1d,
+	// the AV1 block of the Pixel 6). D-Bus and the other local services are
+	// streams, still refused.
+	UnixPackets bool
 	// SignalFilter forces the seccomp rule on signals even when Landlock can
 	// scope them, to test what kernels before 6.12 get.
 	SignalFilter bool
@@ -140,6 +145,7 @@ func Main(args []string, stderr io.Writer) int {
 	fs.BoolVar(&p.Engine, "engine", false, "this is a media engine")
 	fs.BoolVar(&p.Network, "net", false, "allow sockets")
 	fs.BoolVar(&p.OwnProc, "own-proc", false, "an engine may read and write its own /proc/<pid> (CUDA)")
+	fs.BoolVar(&p.UnixPackets, "unix-packets", false, "an engine may open Unix SEQPACKET sockets (a decoding daemon)")
 	fs.BoolVar(&p.SignalFilter, "signal-filter", false, "filter signals with seccomp even if Landlock can scope them")
 	fs.IntVar(&p.LandlockABI, "landlock-abi", 0, "use at most this version of Landlock, to test older kernels (0: the kernel's)")
 	fs.Uint64Var(&p.MemoryMiB, "mem", 0, "memory the program may write to, in MiB (0: no cap)")

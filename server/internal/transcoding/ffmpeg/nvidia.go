@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -230,7 +229,7 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 	// made elsewhere. Asked for the card, FFmpeg takes its own decoder over
 	// libdav1d. RTX 3050, 2026-12-05: all four through scale_cuda.
 	sample := func(name string, b []byte) bool {
-		return os.WriteFile(filepath.Join(dir, name), b, 0o600) == nil &&
+		return writeSample(dir, name, b) == nil &&
 			encodeIn(dir, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", name, "-frames:v", "5", "-vf", "scale_cuda=320:240:format=nv12") == nil
 	}
 	var av1, mpeg2, vp9, vp9p2 bool

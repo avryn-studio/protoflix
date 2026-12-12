@@ -405,7 +405,7 @@ func (e Engine) gs101Hardware(ctx context.Context) transcoding.Hardware {
 	// as libdav1d, to the bit (Forrest 4K HDR10, 720 pictures, Pixel 6 Pro,
 	// engine/ffmpeg/README.md, 2026-12-11). Pixel Server's Jellyfin wrapper
 	// already takes it.
-	if os.WriteFile(filepath.Join(dir, "av1.mkv"), av1Sample, 0o600) == nil &&
+	if writeSample(dir, "av1.mkv", av1Sample) == nil &&
 		e.selfTestIn(ctx, dir, []string{"-c:v", decoderGS101AV1, "-bigocean_repli", "0", "-i", "av1.mkv", "-frames:v", "5"}, "-f", "null", "-") == nil {
 		hw.Decodes = func(s transcoding.Source) bool { return gs101Decodes(s) || gs101DecodesAV1(s) }
 	}
@@ -423,6 +423,18 @@ func (e Engine) gs101Hardware(ctx context.Context) transcoding.Hardware {
 
 func (e Engine) selfTestRun(ctx context.Context, args []string, output ...string) error {
 	return e.selfTestIn(ctx, "", args, output...)
+}
+
+// writeSample writes one of the program's own samples for a self-test. Readable
+// by all: the media service runs FFmpeg under another account, and a sample kept
+// to the server's made every decoder tried on it fail there (the AV1 block of
+// the Pixel 6, 1.3.0 and 1.3.1). Chmod, as the umask may be strict.
+func writeSample(dir, name string, b []byte) error {
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o644)
 }
 
 // selfTestIn runs a self-test in a folder of its own, by relative names: the

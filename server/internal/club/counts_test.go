@@ -68,6 +68,7 @@ func TestClassify(t *testing.T) {
 		// robots fetch every link they find: not downloads
 		{"GET", "/stable/1.1.0/protoflix_1.1.0_arm64.deb", 200, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)", ""},
 		{"GET", "/stable/1.1.0/protoflix_1.1.0_arm64.deb", 200, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", ""},
+		{"GET", "/stable/1.1.0/protoflix_1.1.0_arm64.deb", 200, "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 Mobile Safari/537.36 (compatible; GoogleOther)", ""},
 		{"GET", "/stable/1.1.0/protoflix_1.1.0_arm64.deb", 200, "PuppisMonitor/1.0 (+https://puppis.app/robot)", ""},
 		{"GET", "/stable/1.0.0/protoflix_1.0.0_amd64.deb", 200, "curl/8.21.0", ""},
 		{"GET", "/stable/1.1.0/protoflix_1.1.0_arm64.deb", 200, "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", "deb/1.1.0 arm64"},

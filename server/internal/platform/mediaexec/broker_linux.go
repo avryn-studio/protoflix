@@ -328,10 +328,23 @@ func followPriority(caller, engine int, done <-chan struct{}) {
 	}
 }
 
+// inheritedInput is the input file the caller gave as descriptor 3, or nil.
+// Go may hold that number itself, for its processor limit (cpu.max): what it
+// opens closes on exec, which a descriptor received through exec never does.
+func inheritedInput() *os.File {
+	flags, err := unix.FcntlInt(3, unix.F_GETFD, 0)
+	if err != nil || flags&unix.FD_CLOEXEC != 0 {
+		return nil
+	}
+	return os.NewFile(3, "input")
+}
+
 // RunVia runs a program through the media service, as if it ran here: this
 // process's standard streams, folder and descriptor 3 go to it, signals are
 // passed on, and its exit becomes this process's. It returns the exit code.
 func RunVia(socket, program string, args []string) int {
+	// Before anything is opened here: the connection could take number 3.
+	input := inheritedInput()
 	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: socket, Net: "unix"})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "media service unreachable: %v\n", err)
@@ -346,8 +359,8 @@ func RunVia(socket, program string, args []string) int {
 	defer folder.Close()
 	files := []*os.File{os.Stdin, os.Stdout, os.Stderr, folder}
 	extra := 0
-	if _, err := unix.FcntlInt(3, unix.F_GETFD, 0); err == nil {
-		files = append(files, os.NewFile(3, "input"))
+	if input != nil {
+		files = append(files, input)
 		extra = 1
 	}
 	// Signals first: a pause or a stop may come as soon as this has started.

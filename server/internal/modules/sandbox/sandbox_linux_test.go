@@ -194,6 +194,9 @@ func attack(t *testing.T, f fixture, p Policy) (string, error) {
 	if p.OwnProc {
 		args = append(args, "-own-proc")
 	}
+	if p.UnixPackets {
+		args = append(args, "-unix-packets")
+	}
 	cmd := exec.Command(launcher(t), args...)
 	cmd.Env = []string{"SANDBOX_TEST_LAUNCHER=1", "SECRET_ENV=must-not-reach-the-module"}
 	// A descriptor on the base left open by mistake must not reach the module.
@@ -285,6 +288,12 @@ func TestRulesetHandlesOnlyWhatTheVersionKnows(t *testing.T) {
 // and nothing more of the server's.
 func TestCUDAEngineStaysConfined(t *testing.T) {
 	runAttack(t, func(f fixture) Policy { return Policy{ExecDir: f.execDir, DataDir: f.dataDir, OwnProc: true} })
+}
+
+// An engine that decodes through a local daemon (p6-av1d): SEQPACKET sockets,
+// and neither its own /proc nor anything else CUDA needs.
+func TestDaemonDecoderStaysConfined(t *testing.T) {
+	runAttack(t, func(f fixture) Policy { return Policy{ExecDir: f.execDir, DataDir: f.dataDir, UnixPackets: true} })
 }
 
 func TestNetworkModuleKeepsFilesConfined(t *testing.T) {

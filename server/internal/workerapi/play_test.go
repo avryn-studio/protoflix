@@ -28,10 +28,12 @@ type fakeEngine struct {
 	hw   transcoding.Hardware
 	full atomic.Bool
 
-	mu     sync.Mutex
-	runs   map[id.ID]*fakeRun
-	starts []transcoding.Spec
-	gen    int
+	mu      sync.Mutex
+	runs    map[id.ID]*fakeRun
+	starts  []transcoding.Spec
+	gen     int
+	closed  bool // the test is over
+	writing sync.WaitGroup
 }
 
 type fakeRun struct {
@@ -44,7 +46,21 @@ type fakeRun struct {
 }
 
 func newFakeEngine(t *testing.T, segs int) *fakeEngine {
-	return &fakeEngine{dir: t.TempDir(), segs: segs, runs: map[id.ID]*fakeRun{}}
+	f := &fakeEngine{dir: t.TempDir(), segs: segs, runs: map[id.ID]*fakeRun{}}
+	t.Cleanup(f.close)
+	return f
+}
+
+// close ends what still writes, before its folder goes: a worker stops a run
+// on its next turn, which may come after the test.
+func (f *fakeEngine) close() {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
+	for _, sid := range f.Active() {
+		f.Stop(sid)
+	}
+	f.writing.Wait() // also one that another Stop is ending
 }
 
 func (f *fakeEngine) Start(ctx context.Context, sid id.ID, spec transcoding.Spec) error {
@@ -53,6 +69,12 @@ func (f *fakeEngine) Start(ctx context.Context, sid id.ID, spec transcoding.Spec
 	}
 	f.Stop(sid)
 	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return transcoding.ErrBusy
+	}
+	f.writing.Add(1)
+	defer f.writing.Done()
 	f.gen++
 	r := &fakeRun{spec: spec, dir: filepath.Join(f.dir, sid.String(), strconv.Itoa(f.gen)), stop: make(chan struct{}), ended: make(chan struct{})}
 	f.runs[sid] = r
@@ -88,7 +110,9 @@ func (f *fakeEngine) Start(ctx context.Context, sid id.ID, spec transcoding.Spec
 		_ = writeAtomic(filepath.Join(r.dir, transcoding.PlaylistName), []byte(b.String()))
 	}
 	write(0)
+	f.writing.Add(1)
 	go func() {
+		defer f.writing.Done()
 		defer close(r.ended)
 		t := time.NewTicker(20 * time.Millisecond)
 		defer t.Stop()

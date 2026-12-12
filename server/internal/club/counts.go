@@ -405,13 +405,13 @@ func containerClient(ua string) bool {
 	return false
 }
 
-// robot says whether a user agent says it is a robot: crawlers (ClaudeBot,
+// robot says whether a user agent says it is a robot: crawlers (ClaudeBot, GoogleOther,
 // Googlebot, bingbot…), link and uptime monitors, preview fetchers, and curl:
 // every check of a release by the project uses it (a person installing reads
 // the guide in a browser, or uses wget).
 func robot(ua string) bool {
 	ua = strings.ToLower(ua)
-	for _, w := range []string{"bot", "crawl", "spider", "slurp", "monitor", "preview", "headless", "facebookexternalhit", "python-requests", "go-http-client", "scrapy", "curl/"} {
+	for _, w := range []string{"bot", "crawl", "spider", "slurp", "monitor", "preview", "headless", "facebookexternalhit", "googleother", "google-extended", "apis-google", "mediapartners-google", "feedfetcher", "meta-externalagent", "chatgpt-user", "perplexity-user", "python-requests", "go-http-client", "scrapy", "curl/"} {
 		if strings.Contains(ua, w) {
 			return true
 		}

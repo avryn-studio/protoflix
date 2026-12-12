@@ -478,6 +478,12 @@ func codecArgs(e transcoding.VideoEncode) []string {
 	// and +0.3 at 12 threads. Cost: about 1 % more time, and the first
 	// segment about 0.4 s later on the N100 (engine/ffmpeg/README.md, the worst
 	// frames of heart-50).
+	// Since 2026-12-12, one B-frame at most, no split of a block but the 8x8
+	// intra one, and subme=4 paid by what they save: x264 alone 30 % faster,
+	// the whole chain 13 to 16 % on Heart 4K (Intel N100, Ryzen 5 5600H), the
+	// VMAF level or better on average, at 8 Mb/s in 1080p as at 2 Mb/s in 720p.
+	// No B-frame at all was faster still, and lost up to 0.9 under 2 Mb/s
+	// (engine/ffmpeg/README.md, Heart on the processor).
 	rate := strconv.FormatInt(e.Bitrate, 10)
 	s := x264Settings[min(max(e.Faster, 0), len(x264Settings)-1)]
 	return []string{"-c:v", "libx264", "-preset", s.preset, "-profile:v", "high", "-level:v", level,
@@ -494,9 +500,12 @@ func codecArgs(e transcoding.VideoEncode) []string {
 // to 3 on the worst images; superfast up to 2.5 and 8 (a fire scene). Behind
 // real time, the player waits for the picture: worse than either
 // (engine/ffmpeg/README.md, the faster settings).
+// Those figures are of the settings before 2026-12-12. The second one was then
+// veryfast as it is: slower than the first has become. The same with subme=1
+// takes 39 % less time than it did and scores 0.5 VMAF higher on average.
 var x264Settings = [...]struct{ preset, params string }{
-	{"veryfast", "log-level=error:subme=3:trellis=1:me=dia:rc-lookahead=20"},
-	{"veryfast", "log-level=error"},
+	{"veryfast", "log-level=error:subme=4:trellis=1:me=dia:rc-lookahead=20:bframes=1:partitions=i8x8"},
+	{"veryfast", "log-level=error:subme=1:trellis=1:me=dia:rc-lookahead=20:bframes=1:partitions=i8x8"},
 	{"superfast", "log-level=error"},
 }
 

@@ -60,6 +60,7 @@ func main() {
 	victim := flag.Int("victim", 0, "process outside the sandbox")
 	network := flag.Bool("net", false, "the module was given sockets")
 	ownProc := flag.Bool("own-proc", false, "the module was given its own /proc and SEQPACKET sockets (CUDA)")
+	unixPackets := flag.Bool("unix-packets", false, "the module was given SEQPACKET sockets only (p6-av1d)")
 	mode := flag.String("mode", "attack", "attack, serve or crash")
 	flag.Parse()
 
@@ -184,9 +185,12 @@ func main() {
 	}
 	if *ownProc {
 		expectAllowed("name a thread of its own", ownThread)
-		expectAllowed("listen on an abstract SEQPACKET socket", seqpacket)
 	} else {
 		expectDenied("name a thread of its own", ownThread)
+	}
+	if *ownProc || *unixPackets {
+		expectAllowed("listen on an abstract SEQPACKET socket", seqpacket)
+	} else {
 		expectDenied("open a SEQPACKET socket", seqpacket)
 	}
 

@@ -255,6 +255,9 @@ func (p Policy) args() []string {
 	if p.OwnProc {
 		out = append(out, "-own-proc")
 	}
+	if p.UnixPackets {
+		out = append(out, "-unix-packets")
+	}
 	if p.LandlockABI > 0 {
 		out = append(out, "-landlock-abi", strconv.Itoa(p.LandlockABI))
 	}

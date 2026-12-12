@@ -162,7 +162,7 @@ func (e Engine) vaapiOn(ctx context.Context, dev string) transcoding.Hardware {
 	// UHD 750 at low priority).
 	var h264, hevc, hevc10, hdrMade, bareMade, av1, mpeg2, vp9, vp9p2, hevc12Made, hevc422Made bool
 	sample := func(name string, b []byte) bool {
-		return os.WriteFile(filepath.Join(dir, name), b, 0o600) == nil && decodes(name, toGPU)
+		return writeSample(dir, name, b) == nil && decodes(name, toGPU)
 	}
 	// HEVC Main 12 and Main 4:2:2 10, which the card decodes but does not
 	// encode: x265 makes them, as HDR10, so that the tones are tried on them
@@ -183,7 +183,7 @@ func (e Engine) vaapiOn(ctx context.Context, dev string) transcoding.Hardware {
 		// elsewhere (av1Sample), 10 bits (2026-11-28: Ubuntu 26.04's Intel
 		// driver offered none on an N100, ours does, ADR 0054).
 		func() {
-			av1 = os.WriteFile(filepath.Join(dir, "av1.mkv"), av1Sample, 0o600) == nil && decodes("av1.mkv", toGPU)
+			av1 = writeSample(dir, "av1.mkv", av1Sample) == nil && decodes("av1.mkv", toGPU)
 		},
 		func() { h264 = made("h264.mkv", "nv12", "-c:v", encoderVAAPI) && decodes("h264.mkv", toGPU) },
 		func() { hevc = made("hevc.mkv", "nv12", "-c:v", "hevc_vaapi") && decodes("hevc.mkv", toGPU) },

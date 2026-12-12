@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -33,6 +34,10 @@ var systemPaths = []string{"/usr", "/lib", "/lib64", "/etc/ld.so.cache", "/etc/l
 // nodes, only the codecs and scalers are kept (videoDevices).
 var devicePatterns = []string{"/dev/dri", "/dev/dma_heap", "/dev/video*", "/dev/media*", "/dev/g2d", "/dev/fimg2d", "/dev/bigocean",
 	"/dev/mali*", "/dev/nvidia*", "/dev/kfd", "/dev/mpp_service", "/dev/rga"}
+
+// daemonDecoder reaches the AV1 block of the Pixel 6 through p6-av1d, a daemon
+// with a Unix SEQPACKET socket (patch 0013).
+const daemonDecoder = "av1_bigocean"
 
 type config struct {
 	launcher string
@@ -198,6 +203,12 @@ func (c *config) confine(cmd *exec.Cmd, network bool, folder *os.File) bool {
 	}
 	if c.ownProc {
 		args = append(args, "--own-proc")
+	}
+	// Only the conversions that ask for this decoder: the others keep no socket
+	// at all. Without it, the daemon answered nobody and AV1 stayed on the
+	// processor, 1.3.0 and 1.3.1 (Pixel 6 Pro, 2026-12-12).
+	if slices.Contains(cmd.Args[1:], daemonDecoder) {
+		args = append(args, "--unix-packets")
 	}
 	args = append(args, engineLimits(data, c.ownProc)...)
 	args = append(append(args, "--", real), cmd.Args[1:]...)

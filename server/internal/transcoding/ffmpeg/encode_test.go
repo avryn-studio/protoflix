@@ -23,7 +23,7 @@ func TestEncodeArgs(t *testing.T) {
 	s := strings.Join(Args(transcoding.Spec{VideoIndex: 0, VideoCodec: "hevc", AudioIndex: -1,
 		Encode: &transcoding.VideoEncode{Width: 1280, Height: 720, Bitrate: 4000000, Deinterlace: true}}), " ")
 	for _, want := range []string{"bwdif=mode=send_frame:deint=interlaced,scale=1280:720:flags=bicubic,format=yuv420p",
-		"-c:v libx264", "-level:v 4.1", "-crf 15 -maxrate 4000000 -bufsize 8000000", "subme=3:trellis=1:me=dia", keyFrames} {
+		"-c:v libx264", "-level:v 4.1", "-crf 15 -maxrate 4000000 -bufsize 8000000", "subme=4:trellis=1:me=dia", keyFrames} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in %s", want, s)
 		}
@@ -527,7 +527,7 @@ func TestSoftwareEncoderIsTimedHere(t *testing.T) {
 // level, threads and key frames.
 func TestFasterSettingsKeepTheRest(t *testing.T) {
 	e := transcoding.VideoEncode{Width: 1280, Height: 720, Bitrate: 4e6}
-	for faster, want := range []string{"-preset veryfast .* log-level=error:subme=3:trellis=1:me=dia:rc-lookahead=20$", "-preset veryfast .* log-level=error$", "-preset superfast .* log-level=error$"} {
+	for faster, want := range []string{"-preset veryfast .* log-level=error:subme=4:trellis=1:me=dia:rc-lookahead=20:bframes=1:partitions=i8x8$", "-preset veryfast .* log-level=error:subme=1:trellis=1:me=dia:rc-lookahead=20:bframes=1:partitions=i8x8$", "-preset superfast .* log-level=error$"} {
 		e.Faster = faster
 		args := strings.Join(codecArgs(e), " ")
 		if !regexp.MustCompile(want).MatchString(args) {

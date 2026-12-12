@@ -553,8 +553,8 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 	// Several on the processor at once: x264's lighter setting for this one,
 	// so that each keeps up. Alone, the usual one: 30 s of 4K came out at
 	// 2.5 times real time on a Ryzen 5 5600H, and its picture is the best
-	// measured (subme=3:trellis=1:me=dia, engine/ffmpeg/README.md, 2026-11-29;
-	// rc-lookahead=20 since 2026-11-30).
+	// measured (engine/ffmpeg/README.md, 2026-11-29;
+	// lighter since 2026-12-12).
 	soft := spec.Encode != nil && spec.Encode.Hardware == ""
 	if soft && spec.Encode.Faster < 1 {
 		for sid, o := range m.sessions {

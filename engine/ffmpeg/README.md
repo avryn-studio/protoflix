@@ -8773,6 +8773,48 @@ Durée · processeur, en secondes, pour 30 s :
 - **Non expliqué :** la variante d'essai, une macro, va encore 8 à 14 % plus vite que `fwd_row` sur le treillis seul. L'ordre des tests, l'entrelacement des deux tableaux et la relecture du chemin n'y changent rien. À l'échelle de l'encodeur, cela ferait environ 1 %.
 - **Non fait :** la compilation complète par `build.sh`. `0106` et `0107` s'appliquent, avec un simple décalage de lignes.
 
+#### N100 : l'AAC passe nettement devant fdk, 37 à 42 % de processeur en moins (`0111`, 2026-12-12, 15:02-16:15 UTC)
+
+**La branche `claude/aac-petits-gains`.** La mesure de départ, face au `libfdk_aac` de Jellyfin : jeu égal (0,92 à 1,06 fois son processeur). Les cinq changements, dans l'ordre de leur gain :
+- **Le coût d'un candidat refait** (`ff_aac_curve_protoflix`, 18 à 20 %) : la quantification, la distorsion et les bits en une passe. L'encodeur ajoutait les deux dans une même somme, code par code, puis retirait les bits. Pour le livre des grandes valeurs, une table donne la valeur et les bits ensemble, sans branchement.
+- **Le choix des livres en une passe, et les puissances 3/4 d'un canal calculées une fois au lieu de trois** (9 à 12 %) : chaque livre essayé refaisait la quantification de la bande.
+- **La recherche courte par défaut** (`aac_nmr_speed` à 4 au lieu de 0, 9 à 12 %) : « Tant qu'en qualité on reste au-dessus de Jellyfin ça me va même si on perd un poil » (l'utilisateur).
+- **La grille grossière bornée** (6 à 9 %) : elle part du facteur d'échelle de la trame d'avant et s'arrête dès qu'un candidat ne peut plus gagner. Grille entière en débit variable, sans passé, ou si deux bandes ne pouvaient plus se suivre.
+
+**L'encodeur entier** (N100 au repos, 1 fil, sons PCM 16 bits de 30 s, sortie `null`, moyenne de 7 passes alternées après une passe à vide, FFmpeg réduit à l'AAC, GCC 12.2 ; fdk = le FFmpeg de Jellyfin) : durée · processeur, en secondes.
+
+| Son | Avant | **Après** | fdk | Processeur, après / fdk |
+|---|---|---|---|---|
+| Heart 5.1, 640 kb/s | 1,076 · 1,118 | **0,613 · 0,646** | 1,104 · 1,132 | 0,57 |
+| Interstellar 5.1, 640 kb/s | 0,962 · 1,000 | **0,562 · 0,596** | 0,915 · 0,942 | 0,63 |
+| Heart stéréo, 192 kb/s | 0,457 · 0,480 | **0,262 · 0,285** | 0,447 · 0,470 | 0,61 |
+| Interstellar stéréo, 192 kb/s | 0,390 · 0,413 | **0,238 · 0,260** | 0,425 · 0,448 | 0,58 |
+
+Avec les fils automatiques (4) : Heart 5.1 0,769 → 0,540 s, Interstellar 5.1 0,697 → 0,503 s.
+
+**Le son :**
+- **Sans la recherche courte** (`-aac_nmr_speed 0`), la sortie est presque celle de `main` : 48 réglages sur 52 identiques au bit près, 75 trames différentes sur 49 110, tailles égales à 0,04 % près. Le calcul n'est plus le même au bit près : la distorsion perd un arrondi.
+- **La recherche courte, face à fdk**, quatre films de 30 s, bruit rapporté au seuil de masquage (`bench/aac-bruit-masque.c`, moyenne en dB, plus bas = mieux), FFmpeg de la branche avant la mise au propre :
+
+| Son | 640 kb/s : 0 · **4** · fdk | 384 kb/s : 0 · **4** · fdk |
+|---|---|---|
+| Heart | −16,9 · **−16,8** · −15,5 | −9,8 · **−9,9** · −9,9 |
+| Interstellar | −27,3 · **−27,3** · −27,2 | −24,9 · **−25,0** · −25,7 |
+| Forrest | −24,9 · **−24,8** · −24,2 | −19,6 · **−19,4** · −19,3 |
+| Parfaits | −22,3 · **−22,4** · −20,5 | −15,7 · **−15,5** · −15,1 |
+
+- À 384 kb/s, les bandes au-dessus du seuil sur Heart : 7,7 % (0), 8,7 % (4), 15,3 % (fdk). Interstellar y est 0,7 dB derrière fdk, dans les deux réglages, pour un fichier 12 % plus petit ; tout y reste sous le seuil.
+- En stéréo à 192 kb/s, cette mesure ne départage pas : la moyenne est au niveau de fdk ou mieux, sauf Heart (−12,8 contre −13,3), mais plus de bandes passent le seuil (au plus 3,8 % contre 0,6 %), avec la recherche longue déjà. La stéréo d'intensité et le bruit de substitution y comptent comme du bruit. ViSQOL, plus haut, y donnait la vitesse 4 à 0,008 au plus de la vitesse 0, et la vitesse 0 à 0,06 en moyenne au-dessus de fdk.
+- **ViSQOL n'a pas été refait** : il n'est sur aucune machine accessible à cette session. La vitesse 4 n'a donc jamais été notée en 5.1.
+
+**Les vérifications :** mêmes sorties avec 1 et 4 fils, et avec `-cpuflags` à 0 ou `sse4.1` (52 réglages) ; rien à `-fsanitize=address,undefined` (4 sons extrêmes, 3 débits, 3 jeux d'instructions). Les patchs s'appliquent tous sur FFmpeg 9.1.
+
+**ARM :** le coût refait et le choix des livres n'existent que pour x86-64 ; la borne, les puissances 3/4 et la recherche courte y servent aussi. Compilé et comparé sous QEMU (9 cas, 2 trames différentes sur 1 701 sans la recherche courte). **Pas chronométré.**
+
+**Essayé sans gain, retiré :** la même borne sur la passe fine (1 à 2 % plus lent), le treillis avec des lignes serrées et un minimum final en vecteurs, la détection d'attaques en vecteurs.
+
+**Non fait :** la construction complète par `build.sh`, et l'essai dans le serveur.
+
 #### N100 : disques mécaniques contre SSD, avec et sans lecture anticipée (ADR 0029, étape 3, 2026-12-11, 22:40-22:55)
 
 **Conditions.**
@@ -9036,6 +9078,42 @@ Le temps des forces de bord est réparti sur les deux boucles de bord (lignes 79
 
 Pas de changement dans `engine/ffmpeg` (le décodeur était déjà construit) : la clé du cache des paquets ne bouge pas pour ce point.
 
+**Faux dans les versions publiées : l'AV1 est resté au processeur en 1.3.0 et en 1.3.1** (trouvé le 2026-12-12). Les mesures ci-dessus lançaient FFmpeg sans confinement. Dans le serveur installé, les moteurs sont confinés (ADR 0028) et seccomp leur refuse tout socket ; `av1_bigocean` joint `p6-av1d` par un socket Unix `SEQPACKET`. L'essai du démarrage échouait donc toujours. Constaté sur la 1.3.1 du banc (30 s d'AV1 4K en 15 s et 51 s de processeur), et le journal du Pixel 6 n'annonce pas non plus l'AV1 de la puce.
+
+Essai isolé, Pixel 6 Pro, 2026-12-12, 16:08, le FFmpeg de la 1.3.1, l'échantillon AV1 du serveur, 5 images, `-bigocean_repli 0` :
+
+| Lancement | Résultat |
+|---|---|
+| sans confinement | 5 images |
+| confiné par le lanceur de la 1.3.1 | « BigOcean indisponible » |
+| confiné par le lanceur corrigé, sans le droit | « BigOcean indisponible » |
+| confiné par le lanceur corrigé, avec `--unix-packets` | 5 images |
+
+**Correction** : `sandbox.Policy.UnixPackets` n'ouvre que les sockets Unix `SEQPACKET`, comme pour CUDA (D-Bus et les autres services locaux sont des flux, toujours refusés), et `mediaexec` ne le donne qu'à la commande qui demande `av1_bigocean`. Les essais d'attaque du bac à sable passent avec ce droit (portable, Linux 7.0).
+
+**Une seconde cause, vue en essayant le serveur entier** (2026-12-12, 16:22). Avec le seul droit ci-dessus, l'AV1 restait au processeur : l'échantillon du démarrage était écrit en 0600 par le serveur, et le service média, sous un autre compte, ne pouvait pas le lire. `writeSample` l'écrit en 0644. Même défaut, même correction pour les échantillons MPEG-2, VP9 et AV1 des cartes Nvidia, Intel et AMD quand un service média est réglé (non essayé sur ces cartes).
+
+**Serveur entier corrigé**, Pixel 6 Pro, 2026-12-12, 16:25-16:32, service média, même banc et même client que « Pixel 6 Pro : ProtoFlix 1.3.1 face à Jellyfin, Emby et Plex (2026-12-12) ». Médianes de 3 passes, face à l'unique passe de la 1.3.1 :
+
+| 30 s de film | Serveur | Premier segment | 30 s prêtes | Processeur | Mémoire | Énergie |
+|---|---|---|---|---|---|---|
+| AV1 4K HDR10 | 1.3.1 | 0,61 s | 14,93 s | 50,7 s | 411 Mo | 35,7 J |
+| AV1 4K HDR10 | corrigé | **0,26 s** | **4,61 s** (4,50 à 4,85) | **2,8 s** | 78 Mo | 6,5 J |
+| Forrest | corrigé | 0,53 s | 5,85 s | 1,7 s | 87 Mo | 8,4 J |
+| Heart | corrigé | 0,52 s | 6,61 s | 6,5 s | 99 Mo | 9,7 J |
+| Parfaits, son seul | corrigé | 0,35 s | 1,17 s | 3,2 s | 100 Mo | 2,2 J |
+
+Forrest, Heart et Parfaits ne changent pas. Contrôles de fonctionnement, une passe chacun (16:32-17:09 ; un relevé des commandes chargeait le téléphone, ces durées ne sont pas des mesures de vitesse) :
+
+| Cas | AV1 | 30 s prêtes | Heart (HEVC) |
+|---|---|---|---|
+| moteurs par le service média | `av1_bigocean` | 4,28 s | normal |
+| moteurs lancés par le serveur | `av1_bigocean` | 4,37 s | normal |
+| `p6-av1d` invisible dès le démarrage | processeur, l'AV1 n'est pas annoncé | 14,47 s | normal |
+| `p6-av1d` invisible une fois le serveur prêt | `av1_bigocean` se replie sur libdav1d, sans échec | 16,97 s | normal |
+
+Le service `p6-av1d` n'a pas été arrêté : son socket était caché au banc. Ces essais tournaient avec un réseau nommé sur l'hôte et sans contournement : la correction de `RunVia` (63ec2bb7) tient. Que le HEVC ne reçoive pas `--unix-packets` n'est vérifié que par un essai automatique (`TestOnlyTheDaemonDecoderGetsItsSocket`). Unités du banc, sans le `DevicePolicy=closed` du Pixel 6.
+
 ### Pixel : notre courbe NEON face à la BT.2390 du G2D, le coût (2026-12-11)
 
 La question du plan (Q-4, « Pixel 6 ») : faire les tons du HDR10 par notre filtre sur les cœurs ARM, à la place de la BT.2390 du G2D. Pixel 6 Pro, FFmpeg du paquet 1.2.0, Interstellar 4K HDR10, 30 s, décodage MFC, réduction en 1080p par le G2D, encodeur MFC au débit du serveur, sans le son. 3 passes alternées, chacune sous 48 °C, durée / processeur :
@@ -9206,6 +9284,16 @@ Conditions : Pixel 6 Pro, Debian 13.8, noyau 7.0.6-1-gs101, fréquences plafonn�
 - Parfaits en H.264, 20 s : 500 images, comme la 1.3.0.
 - MFC, G2D et encodeur MFC, H.264 et HEVC, avec et sans `-capture_cpu 0`, 2 essais : Heart et Interstellar égaux à la 1.2.0. Forrest change, puisqu'il retrouve sa vraie première image ; sa sortie se répète 6 fois sur 6.
 - La série entière (66 correctifs) s'applique sur des sources neuves. Pas encore de construction complète du paquet.
+
+#### 1.3.1 : le FFmpeg arm64 complet est conforme (2026-12-12, 12:05-12:33)
+
+Clé b7578c09c45b0150 (archive 2818afc59d8bcfe0, binaire 368dc9d63663e3d1), Pixel 6 Pro, pilote MFC 527c46a9, module `tas-sans-cache`. Comparé au FFmpeg publié de la 1.3.0 (2bcfa9d2ff728b82) ; mêmes composants, mêmes bibliothèques.
+- **Chaîne de la puce** (`0110`) : 96 essais sur 96. Heart et Interstellar égaux à la 1.3.0, en H.264 et en HEVC, avec et sans le son, `output_cpu` 1 et 0, 4 essais chacun ; Forrest égal avec 1 et avec 0.
+- **Sans le tas** : 8 essais sur 8, nœud absent puis refusé, dans un espace de montage à part. FFmpeg reprend le tas `system`, mêmes octets que la 1.3.0.
+- **Débuts de film et sauts** (`0109`) : 5 débuts et 18 sauts égaux au décodage logiciel, horodatages compris, aucune erreur du pilote.
+- **AAC** : 48 cas sur 48 égaux à la 1.3.0. 30 s de 5.1 à 384 kb/s, un fil sur un X1, médiane de 5 passes alternées : 1,33 s contre 1,40 s.
+- **Le reste** (décodage, tons, échelle, encodeurs) : 48 cas, dont un sans objet (`eac3`, absent de notre FFmpeg). Deux écarts, tous deux voulus : Forrest décodé par la puce, que `0109` corrige.
+- Forrest collé à lui-même, flux artificiel : la puce rend 2 images de plus que le logiciel avec une fin de séquence entre les deux, 5 sans ; la 1.3.0 en rendait 12 et 10. Aucune ne manque.
 
 #### Contrôle ARM de la série de `main` à 019b6aca, 67 correctifs (2026-12-12, 10:33-10:40)
 
@@ -9782,6 +9870,45 @@ Les images B coûtent 10 à 12 % de temps. `p1 -bf 3` reste 6 à 9 % plus court 
 - **TV de référence** (HYUNDAI 4K, décodeur Realtek en mode tunnel, application d'essai 0.2.18) : Heart en HEVC 8 bits `p1 -bf 3`, et Interstellar en Main 10 HDR10 gardé (`p4`), en 1080p. Première image confirmée par `OMX_EventOnFirstTunnelFrameReady`, rythme normal, aucune erreur du décodeur. Un saut de 30 s sur Heart : lecture reprise en 0,3 s environ (position relevée toutes les 0,3 s). Le Main 10 SDR n'a pas été essayé sur la TV, qui prend le HDR.
 - **Défaut trouvé, pas propre au HEVC** : sauter au bout d'un film converti arrêtait la lecture sur la TV (« Cette lecture s'est arrêtée »). La conversion partait de la dernière image, il n'en restait aucune à encoder, et FFmpeg échouait (`hw_frames_ctx must be set`), en H.264 aussi. Corrigé sur la même branche : elle part au plus tard 2 s avant la fin. Vérifié par l'API sur deux films (deux segments, liste finie, aucune erreur), pas rejoué sur la TV.
 
+## Trois films entiers à la fois sur la RTX, avec la 1.3.1 (2026-12-12)
+
+**Conditions.**
+- **Machine :** portable (Ryzen 5 5600H, RTX 3050 Laptop 4 Go, pilote 620.73.04, Ubuntu 26.04), réservé à l'essai. Quelques réglages légers d'un autre banc y ont été préparés pendant la lecture.
+- **Serveur :** construit depuis l'étiquette v1.3.1, FFmpeg amd64 de la 1.3.1 (clé `b7578c09c45b0150`), réglages par défaut.
+- **Films :** les fichiers complets, copiés du Pixel 6 et vérifiés par empreinte. Heart 4K SDR (12,8 Go, 1 h 45), Forrest 4K HDR10 (5,5 Go, 2 h 22), Interstellar 4K HDR10 (13,7 Go, 2 h 49).
+- **Spectateurs :** `bench/films_entiers.py`, un compte par film (deux conversions au plus par compte), lecture à 1× du début à la fin, 30 s d'avance côté client, 1080p. Client qui lit le HEVC Main 10 : le serveur envoie du HEVC. Départs à 20 s d'écart, tous les segments gardés.
+- **Contrôles :** `films_entiers_controle.py` (images, trous, décodage), `verif_raccords.py` (raccords, lus dans les boîtes des fichiers), `films_entiers_son.py` (son contre l'original, à 7 points et sur chaque raccord).
+
+| | Heart | Forrest | Interstellar |
+|---|---|---|---|
+| Premier segment | 0,17 s | 0,19 s | 0,51 s |
+| Attentes après le départ | **0** | **0** | **0** |
+| Images reçues · dans l'original | 151 045 · 151 045 | 204 478 · 204 478 | 243 218 · 243 218 |
+| Trous d'image ou de son, erreurs de décodage | 0 | 0 | 0 |
+| Parties (la carte rendue, puis reprise) | 6 | 9 | 10 |
+| Écart d'image aux raccords | 0 | 0 | 0 |
+| Écart du son avec l'original | 0 ms | 20 ms, constant | 0 ms |
+| Reçu | 9,39 Go | 5,80 Go | 13,71 Go |
+
+- **Au départ, Heart et Forrest ont attendu 2 s après la première seconde.** Le client d'essai démarre dès le premier segment d'une seconde, sans réserve ; un vrai lecteur en attend plus. Non vérifié avec un vrai lecteur.
+- **Avance :** la conversion va jusqu'à environ 600 s devant le spectateur (640 au plus), rend la carte, puis reprend.
+- **Mémoire du serveur :** 113 Mo au plus, 72 Mo à la fin, pas de croissance. FFmpeg : 1 752 Mo au plus, en additionnant les processus (4 au plus, réserve comprise).
+- **Carte :** 1 226 Mo au plus, 51 °C au plus, environ 25 W à trois films. Processeur : 84 °C en pointe, 66 °C en moyenne.
+- **Disque :** les segments restent jusqu'à la fin de la lecture, 22 965 Mo au plus pour les trois. Pas essayé : ce que fait le serveur quand la place manque.
+- **Forrest, 20 ms de son :** l'écart ne change ni avec le temps ni aux raccords ; au premier raccord, le son a un trou de 20 ms. Cause non cherchée.
+- **Une mesure à écarter :** à 6 111 s de Heart, l'extrait de son ne ressemble à rien (0,0) ; le raccord et les points voisins sont justes.
+- **Pas essayé :** des films entiers sur le processeur seul (« Jamais de pause »), en H.264, avec un vrai lecteur, des sauts ou des pauses.
+
+## Contrôle du FFmpeg amd64 de la 1.3.1 avant publication (2026-12-12)
+
+**Conditions.** Portable (Ryzen 5 5600H, Vega, RTX 3050 Laptop, pilote 620.73.04). Archive `b7578c09c45b0150-amd64.tar` (sha256 4ec1c4ea…), binaire sha256 053e03e2…, comparé au binaire de la 1.3.0 publiée (0eb24db3…), une sortie `framemd5` contre l'autre. Ce contrôle ne donne aucune vitesse. Script et sortie : `~/pfdev/rel131/rel131.sh` et `res.txt`.
+
+**Conforme : 155 essais sur 158 identiques au bit près.** Bibliothèques livrées, codecs, filtres, accélérations, formats et protocoles identiques.
+- **Les 3 autres** : x264 à 8 fils avec plafond de débit, où la 1.3.0 ne se répète pas non plus. À 1 fil, identique sur les trois mêmes films.
+- **Image** : décodage et tons au processeur (HDR10, DV5) ; RTX (NVDEC, tons CUDA, H.264 `p4`, HEVC `p1` avec et sans `-bf 3`, Main 10 SDR, HDR gardé, DV5) ; AMD en VA-API et en Vulkan ; chaîne complète image et son.
+- **Son** : décodage, puis AAC en mono, stéréo et 5.1 sur 7 extraits ; en 5.1 avec `-cpuflags` avx, sse4.1, ssse3 et 0 ; de 1 à 12 fils sur Forrest et Heart.
+- **Pas essayé ici** : Intel (QSV, VA-API iHD), l'AAC sur un vrai N100, `h264_nvenc11`, AMF, « Jamais de pause » et la réserve sur une carte avec ce binaire, un film entier, l'archive arm64. `0109` et `0110` visent le Pixel : ce contrôle ne les exerce pas.
+
 ## Contrôle du FFmpeg amd64 de la 1.3.0 avant publication (2026-12-12, 01:05-01:30)
 
 **Conditions.** Portable (Ryzen 5 5600H, Vega, RTX 3050 Laptop, pilote 620.73.04). Paquet `ce0561cd62a7fdd8-amd64.tar` (sha256 856265c5…), binaire sha256 2788a518…, comparé au FFmpeg de la 1.2.0 (`base120`, a816602f…), une sortie `framemd5` contre l'autre. Le portable était chargé (une construction de la session N100, charge 5 à 8) : ce contrôle ne donne aucune vitesse. Scripts et sorties : `~/pfdev/rel130` (`rel130.sh`, `rel130b.sh`, `res.txt`).
@@ -9907,3 +10034,108 @@ Image : 70,4 dB en moyenne entre les deux chaînes avant l'encodeur, 67,9 dB pou
 - **À essayer ensuite :** la même réduction avant l'envoi pour le mode hybride Nvidia, qui envoie encore la 4K. Sur la RTX avec 2 cœurs : 13 % de durée et 20 % de processeur en moins.
 
 **Effet sur FFmpeg :** aucun correctif, la clé du cache de FFmpeg ne change pas.
+
+### Heart sur le processeur : x264 plus léger, à image égale ou meilleure (2026-12-12)
+
+Le point du plan V2 : sur le processeur seul, Heart 4K SDR arrivait après Jellyfin. **Le réglage principal de x264 devient `subme=4:trellis=1:me=dia:rc-lookahead=20:bframes=1:partitions=i8x8`** (avant : `subme=3`, jusqu'à trois images B d'affilée, tous les découpages de blocs de `veryfast`). Même CRF 15, même plafond, mêmes fils.
+
+**La vitesse.** FFmpeg 1.3.0 publié, 30 s de film, son AAC compris, passes alternées, première écartée, machine vérifiée au repos avant chaque passe. Médianes, temps écoulé · temps processeur :
+
+| Machine, film | Avant | Après | Jellyfin |
+|---|---|---|---|
+| Portable (Ryzen 5 5600H), Heart, 4 passes | 9,13 s · 94 s | **7,89 s · 76 s** | 7,32 s · 77 s |
+| N100, Heart (son 5.1), 3 passes | 23,71 s · 90 s | **20,01 s · 74 s** | 17,93 s · 70 s |
+| N100, Heart en HLS, 2 passes | 23,50 s · 89 s | **19,88 s · 73 s** | |
+| N100, Interstellar HDR10 en HLS, 2 passes avant, 1 après | 25,03 s · 96 s | **22,04 s · 84 s** | |
+| Pixel 6 Pro, Heart, 15 s sans son, 2 passes | 17,4 s · 110 s | **14,3 s · 92 s** | |
+| Pixel 6 Pro, Interstellar, 15 s sans son, 1 passe avant, 2 après | 18,9 s · 116 s | **17,1 s · 107 s** | |
+
+- Le retard sur Jellyfin passe de 25 à **8 %** sur le portable, et de 32 à **12 %** sur le N100. Les commandes de FFmpeg sont rejouées à la main, sans les serveurs : les 15 à 19 % du plan venaient des serveurs entiers.
+- Le premier segment HLS de 1 s arrive plus tôt sur le N100 : 2,79-2,86 → 2,32-2,36 s sur Heart, 2,69-2,71 → 2,44 s sur Interstellar.
+- Deux passes du Pixel 6 Pro sont écartées, à 27,9 et 32,6 s : l'appareil montait à 85-88 °C. Toutes deux sont de l'ancien réglage.
+- Jellyfin encode à 2,8 Mb/s et nous à 8,9. À ses réglages, notre FFmpeg met 16,8 s au N100 (une passe), contre 17,9 s pour le sien : ce qui reste est le prix de l'image. Ses réglages, même à CRF 15, perdent 1,80 VMAF en moyenne et 4,78 sur les pires images.
+
+**L'image.** `bench/x264_reglages.py`, sur le portable : 8 scènes de 10 s (Heart à 10, 50 et 90 s, Forrest à 10 et 50, Interstellar à 10 et 50, L'Odyssée DV à 50), préparées comme le serveur. Écart avec le réglage d'avant, VMAF moyen / 5 % pires. Deux passes du même réglage diffèrent de 0,02 au plus en moyenne, et de 0,10 sur les pires images.
+
+| Conditions | Réglage retenu | Pires images, scène par scène | SSIM | CAMBI (avant → après) |
+|---|---|---|---|---|
+| 1080p, plafonds du N100, 4 fils | **+0,17 / +0,16** | −0,17 à +1,03 | −0,00001 | 2,529 → 2,567 |
+| 1080p, 12 fils | **+0,28 / +0,63** | −0,18 à +1,90 | +0,00005 | 2,534 → 2,569 |
+| 720p à 2 Mb/s, 4 fils | **+0,05 / +0,28** | −0,29 à +1,54 | −0,00036 | 2,470 → 2,506 |
+
+En 720p à 2 Mb/s, quatre scènes perdent 0,04 à 0,13 VMAF en moyenne. CAMBI monte de 1,5 %. Deux images regardées à 100 % à côté de la source (heart-50 en 1080p, forrest-10 en 720p) : aucune différence vue.
+
+**Ce que coûte chaque réglage.** x264 seul au N100, 15 s de Heart déjà en 1080p, 4 fils, deux passes ; VMAF à 4 fils en 1080p :
+
+| Réglage | Durée | VMAF |
+|---|---|---|
+| Avant | 7,30 s | |
+| `bframes=1` | 6,10 s | +0,12 / +0,02 |
+| `bframes=1:partitions=i8x8` | 4,98 s | +0,14 / +0,08 |
+| **avec `subme=4` (retenu)** | **5,10 s** | **+0,17 / +0,16** |
+| `bframes=0:partitions=i8x8` | 4,27 s | +0,26 / +0,36, mais **−0,20 en 720p à 2 Mb/s** (heart-50 : −0,91) et plus de bandes (CAMBI 2,470 → 2,600) : écarté |
+| `subme=2` · `subme=1` · `trellis=0` (reste inchangé) | 6,66 · 4,85 · 6,63 s | −0,25 · −0,64 · −0,43 en moyenne : écartés |
+
+**Le deuxième cran change aussi.** C'était `veryfast` tel quel : 6,06 s, plus lent que le nouveau premier cran. Il devient le même réglage avec `subme=1` : 3,72 s (−39 %), et −0,34 / −1,42 VMAF face au premier cran d'avant, contre −0,84 / −2,99 pour l'ancien (720p à 2 Mb/s : −0,87 / −2,98 contre −1,47 / −5,13). Une seule scène y perd sur ses pires images en 1080p (forrest-50, −1,34 contre −0,85). `superfast` reste le troisième. L'essai du démarrage (mire, N100) garde l'ordre des trois crans (1,33 s, 0,92 s, 0,75 s) et reste prudent : le premier y gagne 13 %, contre 30 % sur un film.
+
+**Essayé, pas retenu ou pas fait :**
+- **Le profil d'usage du compilateur pour x264** (PGO et LTO, GCC 12.2, profil pris sur Forrest et mesuré sur Heart) : x264 seul 7,93 → 7,58 s (−4,5 %) sur l'ancien réglage, fichier identique octet pour octet à un fil. LTO seul : moins de 1 %. Pas fait : `build.sh` devrait porter un profil par architecture.
+- **Trois ou quatre fils au décodeur du N100** : 2 à 3 % de mieux sur Heart, rien sur Interstellar. Laissé à deux.
+- **x264 sans AVX2 au N100** : 1 % de mieux, rien à prendre.
+
+**Non vérifié :** les serveurs entiers face à face avec le nouveau réglage, et un dessin animé.
+
+## Pixel 6 Pro : ProtoFlix 1.3.1 face à Jellyfin, Emby et Plex (2026-12-12)
+
+**Série en cours : chiffres provisoires.** Une seule passe pour l'instant, et seulement ProtoFlix et le Jellyfin modifié. Jellyfin officiel, Emby, Plex, les passes suivantes, les spectateurs, le repos et la qualité suivent.
+
+**Conditions.** Pixel 6 Pro (Tensor G1, la puce du Pixel 6, mais un autre appareil avec plus de mémoire), noyau 7.0.6-1-gs101, pilote MFC et module `tas-sans-cache` du 12 décembre. Un serveur à la fois, dans un réseau fermé, sans limite de processeur ni de mémoire. Le client tourne sur le même téléphone : profil de navigateur, H.264 8 bits, 1080p au plus, 12 Mb/s demandés, AAC. Chaque mesure part au calme, sous 48 °C si possible. Cinq sauts par extrait.
+- *ProtoFlix* : le paquet 1.3.1, avec service média, comme sur le Pixel 6. Une passe de 15:48 à 16:07.
+- *Jellyfin modifié* : celui du propriétaire (12.2+pixelserver4, FFmpeg gs101 pixelserver12 et son enveloppe), avec sa configuration. Une passe de 16:07 à 16:22.
+- *Processeur* : toutes les unités du serveur et de ses conversions. *Mémoire* : le pic des programmes. *Énergie et puissance* : les onze rails mesurés en continu de la puce (repos compris, environ 0,55 W), pas la prise.
+
+| Extrait | Serveur | Premier segment | 30 s prêtes | Saut | Processeur | Mémoire | Énergie | Puissance | Débit |
+|---|---|---|---|---|---|---|---|---|---|
+| Forrest Gump, 4K HEVC HDR10 | ProtoFlix | 0,51 s | 5,78 s | 0,58 s | 1,7 s | 81 Mo | 8,6 J | 1,48 W | 3,9 Mb/s |
+| Forrest Gump, 4K HEVC HDR10 | Jellyfin modifié | 1,91 s | 7,40 s | 2,91 s | 10,0 s | 381 Mo | 13,7 J | 1,84 W | 8,9 Mb/s |
+| Interstellar, 4K HEVC HDR10 | ProtoFlix | 0,65 s | 7,53 s | 0,81 s | 8,1 s | 92 Mo | 11,8 J | 1,56 W | 6,0 Mb/s |
+| Interstellar, 4K HEVC HDR10 | Jellyfin modifié | 1,69 s | 9,36 s | 3,75 s | 14,1 s | 393 Mo | 13,7 J | 1,46 W | 9,6 Mb/s |
+| Heart, 4K HEVC SDR | ProtoFlix | 0,49 s | 6,67 s | 0,67 s | 6,8 s | 76 Mo | 9,6 J | 1,44 W | 12,4 Mb/s |
+| Heart, 4K HEVC SDR | Jellyfin modifié | 1,12 s | 7,36 s | 2,83 s | 9,8 s | 413 Mo | 10,2 J | 1,38 W | 12,1 Mb/s |
+| L'Odyssée, 4K HEVC HDR10 | ProtoFlix | 0,57 s | 6,44 s | 0,78 s | 2,5 s | 72 Mo | 9,6 J | 1,48 W | 12,2 Mb/s |
+| L'Odyssée, 4K HEVC HDR10 | Jellyfin modifié | 1,48 s | 8,13 s | 3,15 s | 8,1 s | 413 Mo | 11,6 J | 1,42 W | 12,2 Mb/s |
+| L'Odyssée, 4K Dolby Vision 8 | ProtoFlix | 0,45 s | 6,96 s | 0,86 s | 5,8 s | 70 Mo | 11,5 J | 1,65 W | 6,9 Mb/s |
+| L'Odyssée, 4K Dolby Vision 8 | Jellyfin modifié | 1,66 s | 9,16 s | 3,95 s | 11,5 s | 428 Mo | 13,2 J | 1,43 W | 9,7 Mb/s |
+| Parfaits, son seul | ProtoFlix | 0,35 s | 1,24 s | 0,40 s | 3,4 s | 74 Mo | 2,2 J | 1,74 W | 6,3 Mb/s |
+| Parfaits, son seul | Jellyfin modifié | 1,11 s | 1,75 s | 1,12 s | 3,7 s | 452 Mo | 2,0 J | 1,14 W | 6,5 Mb/s |
+| HEVC 10 bits 1080p | ProtoFlix | 0,23 s | 2,76 s | 0,45 s | 3,4 s | 74 Mo | 3,9 J | 1,40 W | 2,0 Mb/s |
+| HEVC 10 bits 1080p | Jellyfin modifié | 1,22 s | 5,58 s | 0,24 s | 22,2 s | 435 Mo | 9,6 J | 1,71 W | 12,4 Mb/s |
+| AV1 4K HDR10 | ProtoFlix | 0,61 s | 14,93 s | 2,33 s | 50,7 s | 411 Mo | 35,7 J | 2,39 W | 1,9 Mb/s |
+| AV1 4K HDR10 | Jellyfin modifié | 1,21 s | 6,33 s | 0,33 s | 6,9 s | 421 Mo | 9,2 J | 1,45 W | 10,7 Mb/s |
+| Dolby Vision 5, 4K | ProtoFlix | 3,40 s | 101,70 s | 6,49 s | 384,3 s | 520 Mo | 291,0 J | 2,86 W | 11,9 Mb/s |
+| Dolby Vision 5, 4K | Jellyfin modifié | 5,40 s | 77,17 s | 0,35 s | 426,0 s | 1345 Mo | 267,7 J | 3,47 W | 11,7 Mb/s |
+| HLG 4K | ProtoFlix | 1,11 s | 24,09 s | 2,82 s | 102,5 s | 319 Mo | 67,2 J | 2,79 W | 4,6 Mb/s |
+| HLG 4K | Jellyfin modifié | 2,22 s | 19,52 s | 0,33 s | 28,3 s | 577 Mo | 36,1 J | 1,85 W | 9,7 Mb/s |
+| VP9 | ProtoFlix | 0,59 s | 4,53 s | 0,77 s | 14,6 s | 103 Mo | 10,1 J | 2,22 W | 6,8 Mb/s |
+| VP9 | Jellyfin modifié | 1,11 s | 5,83 s | 0,36 s | 28,9 s | 534 Mo | 14,8 J | 2,54 W | 11,9 Mb/s |
+| MPEG-2 | ProtoFlix | 0,36 s | 3,47 s | 0,25 s | 9,5 s | 83 Mo | 3,5 J | 1,01 W | 3,7 Mb/s |
+| MPEG-2 | Jellyfin modifié | 1,13 s | 4,53 s | 0,34 s | 17,1 s | 457 Mo | 7,5 J | 1,62 W | 7,5 Mb/s |
+| H.264 1080i | ProtoFlix | 1,11 s | 17,15 s | 1,16 s | 51,2 s | 154 Mo | 21,2 J | 1,24 W | 12,7 Mb/s |
+| H.264 1080i | Jellyfin modifié | 0,98 s | 1,75 s | 0,42 s | 3,6 s | 450 Mo | 2,0 J | 1,13 W | 13,1 Mb/s |
+| Heart, sous-titres PGS incrustés | ProtoFlix | 1,20 s | 15,34 s | 1,00 s | 47,0 s | 169 Mo | 28,6 J | 1,86 W | 12,5 Mb/s |
+| Heart, sous-titres PGS incrustés | Jellyfin modifié | 2,35 s | 23,95 s | 0,28 s | 76,8 s | 561 Mo | 31,4 J | 1,31 W | 12,1 Mb/s |
+| Parfaits, sous-titres PGS incrustés | ProtoFlix | 0,85 s | 15,57 s | 0,91 s | 51,5 s | 147 Mo | 19,1 J | 1,23 W | 6,8 Mb/s |
+| Parfaits, sous-titres PGS incrustés | Jellyfin modifié | 2,05 s | 13,88 s | 0,35 s | 38,8 s | 531 Mo | 16,2 J | 1,16 W | 7,5 Mb/s |
+| Sous-titres ASS incrustés | ProtoFlix | 0,81 s | 6,07 s | 0,55 s | 10,8 s | 170 Mo | 6,5 J | 1,08 W | 7,0 Mb/s |
+| Sous-titres ASS incrustés | Jellyfin modifié | 1,24 s | 11,94 s | 0,31 s | 28,2 s | 555 Mo | 13,1 J | 1,09 W | 7,5 Mb/s |
+| Forrest, film de 10 min | ProtoFlix | 0,51 s | 5,70 s | 0,74 s | 1,7 s | 91 Mo | 8,5 J | 1,49 W | 3,9 Mb/s |
+| Forrest, film de 10 min | Jellyfin modifié | 1,42 s | 6,98 s | 2,21 s | 6,0 s | 425 Mo | 12,3 J | 1,76 W | 9,0 Mb/s |
+| Heart, film de 10 min | ProtoFlix | 0,52 s | 6,60 s | 0,56 s | 6,5 s | 105 Mo | 9,3 J | 1,41 W | 12,4 Mb/s |
+| Heart, film de 10 min | Jellyfin modifié | 1,27 s | 7,50 s | 1,48 s | 9,6 s | 438 Mo | 10,2 J | 1,36 W | 12,2 Mb/s |
+
+**À lire avec ces chiffres.**
+- **Les débits servis diffèrent** (Forrest 3,9 contre 8,9 Mb/s, AV1 1,9 contre 10,7) : la qualité n'est pas encore comparée.
+- **Sauts** : les extraits durent peu, et Jellyfin convertit en avance ; sur ceux qu'il a finis, le saut ne convertit rien. Les deux films de 10 min sont les bons repères.
+- **H.264 1080i** : Jellyfin copie l'image entrelacée, ProtoFlix la désentrelace. Ce n'est pas le même travail.
+- **Jellyfin est devant** en AV1, HLG, Dolby Vision 5, Parfaits avec PGS incrustés, et de peu en énergie sur Parfaits (son seul). En Dolby Vision 5, aucun des deux ne suit la lecture.
+- **L'AV1 de ProtoFlix** est celui de la 1.3.1 publiée, resté au processeur par un défaut, corrigé depuis : voir « L'AV1 du Pixel sur le bloc BigOcean ».
