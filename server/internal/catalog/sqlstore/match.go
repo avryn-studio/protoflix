@@ -3,6 +3,7 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"protoflix/server/internal/catalog"
@@ -14,10 +15,10 @@ import (
 var _ catalog.MatchStore = (*Store)(nil)
 
 // ToMatch lists top-level films and series to ask a provider about.
-func (s *Store) ToMatch(ctx context.Context, libraryID id.ID, retryBefore time.Time, limit int) ([]catalog.MatchItem, error) {
+func (s *Store) ToMatch(ctx context.Context, libraryID id.ID, now, retryBefore time.Time, limit int) ([]catalog.MatchItem, error) {
 	db := s.db.Reader()
 	rows, err := s.q.ItemsToMatch(ctx, db, dbgen.ItemsToMatchParams{LibraryID: libraryID.Bytes(),
-		RetryBefore: sql.NullInt64{Int64: retryBefore.UnixMilli(), Valid: true}, Lim: int64(limit)})
+		RetryBefore: sql.NullInt64{Int64: retryBefore.UnixMilli(), Valid: true}, Now: now.UnixMilli(), Lim: int64(limit)})
 	if err != nil {
 		return nil, err
 	}
@@ -99,6 +100,9 @@ func (s *Store) ApplyMatch(ctx context.Context, u catalog.MatchUpdate) error {
 			if err := s.q.SetProviderChecked(ctx, tx, dbgen.SetProviderCheckedParams{Now: sql.NullInt64{Int64: now, Valid: true}, ID: iid}); err != nil {
 				return wrap("checked", err)
 			}
+			if err := s.noteUnfinished(ctx, tx, iid, u); err != nil {
+				return wrap("unfinished", err)
+			}
 		}
 		if err := s.resolve(ctx, tx, iid, item.Title, now); err != nil {
 			return wrap("resolve", err)
@@ -111,6 +115,31 @@ func (s *Store) ApplyMatch(ctx context.Context, u catalog.MatchUpdate) error {
 			return wrap("state", s.q.LeaveReview(ctx, tx, dbgen.LeaveReviewParams{State: string(u.State), Now: now, ID: iid}))
 		}
 		return nil
+	})
+}
+
+// unfinishedRetry: when a series whose seasons did not all come is asked again,
+// after the first failure, the second, and each one from the third.
+var unfinishedRetry = []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour}
+
+// noteUnfinished records, before the seasons are asked for, when to ask again if
+// they do not all come; any other answer leaves nothing to finish.
+func (s *Store) noteUnfinished(ctx context.Context, tx *sql.Tx, iid []byte, u catalog.MatchUpdate) error {
+	if !u.Unfinished {
+		return s.q.ClearMatchUnfinished(ctx, tx, iid)
+	}
+	n, err := s.q.MatchFailures(ctx, tx, iid)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	wait := unfinishedRetry[min(int(n), len(unfinishedRetry)-1)]
+	return s.q.SetMatchUnfinished(ctx, tx, dbgen.SetMatchUnfinishedParams{ItemID: iid, Failures: n + 1, RetryAt: u.Now.Add(wait).UnixMilli()})
+}
+
+// MatchFinished records that the seasons and episodes of a series came too.
+func (s *Store) MatchFinished(ctx context.Context, itemID id.ID) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		return wrap("finished", s.q.ClearMatchUnfinished(ctx, tx, itemID.Bytes()))
 	})
 }
 

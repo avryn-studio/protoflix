@@ -1,10 +1,12 @@
 package downloads
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -126,6 +128,7 @@ type fetchWire struct {
 	folder            string
 	addParams         func(source string) any
 	badCode, unknown  string
+	badAs             string // what a download says for badCode, when not itself
 	refusedCode       string // a refusal no retry mends, besides badCode
 	unavailable, bad  string
 	noMedia           string
@@ -170,7 +173,7 @@ func fromYTMusic(d Download) bool {
 // remoteOf finds the running module that fetches d, if a module fetches it.
 func (s *Service) remoteOf(d Download) (fetcher, bool) {
 	switch {
-	case d.Route == "direct" && d.SourceKind == "magnet":
+	case d.Route == "direct" && isTorrent(d.SourceKind):
 		if m := s.torrentProgram(); m != nil {
 			return fetcher{m, torrentWire}, true
 		}
@@ -190,7 +193,25 @@ func (s *Service) runTorrent(ctx context.Context, d *Download, prog jobs.Progres
 	if m == nil {
 		return jobs.Permanent("torrents_unavailable", say(torrentWire.unavailable))
 	}
-	return s.runRemote(ctx, d, prog, fetcher{m, torrentWire})
+	w := torrentWire
+	q := torrentwire.AddRequest{Magnet: d.Source}
+	if d.SourceKind == KindTorrentFile {
+		t, file, err := torrentOf(d)
+		if err != nil {
+			return jobs.Permanent(errTorrentFile.Code, say("Ce fichier .torrent est illisible."))
+		}
+		q.Magnet, q.File = t.magnet(), file
+		w.bad = "Ce fichier .torrent est illisible."
+		if t.private { // an older module only sees that there is no magnet
+			w.badAs = "module_too_old"
+			w.bad = "Ce torrent privé demande la version 1.2.0 du module BitTorrent : mettez-le à jour."
+		}
+	}
+	for _, a := range s.o.DNS {
+		q.DNS = append(q.DNS, a.String())
+	}
+	w.addParams = func(string) any { return q }
+	return s.runRemote(ctx, d, prog, fetcher{m, w})
 }
 
 // runYTMusic has the YouTube Music module fetch a link.
@@ -223,9 +244,12 @@ func (s *Service) runRemote(ctx context.Context, d *Download, prog jobs.Progress
 	tick := time.NewTicker(torrentPoll)
 	defer tick.Stop()
 	defer s.peers.forget(d.ID)
+	defer s.spareTorrent(d.ID, false)
+	pace := torrentPace{s: s, m: r.m, sent: torrentwire.PaceRequest{Down: -1}, done: -1}
 	for {
 		if r.wire.name == torrentWire.name {
 			s.peers.set(d.ID, st.Peers)
+			pace.follow(ctx, d.ID, st)
 		}
 		if st.HasInfo {
 			if st.Name != "" {
@@ -272,6 +296,7 @@ func (s *Service) runRemote(ctx context.Context, d *Download, prog jobs.Progress
 		if r.wire.isUnknown(err) { // the module restarted: it picks up what it has
 			if err = r.m.Call(ctx, r.wire.add, r.wire.addParams(d.Source), &st); err == nil && st.Ref != "" {
 				d.RemoteRef = st.Ref // a newer module may name it otherwise
+				pace.again()
 			}
 		}
 		if err != nil {
@@ -282,6 +307,67 @@ func (s *Service) runRemote(ctx context.Context, d *Download, prog jobs.Progress
 		}
 	}
 	return s.takeRemote(ctx, d, r, st.Files)
+}
+
+// torrentPace keeps the module beside what is being watched (ADR 0068): its
+// bytes do not go through this program, so it is told what it may take.
+type torrentPace struct {
+	s    *Service
+	m    TorrentProgram
+	sent torrentwire.PaceRequest
+	done int64 // at the last status; -1: none yet
+	old  bool  // a module from before torrent.pace
+}
+
+// again: the module restarted, it has been told nothing.
+func (t *torrentPace) again() {
+	t.sent, t.done, t.old = torrentwire.PaceRequest{Down: -1}, -1, false
+}
+
+// spareTorrent notes whether download is watched as it arrives, and says
+// whether any torrent is.
+func (s *Service) spareTorrent(download id.ID, on bool) bool {
+	s.sparedMu.Lock()
+	defer s.sparedMu.Unlock()
+	switch {
+	case !on:
+		delete(s.spared, download)
+	case s.spared == nil:
+		s.spared = map[id.ID]bool{download: true}
+	default:
+		s.spared[download] = true
+	}
+	return len(s.spared) > 0
+}
+
+func (t *torrentPace) follow(ctx context.Context, download id.ID, st torrentwire.Status) {
+	down, up := t.s.o.Pace.Down(), t.s.o.Pace.Up()
+	spared := t.s.o.Pace.Spares(download)
+	// One pace for the whole module: a film watched as it arrives frees them all.
+	free := t.s.spareTorrent(download, spared)
+	if t.done >= 0 && !spared {
+		down.Moved(st.Done - t.done)
+	}
+	t.done = st.Done
+	up.Moved(st.Up * int64(torrentPoll/time.Second))
+	want := torrentwire.PaceRequest{Down: down.Rate(), Up: up.Rate()}
+	if free {
+		want.Down = 0
+	}
+	if t.old || want == t.sent {
+		return
+	}
+	err := t.m.Call(ctx, torrentwire.MethodPace, want, nil)
+	var e *protocol.Error
+	switch {
+	case err == nil:
+		t.sent = want
+	case errors.As(err, &e) && e.Code == protocol.CodeUnknown:
+		t.old = true
+		t.s.log.InfoContext(ctx, "torrent: this version of the module cannot give way to what is watched, update it")
+	case ctx.Err() == nil:
+		t.s.log.WarnContext(ctx, "torrent: pace not given", slog.Any("error", err))
+	}
 }
 
 func (w fetchWire) isUnknown(err error) bool {
@@ -296,7 +382,7 @@ func (w fetchWire) err(err error) error {
 	if errors.As(err, &e) {
 		switch {
 		case e.Code == w.badCode:
-			return jobs.Permanent(w.badCode, say(w.bad))
+			return jobs.Permanent(cmp.Or(w.badAs, w.badCode), say(w.bad))
 		case w.refusedCode != "" && e.Code == w.refusedCode:
 			return jobs.Permanent(w.refusedCode, say(protocol.Text(e.Message)))
 		}
@@ -330,10 +416,17 @@ func (s *Service) dropRemote(d *Download, r fetcher, erase bool) {
 
 // takeRemote brings what the module fetched into the library, one file at a time.
 func (s *Service) takeRemote(ctx context.Context, d *Download, r fetcher, files []torrentwire.File) error {
-	var rels []string
+	var media []string
 	for _, f := range files {
 		if name := storage.SafeName(path.Base(f.Path)); name != "" && (s.o.IsMedia == nil || s.o.IsMedia(name)) {
-			rels = append(rels, arrivedAs(containerName(d.Name), f.Path))
+			media = append(media, f.Path)
+		}
+	}
+	bonus := bonuses(media)
+	var rels []string
+	for _, p := range media {
+		if !bonus(p) {
+			rels = append(rels, arrivedAs(containerName(d.Name), p))
 		}
 	}
 	if err := checkChoice(d, rels); err != nil {
@@ -348,7 +441,7 @@ func (s *Service) takeRemote(ctx context.Context, d *Download, r fetcher, files 
 	var videos []placedVideo
 	for n, f := range files {
 		name := storage.SafeName(path.Base(f.Path))
-		if name == "" || (s.o.IsMedia != nil && !s.o.IsMedia(name)) {
+		if name == "" || (s.o.IsMedia != nil && !s.o.IsMedia(name)) || bonus(f.Path) {
 			continue
 		}
 		part, err := s.claim(base, f, d.ID, n)

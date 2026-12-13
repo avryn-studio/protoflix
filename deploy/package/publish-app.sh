@@ -49,6 +49,9 @@ DIR=$(host "$DIR")
 # The apps carry FFmpeg's audio decoders (ADR 0042), as build.sh requires.
 unzip -l "$DIR/$APK" 2>/dev/null | grep -q "lib/arm64-v8a/libffmpegJNI.so" ||
 	{ echo "$APK has no FFmpeg audio decoders: run apps/ffmpeg-audio/build.sh, then build it again" >&2; exit 1; }
+# And the way home through the boxes (ADR 0067), built apart as well.
+unzip -l "$DIR/$APK" 2>/dev/null | grep -q "lib/arm64-v8a/libpfaway.so" ||
+	{ echo "$APK cannot reach its server away from home: run apps/away/build.sh, then build it again" >&2; exit 1; }
 
 CODE=$(node -e 'const m=require(process.argv[1]);process.stdout.write(String(m.elements[0].versionCode))' "$DIR/output-metadata.json")
 NAME=$(node -e 'const m=require(process.argv[1]);process.stdout.write(m.elements[0].versionName)' "$DIR/output-metadata.json")

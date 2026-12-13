@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/transcoding"
 )
 
@@ -21,7 +22,7 @@ func (e Engine) SubtitleCues(ctx context.Context, root, rel string, stream int, 
 		return nil, transcoding.ErrStart
 	}
 	limit := engineDeadline(length)
-	run, cancel := context.WithTimeout(ctx, limit)
+	run, cancel := yield.Timeout(ctx, limit, yield.Held(ctx))
 	defer cancel()
 	before := []string{"-nostdin", "-hide_banner", "-loglevel", "error"}
 	after := []string{"-t", strconv.FormatFloat(length.Seconds(), 'f', 3, 64), "-map", "0:" + strconv.Itoa(stream), "-vn", "-an", "-dn", "-f", "srt", "pipe:1"}
@@ -40,6 +41,7 @@ func (e Engine) SubtitleCues(ctx context.Context, root, rel string, stream int, 
 		return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
 	}
 	lowerPriority(cmd)
+	defer giveWay(ctx, cmd)()
 	if err := cmd.Wait(); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

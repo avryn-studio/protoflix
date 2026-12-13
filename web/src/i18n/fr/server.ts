@@ -375,6 +375,7 @@ const server = {
       transient: 'Erreur passagère : la file réessaie d’elle-même.',
       notStarted: 'Pas encore lancée.',
       cancelAsked: 'Annulation demandée',
+      held: 'Au ralenti : quelqu’un regarde et la machine lui garde la place. La tâche continuera toute seule.',
     },
   },
 
@@ -821,6 +822,12 @@ const server = {
     title: 'Langue par défaut',
     hint: 'Celle de l’écran de connexion et des nouveaux comptes. Chaque compte garde ensuite la sienne.',
     label: 'Langue par défaut du serveur',
+  },
+  /** Downloads and heavy tasks give way to what is watched (ADR 0068). */
+  playbackFirst: {
+    title: 'Priorité à la lecture',
+    text: 'Quand quelqu’un regarde, les téléchargements et les tâches lourdes lui laissent la place : ils ralentissent autant qu’il le faut, prennent ce qui reste, et reprennent leur vitesse tout seuls après.',
+    saved: (on: boolean): string => (on ? 'La lecture passe d’abord.' : 'Les téléchargements et les tâches ne ralentissent plus.'),
   },
   /** What a conversion that cannot keep up does (« Jamais de pause »). */
   keepUp: {

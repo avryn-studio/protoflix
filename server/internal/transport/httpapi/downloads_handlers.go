@@ -8,6 +8,7 @@ import (
 
 	"protoflix/server/internal/downloads"
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/indexsearch"
 	"protoflix/server/internal/platform/id"
 )
 
@@ -23,6 +24,7 @@ func (a *downloadsAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/downloads/{downloadId}", a.authed(a.handleDelete))
 	mux.HandleFunc("GET /api/v1/downloads/{downloadId}/image", a.authed(a.handlePicture))
 	mux.HandleFunc("POST /api/v1/downloads/search", a.authed(a.handleSearch))
+	mux.HandleFunc("GET /api/v1/downloads/space", a.authed(a.handleSpace))
 	a.registerUploads(mux)
 	mux.HandleFunc("POST /api/v1/downloads/pause-all", a.authed(a.handleAll(true)))
 	mux.HandleFunc("POST /api/v1/downloads/resume-all", a.authed(a.handleAll(false)))
@@ -40,6 +42,15 @@ func (a *downloadsAPI) handleList(w http.ResponseWriter, r *http.Request, p iden
 		return
 	}
 	writeJSON(w, http.StatusOK, a.svc.Views(r.Context(), p, ds))
+}
+
+func (a *downloadsAPI) handleSpace(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	out, err := a.svc.Space(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handlePicture serves the picture of what a download was taken for (its
@@ -85,11 +96,14 @@ func (a *downloadsAPI) handlePicture(w http.ResponseWriter, r *http.Request, p i
 func (a *downloadsAPI) handleSearch(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var in struct {
 		Query string `json:"query"`
+		// Files: results that are .torrent files too (a client that knows ref).
+		Files bool `json:"files"`
+		Page  int  `json:"page"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	out, err := a.svc.Search(r.Context(), p, in.Query)
+	out, err := a.svc.Search(r.Context(), p, indexsearch.Ask{Query: in.Query, Page: in.Page}, in.Files)
 	if err != nil {
 		a.writeError(w, r, err)
 		return
@@ -97,19 +111,23 @@ func (a *downloadsAPI) handleSearch(w http.ResponseWriter, r *http.Request, p id
 	writeJSON(w, http.StatusOK, out)
 }
 
+// maxTorrentBody holds the largest .torrent file, in base64.
+const maxTorrentBody = downloads.MaxTorrentFile*4/3 + 64<<10
+
 func (a *downloadsAPI) handleAdd(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var in struct {
 		Source struct {
-			Kind     string `json:"kind"`
-			URL      string `json:"url"`
-			URI      string `json:"uri"`
-			UploadID string `json:"upload_id"`
+			Kind    string `json:"kind"`
+			URL     string `json:"url"`
+			URI     string `json:"uri"`
+			Content []byte `json:"content"`
+			Ref     string `json:"ref"`
 		} `json:"source"`
 		Library     string `json:"destination_library_id"`
 		Destination string `json:"destination"`
 		Route       string `json:"route"`
 	}
-	if !decodeJSON(w, r, &in) {
+	if !decodeJSONUpTo(w, r, &in, maxTorrentBody) {
 		return
 	}
 	private, auto := in.Destination == "private", in.Destination == "auto"
@@ -129,9 +147,10 @@ func (a *downloadsAPI) handleAdd(w http.ResponseWriter, r *http.Request, p ident
 	switch in.Source.Kind {
 	case "magnet":
 		req.Source = in.Source.URI
-	case "torrent_file":
-		writeProblem(w, r, badRequest("source.kind: torrent files are not supported yet, use the magnet link"))
-		return
+	case downloads.KindTorrentFile:
+		req.File = in.Source.Content
+	case downloads.KindSearchResult:
+		req.Source = in.Source.Ref
 	}
 	d, err := a.svc.Add(r.Context(), p, req)
 	if err != nil {

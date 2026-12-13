@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/yield"
 )
 
 // What a sheet of previews holds: one small image every interval, read along
@@ -167,6 +168,9 @@ func (s *PreviewStore) Generate(ctx context.Context, src PreviewSource) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	if err := yield.Wait(ctx, 0); err != nil { // someone is watching and needs the machine
+		return err
+	}
 	used := s.used()
 	if used >= s.o.MaxTotal {
 		return ErrPreviewsFull
@@ -178,7 +182,7 @@ func (s *PreviewStore) Generate(ctx context.Context, src PreviewSource) error {
 		return fmt.Errorf("transcoding: %w", err)
 	}
 	defer os.RemoveAll(part)
-	ctx, cancel := context.WithTimeout(ctx, previewTimeout)
+	ctx, cancel := yield.Timeout(ctx, previewTimeout, yield.Held(ctx))
 	defer cancel()
 	// The room is checked while FFmpeg writes too, not only before (audit V1, 3.6): a hostile
 	// file could make sheets far past it in one go.

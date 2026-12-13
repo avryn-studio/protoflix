@@ -31,6 +31,7 @@ import (
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/installkey"
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/playback"
 )
 
@@ -308,6 +309,9 @@ type Member struct {
 // Options configure the service.
 type Options struct {
 	Key ed25519.PrivateKey
+	// Pace makes the copies, sent and received, give way to what is watched
+	// (ADR 0068). Nil: they do not.
+	Pace *yield.Controller
 	// Name of this server, as the other one shows it.
 	Name func(ctx context.Context) string
 	// Addresses this server is reached at, best first.

@@ -135,6 +135,7 @@ Commands:
   secrets rotate [-forget-old]       new secrets key, every sealed value sealed again (server stopped)
   key rotate [-forget-old]           new installation key, signed by the old one (server stopped)
   module install <file>              install a module from a file (server stopped)
+  module update [id...]              update the official modules now (server running, as root)
   account reset-password <email>     one-time code for a new password (on the server itself)
   worker                             run jobs for another server (remote worker, ADR 0020)
   config check                       validate configuration and print it, secrets masked

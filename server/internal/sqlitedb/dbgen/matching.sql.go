@@ -57,6 +57,15 @@ func (q *Queries) ArtworkToAnalyze(ctx context.Context, db DBTX, arg ArtworkToAn
 	return items, nil
 }
 
+const clearMatchUnfinished = `-- name: ClearMatchUnfinished :exec
+DELETE FROM match_unfinished WHERE item_id = ?
+`
+
+func (q *Queries) ClearMatchUnfinished(ctx context.Context, db DBTX, itemID []byte) error {
+	_, err := db.ExecContext(ctx, clearMatchUnfinished, itemID)
+	return err
+}
+
 const deleteCandidates = `-- name: DeleteCandidates :exec
 DELETE FROM match_candidates WHERE item_id = ?
 `
@@ -307,13 +316,15 @@ const itemsToMatch = `-- name: ItemsToMatch :many
 SELECT m.id, m.kind, m.title, m.year, m.match_state FROM media_items m
 WHERE m.library_id = ?1 AND m.parent_id IS NULL AND m.kind IN ('movie', 'series')
   AND (m.match_state <> 'manual' OR EXISTS (SELECT 1 FROM external_ids x WHERE x.item_id = m.id AND x.provider = 'tmdb'))
-  AND (m.provider_checked_at IS NULL OR (m.match_state IN ('unmatched', 'pending_review') AND m.provider_checked_at < ?2))
-ORDER BY m.added_at DESC LIMIT ?3
+  AND (m.provider_checked_at IS NULL OR (m.match_state IN ('unmatched', 'pending_review') AND m.provider_checked_at < ?2)
+       OR EXISTS (SELECT 1 FROM match_unfinished u WHERE u.item_id = m.id AND u.retry_at <= ?3))
+ORDER BY m.added_at DESC LIMIT ?4
 `
 
 type ItemsToMatchParams struct {
 	LibraryID   []byte
 	RetryBefore sql.NullInt64
+	Now         int64
 	Lim         int64
 }
 
@@ -328,8 +339,14 @@ type ItemsToMatchRow struct {
 // Films and series never asked, or asked before the given time (unmatched
 // or ambiguous ones are asked again). A corrected one is only asked once it has
 // a provider id: its corrected values stay locked. One without is left alone.
+// A series whose seasons did not all come is asked again when its time comes.
 func (q *Queries) ItemsToMatch(ctx context.Context, db DBTX, arg ItemsToMatchParams) ([]ItemsToMatchRow, error) {
-	rows, err := db.QueryContext(ctx, itemsToMatch, arg.LibraryID, arg.RetryBefore, arg.Lim)
+	rows, err := db.QueryContext(ctx, itemsToMatch,
+		arg.LibraryID,
+		arg.RetryBefore,
+		arg.Now,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -371,6 +388,17 @@ type LeaveReviewParams struct {
 func (q *Queries) LeaveReview(ctx context.Context, db DBTX, arg LeaveReviewParams) error {
 	_, err := db.ExecContext(ctx, leaveReview, arg.State, arg.Now, arg.ID)
 	return err
+}
+
+const matchFailures = `-- name: MatchFailures :one
+SELECT failures FROM match_unfinished WHERE item_id = ?
+`
+
+func (q *Queries) MatchFailures(ctx context.Context, db DBTX, itemID []byte) (int64, error) {
+	row := db.QueryRowContext(ctx, matchFailures, itemID)
+	var failures int64
+	err := row.Scan(&failures)
+	return failures, err
 }
 
 const pendingReview = `-- name: PendingReview :many
@@ -533,6 +561,22 @@ type SetMatchStateParams struct {
 
 func (q *Queries) SetMatchState(ctx context.Context, db DBTX, arg SetMatchStateParams) error {
 	_, err := db.ExecContext(ctx, setMatchState, arg.State, arg.Now, arg.ID)
+	return err
+}
+
+const setMatchUnfinished = `-- name: SetMatchUnfinished :exec
+INSERT INTO match_unfinished (item_id, failures, retry_at) VALUES (?, ?, ?)
+ON CONFLICT (item_id) DO UPDATE SET failures = excluded.failures, retry_at = excluded.retry_at
+`
+
+type SetMatchUnfinishedParams struct {
+	ItemID   []byte
+	Failures int64
+	RetryAt  int64
+}
+
+func (q *Queries) SetMatchUnfinished(ctx context.Context, db DBTX, arg SetMatchUnfinishedParams) error {
+	_, err := db.ExecContext(ctx, setMatchUnfinished, arg.ItemID, arg.Failures, arg.RetryAt)
 	return err
 }
 

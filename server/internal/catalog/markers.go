@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/yield"
 )
 
 // Marker kinds.
@@ -232,6 +233,9 @@ func MarkLibrary(ctx context.Context, store MarkerStore, fp Fingerprinter, cues 
 		prints := make([]markerPrint, 0, len(list))
 		for _, e := range list {
 			if err := ctx.Err(); err != nil {
+				return found, err
+			}
+			if err := yield.Wait(ctx, 0); err != nil { // someone is watching and needs the machine
 				return found, err
 			}
 			p, err := printOf(ctx, fp, cues, e)

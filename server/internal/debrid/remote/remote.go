@@ -22,17 +22,38 @@ const (
 	MethodUnlock  = "debrid.unlock"
 	MethodSubmit  = "debrid.submit"
 	MethodTorrent = "debrid.torrent"
+	// MethodSubmitFile hands over a .torrent file, from module 1.4.0.
+	MethodSubmitFile = "debrid.submit_file"
 	// MethodHosters is optional: a module without it leaves the server's own
 	// list of hosts.
 	MethodHosters = "debrid.hosters"
 )
 
 // hoster: down is left out when the host is served, so that a module that
-// predates it (no field) says every host is.
+// predates it (no field) says every host is. quota is left out when unknown.
 type hoster struct {
 	Name    string   `json:"name"`
 	Domains []string `json:"domains"`
 	Down    bool     `json:"down,omitempty"`
+	Quota   *quota   `json:"quota,omitempty"`
+}
+
+type quota struct {
+	Unlimited   bool  `json:"unlimited,omitempty"`
+	BytesPerDay int64 `json:"bytes_per_day,omitempty"`
+}
+
+// port is the quota when it says something, nil otherwise.
+func (q *quota) port() *debrid.Quota {
+	switch {
+	case q == nil:
+		return nil
+	case q.Unlimited:
+		return &debrid.Quota{Unlimited: true}
+	case q.BytesPerDay > 0:
+		return &debrid.Quota{BytesPerDay: q.BytesPerDay}
+	}
+	return nil
 }
 
 type hostersResult struct {
@@ -69,6 +90,11 @@ type unlockResult struct {
 type submitRequest struct {
 	Token  string `json:"token"`
 	Magnet string `json:"magnet"`
+}
+
+type submitFileRequest struct {
+	Token string `json:"token"`
+	File  []byte `json:"file"`
 }
 
 type torrentRequest struct {
@@ -132,7 +158,11 @@ func failure(err error) error {
 	var e *protocol.Error
 	if errors.As(err, &e) && slices.Contains([]string{debrid.CodeBadCredentials, debrid.CodeTokenExpired, debrid.CodeNotPremium,
 		debrid.CodeRefused, debrid.CodeUnavailable}, e.Code) {
-		return &debrid.Error{Code: e.Code, Msg: protocol.Text(e.Message)}
+		r := &debrid.Error{Code: e.Code, Msg: protocol.Text(e.Message)}
+		if e.Reason == debrid.ReasonHostBusy {
+			r.Reason = e.Reason
+		}
+		return r
 	}
 	return &debrid.Error{Code: debrid.CodeUnavailable, Msg: "Le module de débridage ne répond pas."}
 }
@@ -167,8 +197,20 @@ func (p Provider) Unlock(ctx context.Context, token, link string) (string, error
 
 // SubmitMagnet implements debrid.Provider.
 func (p Provider) SubmitMagnet(ctx context.Context, token, magnet string) (string, debrid.Torrent, error) {
+	return p.submit(ctx, MethodSubmit, submitRequest{token, magnet})
+}
+
+// SubmitTorrentFile implements debrid.TorrentFiler.
+func (p Provider) SubmitTorrentFile(ctx context.Context, token string, file []byte) (string, debrid.Torrent, error) {
+	return p.submit(ctx, MethodSubmitFile, submitFileRequest{token, file})
+}
+
+func (p Provider) submit(ctx context.Context, method string, params any) (string, debrid.Torrent, error) {
 	var r torrent
-	if err := p.call(ctx, MethodSubmit, submitRequest{token, magnet}, &r); err != nil {
+	if err := p.call(ctx, method, params, &r); err != nil {
+		if method == MethodSubmitFile && protocol.IsCode(err, protocol.CodeUnknown) {
+			return "", debrid.Torrent{}, debrid.ErrNoFile
+		}
 		return "", debrid.Torrent{}, failure(err)
 	}
 	if len(r.Ref) > maxRef || len(r.Link) > maxLink {
@@ -199,7 +241,7 @@ func (p Provider) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 				ds = append(ds, d)
 			}
 		}
-		out = append(out, debrid.Hoster{Name: protocol.Text(h.Name), Domains: ds, Down: h.Down})
+		out = append(out, debrid.Hoster{Name: protocol.Text(h.Name), Domains: ds, Down: h.Down, Quota: h.Quota.port()})
 	}
 	return out, nil
 }
@@ -270,6 +312,20 @@ func Handle(ctx context.Context, d debrid.Provider, method string, params json.R
 			return nil, answer(err)
 		}
 		return wire(t, ref), nil
+	case MethodSubmitFile:
+		f, ok := d.(debrid.TorrentFiler)
+		if !ok {
+			return nil, protocol.Errorf(protocol.CodeUnknown, "no method %s", method)
+		}
+		var q submitFileRequest
+		if err := read(&q); err != nil {
+			return nil, err
+		}
+		ref, t, err := f.SubmitTorrentFile(ctx, q.Token, q.File)
+		if err != nil {
+			return nil, answer(err)
+		}
+		return wire(t, ref), nil
 	case MethodTorrent:
 		var q torrentRequest
 		if err := read(&q); err != nil {
@@ -291,7 +347,11 @@ func Handle(ctx context.Context, d debrid.Provider, method string, params json.R
 		}
 		r := hostersResult{Hosters: make([]hoster, 0, len(hs))}
 		for _, h := range hs {
-			r.Hosters = append(r.Hosters, hoster{Name: h.Name, Domains: h.Domains, Down: h.Down})
+			w := hoster{Name: h.Name, Domains: h.Domains, Down: h.Down}
+			if h.Quota != nil {
+				w.Quota = &quota{Unlimited: h.Quota.Unlimited, BytesPerDay: h.Quota.BytesPerDay}
+			}
+			r.Hosters = append(r.Hosters, w)
 		}
 		return r, nil
 	}
@@ -299,8 +359,11 @@ func Handle(ctx context.Context, d debrid.Provider, method string, params json.R
 }
 
 func answer(err error) error {
-	if c := debrid.CodeOf(err); c != "" {
-		return protocol.Errorf(c, "%s", err.Error())
+	var e *debrid.Error
+	if errors.As(err, &e) && e.Code != "" {
+		r := protocol.Errorf(e.Code, "%s", e.Msg)
+		r.Reason = e.Reason
+		return r
 	}
 	return protocol.Errorf(debrid.CodeUnavailable, "%s", err.Error())
 }

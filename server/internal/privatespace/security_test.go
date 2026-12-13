@@ -30,6 +30,7 @@ import (
 	"protoflix/server/internal/scanner"
 	scanstore "protoflix/server/internal/scanner/sqlstore"
 	"protoflix/server/internal/sqlitedb"
+	"protoflix/server/internal/storage"
 	"protoflix/server/migrations"
 )
 
@@ -472,5 +473,46 @@ func TestTheOwnerDeletesFromTheDisk(t *testing.T) {
 	page, err = e.cat.List(e.ctx, e.alice, catalog.Query{Libraries: []id.ID{l.ID}})
 	if err != nil || len(page.Items) != 0 {
 		t.Fatalf("still listed: %+v, %v", page.Items, err)
+	}
+}
+
+// failingProber fails as a busy or broken server does, then answers.
+type failingProber struct {
+	err error
+	out ma.Analysis
+}
+
+func (p *failingProber) Probe(context.Context, *storage.Root, string) (ma.Analysis, error) {
+	return p.out, p.err
+}
+
+// A whole file that could not be checked is kept: sending its end again, with
+// nothing left to send, checks it again.
+func TestAnUploadNotCheckedIsKept(t *testing.T) {
+	e := newEnv(t)
+	p := &failingProber{err: errors.New("ffprobe: timed out")}
+	svc, err := privatespace.New(sqlstore.New(e.db), e.libs, privatespace.Options{Dir: e.dir, Prober: p, IsMedia: scanner.Indexable,
+		Free: func(string) (int64, bool) { return e.free, true }, MinFree: 1 << 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string][]byte{"film.mkv": []byte("a film"), "photo.png": []byte("\x89PNG\r\n\x1a\n and a picture")} {
+		p.err = errors.New("ffprobe: timed out")
+		size := int64(len(body))
+		st, err := svc.Create(e.ctx, e.alice, name, size)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		upload, _ := id.Decode(id.Upload, st.ID)
+		if _, done, err := svc.Append(e.ctx, e.alice, upload, 0, bytes.NewReader(body)); err == nil || done || errors.Is(err, privatespace.ErrNotMedia) {
+			t.Fatalf("%s: done %v, %v", name, done, err)
+		}
+		if st, err := svc.Offset(e.ctx, e.alice, upload); err != nil || st.Offset != size {
+			t.Fatalf("%s lost: %+v %v", name, st, err)
+		}
+		p.err, p.out = nil, ma.Analysis{Streams: []ma.Stream{{Kind: ma.Video, Width: 10, Height: 10}}}
+		if _, done, err := svc.Append(e.ctx, e.alice, upload, size, bytes.NewReader(nil)); err != nil || !done {
+			t.Fatalf("%s again: done %v, %v", name, done, err)
+		}
 	}
 }

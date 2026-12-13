@@ -11980,6 +11980,7 @@ export interface paths {
                         hybrid_decode?: boolean;
                         /** @enum {unknown} */
                         when_too_slow?: "best_quality" | "never_pause";
+                        playback_first?: boolean;
                         release_ahead_minutes?: number;
                     };
                 };
@@ -13735,8 +13736,9 @@ export interface paths {
         /**
          * Cherche dans les indexeurs ajoutés par l'administrateur
          * @description Réservé aux comptes avec `downloads_allowed` (et aux admins). Il faut le module `search.torznab`
-         *     (sinon 409 `search_unavailable`). ProtoFlix ne fournit aucun indexeur. Seuls les résultats avec un
-         *     lien magnet sont rendus. Les termes vont à ces indexeurs et ne sont conservés nulle part.
+         *     (sinon 409 `search_unavailable`). ProtoFlix ne fournit aucun indexeur. Un résultat a un lien magnet,
+         *     ou, avec `files`, un `ref` à redonner comme source `search_result` : l'adresse de son fichier, qui porte
+         *     souvent la clé de l'administrateur, reste sur le serveur. Les termes vont à ces indexeurs et ne sont conservés nulle part.
          */
         post: {
             parameters: {
@@ -13749,6 +13751,16 @@ export interface paths {
                 content: {
                     "application/json": {
                         query: string;
+                        /**
+                         * @description Rendre aussi les résultats qui sont des fichiers
+                         * @default false
+                         */
+                        files?: boolean;
+                        /**
+                         * @description Page demandée à chaque indexeur, 100 résultats au plus chacun (module `search.torznab` 1.2.0)
+                         * @default 0
+                         */
+                        page?: number;
                     };
                 };
             };
@@ -13767,8 +13779,24 @@ export interface paths {
                                 seeders: number;
                                 magnet: string;
                                 source: string;
+                                /** @description Ceux qui téléchargent ; absent quand l'indexeur ne le dit pas */
+                                leechers?: number;
+                                /** @description Téléchargements déjà terminés */
+                                grabs?: number;
+                                /** Format: date-time */
+                                published?: string;
+                                /** @enum {unknown} */
+                                kind?: "movie" | "series" | "music" | "other";
+                                /**
+                                 * @description D'après les sources : 0, moins de 5, moins de 20, 20 et plus ; `unknown` quand l'indexeur ne les compte pas
+                                 * @enum {unknown}
+                                 */
+                                health?: "unknown" | "dead" | "weak" | "fair" | "good";
+                                ref?: string;
                             }[];
                             failed?: string[];
+                            /** @description Au moins un indexeur a une page suivante */
+                            more?: boolean;
                         };
                     };
                 };
@@ -13778,6 +13806,50 @@ export interface paths {
                 502: components["responses"]["Problem"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/space": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Place libre dans les bibliothèques où ce compte peut télécharger — implémenté
+         * @description Place du disque où iraient les fichiers. Deux bibliothèques du même disque donnent le même chiffre. Un disque absent, ou qui ne répond pas en 2 secondes, est laissé de côté.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Place libre, par bibliothèque */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            library_id: components["schemas"]["Id"];
+                            /** Format: int64 */
+                            free_bytes: number;
+                        }[];
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13868,8 +13940,11 @@ export interface paths {
         /**
          * Hébergeurs du débrideur et leur état
          * @description La liste publique des hébergeurs de fichiers que le débrideur prend en charge (Mega-Debrid :
-         *     `getHostersList`, sans compte), relue au plus une fois par heure ; les indisponibles en premier.
-         *     Un lien passe par le débrideur seulement si son hébergeur y figure et est disponible ; sinon,
+         *     `getHostersList`, sans compte), relue au plus une fois par heure, avec le quota que publie sa page ;
+         *     les indisponibles en premier. Cette liste annonce « en marche » des hébergeurs pour lesquels le débrideur n'a
+         *     ensuite aucun serveur : `state` dit donc ce que les téléchargements de ce serveur ont vu.
+         *     Un lien passe par le débrideur seulement si son hébergeur y figure et est disponible (`available`) ; un hébergeur
+         *     `refused` garde cette route, et son téléchargement attend (`retry_at`). Sinon,
          *     téléchargement normal. Vide sans le module de débridage, ou tant que le débrideur n'a jamais répondu
          *     (`checked_at` nul).
          */
@@ -16624,6 +16699,12 @@ export interface components {
         };
         TranscodeSettings: {
             /**
+             * @description « Priorité à la lecture » (ADR 0068) : les téléchargements, les envois et les tâches lourdes laissent la
+             *     place à ce qui est regardé, d'après ce que les lecteurs disent de leur avance et de leur débit, et
+             *     reprennent seuls. Activé par défaut ; s'applique tout de suite à ce qui tourne.
+             */
+            playback_first: boolean;
+            /**
              * @description Une conversion entièrement sur la carte (décodée et encodée par elle), arrivée à autant de minutes
              *     d'avance sur son lecteur, s'arrête après son dernier segment complet et rend sa place sur la carte.
              *     Ses segments restent ; elle repart au même endroit quand le lecteur n'en est plus qu'à 40 % de cette
@@ -17308,6 +17389,8 @@ export interface components {
             error?: components["schemas"]["JobError"];
             /** @description Annulation demandée */
             cancelling?: boolean;
+            /** @description En cours, mais attend que la machine ait de la place : quelqu'un regarde (ADR 0068). Absent sinon ; jamais dans les événements. */
+            held?: boolean;
             subject?: components["schemas"]["JobSubject"];
         };
         /**
@@ -18147,7 +18230,12 @@ export interface components {
             } | {
                 /** @constant */
                 kind: "torrent_file";
-                upload_id: components["schemas"]["Id"];
+                /** Format: byte */
+                content: string;
+            } | {
+                /** @constant */
+                kind: "search_result";
+                ref: string;
             };
             /** @description Requis, sauf avec `destination` */
             destination_library_id?: components["schemas"]["Id"];
@@ -18169,7 +18257,9 @@ export interface components {
              *     fichiers terminés sont copiés ; là non plus, le serveur ne rejoint pas le réseau P2P.
              *     `direct` : HTTP direct pour une URL.
              *     Par défaut : `debrid` si la route correspondante est activée, sinon `client` pour un magnet
-             *     si un client est actif, sinon `direct`.
+             *     si un client est actif, sinon `direct`. Une route donnée ici est gardée : un torrent envoyé exprès
+             *     en `debrid` ne passe jamais au module BitTorrent, ce que fait la route par défaut quand le service
+             *     le refuse ou n'y trouve aucune source.
              * @enum {unknown}
              */
             route?: "direct" | "debrid" | "client";
@@ -18194,7 +18284,18 @@ export interface components {
             progress?: number;
             bytes_total?: number | null;
             rate_bps?: number;
+            /** @description Ralenti pour laisser la place à ce que quelqu'un regarde (ADR 0068) ; il reprend sa vitesse tout seul. Absent sinon. */
+            slowed?: boolean;
             peers?: number | null;
+            /** @description Le serveur du fichier a refusé des connexions (403, 429 ou 503) : combien il en accepte à la fois, pour tous les téléchargements qui en viennent. Absent quand il n'a rien refusé. */
+            source_connections?: number;
+            /** @description Le nom que donne le débrideur à l'hébergeur du lien (route `debrid`) */
+            hoster?: string;
+            /**
+             * Format: date-time
+             * @description Le débrideur n'a pas de serveur libre pour l'hébergeur (`error.code` `debrid_host_busy`, état `queued`) : heure du prochain essai. L'action `resume` essaie tout de suite. Absent sinon.
+             */
+            retry_at?: string;
             eta_ms?: number | null;
             destination_library_id?: components["schemas"]["Id"];
             /** @description La bibliothèque est choisie par le serveur, fichier par fichier (ADR 0036) ; `destination_library_id` est celle du dernier rangé. */
@@ -18273,7 +18374,8 @@ export interface components {
             /** Format: date-time */
             finished_at?: string | null;
             /**
-             * @description `code` `retrying` : erreur passagère, un nouvel essai suit. Sinon échec définitif :
+             * @description `code` `retrying` : erreur passagère, un nouvel essai suit ; `debrid_host_busy` avec `retry_at` : en attente de
+             *     l'hébergeur, en échec une fois la journée d'essais passée. Sinon échec définitif :
              *     `link_dead`, `link_refused`, `not_a_file`, `not_media`, `torrents_unavailable`,
              *     `debrid_not_linked`, `debrid_token_expired`, `debrid_not_premium`, `debrid_refused`, `module_disabled`… En pause : `needs_choice`, `needs_album`, et pour un dépôt `upload_waiting` (le navigateur n'envoie plus rien : redéposer les mêmes fichiers reprend).
              */
@@ -18321,6 +18423,28 @@ export interface components {
                 domains: string[];
                 /** @description Faux : le débrideur ne sert pas cet hébergeur en ce moment ; ses liens partent en téléchargement normal */
                 available: boolean;
+                /**
+                 * @description `announced` : seule la liste du débrideur le dit en marche. `working` : ce serveur en a reçu un fichier depuis moins de 24 h. `refused` : au dernier essai (moins de 12 h), le débrideur n'avait aucun serveur pour lui, sans dire si c'est une panne ou un quota. `down` : la liste le dit indisponible.
+                 * @enum {unknown}
+                 */
+                state: "announced" | "working" | "refused" | "down";
+                /**
+                 * Format: date-time
+                 * @description Dernier fichier reçu de cet hébergeur par ce serveur
+                 */
+                served_at: string | null;
+                /**
+                 * Format: date-time
+                 * @description Dernier refus faute de serveur. Un fichier supprimé chez l'hébergeur ne compte pas.
+                 */
+                refused_at: string | null;
+                /** @description Ce que le débrideur publie pour un compte premium ; nul quand il ne le dit pas */
+                quota: {
+                    unlimited: boolean;
+                    bytes_per_day: number | null;
+                } | null;
+                /** @description Octets reçus aujourd'hui (jour du serveur) par ce serveur ; le reste de l'usage du compte n'est pas connu */
+                used_today: number;
             }[];
         };
         /** @description Voir `api/surfaces/schema.json` (`SurfaceList`) */

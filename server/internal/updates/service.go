@@ -665,6 +665,13 @@ func (s *Service) install(ctx context.Context, m *Manifest, raw, sig []byte, for
 func (s *Service) watchApplying() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Refused before this server was stopped (an image that cannot be pulled, no
+	// room, a broken apt): it still runs, and says why.
+	if r, err := ReadResult(s.o.Dir); err == nil && !r.OK && r.Error != "" && !r.FinishedAt.Before(s.asked) {
+		s.state, s.progress, s.lastErr = StateAvailable, 0, r.Error
+		s.o.Log.Warn("updates: " + s.lastErr)
+		return
+	}
 	if s.o.Now().Sub(s.asked) < askedWait {
 		return
 	}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { at, configureStore, invalidate, mergeById, mutate, read, RELOAD, removeById, resetStore, resource, setStreamEnabled, upsertById, watch } from './store'
+import { at, configureStore, invalidate, mergeById, mutate, onStream, read, RELOAD, removeById, resetStore, resource, setStreamEnabled, upsertById, watch } from './store'
 import type { Snapshot } from './store'
 
 /* ---------- A stand-in for the browser's EventSource ---------- */
@@ -273,7 +273,44 @@ describe('events', () => {
     FakeSource.last!.open()
     vi.advanceTimersByTime(20_000)
     await settle()
+    expect(fetch).toHaveBeenCalledTimes(3) // back: read once for what the stream missed, then no polling
+    off()
+  })
+
+  it('opens a refused stream again, less and less often, and reads what it missed', async () => {
+    const fetch = vi.fn(async () => 1)
+    const r = resource<[], number>({ name: uniq('refused'), fetch: () => fetch(), events: { 'libraries.updated': 'signal' } })
+    const off = watch(r, [], () => {})
+    await settle()
+    vi.advanceTimersByTime(1)
+    const states: string[] = []
+    const quiet = onStream((s) => states.push(s))
+    FakeSource.last!.open()
+    const before = FakeSource.opened
+    FakeSource.last!.fail(true)
+    vi.advanceTimersByTime(2_999)
+    expect(FakeSource.opened).toBe(before)
+    vi.advanceTimersByTime(1)
+    expect(FakeSource.opened).toBe(before + 1)
+    FakeSource.last!.fail(true)
+    vi.advanceTimersByTime(5_999)
+    expect(FakeSource.opened).toBe(before + 1)
+    vi.advanceTimersByTime(1)
+    expect(FakeSource.opened).toBe(before + 2)
+    // Never more than once a minute for a server that stays away.
+    for (let i = 0; i < 5; i++) {
+      FakeSource.last!.fail(true)
+      vi.advanceTimersByTime(60_000)
+    }
+    expect(FakeSource.opened).toBe(before + 7)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    FakeSource.last!.open()
+    await settle()
     expect(fetch).toHaveBeenCalledTimes(2)
+    expect(states.at(-1)).toBe('connected') // what the version watch follows
+    vi.advanceTimersByTime(600_000)
+    expect(FakeSource.opened).toBe(before + 7)
+    quiet()
     off()
   })
 })

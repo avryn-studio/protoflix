@@ -23,6 +23,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"protoflix/server/internal/platform/dns"
 )
 
 // Prefix is the prefix shared by every environment variable.
@@ -52,6 +54,8 @@ const (
 type Config struct {
 	HTTPAddr string
 	DataDir  string
+	// DNS: the servers asked instead of the machine's, for this program only.
+	DNS []netip.AddrPort
 	// CacheDir holds regenerable files (artwork cache). Default
 	// DataDir/cache; may live on another disk.
 	CacheDir string
@@ -253,6 +257,13 @@ func Load(lookup Lookup) (Config, error) {
 		}
 	}
 
+	if v, ok := get("DNS"); ok {
+		servers, err := dns.Parse(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%sDNS: %w", Prefix, err))
+		}
+		cfg.DNS = servers
+	}
 	if v, ok := get("DATA_DIR"); ok {
 		cfg.DataDir = v
 	}
@@ -669,6 +680,7 @@ func (c Config) Redacted() map[string]string {
 		"otlp_endpoint":               orUnset(redactURL(c.OTLPEndpoint)),
 		"error_reports_url":           orUnset(c.ErrorReportsURL),
 		"data_dir":                    c.DataDir,
+		"dns":                         orUnset(strings.Trim(fmt.Sprint(c.DNS), "[]")),
 		"cache_dir":                   c.CacheDir,
 		"transcode_dir":               c.TranscodeDir,
 		"playback_experimental":       strconv.FormatBool(c.PlaybackExperimental),

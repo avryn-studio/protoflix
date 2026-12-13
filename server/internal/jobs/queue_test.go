@@ -236,6 +236,24 @@ func TestExpiredLeaseIsReapedAndOldWorkerLosesIt(t *testing.T) {
 	}
 }
 
+// After a crash, the local worker's jobs come back at once, a remote one's
+// keep their lease.
+func TestJobsOfTheLastRunComeBackAtStartup(t *testing.T) {
+	q := newTestQueue(t, QueueOptions{BackoffBase: time.Millisecond})
+	here, away := mustEnqueue(t, q, EnqueueRequest{Type: "t", MaxAttempts: 3}), mustEnqueue(t, q, EnqueueRequest{Type: "u", MaxAttempts: 3})
+	claimOne(t, q, WorkerInfo{ID: NewWorkerID("local"), Kind: "local"}, "t")
+	claimOne(t, q, WorkerInfo{ID: "remote-x", Kind: "remote"}, "u")
+	if err := q.TakeBackLocal(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(t, q, here); got.State != StateRetryWait || got.Attempts != 1 {
+		t.Errorf("local: %+v", got)
+	}
+	if got := state(t, q, away); got.State != StateRunning {
+		t.Errorf("remote: %+v", got)
+	}
+}
+
 func TestCancelAndRetry(t *testing.T) {
 	q := newTestQueue(t, QueueOptions{})
 	ctx := context.Background()

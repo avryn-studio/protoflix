@@ -26,6 +26,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"protoflix/server/internal/downloads/torrentwire"
+	"protoflix/server/internal/platform/dns"
 )
 
 // mediaExt: what is fetched. The rest of a torrent stays at the other end:
@@ -64,10 +65,14 @@ type engine struct {
 	set    settings
 	client *torrent.Client
 	last   map[string]sample
+	pace   torrentwire.PaceRequest
+	// Always the client's limiters, so that the pace changes while it runs.
+	down, up *rate.Limiter
 }
 
 type sample struct {
 	bytes int64
+	sent  int64
 	at    time.Time
 }
 
@@ -143,10 +148,10 @@ func (e *engine) start(set settings) (*torrent.Client, error) {
 	cfg.DisableWebseeds = true
 	cfg.Logger.SetHandlers()
 	cfg.Slogger = slog.New(slog.NewTextHandler(io.Discard, nil))
-	if set.maxMbps > 0 {
-		perSecond := rate.Limit(int64(set.maxMbps) * 1_000_000 / 8)
-		cfg.DownloadRateLimiter = rate.NewLimiter(perSecond, 256<<10)
-	}
+	e.down = rate.NewLimiter(rate.Inf, 256<<10)
+	e.up = rate.NewLimiter(rate.Inf, 0) // its burst is chosen by the client, which needs it large enough
+	e.limit(set)
+	cfg.DownloadRateLimiter, cfg.UploadRateLimiter = e.down, e.up
 	if !set.allowLAN {
 		cfg.IPBlocklist = privateList()
 		cfg.LookupTrackerIp = func(u *url.URL) ([]net.IP, error) {
@@ -170,6 +175,35 @@ func (e *engine) start(set settings) (*torrent.Client, error) {
 		cfg.HTTPDialContext = d.DialContext
 	}
 	return torrent.NewClient(cfg)
+}
+
+// limit gives the limiters the tighter of the administrator's cap and the
+// server's pace.
+func (e *engine) limit(set settings) {
+	down := e.pace.Down
+	if most := int64(set.maxMbps) * 1_000_000 / 8; most > 0 && (down == 0 || most < down) {
+		down = most
+	}
+	apply := func(l *rate.Limiter, perSecond int64) {
+		if perSecond <= 0 {
+			l.SetLimit(rate.Inf)
+			return
+		}
+		l.SetLimit(rate.Limit(perSecond))
+	}
+	apply(e.down, down)
+	apply(e.up, e.pace.Up)
+}
+
+// setPace is what the server lets the torrents take while someone watches
+// (ADR 0068), at once and for what runs. Nothing is cut: they only go slower.
+func (e *engine) setPace(p torrentwire.PaceRequest) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.pace = p
+	if e.down != nil {
+		e.limit(e.set)
+	}
 }
 
 // refusePrivate stops a dial once the name is resolved: a tracker's name may
@@ -221,12 +255,36 @@ func (e *engine) close() {
 	}
 }
 
-// add starts a torrent, or finds it.
-func (e *engine) add(magnet string) (torrentwire.Status, error) {
-	if !strings.HasPrefix(magnet, "magnet:") {
-		return torrentwire.Status{}, errBadMagnet
+// useDNS makes this program ask the servers the administrator chose, before
+// anything is started.
+func (e *engine) useDNS(servers []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.client != nil {
+		return
 	}
-	spec, err := torrent.TorrentSpecFromMagnetUri(magnet)
+	if list, err := dns.Parse(strings.Join(servers, " ")); err == nil {
+		dns.Use(list)
+	}
+}
+
+func specOf(magnet string, file []byte) (*torrent.TorrentSpec, error) {
+	if len(file) > 0 {
+		mi, err := metainfo.Load(bytes.NewReader(file))
+		if err != nil {
+			return nil, err
+		}
+		return torrent.TorrentSpecFromMetaInfoErr(mi)
+	}
+	if !strings.HasPrefix(magnet, "magnet:") {
+		return nil, errBadMagnet
+	}
+	return torrent.TorrentSpecFromMagnetUri(magnet)
+}
+
+// add starts a torrent, or finds it.
+func (e *engine) add(magnet string, file []byte) (torrentwire.Status, error) {
+	spec, err := specOf(magnet, file)
 	if err != nil {
 		return torrentwire.Status{}, errBadMagnet
 	}
@@ -307,10 +365,13 @@ func (e *engine) statusOf(t *torrent.Torrent) torrentwire.Status {
 	}
 	st.Complete = complete && len(st.Files) > 0
 	now := time.Now()
+	stats := t.Stats()
+	sent := stats.BytesWritten.Int64()
 	if s, ok := e.last[ref]; ok && now.After(s.at) && st.Done >= s.bytes {
 		st.Rate = int64(float64(st.Done-s.bytes) / now.Sub(s.at).Seconds())
+		st.Up = max(0, int64(float64(sent-s.sent)/now.Sub(s.at).Seconds()))
 	}
-	e.last[ref] = sample{bytes: st.Done, at: now}
+	e.last[ref] = sample{bytes: st.Done, sent: sent, at: now}
 	return st
 }
 

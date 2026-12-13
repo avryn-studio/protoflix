@@ -273,27 +273,27 @@ func TestMagnetRoutes(t *testing.T) {
 
 type fakeSearch struct{}
 
-func (fakeSearch) Query(context.Context, string) (indexsearch.Answer, error) {
-	return indexsearch.Answer{Results: []indexsearch.Result{{Title: "x"}}}, nil
+func (fakeSearch) Query(context.Context, indexsearch.Ask) (indexsearch.Answer, error) {
+	return indexsearch.Answer{Results: []indexsearch.Result{{Title: "x", Magnet: testMagnet}}}, nil
 }
 
 func TestSearchRights(t *testing.T) {
 	e := newEnv(t)
-	if _, err := e.s.Search(e.ctx, e.adult, "x"); !errors.Is(err, errNoSearch) {
+	if _, err := e.s.Search(e.ctx, e.adult, indexsearch.Ask{Query: "x"}, false); !errors.Is(err, errNoSearch) {
 		t.Fatalf("no module: %v", err)
 	}
 	e.s.mu.Lock()
 	e.s.searcher = fakeSearch{}
 	e.s.mu.Unlock()
-	if a, err := e.s.Search(e.ctx, e.adult, " x "); err != nil || len(a.Results) != 1 {
+	if a, err := e.s.Search(e.ctx, e.adult, indexsearch.Ask{Query: " x "}, false); err != nil || len(a.Results) != 1 {
 		t.Fatalf("%+v %v", a, err)
 	}
 	p := e.adult
 	p.Policy.DownloadsAllowed = false
-	if _, err := e.s.Search(e.ctx, p, "x"); !errors.Is(err, errForbidden) {
+	if _, err := e.s.Search(e.ctx, p, indexsearch.Ask{Query: "x"}, false); !errors.Is(err, errForbidden) {
 		t.Fatalf("no right: %v", err)
 	}
-	if _, err := e.s.Search(e.ctx, e.adult, "  "); err == nil {
+	if _, err := e.s.Search(e.ctx, e.adult, indexsearch.Ask{Query: "  "}, false); err == nil {
 		t.Fatal("empty query")
 	}
 }

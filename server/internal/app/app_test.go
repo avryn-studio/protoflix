@@ -202,6 +202,36 @@ func TestExistingDatabaseIsNotMigratedWithoutConsent(t *testing.T) {
 	}
 }
 
+// A migration that fails here, started again every few seconds: one copy, the first.
+func TestAFailingMigrationKeepsOneCopy(t *testing.T) {
+	cfg := testConfig(t)
+	ctx := context.Background()
+	withMigrations(t, fstest.MapFS{"00001_a.sql": migA})
+	if _, err := MigrateUp(ctx, cfg, discard); err != nil {
+		t.Fatal(err)
+	}
+	bad := &fstest.MapFile{Data: []byte("-- +goose Up\nINSERT INTO nowhere VALUES (1);\n-- +goose Down\nSELECT 1;\n")}
+	withMigrations(t, fstest.MapFS{"00001_a.sql": migA, "00002_bad.sql": bad})
+	var first string
+	for i := range 3 {
+		rep, err := MigrateUp(ctx, cfg, discard)
+		if err == nil || rep.Backup == "" {
+			t.Fatalf("%+v %v", rep, err)
+		}
+		if first == "" {
+			first = rep.Backup
+		}
+		left, _ := filepath.Glob(filepath.Join(cfg.BackupDir(), "pre-migrate-v*.db"))
+		if len(left) != 1 || rep.Backup != first {
+			t.Fatalf("start %d: %v, reported %s", i, left, rep.Backup)
+		}
+		time.Sleep(1100 * time.Millisecond) // their names carry the second
+	}
+	if err := sqlitedb.Verify(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestNewerDatabaseIsRefused(t *testing.T) {
 	cfg := testConfig(t)
 	ctx := context.Background()

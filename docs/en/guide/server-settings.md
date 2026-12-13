@@ -50,6 +50,17 @@ If the page shows **Updates handled outside ProtoFlix**, the server cannot repla
 
 ![The Updates block, with a version available and the settings open](../../captures/reglages-mises-a-jour.webp "An available update and its settings")
 
+## Playback first
+
+On by default. While someone is watching, downloads, uploads and heavy tasks (previews, intros and credits, analysis) make room for them:
+
+- **Away from home**: they slow down as soon as playback starts, then gradually take back everything the film does not use.
+- **At home**: they only slow down if playback suffers.
+
+Nothing stops or fails. After playback, or after a minute of pause, everything returns to full speed. Meanwhile, the **Downloads** page shows "Slowed down: someone is watching". A film watched while it downloads is never slowed down.
+
+Only turn this off if your downloads matter more than playback.
+
 ## When conversion can't keep up
 
 If the machine converts slower than playback, the video keeps stopping to load. Two choices:

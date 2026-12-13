@@ -133,3 +133,21 @@ test('destination fermée : seules les bibliothèques ouvertes sont proposées',
   await expect(page.getByRole('radio', { name: /Fermée/ })).toHaveCount(0)
   await context.close()
 })
+
+test('torrent : le module BitTorrent suffit, sans Mega-Debrid ni client', async ({ page }) => {
+  const magnet = 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Essai'
+  await page.goto('/telechargements')
+  await page.getByLabel('Lien à télécharger').fill(magnet)
+  await expect(page.getByText('Les torrents passent par Mega-Debrid, par le module BitTorrent')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Télécharger' })).toBeDisabled()
+
+  // The module seen as installed and on: the form opens, and says what it exposes.
+  await page.route('**/api/v1/modules', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: [...((await res.json()) as string[]), 'downloads.bittorrent'] })
+  })
+  await page.reload()
+  await page.getByLabel('Lien à télécharger').fill(magnet)
+  await expect(page.getByText('votre adresse IP est visible des autres participants')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Télécharger' })).toBeEnabled()
+})

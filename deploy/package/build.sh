@@ -49,6 +49,7 @@ mkdir -p "$CLIENTS"
 # is refused rather than shipped.
 carries_decoders() {
 	unzip -l "$1" 2>/dev/null | grep -q "lib/arm64-v8a/libffmpegJNI.so" || { echo "$1 has no FFmpeg audio decoders: run apps/ffmpeg-audio/build.sh, then build it again" >&2; exit 1; }
+	unzip -l "$1" 2>/dev/null | grep -q "lib/arm64-v8a/libpfaway.so" || { echo "$1 cannot reach its server away from home: run apps/away/build.sh, then build it again" >&2; exit 1; }
 }
 # Only the project's certificate (audit V1, 8.3): an APK from another build, or signed by another
 # key, is refused before it reaches the package.

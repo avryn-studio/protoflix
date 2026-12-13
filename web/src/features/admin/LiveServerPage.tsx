@@ -12,6 +12,7 @@ import { formatBytes, formatUptime, t } from '../../i18n'
 import { hardwareOf } from './format'
 import styles from './LiveServerPage.module.css'
 import { KeepUpSetting } from './KeepUpSetting'
+import { PlaybackFirstSetting } from './PlaybackFirstSetting'
 import { ReleaseAheadSetting } from './ReleaseAheadSetting'
 import { ServerLanguage } from './ServerLanguage'
 import { ServerName } from './ServerName'
@@ -182,6 +183,7 @@ export function LiveServerPage() {
 
       {probe.state === 'ok' ? <ServerReport r={probe.data} /> : probe.state !== 'loading' && <UpdatePanel />}
 
+      <PlaybackFirstSetting />
       <KeepUpSetting />
       {/* The power mode first (ADR 0062); every detail under it, whose change makes it custom. */}
       <PowerModes>

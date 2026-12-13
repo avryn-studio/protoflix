@@ -36,6 +36,7 @@ import (
 	"protoflix/server/internal/platform/config"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/secretbox"
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/playback"
 	playbacksqlstore "protoflix/server/internal/playback/sqlstore"
 	"protoflix/server/internal/screensaver"
@@ -104,7 +105,7 @@ type metadataParts struct {
 
 // newMetadata prepares the modules (ADR 0022) with TMDB (ADR 0016).
 func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *coordinatorDB, bus *events.Bus,
-	q *jobs.Queue, libs *library.Service, catDB *catsqlstore.Store, tv *livetv.Service) (*metadataParts, error) {
+	q *jobs.Queue, libs *library.Service, catDB *catsqlstore.Store, tv *livetv.Service, pace *yield.Controller) (*metadataParts, error) {
 	key, err := secretbox.LoadOrCreateKey(cfg.DataDir)
 	if err != nil && !errors.Is(err, secretbox.ErrKeyExposed) {
 		return nil, fmt.Errorf("secrets key: %w", err)
@@ -134,11 +135,14 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 			if m.mods != nil {
 				m.mods.Recheck(ctx, "debrid.megadebrid")
 			}
-		})
+		}, pace)
 		mods = append(mods, &downloads.Module{S: m.downloads}, &downloads.ArchivesModule{S: m.downloads})
 	}
 	if libs != nil && q != nil {
 		q.SetPrivacy(jobPrivacy(libs, m.downloads))
+		q.SetHeld(func(kind string) bool {
+			return (kind == jobPreviews || kind == jobMarkers || kind == jobAnalyse) && !pace.Heavy().Open()
+		})
 	}
 	mods = append(mods, &livetv.FreeboxModule{S: tv}, &livetv.IPTVModule{S: tv})
 	if m.downloads != nil {

@@ -8,6 +8,7 @@ package megadebrid
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,7 +121,8 @@ func refusal(a answer) error {
 		strings.Contains(lower, "try again later") || strings.Contains(lower, "réessayez plus tard"):
 		// Its servers for this host are busy for now, while it lists the
 		// host as up: tried again later, not refused for good (2026-12-11).
-		return &debrid.Error{Code: debrid.CodeUnavailable, Msg: "Mega-Debrid n’a pas de serveur libre pour cet hébergeur pour l’instant : nouvel essai plus tard."}
+		return &debrid.Error{Code: debrid.CodeUnavailable, Reason: debrid.ReasonHostBusy,
+			Msg: "Mega-Debrid n’a pas de serveur libre pour cet hébergeur pour l’instant : nouvel essai plus tard."}
 	}
 	if len(text) > 200 {
 		text = text[:200]
@@ -190,7 +192,9 @@ var _ debrid.HosterLister = (*Client)(nil)
 // Hosters lists the file hosts Mega-Debrid unlocks (getHostersList, no
 // account needed), with their domains and state. Streaming sites are left
 // out: the route they would take is the hosters'. A state other than "up"
-// (none: an older answer) is a host Mega-Debrid does not serve now.
+// (none: an older answer) is a host Mega-Debrid does not serve now; "up"
+// proves little: every host was "up" on 2026-12-12 while it had no server for
+// one. The quotas come from its public page (quotas.go), unknown without it.
 func (c *Client) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 	status, body, err := c.call(ctx, c.url("getHostersList", nil), nil)
 	if err != nil {
@@ -208,6 +212,7 @@ func (c *Client) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 	if err := c.decode(status, body, &out); err != nil {
 		return nil, err
 	}
+	quotas := c.quotas(ctx)
 	var hs []debrid.Hoster
 	for _, h := range out.Hosters {
 		if h.Type != "" && h.Type != "hoster" {
@@ -218,14 +223,24 @@ func (c *Client) Hosters(ctx context.Context) ([]debrid.Hoster, error) {
 		if name == "" || strings.Contains(name, "://") {
 			name = h.Name
 		}
-		hs = append(hs, debrid.Hoster{Name: name, Domains: h.Domains, Down: st != "" && st != "up"})
+		hs = append(hs, debrid.Hoster{Name: name, Domains: h.Domains, Down: st != "" && st != "up",
+			Quota: quotas[strings.ToLower(h.Name)]})
 	}
 	return hs, nil
 }
 
 // SubmitMagnet uploads a magnet (uploadTorrent).
 func (c *Client) SubmitMagnet(ctx context.Context, token, magnet string) (string, debrid.Torrent, error) {
-	status, body, err := c.call(ctx, c.url("uploadTorrent", url.Values{"token": {token}}), url.Values{"magnet": {magnet}})
+	return c.uploadTorrent(ctx, token, url.Values{"magnet": {magnet}})
+}
+
+// SubmitTorrentFile uploads a .torrent file, in base64 (uploadTorrent).
+func (c *Client) SubmitTorrentFile(ctx context.Context, token string, file []byte) (string, debrid.Torrent, error) {
+	return c.uploadTorrent(ctx, token, url.Values{"file": {base64.StdEncoding.EncodeToString(file)}})
+}
+
+func (c *Client) uploadTorrent(ctx context.Context, token string, form url.Values) (string, debrid.Torrent, error) {
+	status, body, err := c.call(ctx, c.url("uploadTorrent", url.Values{"token": {token}}), form)
 	if err != nil {
 		return "", debrid.Torrent{}, transport(err)
 	}

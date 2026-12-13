@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDownToLine, Check, Clapperboard, FileX, Film, Music, Pause, Play, RotateCcw, ScanSearch, Tv, Users, X, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowDownToLine, Check, Clapperboard, FileX, Film, Gauge, Music, Pause, Play, RotateCcw, ScanSearch, Tv, Users, X, Zap } from 'lucide-react'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
@@ -34,7 +34,7 @@ const mediaOf = (item: Item) => withGuess(identify(item.name, item.pick), item.g
 /** The picture: the work its file became, else the one its name named (wide first), else none. */
 const imageOf = (item: Item) => item.work?.image ?? item.guess?.backdrop ?? item.guess?.image
 
-export function Card({ item, order, ownerName, onAction }: { item: Item; order: number; ownerName?: string; onAction: (a: CardAction, tmdb?: string, album?: { artist: string; album: string }) => void }) {
+export function Card({ item, hostQuota, order, ownerName, onAction }: { item: Item; hostQuota?: string; order: number; ownerName?: string; onAction: (a: CardAction, tmdb?: string, album?: { artist: string; album: string }) => void }) {
   // « Film or series? » may come with the work's TMDB id; left empty, it is skipped.
   const [tmdb, setTmdb] = useState('')
   // « Which album? »: starts from what the server proposes (tags, name) until edited; the artist may stay empty, the album may not.
@@ -125,6 +125,16 @@ export function Card({ item, order, ownerName, onAction }: { item: Item; order: 
             <RotateCcw size={13} aria-hidden="true" /> {item.note}
           </p>
         )}
+        {item.slowed && (
+          <p className={styles.note2}>
+            <Gauge size={13} aria-hidden="true" /> {tx.slowed}
+          </p>
+        )}
+        {!!item.sourceConnections && !item.slowed && (
+          <p className={styles.note2}>
+            <Gauge size={13} aria-hidden="true" /> {tx.sourceLimits(item.sourceConnections)}
+          </p>
+        )}
         {item.state === 'failed' ? (
           <p className={styles.error}>
             <AlertTriangle size={14} aria-hidden="true" /> {item.error}
@@ -142,13 +152,21 @@ export function Card({ item, order, ownerName, onAction }: { item: Item; order: 
 
         <div className={styles.cardFoot}>
           {caching ? (
-            <span className={styles.metric}>{tx.debridFetching(Math.round((item.cached ?? 0) * 100))}</span>
+            <>
+              <span className={styles.metric}>{tx.debridFetching(Math.round((item.cached ?? 0) * 100))}</span>
+              {item.peers !== undefined && (
+                <span className={styles.metric}>
+                  <Users size={12} aria-hidden="true" /> {tx.peers(item.peers)}
+                </span>
+              )}
+            </>
           ) : (
             <span className={styles.metric}>
               <b className="tabular">{size(item.sizeMb * Math.min(1, item.progress))}</b> / {size(item.sizeMb)}
             </span>
           )}
           <span className={styles.metric}>{item.source}</span>
+          {hostQuota && <span className={styles.metric}>{hostQuota}</span>}
           {moving(item.state) && (
             <>
               <span className={styles.metric}>
@@ -215,6 +233,11 @@ export function Card({ item, order, ownerName, onAction }: { item: Item; order: 
         {item.state === 'paused' && !item.choice && !item.album && (
           <button className={styles.icon} onClick={() => onAction('resume')} aria-label={tx.resume}>
             <Play size={16} />
+          </button>
+        )}
+        {item.waitsForHost && (
+          <button className={styles.pill} onClick={() => onAction('retry')}>
+            <RotateCcw size={14} aria-hidden="true" /> {tx.tryNow}
           </button>
         )}
         {item.state === 'failed' && (

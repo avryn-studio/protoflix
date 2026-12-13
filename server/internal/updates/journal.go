@@ -169,15 +169,43 @@ func (a *Applier) Recover(ctx context.Context) (bool, error) {
 		_ = a.Run(ctx, "dpkg", "--configure", "-a")
 	}
 	if a.Installed != nil {
-		if v, verr := a.Installed(ctx); verr == nil && v == j.To {
+		switch v, verr := a.Installed(ctx); {
+		case verr != nil: // half there
+		case v == j.To:
 			if a.Healthy(ctx, j.To) == nil {
 				r.OK = true
 				err := a.clearJournal()
 				_ = os.RemoveAll(a.Work)
 				return true, err
 			}
+		case v == j.From:
+			// The old version, and it answers: the base in place is its own, maybe
+			// used for weeks since going back failed. The copy is older: only the
+			// files are settled, the base is not touched.
+			_ = a.start(ctx)
+			if a.Healthy(ctx, j.From) != nil {
+				break
+			}
+			if ferr := a.putFilesBack(ctx); ferr != nil {
+				fmt.Fprintln(os.Stderr, "updates: files of", j.From, "left as they are:", ferr)
+			}
+			if err := a.start(ctx); err != nil {
+				return true, err // the journal stays, the base too
+			}
+			r.RolledBack = true
+			r.Error = fmt.Sprintf("updates: the update to %s did not end; %s stays, with its database", j.To, j.From)
+			err := a.clearJournal()
+			_ = os.RemoveAll(a.Work)
+			return true, err
+		default:
+			// Another version was installed by hand since: there is nothing to go back to.
+			r.Error = fmt.Sprintf("updates: the update to %s did not end; %s was installed since", j.To, v)
+			err := a.clearJournal()
+			_ = os.RemoveAll(a.Work)
+			return true, err
 		}
 	}
+	a.setAside = true
 	err = a.rollBack(ctx)
 	if err != nil {
 		r.Error = fmt.Sprintf("updates: the update to %s was interrupted, and going back to %s failed: %v", j.To, j.From, err)

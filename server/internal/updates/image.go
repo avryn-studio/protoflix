@@ -130,6 +130,11 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 	if err != nil {
 		return err
 	}
+	// One left by an updater that died and was made again since: the server in
+	// place runs, the old one only counts twice.
+	if ids, err = a.dropLeftover(ctx, ids); err != nil {
+		return err
+	}
 	if len(ids) != 1 {
 		return fmt.Errorf("updates: %d server containers in project %s", len(ids), project)
 	}
@@ -158,8 +163,21 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 	if err := os.MkdirAll(a.saved("db"), 0o700); err != nil {
 		return err
 	}
+	// Cut short from here, recoverImage finishes or undoes at the next start.
+	name := strings.TrimPrefix(old.Name, "/")
+	j := imageJournal{From: a.Version, To: m.Version, Old: old.ID, Name: name, UID: -1, GID: -1}
+	if err := a.writeImageJournal(j); err != nil {
+		return fmt.Errorf("updates: nothing changed, the journal could not be written: %w", err)
+	}
+	stuck := false
+	defer func() {
+		if !stuck {
+			a.clearImageJournal()
+		}
+	}()
 	// From here the server is stopped: any failure goes back to what was.
 	if err := d.stop(ctx, old.ID, stopTimeout); err != nil {
+		_ = d.start(ctx, old.ID)
 		return err
 	}
 	if err := a.saveDB(); err != nil {
@@ -176,6 +194,14 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 			_, _ = a.giveFolders(wasUID, wasGID)
 		}
 	}
+	j.Saved = true
+	if moved {
+		j.UID, j.GID = wasUID, wasGID
+	}
+	if err := a.writeImageJournal(j); err != nil {
+		_ = d.start(ctx, old.ID)
+		return fmt.Errorf("updates: nothing changed, the journal could not be written: %w", err)
+	}
 	if moved {
 		if _, err := a.giveFolders(nextUID, nextGID); err != nil {
 			giveBack()
@@ -183,8 +209,7 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 			return fmt.Errorf("updates: nothing changed, the server's folder could not be given to the image's account: %w", err)
 		}
 	}
-	name := strings.TrimPrefix(old.Name, "/")
-	if err := d.rename(ctx, old.ID, name+"-previous"); err != nil {
+	if err := d.rename(ctx, old.ID, name+previousSuffix); err != nil {
 		giveBack()
 		_ = d.start(ctx, old.ID)
 		return err
@@ -200,6 +225,7 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 		giveBack()
 		rerr := a.backToContainer(ctx, old.ID, id, name)
 		if rerr != nil {
+			stuck = true // the copies and the journal stay, for the next start
 			return fmt.Errorf("%w; going back also failed: %v", err, rerr)
 		}
 		r.RolledBack = true
@@ -216,6 +242,141 @@ func (a *Applier) installImage(ctx context.Context, m Manifest, im Image, r *Res
 	}
 	a.replaceSelf(ctx, self, next, im.pinned())
 	return nil
+}
+
+// previousSuffix names the old server's container until the new one answers.
+const previousSuffix = "-previous"
+
+// imageJournal says, in root's folder, which container an update was replacing.
+type imageJournal struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Old  string `json:"old"`  // the old container
+	Name string `json:"name"` // the name both bear in turn
+	// Saved: the copy of the database is whole.
+	Saved bool `json:"saved"`
+	// UID and GID had the server's folder, when the new image has another account; else -1.
+	UID int `json:"uid"`
+	GID int `json:"gid"`
+}
+
+func (a *Applier) imageJournalPath() string { return filepath.Join(a.Work, "image.json") }
+
+func (a *Applier) writeImageJournal(j imageJournal) error {
+	b, err := json.Marshal(j)
+	if err != nil {
+		return err
+	}
+	return writeSynced(a.imageJournalPath(), b)
+}
+
+func (a *Applier) clearImageJournal() { _ = os.Remove(a.imageJournalPath()) }
+
+func (a *Applier) imagePending() bool {
+	_, err := os.Stat(a.imageJournalPath())
+	return err == nil
+}
+
+// recoverImage finishes the replacement of an image cut short (power, Docker
+// restarted): stopped by hand, the old server would not come back by itself,
+// and two containers of one service refuse every later update. What answers
+// stays, with the database in place; else the old server comes back.
+func (a *Applier) recoverImage(ctx context.Context) error {
+	if a.docker == nil {
+		return nil
+	}
+	b, err := os.ReadFile(a.imageJournalPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	var j imageJournal
+	if err == nil {
+		err = json.Unmarshal(b, &j)
+	}
+	if err != nil || j.Old == "" || j.Name == "" {
+		a.clearImageJournal()
+		return fmt.Errorf("updates: the journal of an interrupted update is unreadable: %v", err)
+	}
+	d := a.docker
+	if err := d.ping(ctx); err != nil {
+		return err // tried again at the next request, or start
+	}
+	done := func(r Result) {
+		r.From, r.To, r.FinishedAt = j.From, j.To, a.Now().UTC()
+		_ = a.writeResult(r)
+		a.clearImageJournal()
+		_ = os.RemoveAll(a.Work)
+	}
+	old, err := d.inspect(ctx, j.Old)
+	if isDockerStatus(err, 404) {
+		done(Result{OK: true}) // the last step was done
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	a.Version, a.installing = j.From, j.To
+	var newID string
+	if cur, err := d.inspect(ctx, j.Name); err == nil && cur.ID != old.ID {
+		newID = cur.ID
+		_ = d.start(ctx, newID)
+		for _, v := range []string{j.To, j.From} { // From: made again by hand since
+			if a.healthyWhileRunning(ctx, newID, v) == nil {
+				if strings.HasSuffix(old.Name, previousSuffix) {
+					_ = d.remove(ctx, old.ID)
+				}
+				done(Result{OK: v == j.To})
+				return nil
+			}
+		}
+	} else if err != nil && !isDockerStatus(err, 404) {
+		return err
+	}
+	if j.UID >= 0 && j.Saved {
+		_, _ = a.giveFolders(j.UID, j.GID)
+	}
+	if newID == "" {
+		// The new server never ran: the base is the old one's own.
+		if strings.HasSuffix(old.Name, previousSuffix) {
+			if err := d.rename(ctx, old.ID, j.Name); err != nil {
+				return err
+			}
+		}
+		if err := d.start(ctx, old.ID); err != nil {
+			return err
+		}
+	} else {
+		a.setAside = true
+		err := a.backToContainer(ctx, old.ID, newID, j.Name)
+		a.setAside = false
+		if err != nil {
+			return err
+		}
+	}
+	done(Result{RolledBack: true, Error: fmt.Sprintf("updates: the update to %s was interrupted; %s is back", j.To, j.From)})
+	return nil
+}
+
+// dropLeftover removes the old container an interrupted update left beside a
+// server that runs, and returns the others.
+func (a *Applier) dropLeftover(ctx context.Context, ids []string) ([]string, error) {
+	if len(ids) != 2 {
+		return ids, nil
+	}
+	var cs [2]container
+	for i, id := range ids {
+		c, err := a.docker.inspect(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		cs[i] = c
+	}
+	for i, c := range cs {
+		if o := cs[1-i]; c.Name == o.Name+previousSuffix && o.State.Running && !c.State.Running {
+			return []string{o.ID}, a.docker.remove(ctx, c.ID)
+		}
+	}
+	return ids, nil
 }
 
 // backToContainer puts the old server back, with its database.

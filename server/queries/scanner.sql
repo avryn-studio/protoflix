@@ -14,6 +14,8 @@ SET rel_path = sqlc.arg(rel_path), size_bytes = sqlc.arg(size_bytes), mtime = sq
     quick_fingerprint = sqlc.narg(quick_fingerprint), presence = sqlc.arg(presence),
     presence_since = sqlc.arg(presence_since), missed_scans = 0, last_seen_at = sqlc.arg(now),
     analysis_version = CASE WHEN sqlc.arg(content_changed) = 1 THEN 0 ELSE analysis_version END,
+    -- A new name may say what the old one did not. What is linked stays linked.
+    identify_state = CASE WHEN rel_path <> sqlc.arg(rel_path) AND identify_state IN ('unrecognized', 'extra') THEN 'pending' ELSE identify_state END,
     updated_at = sqlc.arg(now)
 WHERE id = sqlc.arg(id);
 

@@ -149,7 +149,7 @@ func (s *Store) Progress(ctx context.Context, r playback.Record, u playback.Upda
 		}
 		applied = true
 		if u.Save {
-			if err := s.saveProgress(ctx, tx, r, u.PositionMs, u.Completed, u.ClientEventAt, u.Now); err != nil {
+			if err := s.saveProgress(ctx, tx, r, u.PositionMs, u.Completed, u.Now, u.Now); err != nil {
 				return err
 			}
 		}
@@ -162,7 +162,15 @@ func (s *Store) Progress(ctx context.Context, r playback.Record, u playback.Upda
 	return applied, err
 }
 
+// saveProgress writes where the account is in the title, reached at by this
+// server's clock: the latest wins, and devices do not agree on the time. A row
+// dated after now was written with a device's clock ahead (until 1.3.2) and
+// would win until that day: it gives way.
 func (s *Store) saveProgress(ctx context.Context, tx *sql.Tx, r playback.Record, pos int64, done bool, at, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE playback_progress SET client_event_at = ? WHERE account_id = ? AND item_id = ? AND client_event_at > ?`,
+		at.UnixMilli(), r.AccountID.Bytes(), r.ItemID.Bytes(), now.UnixMilli()); err != nil {
+		return err
+	}
 	return s.q.UpsertProgress(ctx, tx, dbgen.UpsertProgressParams{AccountID: r.AccountID.Bytes(), ItemID: r.ItemID.Bytes(),
 		PositionMs: pos, DurationMs: r.DurationMs, Completed: b(done), LastVersionID: r.VersionID.Bytes(),
 		ClientEventAt: at.UnixMilli(), UpdatedAt: now.UnixMilli()})
@@ -184,7 +192,7 @@ func (s *Store) End(ctx context.Context, r playback.Record, state, reason string
 			// and its date too, or the title would rise in Continue watching.
 			return nil
 		}
-		return s.saveProgress(ctx, tx, r, r.PositionMs, r.Completed, now, now)
+		return s.saveProgress(ctx, tx, r, r.PositionMs, r.Completed, r.PositionAt(now), now)
 	})
 }
 

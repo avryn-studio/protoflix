@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/yield"
 )
 
 // A link's bandwidth cap (ADR 0050): every stream and copy of a link draws
@@ -76,6 +77,33 @@ func (ps *pacers) get(l Link) *pacer {
 	p.mu.Unlock()
 	return p
 }
+
+// giveWay makes a copy sent to a linked server leave the line to what is
+// watched (ADR 0068).
+type giveWay struct {
+	http.ResponseWriter
+	ctx  context.Context
+	lane *yield.Lane
+}
+
+func (w giveWay) Write(b []byte) (int, error) {
+	written := 0
+	for len(b) > 0 {
+		n := min(len(b), chunk)
+		if err := w.lane.Wait(w.ctx, n); err != nil {
+			return written, err
+		}
+		m, err := w.ResponseWriter.Write(b[:n])
+		written += m
+		if err != nil {
+			return written, err
+		}
+		b = b[n:]
+	}
+	return written, nil
+}
+
+func (w giveWay) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 type pacedWriter struct {
 	http.ResponseWriter

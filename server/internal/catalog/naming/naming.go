@@ -288,6 +288,61 @@ func ParseMovie(rel string) Movie {
 	return m
 }
 
+var (
+	// What a set of films is called, in a folder's or a release's name. « Intégrale » and
+	// « coffret » are said of series as much: they tell a set, not its nature.
+	filmSet = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])(?:collection|saga|duolog(?:ie|y)|trilog(?:ie|y)|t[ée]tralog(?:ie|y)|quadrilog(?:ie|y)|pentalog(?:ie|y)|hexalog(?:ie|y)|antholog(?:ie|y))(?:$|[^\p{L}])`)
+	anySet  = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])(?:int[ée]grale|coffret|box[ ._-]?set)(?:$|[^\p{L}])`)
+	// A folder of a season, in any name: what it holds is no film.
+	ofSeason = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])(?:s\d{1,2}|(?:saison|season)s?[ ._-]*\d{1,3})(?:$|[^\p{L}0-9])`)
+	// Its place in the set, before a title: « 01 - », « 2. », « [03] ».
+	ordinal = regexp.MustCompile(`^[ ._]*(?:\[\d{1,2}\]|\(\d{1,2}\)|\d{1,2}[ _]*[-.)–][ ._]|0\d[ ._])[ ._-]*(\pL.*)$`)
+	// Its year, before a title: « 1985 - Retour vers le futur ».
+	yearFirst = regexp.MustCompile(`^[ ._]*[\[(]?((?:19|20)\d\d)[\])]?[ ._]*[-–][ ._]*(\pL.*)$`)
+)
+
+// InFilmSet says whether a file came in a set of films (« Transformers Collection »,
+// « Trilogie … ») rather than a series', from the folders it came in.
+func InFilmSet(rel string) bool { return inSet(rel, filmSet) }
+
+func inSet(rel string, names ...*regexp.Regexp) bool {
+	dir := path.Dir(strings.ReplaceAll(rel, `\`, "/"))
+	found := false
+	for _, seg := range strings.Split(dir, "/") {
+		if ofSeason.MatchString(seg) || seasonF.MatchString(seg) {
+			return false
+		}
+		for _, n := range names {
+			found = found || n.MatchString(seg)
+		}
+	}
+	return found
+}
+
+// ParseFilmOf reads a film like ParseMovie. In a set, what comes before its title,
+// its place or its year, is no part of it, and the set's own name is never its title.
+func ParseFilmOf(rel string) Movie {
+	rel = strings.ReplaceAll(rel, `\`, "/")
+	if !inSet(rel, filmSet, anySet) {
+		return ParseMovie(rel)
+	}
+	dir, file := path.Split(rel)
+	year := 0
+	if m := yearFirst.FindStringSubmatch(file); m != nil {
+		year, file = atoi(m[1], 0, 4), m[2]
+	} else if m := ordinal.FindStringSubmatch(file); m != nil {
+		file = m[1]
+	}
+	if folder := path.Base(path.Clean(dir)); !filmSet.MatchString(folder) && !anySet.MatchString(folder) {
+		file = folder + "/" + file // the film's own folder, inside the set's
+	}
+	m := ParseMovie(file)
+	if m.Year == 0 {
+		m.Year = year
+	}
+	return m
+}
+
 // ParsePersonal names a personal video after its file name, kept readable.
 func ParsePersonal(rel string) Movie {
 	file := path.Base(rel)
@@ -300,7 +355,7 @@ func ParsePersonal(rel string) Movie {
 }
 
 var (
-	sxxeyy  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[ ._-]?(?:e|-e?)(\d{1,3}))?(?:[^0-9]|$)`)
+	sxxeyy  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,4})(?:[ ._-]?(?:e|-e?)(\d{1,3}))?(?:[^0-9]|$)`)
 	nxnn    = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?:-(\d{2,3}))?(?:[^0-9p]|$)`)
 	seasonF = regexp.MustCompile(`(?i)^(?:season|saison|series|s[ée]rie|livre|book|staffel|temporada|partie|part)[ ._-]*(\d{1,3})$|^s(\d{1,3})$`)
 	special = regexp.MustCompile(`(?i)^(?:specials?|sp[ée]ciaux|[ée]pisodes? sp[ée]ciaux|hors[ -]saison|extras?)$`)

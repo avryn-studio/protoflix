@@ -1158,11 +1158,18 @@ func TestOnlyOneOperationAtATime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer done()
 	v1 := definition(modID, "1.0")
 	w.publish(v1, 1, "ok")
+	saved := opWait
+	t.Cleanup(func() { opWait = saved })
+	opWait = 50 * time.Millisecond
 	if err := w.install(v1); !isCode(err, ErrBusy) {
 		t.Errorf("got %v", err)
+	}
+	opWait = 5 * time.Second
+	time.AfterFunc(200*time.Millisecond, done)
+	if err := w.install(v1); err != nil {
+		t.Errorf("a short operation is waited for: %v", err)
 	}
 }
 

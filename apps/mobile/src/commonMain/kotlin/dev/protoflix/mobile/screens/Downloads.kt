@@ -66,6 +66,14 @@ import dev.protoflix.mobile.res.dl_caching
 import dev.protoflix.mobile.res.dl_completed
 import dev.protoflix.mobile.res.dl_destination
 import dev.protoflix.mobile.res.dl_downloading
+import dev.protoflix.mobile.res.dl_slowed
+import dev.protoflix.mobile.res.dl_error_host_busy
+import dev.protoflix.mobile.res.dl_error_no_source
+import dev.protoflix.mobile.res.dl_source_limits
+import dev.protoflix.mobile.res.dl_try_now
+import dev.protoflix.mobile.res.dl_waits_for_host
+import dev.protoflix.mobile.ui.epochOf
+import dev.protoflix.mobile.ui.hourMinute
 import dev.protoflix.mobile.res.dl_empty
 import dev.protoflix.mobile.res.dl_error_debrid
 import dev.protoflix.mobile.res.dl_error_disabled
@@ -222,6 +230,7 @@ fun DownloadsScreen(prefill: String?) {
                     DownloadRow(
                         d, session.server.orEmpty(),
                         onPause = { act { api.pauseDownload(d.id, pause = d.state != "paused"); null } }, onRemove = { removing = d },
+                        onTryNow = { act { api.pauseDownload(d.id, pause = false); null } },
                         onClassify = { kind, tmdb -> act { api.classifyDownload(d.id, kind, tmdb); getString(Res.string.dl_classified) } },
                         onAlbum = { artist, album -> act { api.classifyAlbum(d.id, artist, album); getString(Res.string.dl_classified) } },
                     )
@@ -253,6 +262,8 @@ private fun failureText(code: String?): StringResource? = when (code) {
     "module_disabled" -> Res.string.dl_error_disabled
     "torrents_unavailable" -> Res.string.dl_error_torrents
     "debrid_not_linked", "debrid_token_expired", "debrid_not_premium", "debrid_refused" -> Res.string.dl_error_debrid
+    "debrid_host_busy" -> Res.string.dl_error_host_busy
+    "debrid_no_source" -> Res.string.dl_error_no_source
     "link_dead", "link_refused", "not_a_file" -> Res.string.dl_error_link
     "not_media" -> Res.string.dl_error_not_media
     else -> null
@@ -272,6 +283,7 @@ private fun DownloadRow(
     base: String,
     onPause: () -> Unit,
     onRemove: () -> Unit,
+    onTryNow: () -> Unit,
     onClassify: (kind: String, tmdb: String) -> Unit,
     onAlbum: (artist: String, album: String) -> Unit,
 ) {
@@ -292,6 +304,7 @@ private fun DownloadRow(
                         when {
                             d.needsChoice -> stringResource(Res.string.dl_choice)
                             d.needsAlbum -> stringResource(Res.string.dl_which_album)
+                            d.slowed -> stringResource(Res.string.dl_slowed)
                             else -> stringResource(stateText(d.state))
                         },
                     )
@@ -300,11 +313,18 @@ private fun DownloadRow(
                     d.eta_ms?.takeIf { d.state == "downloading" && it > 0 }?.let { add(duration(it)) }
                 }
                 T(parts.joinToString(" · "), Type.Caption, if (d.state == "failed") Tok.Danger else Tok.TextMuted, maxLines = 1)
+                d.source_connections?.takeIf { !d.slowed }?.let { T(stringResource(Res.string.dl_source_limits, it), Type.Caption, Tok.TextSecondary, maxLines = 2) }
+                // Its host has no server at the debrid provider: it waits, and says until when.
+                val again = epochOf(d.retry_at)
+                if (again != null) {
+                    T(stringResource(Res.string.dl_waits_for_host, d.hoster ?: "Mega-Debrid", hourMinute(again)), Type.Caption, Tok.TextSecondary, maxLines = 3)
+                }
                 if (d.state == "failed") {
                     val why = failureText(d.error?.code)
                     if (why != null) T(stringResource(why), Type.Caption, Tok.TextSecondary, maxLines = 2)
                 }
             }
+            if (d.retry_at != null) IconButton(Icons.RotateCcw, stringResource(Res.string.dl_try_now), onTryNow)
             if (d.state in setOf("queued", "caching", "downloading", "paused") && !d.needsChoice && !d.needsAlbum) {
                 IconButton(if (d.state == "paused") Icons.Play else Icons.Pause, stringResource(if (d.state == "paused") Res.string.dl_resume else Res.string.dl_pause), onPause)
             }

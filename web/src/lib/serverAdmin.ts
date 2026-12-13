@@ -102,6 +102,8 @@ export type ApiJob = {
   duration_ms?: number | null
   error?: { code: string; message: string; retryable?: boolean } | null
   cancelling?: boolean
+  /** It runs, and waits while someone is watching (ADR 0068). */
+  held?: boolean
   /** What the job works on (scans and analyses: a source of a library); null for global jobs. */
   subject?: { kind: 'source'; id: string; library_id: string } | null
 }

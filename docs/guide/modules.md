@@ -73,6 +73,7 @@ Les mises à jour apparaissent dans le **Catalogue**, groupe **Mises à jour**. 
 - Si la nouvelle version demande davantage que la précédente, la fiche le dit (« Cette version demande davantage que la précédente : … ») et attend que vous cochiez **J'accepte ces nouveaux accès.**, même pour un module officiel.
 - **Tout mettre à jour** applique d'un coup les mises à jour officielles qui ne demandent rien de nouveau.
 - Quand les mises à jour du serveur sont réglées sur **Automatique** (voir [Régler le serveur](server-settings.md)), ces mêmes mises à jour s'installent seules, aux heures d'installation. Les autres attendent votre accord.
+- Depuis le terminal du serveur, sous Linux : `sudo protoflix module update` installe ces mêmes mises à jour, serveur en marche. Avec Docker, cette commande ne marche pas : passez par l'administration.
 
 ## Quand une mise à jour échoue
 

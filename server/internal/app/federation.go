@@ -25,6 +25,7 @@ import (
 	"protoflix/server/internal/notify"
 	"protoflix/server/internal/platform/config"
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/welcome"
 )
 
@@ -74,7 +75,7 @@ func (a fedAccounts) DisplayName(ctx context.Context, account id.ID) string {
 // newFederation prepares the links between servers (ADR 0050). Playback is
 // given later: it needs the service's runner first.
 func newFederation(cfg config.Config, cdb *coordinatorDB, libs *library.Service, ids *identity.Service, wel *welcome.Service,
-	log *slog.Logger) (*federation.Service, error) {
+	pace *yield.Controller, log *slog.Logger) (*federation.Service, error) {
 	key, err := notify.LoadOrCreateInstallKey(cfg.DataDir)
 	if err != nil {
 		return nil, err
@@ -101,7 +102,8 @@ func newFederation(cfg config.Config, cdb *coordinatorDB, libs *library.Service,
 	}
 	accs := fedAccounts{st: sqlstore.New(cdb.db)}
 	svc := federation.New(fstore, federation.Options{
-		Key: key, KeyHistory: acts,
+		Pace: pace,
+		Key:  key, KeyHistory: acts,
 		// Read at each use: a renamed server says so at the next sync (V1 review, 1.11).
 		Name: func(ctx context.Context) string { return serverName(ctx, cdb) },
 		Addresses: func(context.Context) []string {

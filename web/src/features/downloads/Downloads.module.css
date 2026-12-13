@@ -414,6 +414,44 @@
   gap: 12px 20px;
 }
 
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.ways > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.ways button {
+  height: 34px;
+  padding: 0 15px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ways button[aria-checked='true'] {
+  color: var(--bg);
+  background: var(--text);
+}
+
+.ways a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .dests {
   display: flex;
   flex-wrap: wrap;
@@ -474,6 +512,10 @@
   color: var(--text-muted);
 }
 
+.destText small[data-low] {
+  color: var(--warning);
+}
+
 .submitZone {
   margin-left: auto;
   display: flex;
@@ -489,6 +531,18 @@
 .hintLine {
   font-size: var(--fs-sm);
   color: var(--text-muted);
+}
+
+/* The pasted link's host, and under it what will happen to the link. */
+.linkHost {
+  display: grid;
+  gap: 4px;
+  max-width: 72ch;
+  line-height: 1.45;
+}
+
+.linkHost b {
+  color: var(--text);
 }
 
 .dropHint {
@@ -1587,6 +1641,21 @@
   transform-origin: top right;
 }
 
+/* On a phone the card sits at the left: the list takes the card's row, inside the screen. */
+@media (max-width: 640px) {
+  .hosts {
+    right: auto;
+    left: 0;
+    width: min(400px, calc(100vw - 88px));
+  }
+  .submitZone {
+    flex-wrap: wrap;
+  }
+  .linkHost {
+    flex: 1 1 100%;
+  }
+}
+
 .hostsHead {
   display: flex;
   align-items: baseline;
@@ -1608,18 +1677,18 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 10px;
+  gap: 2px;
   /* Mega-Debrid lists some fifty hosts: the list scrolls, the unavailable on top. */
   max-height: min(50vh, 420px);
   overflow-y: auto;
 }
 
 .hostList li {
-  --s: var(--success);
-  display: flex;
+  --s: var(--text-dim);
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 7px;
+  gap: 2px 7px;
   min-width: 0;
   padding: 6px 6px;
   border-radius: 9px;
@@ -1630,6 +1699,11 @@
   --s: var(--warning);
 }
 
+.hostList li[data-status='working'] {
+  --s: var(--success);
+}
+
+.hostList li[data-status='refused'],
 .hostList li[data-status='down'] {
   --s: var(--danger);
   background: var(--danger-soft);
@@ -1657,8 +1731,14 @@
   white-space: nowrap;
 }
 
-.hostList li[data-status='up'] .hostState {
-  color: var(--text-dim);
+.hostQuota {
+  grid-column: 2 / -1;
+  color: var(--text-muted);
+}
+
+.hostQuota[data-spent] {
+  color: var(--warning);
+  font-weight: 650;
 }
 
 .hostsNote {
@@ -1757,72 +1837,6 @@
   font-size: var(--fs-sm);
   line-height: 1.45;
   color: var(--text-secondary);
-}
-
-/* Search through the administrator's indexers. */
-.search {
-  display: grid;
-  gap: var(--sp-3, 12px);
-}
-
-.searchForm {
-  display: flex;
-  gap: var(--sp-2, 8px);
-  align-items: stretch;
-}
-
-.searchForm .inputWrap {
-  flex: 1;
-  min-width: 0;
-}
-
-.searchButton {
-  flex: none;
-  min-height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--border, currentColor);
-  border-radius: 10px;
-  font: inherit;
-  color: var(--text);
-  background: none;
-  cursor: pointer;
-}
-
-.searchButton:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.searchResults {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.searchResult {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 12px;
-  align-items: center;
-  padding: 8px 0;
-}
-
-.searchTitle {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.searchMeta {
-  grid-row: 2;
-  font-size: var(--fs-sm);
-  color: var(--text-2, inherit);
-}
-
-.searchResult .searchButton {
-  grid-column: 2;
-  grid-row: 1 / span 2;
 }
 
 /* « Film ou série ? » : the TMDB id, optional, beside the two answers (ADR 0036). */

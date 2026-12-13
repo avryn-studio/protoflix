@@ -826,6 +826,7 @@ func (m *Manager) watch(e *entry, run Run) {
 	t := time.NewTicker(m.o.WatchEvery)
 	defer t.Stop()
 	last, since := time.Duration(-1), time.Now()
+	stall := m.stallAfter(e)
 	started := time.Now()
 	paused := false
 	// shown: its first segment and playlist are there (playable).
@@ -871,8 +872,16 @@ func (m *Manager) watch(e *entry, run Run) {
 		}
 		if p := run.Position(); paused || p != last {
 			last, since = p, time.Now()
-		} else if time.Since(since) > m.o.StallAfter {
+		} else if time.Since(since) > stall {
 			m.o.Logger.Warn("transcoding: no progress, stopping the run")
+			m.mu.Lock()
+			if e.run == run && e.shown {
+				// Interrupted: a run told to stop ends without an error, and
+				// would pass for a film made to its end. Before its first
+				// output, the start itself fails or falls back (start).
+				e.failed = true
+			}
+			m.mu.Unlock()
 			run.Stop()
 			return
 		}
@@ -908,6 +917,25 @@ func (m *Manager) watch(e *entry, run Run) {
 			return
 		}
 	}
+}
+
+// followStallAfter: how long a conversion of a file still downloading may wait
+// for the rest of it. Its download may be paused, or slow: StallAfter would
+// stop a film that only waits. But a download left in pause would keep the
+// place for as long as a player stays open; past this, it gives it back, and
+// the player opens another when it goes on. A variable, so that tests can
+// shrink it.
+var followStallAfter = 10 * time.Minute
+
+// stallAfter is how long e's run may stand still. A linked server's file is
+// followed too, but it is whole over there: nothing to wait for.
+func (m *Manager) stallAfter(e *entry) time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e.spec.Follow != nil && e.spec.Remote == nil {
+		return max(m.o.StallAfter, followStallAfter)
+	}
+	return m.o.StallAfter
 }
 
 // playerAt estimates where the player is in the film.

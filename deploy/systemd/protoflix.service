@@ -28,6 +28,11 @@ Restart=on-failure
 # (several cards at once on a laptop booted from a live key, 2026-11-29).
 OOMPolicy=continue
 RestartSec=5s
+# A server that cannot start tries again less and less often, up to a minute:
+# each try may copy the whole database before a migration. systemd 254 and
+# later; older ones ignore it.
+RestartSteps=5
+RestartMaxDelaySec=1min
 TimeoutStopSec=30s
 KillSignal=SIGTERM
 

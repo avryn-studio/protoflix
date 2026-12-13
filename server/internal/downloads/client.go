@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"protoflix/server/internal/identity"
 	"protoflix/server/internal/indexsearch"
 	"protoflix/server/internal/jobs"
 	"protoflix/server/internal/library"
@@ -179,7 +178,15 @@ func (s *Service) runClient(ctx context.Context, d *Download, prog jobs.Progress
 }
 
 func (s *Service) addToClient(ctx context.Context, c attachedClient, d *Download) (string, error) {
-	st, err := c.provider.Add(ctx, d.Source)
+	link := d.Source
+	if d.SourceKind == KindTorrentFile {
+		t, _, err := torrentOf(d)
+		if err != nil {
+			return "", err
+		}
+		link = t.magnet()
+	}
+	st, err := c.provider.Add(ctx, link)
 	if err != nil {
 		return "", err
 	}
@@ -279,6 +286,7 @@ func (s *Service) bringFiles(ctx context.Context, c attachedClient, d *Download,
 		}
 	}
 	slices.Sort(names)
+	names = slices.DeleteFunc(names, bonuses(names))
 	if len(names) == 0 {
 		return jobs.Permanent("not_media", say("Ce torrent ne contient aucun fichier vidéo ou audio reconnu : il reste dans le client."))
 	}
@@ -410,6 +418,7 @@ func (s *Service) copyFromClient(ctx context.Context, root *os.Root, d *Download
 			}
 			copied += int64(n)
 			d.BytesDone += int64(n)
+			_ = s.o.Pace.Down().Wait(ctx, n) // the disk too serves what is watched (ADR 0068)
 		}
 		if since := time.Since(last); since >= time.Second || rerr != nil {
 			d.RateBps = int64(float64(d.BytesDone-lastBytes) / max(since.Seconds(), 0.001))
@@ -493,38 +502,4 @@ func (m *SearchModule) detach() {
 	if m.S.searchOwner == m {
 		m.S.searchOwner, m.S.searcher = nil, nil
 	}
-}
-
-var (
-	errNoSearch = &Error{"search_unavailable", 409, "no search module is enabled"}
-	errSearch   = &Error{"search_failed", 502, "the search module did not answer"}
-)
-
-// Search asks the indexers the administrator added. Whoever may add a download may
-// search; the terms go to those indexers and are kept nowhere here.
-func (s *Service) Search(ctx context.Context, p identity.Principal, query string) (indexsearch.Answer, error) {
-	if !s.isEnabled() {
-		return indexsearch.Answer{}, errDisabled
-	}
-	if !p.IsAdmin() && !p.Policy.DownloadsAllowed {
-		return indexsearch.Answer{}, errForbidden
-	}
-	query = strings.TrimSpace(query)
-	if query == "" || len(query) > indexsearch.MaxQuery {
-		return indexsearch.Answer{}, invalid("query: 1 to 200 characters")
-	}
-	s.mu.RLock()
-	searcher := s.searcher
-	s.mu.RUnlock()
-	if searcher == nil {
-		return indexsearch.Answer{}, errNoSearch
-	}
-	a, err := searcher.Query(ctx, query)
-	if err != nil {
-		if ctx.Err() != nil {
-			return indexsearch.Answer{}, ctx.Err()
-		}
-		return indexsearch.Answer{}, errSearch
-	}
-	return a, nil
 }

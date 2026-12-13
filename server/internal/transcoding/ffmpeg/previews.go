@@ -92,6 +92,7 @@ func (e Engine) previews(ctx context.Context, src transcoding.PreviewSource, l t
 		return fmt.Errorf("%w: %v", transcoding.ErrStart, err)
 	}
 	lowerPriority(cmd)
+	defer giveWay(ctx, cmd)()
 	if err := cmd.Wait(); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

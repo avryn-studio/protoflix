@@ -20,6 +20,7 @@ import (
 
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/logging"
+	"protoflix/server/internal/platform/yield"
 )
 
 // Handler runs one job type. It receives the lease (payload, attempt) and
@@ -41,6 +42,9 @@ type HandlerSpec struct {
 	// LocalOnly handlers need the coordinator's process (direct database
 	// access, e.g. maintenance). Remote workers never claim them.
 	LocalOnly bool
+	// Held says that the job is made to wait (someone is watching, ADR 0068):
+	// that time does not count in Timeout. Nil: never.
+	Held func() bool
 }
 
 // RunnerOptions configures a Runner.
@@ -234,8 +238,8 @@ func (r *Runner) execute(ctx, jobCtx context.Context, l Lease) {
 	log := r.log.With(slog.String("job_id", id.Encode(id.Job, l.JobID)), slog.String("type", l.Type), slog.Int("attempt", l.Attempt))
 
 	// The handler's own lines carry the job too, through its context.
-	hctx, cancel := context.WithTimeout(logging.With(jobCtx,
-		slog.String("job_id", id.Encode(id.Job, l.JobID)), slog.String("job_type", l.Type)), spec.Timeout)
+	hctx, cancel := yield.Timeout(logging.With(jobCtx,
+		slog.String("job_id", id.Encode(id.Job, l.JobID)), slog.String("job_type", l.Type)), spec.Timeout, spec.Held)
 	defer cancel()
 	var cause struct {
 		sync.Mutex
@@ -292,6 +296,7 @@ func (r *Runner) execute(ctx, jobCtx context.Context, l Lease) {
 
 	start := time.Now()
 	result, err := r.safeHandle(hctx, spec.Handler, l, report)
+	late := hctx.Err() == context.DeadlineExceeded
 	cancel()
 	<-hbDone
 
@@ -314,6 +319,9 @@ func (r *Runner) execute(ctx, jobCtx context.Context, l Lease) {
 		r.report(reportCtx, log, r.src.Fail(reportCtx, r.opts.Worker, l.JobID, JobError{Code: "cancelled", Message: "cancelled by an administrator"}))
 	case err != nil:
 		outcome = "failed"
+		if late && errors.Is(err, context.Canceled) {
+			err = context.DeadlineExceeded // a context made from ours says "canceled"
+		}
 		je := toJobError(err)
 		// The error itself, not only its message: its details (an FFmpeg
 		// command and stderr) and its causes reach the line.

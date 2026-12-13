@@ -53,7 +53,7 @@ func folderFor(root string, kind library.Kind, rel string) string {
 		}
 		return show + "/" + seasonFolder(root, show, e.Season)
 	case library.Movies:
-		m := naming.ParseMovie(rel)
+		m := naming.ParseFilmOf(rel)
 		if strings.TrimSpace(m.Title) == "" {
 			return ""
 		}

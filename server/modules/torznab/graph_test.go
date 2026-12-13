@@ -19,7 +19,7 @@ import (
 )
 
 // The same module, redone as a graph (examples.Torznab): on the same answers of
-// the same indexers, it finds the same results and names the same failures.
+// the same indexers, it finds the same magnets and names the same failures.
 
 const oneItemXML = `<?xml version="1.0"?><rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>
 <item><title>Lone</title><guid isPermaLink="false">magnet:?xt=urn:btih:cccc&amp;dn=lone</guid>
@@ -147,7 +147,7 @@ func TestTheGraphSearchesAsTheModule(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			settings := map[string]any{"indexers": indexers, "api_key": "k"}
-			want, err := goSearcher(settings).Query(context.Background(), "un film")
+			want, err := goSearcher(settings).Query(context.Background(), indexsearch.Ask{Query: "un film"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -189,9 +189,20 @@ func kept(t *testing.T, a indexsearch.Answer) indexsearch.Answer {
 		b, _ := json.Marshal(a)
 		return json.Unmarshal(b, result)
 	}}
-	out, err := r.Query(context.Background(), "q")
+	out, err := r.Query(context.Background(), indexsearch.Ask{Query: "q"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// What the module alone does: results that are files and the reasons (1.1.0), pages
+	// and what helps choose (1.2.0).
+	out.More = false
+	for i := range out.Results {
+		x := &out.Results[i]
+		x.Leechers, x.Grabs, x.Published, x.Kind, x.Health = nil, 0, "", "", ""
+	}
+	out.Results = slices.DeleteFunc(out.Results, func(x indexsearch.Result) bool { return x.Magnet == "" })
+	for i, f := range out.Failed {
+		out.Failed[i], _, _ = strings.Cut(f, " (")
 	}
 	return out
 }

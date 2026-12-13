@@ -530,9 +530,11 @@ func (s *Service) finish(ctx context.Context, u Upload) error {
 	}
 	part := s.partPath(u.ID)
 	if err := s.isMedia(ctx, part); err != nil {
-		_ = os.Remove(part)
-		_ = s.store.DeleteUpload(ctx, u.ID)
-		return err
+		if errors.Is(err, ErrNotMedia) {
+			_ = os.Remove(part)
+			_ = s.store.DeleteUpload(ctx, u.ID)
+		}
+		return err // not checked (a timeout...): kept whole, sending its end again checks it again
 	}
 	dir := s.accountDir(u.Account)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

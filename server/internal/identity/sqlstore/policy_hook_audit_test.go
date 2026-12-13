@@ -27,4 +27,13 @@ func TestNewRightsAreTold(t *testing.T) {
 	if _, err := e.svc.PutAccountPolicy(e.ctx, ap, ap.AccountID, pol); err == nil || len(told) != 1 {
 		t.Fatalf("a refused change was told: %v %v", err, told)
 	}
+	// An account made a child's: its new limits hold for what plays now.
+	bob := e.principal(t, e.invite(t, ap, "bob@example.test", identity.RoleAdult, nil))
+	child := identity.RoleChild
+	if _, err := e.svc.UpdateAccount(e.ctx, ap, bob.AccountID, identity.AccountChange{Role: &child}); err != nil {
+		t.Fatal(err)
+	}
+	if len(told) != 2 || told[1] != bob.AccountID {
+		t.Fatalf("told %v", told)
+	}
 }

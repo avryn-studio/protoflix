@@ -22,6 +22,7 @@ import (
 	ma "protoflix/server/internal/mediaanalysis"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/readahead"
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/storage"
 	"protoflix/server/internal/transcoding"
 )
@@ -85,6 +86,22 @@ type Record struct {
 	EndedAt                                  *time.Time
 }
 
+// PositionAt is when the position of a session ended at now was last reached,
+// by this server's clock: what its durable progress is dated. A player left in
+// pause for an hour, then closed, does not come after what was watched
+// elsewhere meanwhile. While playing, the position is saved every saveEvery
+// only: the last one came at most that long after the last save.
+func (r Record) PositionAt(now time.Time) time.Time {
+	at := r.ProgressSavedAt
+	if r.State != "paused" {
+		at = at.Add(saveEvery)
+	}
+	if at.After(now) {
+		return now
+	}
+	return at
+}
+
 // HeldConversion is a live conversion of an account.
 type HeldConversion struct {
 	SessionID id.ID
@@ -111,9 +128,9 @@ type Update struct {
 	PositionMs    int64
 	State         string
 	Seq           int64
-	ClientEventAt time.Time
+	ClientEventAt time.Time // orders the events of one session, nothing else: the device's clock may be wrong
 	Completed     bool
-	Save          bool // also write the durable progress
+	Save          bool // also write the durable progress, dated Now
 	Now           time.Time
 }
 
@@ -151,6 +168,10 @@ type Store interface {
 	// ReleaseAhead returns the lead, in minutes, past which a card's
 	// conversion gives its place back (transcoding release.go); nil: never set.
 	ReleaseAhead(ctx context.Context) (*int, error)
+	// PlaybackFirst: whether the background gives way to what is watched (ADR
+	// 0068; true when never set).
+	PlaybackFirst(ctx context.Context) (bool, error)
+	SetPlaybackFirst(ctx context.Context, on bool, by id.ID, at time.Time) error
 	SetReleaseAhead(ctx context.Context, minutes int, by id.ID, at time.Time) error
 	// TranscodePolicy returns the power mode and its detail (ADR 0062); nil:
 	// never set, the older settings stand. TranscodeBench returns the quick
@@ -227,7 +248,7 @@ type Remote interface {
 	// converts it (Request.Receiver was taken); its outputs are this server's.
 	Here(sessionID id.ID) bool
 	// Heartbeat keeps the session over there alive.
-	Heartbeat(sessionID id.ID, positionMs int64, state string, seq int64)
+	Heartbeat(sessionID id.ID, positionMs int64, ev ProgressEvent)
 	// Ended: the session is over here; it ends over there.
 	Ended(sessionID id.ID)
 }
@@ -238,6 +259,9 @@ type Service struct {
 	// taken in one go (audit V1, 11.3).
 	startingMu sync.Mutex
 	starting   map[id.ID]*sync.Mutex
+	// opening: the sessions whose conversion may run before they are kept
+	// (startPlaced, Remote.Begin): ExpireIdle leaves them alone.
+	opening sync.Map
 
 	remote            Remote
 	convertHere       bool
@@ -270,6 +294,8 @@ type Service struct {
 	policyGen atomic.Int64
 	// lowered: the size each session was last noted lowered to (keepup.go).
 	lowered sync.Map
+	// pace: the background gives way to what is played (giveway.go). Nil: it does not.
+	pace *yield.Controller
 }
 
 // Options configure the service.
@@ -311,6 +337,9 @@ type Options struct {
 	// EnqueueBench queues the quick bench as a job (transcoding.bench) and
 	// returns its id; the job calls RunBench. Nil: no job queue.
 	EnqueueBench func(ctx context.Context) (string, error)
+	// Pace is told how the playbacks do, so that the background gives way to
+	// them (ADR 0068). Nil: nobody is told.
+	Pace *yield.Controller
 }
 
 // NewService returns a playback service.
@@ -324,8 +353,10 @@ func NewService(store Store, media Media, signer *Signer, o Options) *Service {
 	if o.Doctor == nil {
 		o.Doctor = NewDoctor(nil)
 	}
-	return &Service{adapt: newAdaptor(), doc: o.Doctor, store: store, media: media, signer: signer, runner: o.Runner, subtitles: o.Subtitles, events: o.Events, log: o.Logger, allowExperimental: o.AllowExperimental, readAhead: o.ReadAhead, now: o.Now, voiceBoost: o.VoiceBoost, styledAsText: o.StyledAsText,
-		arrival: o.Arrival, remote: o.Remote, convertHere: !o.NoConvertHere, hybrid: o.Hybrid, policy: o.Policy, enqueueBench: o.EnqueueBench}
+	s := &Service{adapt: newAdaptor(), doc: o.Doctor, store: store, media: media, signer: signer, runner: o.Runner, subtitles: o.Subtitles, events: o.Events, log: o.Logger, allowExperimental: o.AllowExperimental, readAhead: o.ReadAhead, now: o.Now, voiceBoost: o.VoiceBoost, styledAsText: o.StyledAsText,
+		arrival: o.Arrival, remote: o.Remote, convertHere: !o.NoConvertHere, hybrid: o.Hybrid, policy: o.Policy, enqueueBench: o.EnqueueBench, pace: o.Pace}
+	s.pace.SetConversion(s.paceConversion)
+	return s
 }
 
 // Request asks to play an item (PlaybackRequest in the contract).
@@ -617,6 +648,8 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (V
 // startLocal keeps a session decided here and starts its conversion on this
 // server: a file of its own, or a linked server's it reads (Remote.Here).
 func (s *Service) startLocal(ctx context.Context, p identity.Principal, r Request, m catalog.Playable, plan Plan, cands []candidate, sid id.ID) (View, error) {
+	s.opening.Store(sid, true)
+	defer s.opening.Delete(sid)
 	now := s.now().UTC().Truncate(time.Millisecond)
 	if r.Quality == "auto" && first(m.Streams, ma.Video, nil) != nil {
 		plan.Adaptive, plan.MediaBitrate, plan.ClientLimit = true, m.BitRate, r.Client.MaxBitrate
@@ -678,6 +711,7 @@ func (s *Service) startLocal(ctx context.Context, p identity.Principal, r Reques
 			return View{}, s.runError(err)
 		}
 	}
+	s.paceBegin(rec, m, r.Receiver != nil)
 	s.note(ctx, rec.ID, EventStarted, rec.PositionMs, string(rec.Mode))
 	s.noteFallback(ctx, rec.ID, rec.PositionMs)
 	s.publishLive(ctx, rec.ID)
@@ -689,6 +723,8 @@ func (s *Service) startLocal(ctx context.Context, p identity.Principal, r Reques
 func (s *Service) startRemote(ctx context.Context, p identity.Principal, r Request, m catalog.Playable) (View, error) {
 	now := s.now().UTC().Truncate(time.Millisecond)
 	sid := id.New()
+	s.opening.Store(sid, true)
+	defer func() { s.opening.Delete(sid) }() // the last one tried
 	start := max(0, min(r.StartPositionMs, m.Duration.Milliseconds()))
 	r.StartPositionMs = start
 	here, hplan, cands := s.offerHere(ctx, p, r, m)
@@ -707,7 +743,8 @@ func (s *Service) startRemote(ctx context.Context, p identity.Principal, r Reque
 		}
 		s.log.Info("federation: not converted here after all", slog.String("session", sid.String()), slog.Any("error", err))
 		s.remote.Ended(sid)
-		sid, r.Receiver = id.New(), nil
+		sid, r.Receiver = id.New(), nil // startLocal has closed the first one's opening
+		s.opening.Store(sid, true)
 		if plan, err = s.remote.Begin(ctx, p, sid, m, r); err != nil {
 			return View{}, err
 		}
@@ -727,6 +764,7 @@ func (s *Service) startRemote(ctx context.Context, p identity.Principal, r Reque
 		s.remote.Ended(sid)
 		return View{}, err
 	}
+	s.paceBegin(rec, m, true)
 	s.note(ctx, rec.ID, EventStarted, rec.PositionMs, string(rec.Mode))
 	s.publishLive(ctx, rec.ID)
 	return s.view(rec), nil
@@ -1192,24 +1230,29 @@ func (s *Service) ProgressAdvice(ctx context.Context, p identity.Principal, sess
 		state = "playing"
 	}
 	done := r.DurationMs > 0 && float64(pos) >= completedAt*float64(r.DurationMs)
+	due := state != r.State || state == "paused" || now.Sub(r.ProgressSavedAt) >= saveEvery || (done && !r.Completed)
+	// Still in pause at the same place: nothing new was watched, and saving it
+	// again would put it after what another device has played since.
+	still := state == "paused" && r.State == "paused" && pos == r.PositionMs
 	u := Update{SessionID: r.ID, PositionMs: pos, State: state, Seq: ev.Seq, ClientEventAt: ev.ClientEventAt.UTC(),
 		Completed: done, Now: now,
-		Save: state != r.State || state == "paused" || now.Sub(r.ProgressSavedAt) >= saveEvery || (done && !r.Completed)}
-	if u.Save { // not on every heartbeat: this reads the catalogue
+		Save: due && !still}
+	if due { // not on every heartbeat: this reads the catalogue
 		if err := s.checkRights(ctx, p, r); err != nil {
 			return ProgressReply{}, err
 		}
 	}
 	firstCompletion := done && !r.Completed
 	if p.Peer != "" { // nothing kept for the sharing account (ADR 0050)
-		u.Save, firstCompletion = false, false
+		due, u.Save, firstCompletion = false, false, false
 	}
 	if _, err = s.store.Progress(ctx, r, u, firstCompletion); err != nil {
 		return ProgressReply{}, err
 	}
 	if s.remote != nil {
-		s.remote.Heartbeat(r.ID, pos, ev.State, ev.Seq)
+		s.remote.Heartbeat(r.ID, pos, ev)
 	}
+	s.paceBeat(r, pos, ev)
 	s.note(ctx, r.ID, ev.State, pos, "")
 	if ev.Error != nil {
 		s.note(ctx, r.ID, EventClientError, pos, ev.Error.detail())
@@ -1234,7 +1277,7 @@ func (s *Service) ProgressAdvice(ctx context.Context, p identity.Principal, sess
 	if s.doc.on.Load() {
 		s.doc.observe(ctx, s.log, r, ev, conv, now)
 	}
-	if u.Save { // a change of state at once, the position every saveEvery
+	if due { // a change of state at once, the position every saveEvery
 		s.publishLive(ctx, r.ID)
 	}
 	if !r.Plan.Adaptive {
@@ -1277,6 +1320,11 @@ func (s *Service) ExpireIdle(ctx context.Context) (int, error) {
 		return n, err
 	}
 	for _, sid := range s.runner.Active() {
+		// Asked before the store: a session no longer opening is kept by now,
+		// or was never to be.
+		if _, ok := s.opening.Load(sid); ok {
+			continue
+		}
 		r, err := s.store.Get(ctx, sid)
 		if errors.Is(err, ErrNotFound) || (err == nil && r.EndedAt != nil) {
 			s.runner.Stop(sid)

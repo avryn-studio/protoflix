@@ -102,6 +102,8 @@ func TestCorpusOfRealEpisodeNames(t *testing.T) {
 		{"Sherlock/Épisodes spéciaux/Sherlock.S00E02.mkv", "Sherlock", 0, 0, 2},
 		{"Sherlock/Hors saison/Sherlock.E03.mkv", "Sherlock", 0, 0, 3},
 		{"One Piece/[Erai-raws] One Piece - 1071 [1080p].mkv", "One Piece", 0, 1, 1071},
+		{"One Piece/One.Piece.S21E1015.1080p.mkv", "One Piece", 0, 21, 1015},
+		{"One Piece/Season 21/One Piece - S21E1015 - Roof Piece.mkv", "One Piece", 0, 21, 1015},
 		{"Naruto Shippuden/Naruto Shippuden - 001.mkv", "Naruto Shippuden", 0, 1, 1},
 		{"Game.of.Thrones.S01E01.720p.HDTV.x264.mkv", "Game of Thrones", 0, 1, 1},
 		{"Dark/Saison 02/Dark.S02E01.MULTi.1080p.mkv", "Dark", 0, 2, 1},

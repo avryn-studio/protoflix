@@ -101,6 +101,10 @@ func TestPasswordNeverInErrors(t *testing.T) {
 // The answer's shape, as Mega-Debrid gave it on 2026-11-10 (cut down).
 func TestHostersListsTheDomains(t *testing.T) {
 	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/index.php" { // the quotas' page (quotas_test.go)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if r.URL.Query().Get("action") != "getHostersList" {
 			t.Errorf("action %q", r.URL.Query().Get("action"))
 		}
@@ -137,5 +141,19 @@ func TestNoServerIsRetried(t *testing.T) {
 		if got := debrid.CodeOf(err); got != want {
 			t.Errorf("%q: %s, want %s", text, got, want)
 		}
+	}
+}
+
+func TestTorrentFileIsSentInBase64(t *testing.T) {
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if r.URL.Query().Get("action") != "uploadTorrent" || r.PostForm.Get("file") != "ZDQ6aW5mb2RlZQ==" || r.PostForm.Has("magnet") {
+			t.Errorf("%s %v", r.URL.Query().Get("action"), r.PostForm)
+		}
+		w.Write([]byte(`{"response_code":"ok","newTorrent":{"name":"Film","size":"1000","hash":"abc"}}`))
+	})
+	ref, st, err := c.SubmitTorrentFile(context.Background(), "tok", []byte("d4:infodee"))
+	if err != nil || ref != "abc" || st.Name != "Film" {
+		t.Fatalf("%q %+v %v", ref, st, err)
 	}
 }

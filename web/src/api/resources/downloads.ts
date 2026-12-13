@@ -20,6 +20,19 @@ export type DownloadsView = {
 
 const RATES = 24
 
+/** The room left where each library's downloads go, by library; read again when one is filed. */
+export const spaceResource: Resource<[], Record<string, number>> = resource<[], Record<string, number>>({
+  name: 'downloads-space',
+  fetch: async (_, signal) => {
+    const rooms = await api<{ library_id: string; free_bytes: number }[]>('/api/v1/downloads/space', { signal })
+    return Object.fromEntries(rooms.map((r) => [r.library_id, r.free_bytes]))
+  },
+  fresh: 30_000,
+  events: {
+    'downloads.updated': (view, payload) => ((payload as ApiDownload)?.state === 'completed' ? RELOAD : view),
+  },
+})
+
 /** Jobs whose end may change which downloads wait for their work to be identified. */
 const identifyingJobs = new Set(['catalog.identify', 'metadata.match', 'metadata.match_all', 'library.scan']) // i18n-ignore: job types
 const ended = new Set(['succeeded', 'failed', 'dead_letter', 'cancelled'])

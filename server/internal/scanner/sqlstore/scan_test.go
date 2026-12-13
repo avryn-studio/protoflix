@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -317,5 +319,97 @@ func TestChangedContentNeedsNewAnalysis(t *testing.T) {
 	after := e.files()["Dune.mkv"]
 	if r.Counters.Changed != 1 || after.ID != before.ID || string(after.Fingerprint) == string(before.Fingerprint) {
 		t.Fatalf("changed file: %+v → %+v (%+v)", before, after, r.Counters)
+	}
+}
+
+// closeDir takes the right to list a folder away, as a failing disk would.
+func closeDir(t *testing.T, dir string) (open func()) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		user := os.Getenv("USERNAME")
+		if out, err := exec.Command("icacls", dir, "/deny", user+":(RD)").CombinedOutput(); err != nil {
+			t.Skipf("icacls: %v %s", err, out)
+		}
+		open = func() { _ = exec.Command("icacls", dir, "/remove:d", user).Run() }
+	} else {
+		_ = os.Chmod(dir, 0)
+		open = func() { _ = os.Chmod(dir, 0o755) }
+	}
+	t.Cleanup(open)
+	if _, err := os.ReadDir(dir); err == nil {
+		t.Skip("this account reads every folder")
+	}
+	return open
+}
+
+// A folder that cannot be listed is not an empty folder: what is known below
+// stays as it is, whatever the time and the scans.
+func TestAnUnreadableFolderChangesNothingBelow(t *testing.T) {
+	e := newEnv(t)
+	e.write("A/B/deep.mkv", "deep", old)
+	e.write("A/film.mkv", "film", old)
+	e.write("C/gone.mkv", "gone", old)
+	e.write("C/stays.mkv", "stays", old)
+	e.scan(true, false)
+	before := e.files()
+	open := closeDir(t, filepath.Join(e.root, "A"))
+	if err := os.Remove(filepath.Join(e.root, "C", "gone.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		if r := e.scan(true, false); r.State != "completed" || r.Errors != 1 {
+			t.Fatalf("run = %+v", r)
+		}
+		e.clk.add(73 * time.Hour)
+	}
+	after := e.files()
+	for _, p := range []string{"A/B/deep.mkv", "A/film.mkv"} {
+		if got := after[p]; got.ID != before[p].ID || got.Presence != scanner.Present {
+			t.Errorf("%s: %+v", p, got)
+		}
+	}
+	if _, still := after["C/gone.mkv"]; still {
+		t.Error("a file really gone elsewhere is kept")
+	}
+	open()
+	if r := e.scan(true, false); r.Counters.New+r.Counters.Changed+r.Counters.Missing != 0 {
+		t.Fatalf("readable again: %+v", r.Counters)
+	}
+}
+
+// A date in the future says nothing of a copy: the same size and date from one
+// scan to a later one do, and the file then stays in the library.
+func TestAFileDatedInTheFutureSettles(t *testing.T) {
+	e := newEnv(t)
+	future := e.clk.now().AddDate(1, 0, 0)
+	e.write("a.mkv", "half", future)
+	if r := e.scan(false, false); r.Counters.Settling != 1 {
+		t.Fatalf("first seen: %+v", r.Counters)
+	}
+	e.clk.add(3 * time.Minute)
+	e.write("a.mkv", "the whole file", future) // the copy went on
+	if r := e.scan(false, false); r.Counters.Settling != 1 {
+		t.Fatalf("still written: %+v", r.Counters)
+	}
+	e.clk.add(time.Minute)
+	if r := e.scan(false, false); r.Counters.Settling != 1 {
+		t.Fatalf("still for a minute only: %+v", r.Counters)
+	}
+	e.clk.add(2 * time.Minute)
+	for range 3 {
+		if r := e.scan(false, false); r.Counters.Settling != 0 {
+			t.Fatalf("whole: %+v", r.Counters)
+		}
+	}
+	got := e.files()["a.mkv"]
+	if got.Presence != scanner.Present || got.Fingerprint == nil {
+		t.Fatalf("file = %+v", got)
+	}
+	// Moved, it is the same file.
+	if err := os.Rename(filepath.Join(e.root, "a.mkv"), filepath.Join(e.root, "b.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.scan(false, false); r.Counters.Moved != 1 || e.files()["b.mkv"].ID != got.ID {
+		t.Fatalf("moved: %+v %+v", r.Counters, e.files())
 	}
 }

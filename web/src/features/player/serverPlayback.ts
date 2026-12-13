@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, csrfToken } from '../../lib/api'
 import type { ApiTrack } from '../../lib/library'
 import { codec, refreshCatalogue } from '../../lib/library'
+import { askSession, fewTimes, STOPPED } from '../../lib/playbackSession'
 import { continueResource, historyResource } from '../../api/resources/me'
 import { invalidate } from '../../api/store'
 import type { Plan } from './playback'
@@ -155,6 +156,8 @@ export type Engine = {
   /** The same, read from the <video> at this instant (position follows timeupdate, a few times a second). */
   positionNow: () => number
   playing: boolean
+  /** The stream came to its end, which may be a little before the length the server gives (a longer track in the file). */
+  ended: boolean
   /**
    * Played or paused from outside the page (a headset's or keyboard's media key, the system's
    * controls, picture in picture): the wish the player should now hold. `n` counts them.
@@ -204,6 +207,23 @@ type Options = {
 
 const now = () => new Date().toISOString()
 
+/** Why a stream stopped: cut off, refused by the browser, or ended before its film. */
+type Loss = 'cut' | 'refused' | 'short'
+
+/** Close enough to the film's end to call it ended, as the apps do (EndVerdict.kt). */
+const END_SLACK_S = 5
+
+/**
+ * What the end of a stream means: the film's end, or a stream that stopped early. A file sent as
+ * it is ends where it ends, unless far before the film's end. A conversion's list also ends when its
+ * encoder stops (disk budget, crash): far from the film's end, the server is asked whether all was made.
+ */
+export function endVerdict(s: Pick<ApiSession, 'mode' | 'duration_ms'>, position: number): 'ended' | 'ask' | 'unreadable' {
+  const length = (s.duration_ms ?? 0) / 1000
+  if (s.mode === 'direct_play') return length > 0 && position < length - 60 && position < length * 0.9 ? 'unreadable' : 'ended'
+  return length <= 0 || position >= length - END_SLACK_S ? 'ended' : 'ask'
+}
+
 /** The last position, then the end of a session (its conversion stops). */
 function closeSession(id: string, positionMs: number, seq: number) {
   void api(`/api/v1/playback/sessions/${id}/progress`, {
@@ -232,6 +252,7 @@ export function useServerPlayback(o: Options): Engine {
   }, [])
   const [position, setPosition] = useState(o.start)
   const [playing, setPlaying] = useState(false)
+  const [ended, setEnded] = useState(false)
   const [outside, setOutside] = useState({ n: 0, play: true })
   const [waiting, setWaiting] = useState(true)
   const [buffered, setBuffered] = useState(o.start)
@@ -253,8 +274,12 @@ export function useServerPlayback(o: Options): Engine {
   const adapting = useRef(false)
   // The heartbeat is made before the switch it may call for: it reaches it through here.
   const onAdvice = useRef<(a: Advice) => void>(() => {})
+  // So does a stream that breaks off, told by handlers made before `lost`.
+  const onLost = useRef<(why: Loss) => void>(() => {})
+  const asking = useRef('')
+  const again = useRef(fewTimes())
   // Mutable state read by event handlers and timers.
-  const live = useRef({ offset: 0, seq: 0, sessionId: '', protocol: '' as Delivery['protocol'] | '', position: o.start, wantPlay: true, hevc: false, played: false, stalled: false, holding: false, stream: 0 })
+  const live = useRef({ offset: 0, seq: 0, sessionId: '', protocol: '' as Delivery['protocol'] | '', position: o.start, wantPlay: true, hevc: false, played: false, stalled: false, holding: false, stream: 0, broken: false })
 
   const offsetOf = (s: ApiSession) => (s.delivery.protocol === 'hls_fmp4' ? (s.timeline_offset_ms ?? 0) / 1000 : 0)
 
@@ -288,6 +313,8 @@ export function useServerPlayback(o: Options): Engine {
     // A new stream: a wait before it plays is its start, not a stall.
     L.played = false
     L.stalled = false
+    L.broken = false
+    setEnded(false)
     speed.current.reset()
     const startAt = Math.max(0, at - L.offset)
     if (s.delivery.protocol === 'http_range') {
@@ -309,6 +336,13 @@ export function useServerPlayback(o: Options): Engine {
         hls.current.on(H.Events.FRAG_LOADED, (_, d) => {
           const st = d.frag.stats
           speed.current.sample(st.loaded, st.loading.end - st.loading.first)
+        })
+        // It stops reading for good on a fatal error: without this, « Chargement » stayed even with the network back.
+        // What the <video> refused itself is its own error's to handle (onError).
+        hls.current.on(H.Events.ERROR, (_, d) => {
+          if (!d.fatal || v.error) return
+          L.broken = true
+          onLost.current('cut')
         })
       }
       hls.current.loadSource(s.delivery.url)
@@ -443,6 +477,8 @@ export function useServerPlayback(o: Options): Engine {
     if (!v) return
     const L = live.current
     const onTime = () => {
+      // Emptied for another stream: its zero is not the film's place, which must not be lost.
+      if (v.readyState === 0) return
       L.position = L.offset + v.currentTime
       setPosition(L.position)
       onBuffer()
@@ -489,8 +525,20 @@ export function useServerPlayback(o: Options): Engine {
       onReady()
       L.played = true
     }
+    // The end may come before the length the server gives: without this, the last picture stayed, with no
+    // end screen nor next episode.
+    const onEnded = () => {
+      const s = current.current
+      if (!s) return
+      const verdict = endVerdict(s, L.position)
+      if (verdict === 'ended') setEnded(true)
+      else if (verdict === 'unreadable') setError({ text: dict.player.engine.failed, retry: true })
+      else onLost.current('short')
+    }
     const onError = () => {
       if (!v.error) return
+      // A cut, not a refusal to decode: the server says whether the session is still there.
+      if (v.error.code === 2) return onLost.current('cut')
       // The browser said it plays HEVC and does not: H.264 for the rest of the visit, from here.
       if (L.hevc) {
         L.hevc = false
@@ -498,9 +546,12 @@ export function useServerPlayback(o: Options): Engine {
         setChoice((c) => ({ ...c, start: L.position, k: c.k + 1 }))
         return
       }
+      // The file refused: a session that ended answers so too.
+      if (v.error.code === 4) return onLost.current('refused')
       setError({ text: dict.player.engine.failed, retry: true })
     }
     v.addEventListener('timeupdate', onTime)
+    v.addEventListener('ended', onEnded)
     v.addEventListener('progress', onBuffer)
     v.addEventListener('play', onPlay)
     v.addEventListener('pause', onPause)
@@ -510,6 +561,7 @@ export function useServerPlayback(o: Options): Engine {
     v.addEventListener('error', onError)
     return () => {
       v.removeEventListener('timeupdate', onTime)
+      v.removeEventListener('ended', onEnded)
       v.removeEventListener('progress', onBuffer)
       v.removeEventListener('play', onPlay)
       v.removeEventListener('pause', onPause)
@@ -520,14 +572,86 @@ export function useServerPlayback(o: Options): Engine {
     }
   }, [])
 
+  /** An administrator stopped this playback: it stops here too, says so, and never starts again by itself. */
+  const stopped = useCallback(() => {
+    const L = live.current
+    const v = video.current
+    L.sessionId = ''
+    L.wantPlay = false
+    // Whatever was starting (a held buffer) is over.
+    L.stream++
+    L.holding = false
+    hls.current?.destroy()
+    hls.current = null
+    if (v) {
+      v.pause()
+      v.removeAttribute('src')
+      v.load()
+    }
+    setOutside((o) => ({ n: o.n + 1, play: false }))
+    setWaiting(false)
+    setSeekingTo(null)
+    setSession(null)
+    setError(describeError(new ApiError(409, STOPPED, ''), 'playback'))
+  }, [setSession])
+
+  /** A new session from here, for one the server ended. */
+  const reopen = useCallback((at: number) => setChoice((c) => ({ ...c, start: at, k: c.k + 1 })), [])
+
+  /**
+   * The stream broke off (a cut, a session ended while paused). The server says what became of the
+   * session: its stream is read again, or a new one is opened, where the film was; a few times at
+   * most, then the viewer decides. A file the browser refused is not tried again as it is.
+   */
+  const lost = useCallback(
+    async (why: Loss) => {
+      const L = live.current
+      const id = L.sessionId
+      const stream = L.stream
+      const key = `${id}#${stream}`
+      if (!id || asking.current === key) return
+      // Paused: nothing is opened for nobody, play() comes back here.
+      if (!L.wantPlay && !video.current?.error) return
+      asking.current = key
+      if (video.current?.error) setWaiting(true)
+      const got = await askSession<ApiSession>(id, () => L.sessionId === id && L.stream === stream)
+      if (asking.current === key) asking.current = ''
+      if (!got) return
+      if (got.is === 'stopped') return stopped()
+      if (why === 'short') {
+        if (!video.current?.ended) return // gone back meanwhile
+        if (got.is === 'live' && got.session.output_complete) return setEnded(true)
+      }
+      if (got.is === 'away' || (got.is === 'live' && why === 'refused') || !again.current()) {
+        setWaiting(false)
+        setError(got.is === 'away' ? describeError(new ApiError(0, 'network', ''), 'playback') : { text: dict.player.engine.failed, retry: true })
+        return
+      }
+      // Made anew: after a fatal error, hls.js and the browser's buffer are in no state to go on.
+      const at = L.position
+      hls.current?.destroy()
+      hls.current = null
+      // A conversion that stopped before the film's end will not go further: another one, as after an expiry.
+      if (got.is === 'ended' || why === 'short') return reopen(at)
+      setWaiting(true)
+      setSession(got.session)
+      void attach(got.session, at)
+    },
+    [attach, reopen, setSession, stopped],
+  )
+  useEffect(() => {
+    onLost.current = (why) => void lost(why)
+  }, [lost])
+
   // Progress every 10 s while playing, and at each pause.
   const report = useCallback((state: 'playing' | 'paused' | 'buffering') => {
     const L = live.current
     const v = video.current
-    if (!L.sessionId) return
+    const id = L.sessionId
+    if (!id) return
     // While it moves: the link's speed (segments of a conversion) and what is held ahead.
     const measured = state !== 'paused' && v ? { throughput_bps: speed.current.estimate(), buffer_ms: bufferAhead(v.buffered, v.currentTime) } : {}
-    api<{ adapt?: Advice; server_behind?: boolean; lowered?: { width: number; height: number } } | undefined>(`/api/v1/playback/sessions/${L.sessionId}/progress`, {
+    api<{ adapt?: Advice; server_behind?: boolean; lowered?: { width: number; height: number } } | undefined>(`/api/v1/playback/sessions/${id}/progress`, {
       method: 'PUT',
       body: { position_ms: Math.round(L.position * 1000), state, seq: ++L.seq, client_event_at: new Date().toISOString(), ...measured },
     })
@@ -539,10 +663,12 @@ export function useServerPlayback(o: Options): Engine {
         if (h) setLowered((was) => (was === h ? was : h))
       })
       .catch((e) => {
-      // The session ended on the server (idle too long): start again where we are.
-      if (e instanceof ApiError && e.code === 'session_ended') setChoice((c) => ({ ...c, start: L.position, k: c.k + 1 }))
-    })
-  }, [])
+        if (!(e instanceof ApiError) || L.sessionId !== id) return
+        // The session ended on the server (idle too long): start again where we are.
+        if (e.code === 'session_ended') reopen(L.position)
+        if (e.code === STOPPED) stopped()
+      })
+  }, [reopen, stopped])
   // A stall (a wait after playing, not a seek's) is said at once: it counts for the automatic quality.
   useEffect(() => {
     if (!session) return
@@ -559,6 +685,8 @@ export function useServerPlayback(o: Options): Engine {
     const t = window.setTimeout(() => {
       api<ApiSession>(`/api/v1/playback/sessions/${session.id}`)
         .then((s) => {
+          // Ended during a long pause: no address any more, the next report opens another session.
+          if (!s.delivery.url) return
           if (s.delivery.url === session.delivery.url) return setSession(s)
           setSession(s)
           void attach(s, live.current.position, true)
@@ -601,6 +729,7 @@ export function useServerPlayback(o: Options): Engine {
       if (!v || !s || !Number.isFinite(to)) return
       L.position = to
       setPosition(to)
+      setEnded(false)
       if (L.protocol === 'http_range') {
         v.currentTime = to
         return
@@ -622,10 +751,13 @@ export function useServerPlayback(o: Options): Engine {
         })
         .catch((e) => {
           setSeekingTo(null)
+          // A jump after a long pause, or one an administrator's stop answers: not an error of the jump.
+          if (e instanceof ApiError && e.code === 'session_ended') return reopen(to)
+          if (e instanceof ApiError && e.code === STOPPED) return stopped()
           setError(describeError(e, 'playback'))
         })
     },
-    [attach, setSession],
+    [attach, setSession, reopen, stopped],
   )
 
   /** Opens a session at the position reached and moves to it; the current one plays until then. */
@@ -708,6 +840,7 @@ export function useServerPlayback(o: Options): Engine {
     lowered,
     position,
     playing,
+    ended,
     outside,
     waiting,
     buffered,
@@ -716,6 +849,8 @@ export function useServerPlayback(o: Options): Engine {
     cues: subUrl ? cues : [],
     play: () => {
       live.current.wantPlay = true
+      // The stream broke off during the pause: the video would play what is left, then wait for ever.
+      if (live.current.broken) onLost.current('cut')
       // A start held for its buffer plays once it is there (attach).
       if (!live.current.holding) void video.current?.play().catch(() => {})
     },
@@ -732,7 +867,7 @@ export function useServerPlayback(o: Options): Engine {
       }
       setChoice((c) => ({ audio: audio ?? c.audio, quality: quality ?? c.quality, start: live.current.position, k: c.k + 1 }))
     },
-    retry: () => setChoice((c) => ({ ...c, start: live.current.position, k: c.k + 1 })),
+    retry: () => reopen(live.current.position),
     setSubtitle,
     burnSubtitle,
     burnt: session?.selected?.subtitle_delivery === 'burn_in' ? (session.selected.subtitle_track_id ?? null) : null,

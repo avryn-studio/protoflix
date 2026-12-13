@@ -85,6 +85,8 @@ type Env = {
   keepMs: number
   /** Delay before the stream reopens on a new set of topics. */
   reopenMs: number
+  /** First wait before a stream the browser gave up on is opened again; it doubles up to STREAM_RETRY_MAX_MS. */
+  retryMs: number
   streamUrl: (topics: string[]) => string
 }
 
@@ -111,6 +113,7 @@ const env: Env = {
   batch: browserBatch,
   keepMs: 5 * 60_000,
   reopenMs: 300,
+  retryMs: 3_000,
   // i18n-ignore: API path
   streamUrl: (topics) => `/api/v1/events?topics=${topics.map(encodeURIComponent).join(',')}`,
 }
@@ -264,12 +267,18 @@ function wantedTopics(): string[] {
   return [...t].sort()
 }
 
+/** A server away for long is asked once a minute at most. */
+const STREAM_RETRY_MAX_MS = 60_000
+
 const stream = {
   state: 'off' as StreamState,
   enabled: false,
   source: undefined as EventSource | undefined,
   topics: '',
   timer: undefined as ReturnType<typeof setTimeout> | undefined,
+  /** Waiting to open again after a refusal, and how many refusals in a row. */
+  retry: undefined as ReturnType<typeof setTimeout> | undefined,
+  refused: 0,
   listeners: new Set<() => void>(),
   pending: [] as { name: string; data: unknown }[],
   flushing: false,
@@ -308,15 +317,35 @@ const stream = {
     const es = new env.EventSource(env.streamUrl(topics), { withCredentials: true })
     this.source = es
     this.setState('reconnecting')
-    es.onopen = () => this.setState('connected')
-    es.onerror = () => this.setState(es.readyState === 2 ? 'down' : 'reconnecting')
+    es.onopen = () => {
+      // A new source tells nothing of what it missed: what it would have changed is read again.
+      if (this.refused) resyncTopics(topics)
+      this.refused = 0
+      this.setState('connected')
+    }
+    es.onerror = () => {
+      if (es.readyState !== 2) return this.setState('reconnecting')
+      // Refused (a proxy's 502 while the server restarts, too many streams): the browser never tries again by itself.
+      this.setState('down')
+      if (this.source !== es) return
+      this.source = undefined
+      const wait = Math.min(STREAM_RETRY_MAX_MS, env.retryMs * 2 ** this.refused++)
+      this.retry = setTimeout(() => this.again(), wait)
+    }
     es.addEventListener('resync', () => resyncTopics(topics))
     for (const name of eventNames()) {
       es.addEventListener(name, (m) => this.receive(name, (m as MessageEvent<string>).data))
     }
   },
 
+  /** Opens a refused stream again; a hidden tab waits to be shown. */
+  again() {
+    if (this.state === 'down' && !hidden()) this.open()
+  },
+
   close() {
+    if (this.retry) clearTimeout(this.retry)
+    this.retry = undefined
     this.source?.close()
     this.source = undefined
     this.topics = ''
@@ -408,6 +437,7 @@ if (typeof document !== 'undefined') {
     if (hidden()) return
     // Back on the tab: what aged while away is read again.
     for (const e of entries.values()) revalidate(e)
+    stream.again()
   })
 }
 

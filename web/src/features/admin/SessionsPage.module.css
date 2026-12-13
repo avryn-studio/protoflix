@@ -406,13 +406,13 @@
   }
 }
 
-.card {
+.onCard {
   margin-left: 4px;
   color: var(--text-muted);
   font-size: var(--fs-xs);
 }
 
-.card::before {
+.onCard::before {
   content: '· ';
 }
 

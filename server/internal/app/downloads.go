@@ -20,13 +20,14 @@ import (
 	"protoflix/server/internal/platform/config"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/secretbox"
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/scanner"
 )
 
 // newDownloads prepares the downloads module and its Mega-Debrid route
 // (ADR 0017). Partial files live in DATA_DIR/downloads, outside libraries.
 func newDownloads(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *coordinatorDB, bus *events.Bus, q *jobs.Queue,
-	libs *library.Service, box *secretbox.Box, changed func(context.Context)) *downloads.Service {
+	libs *library.Service, box *secretbox.Box, changed func(context.Context), pace *yield.Controller) *downloads.Service {
 	scan := scanRequester(q)
 	ids := sqlstore.New(cdb.db)
 	var probe ma.Prober
@@ -36,6 +37,7 @@ func newDownloads(ctx context.Context, cfg config.Config, log *slog.Logger, cdb 
 		}
 	}
 	dl := downloads.New(downloads.Options{
+		Pace: pace, DNS: cfg.DNS,
 		Store: dlsqlstore.New(cdb.db), Box: box, Libraries: libs, Queue: q, Bus: bus, Logger: log,
 		AccountChanged: changed, Probe: probe,
 		MayDownload: func(ctx context.Context, account, libraryID id.ID) (bool, error) {

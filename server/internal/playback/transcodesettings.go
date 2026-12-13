@@ -38,6 +38,9 @@ type TranscodeSettings struct {
 	// ahead of its player, stops and gives its place back; it starts again
 	// when the player comes within 40 % of that. 10 by default.
 	ReleaseAheadMinutes int `json:"release_ahead_minutes"`
+	// PlaybackFirst: downloads and heavy tasks give way to what is watched
+	// when it needs it (ADR 0068). On by default.
+	PlaybackFirst bool `json:"playback_first"`
 }
 
 // TranscodeChange is what an administrator changes; nil: left as it is.
@@ -45,6 +48,7 @@ type TranscodeChange struct {
 	HybridDecode        *bool
 	WhenTooSlow         *string
 	ReleaseAheadMinutes *int
+	PlaybackFirst       *bool
 }
 
 var errBadReleaseAhead = &Error{"validation_failed", 422, "release_ahead_minutes must be between 2 and 30"}
@@ -62,7 +66,11 @@ func (s *Service) TranscodeSettings(ctx context.Context, p identity.Principal) (
 	if err != nil {
 		return TranscodeSettings{}, err
 	}
-	set := TranscodeSettings{HybridDecode: on != nil && *on, WhenTooSlow: cmpOr(slow, WhenSlowBestQuality)}
+	yields, err := s.store.PlaybackFirst(ctx)
+	if err != nil {
+		return TranscodeSettings{}, err
+	}
+	set := TranscodeSettings{HybridDecode: on != nil && *on, WhenTooSlow: cmpOr(slow, WhenSlowBestQuality), PlaybackFirst: yields}
 	if s.policy != nil {
 		// The power mode holds them (ADR 0062): what is in force.
 		pol := s.policy.Policy()
@@ -125,6 +133,13 @@ func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal
 		}
 		s.log.InfoContext(ctx, "transcoding settings changed", slog.String("by", id.Encode(id.Account, p.AccountID)), slog.String("when_too_slow", *set.WhenTooSlow))
 	}
+	if on := set.PlaybackFirst; on != nil {
+		if err := s.store.SetPlaybackFirst(ctx, *on, p.AccountID, s.now().UTC()); err != nil {
+			return TranscodeSettings{}, err
+		}
+		s.pace.SetOn(*on) // at once, for what runs too
+		s.log.InfoContext(ctx, "playback settings changed", slog.String("by", id.Encode(id.Account, p.AccountID)), slog.Bool("playback_first", *on))
+	}
 	if n := set.ReleaseAheadMinutes; n != nil {
 		if err := s.store.SetReleaseAhead(ctx, *n, p.AccountID, s.now().UTC()); err != nil {
 			return TranscodeSettings{}, err
@@ -141,6 +156,11 @@ func (s *Service) SetTranscodeSettings(ctx context.Context, p identity.Principal
 // startup. Never set: left as the server's configuration says
 // (PROTOFLIX_TRANSCODE_HYBRID, off by default).
 func (s *Service) ApplyTranscodeSettings(ctx context.Context) error {
+	first, err := s.store.PlaybackFirst(ctx)
+	if err != nil {
+		return err
+	}
+	s.pace.SetOn(first)
 	if s.policy != nil {
 		return s.ApplyPolicy(ctx) // the power mode holds them (ADR 0062)
 	}

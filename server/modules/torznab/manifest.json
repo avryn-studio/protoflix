@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "id": "search.torznab",
-  "version": "1.0.1",
+  "version": "1.2.1",
   "name": "Recherche par indexeurs",
   "description": "Ajoute une recherche à la page des téléchargements, à travers les indexeurs Torznab que vous ajoutez vous-même, par exemple avec Jackett ou Prowlarr. ProtoFlix n'en fournit ni n'en suggère aucun, et n'indexe rien. Vous êtes responsable de vos sources et de ce que vous en faites.",
   "category": "acquisition",
@@ -12,7 +12,8 @@
     "network_configured": { "setting": "indexers", "why": "les indexeurs que vous ajoutez" }
   },
   "settings": [
-    { "key": "indexers", "label": "Adresses des indexeurs", "help": "Adresses Torznab, séparées par des espaces. Ce module ne peut joindre que celles-ci.", "type": "text", "required": true },
-    { "key": "api_key", "label": "Clé API", "help": "Celle de Jackett ou de Prowlarr, envoyée à ces adresses.", "type": "secret" }
+    { "key": "indexers", "label": "Adresses des indexeurs", "help": "Adresses Torznab, séparées par des espaces. Ce module ne peut joindre que celles-ci. Pour une adresse de secours, ajoutez la même avec l'autre fin de domaine (site.org/api puis site.tw/api) : elle sert quand la première ne répond pas.", "type": "text", "required": true },
+    { "key": "api_key", "label": "Clé API", "help": "Celle de Jackett ou de Prowlarr, envoyée à ces adresses.", "type": "secret" },
+    { "key": "trackers", "label": "Trackers de secours", "help": "Facultatif : les adresses « announce » de secours de vos sites, séparées par des espaces. Chacune n'est ajoutée qu'aux torrents du même site. Elles contiennent votre clé personnelle : elles restent cachées.", "type": "secret" }
   ]
 }

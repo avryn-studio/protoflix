@@ -43,7 +43,7 @@ func (m *module) Check(context.Context) protocol.CheckResult {
 func refusal(err error) error {
 	switch {
 	case errors.Is(err, errBadMagnet):
-		return &protocol.Error{Code: torrentwire.CodeBadMagnet, Message: "ce lien magnet est illisible"}
+		return &protocol.Error{Code: torrentwire.CodeBadMagnet, Message: "ce torrent est illisible"}
 	case errors.Is(err, errUnknown):
 		return &protocol.Error{Code: torrentwire.CodeUnknown, Message: "ce torrent n'est pas en cours"}
 	}
@@ -58,7 +58,8 @@ func (m *module) HandleCall(_ context.Context, method string, params json.RawMes
 		if err := json.Unmarshal(params, &in); err != nil {
 			return nil, &protocol.Error{Code: protocol.CodeBadRequest, Message: "paramètres illisibles"}
 		}
-		st, err := m.e.add(in.Magnet)
+		m.e.useDNS(in.DNS)
+		st, err := m.e.add(in.Magnet, in.File)
 		return st, refusal(err)
 	case torrentwire.MethodStatus:
 		var in torrentwire.RefRequest
@@ -73,6 +74,13 @@ func (m *module) HandleCall(_ context.Context, method string, params json.RawMes
 			return nil, &protocol.Error{Code: protocol.CodeBadRequest, Message: "paramètres illisibles"}
 		}
 		return struct{}{}, refusal(m.e.stop(in.Ref, in.Delete))
+	case torrentwire.MethodPace:
+		var in torrentwire.PaceRequest
+		if err := json.Unmarshal(params, &in); err != nil || in.Down < 0 || in.Up < 0 {
+			return nil, &protocol.Error{Code: protocol.CodeBadRequest, Message: "paramètres illisibles"}
+		}
+		m.e.setPace(in)
+		return struct{}{}, nil
 	}
 	return nil, &protocol.Error{Code: protocol.CodeUnknown, Message: "appel inconnu"}
 }

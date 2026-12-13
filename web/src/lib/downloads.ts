@@ -12,11 +12,43 @@ import { formatDate } from '../i18n'
  * account linked by the admin. Pages keep their demo without a server.
  */
 
-export type SearchResult = { title: string; size: number; seeders: number; magnet: string; source: string }
-export type SearchAnswer = { results: SearchResult[]; failed?: string[] }
+export type SearchResult = {
+  title: string
+  size: number
+  seeders: number
+  magnet: string
+  source: string
+  ref?: string
+  leechers?: number
+  grabs?: number
+  published?: string
+  kind?: 'movie' | 'series' | 'music' | 'other'
+  health?: 'unknown' | 'dead' | 'weak' | 'fair' | 'good'
+}
+export type SearchAnswer = { results: SearchResult[]; failed?: string[]; more?: boolean }
 
 /** Asks the indexers the administrator added (module search.torznab). */
-export const searchDownloads = (query: string) => api<SearchAnswer>('/api/v1/downloads/search', { method: 'POST', body: { query } })
+export const searchDownloads = (query: string, page = 0) => api<SearchAnswer>('/api/v1/downloads/search', { method: 'POST', body: { query, files: true, page } })
+
+/** A torrent given as a file: one of this device, or a search result the server fetches itself. */
+export type TorrentFile = { name: string; data?: File; ref?: string }
+
+/** The largest .torrent file the server takes. */
+export const MAX_TORRENT_FILE = 700_000
+
+export type DownloadSource =
+  | { kind: 'url'; url: string }
+  | { kind: 'magnet'; uri: string }
+  | { kind: 'torrent_file'; content: string }
+  | { kind: 'search_result'; ref: string }
+
+export const torrentSource = async (f: TorrentFile): Promise<DownloadSource> => {
+  if (f.ref) return { kind: 'search_result', ref: f.ref }
+  const bytes = new Uint8Array(await f.data!.arrayBuffer())
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { kind: 'torrent_file', content: btoa(text) }
+}
 
 export type ApiDownloadState = 'queued' | 'caching' | 'downloading' | 'paused' | 'extracting' | 'importing' | 'completed' | 'failed'
 
@@ -33,6 +65,14 @@ export type ApiDownload = {
   rate_bps: number
   /** Torrents being fetched: how many peers the module has now; null otherwise. */
   peers?: number | null
+  /** Held back for what someone is watching (ADR 0068). */
+  slowed?: boolean
+  /** The file's server refused more connections: how many it takes at once. */
+  source_connections?: number
+  /** The debrid provider's name for the link's host. */
+  hoster?: string
+  /** debrid_host_busy: when this waiting download asks again. */
+  retry_at?: string
   eta_ms: number | null
   destination_library_id: string
   destination_auto?: boolean
@@ -63,6 +103,9 @@ export type ApiDownloadGuess = {
   backdrop?: string
 }
 
+/** How a torrent is fetched when the person says it: direct is the BitTorrent module. */
+export type ApiDownloadRoute = 'direct' | 'debrid' | 'client'
+
 export type DebridAccount = {
   provider: 'megadebrid'
   connected: boolean
@@ -77,12 +120,25 @@ export type DebridAccount = {
 export type DebridHosters = {
   provider: 'megadebrid'
   checked_at: string | null
-  hosters: { name: string; domains: string[]; available: boolean }[]
+  hosters: {
+    name: string
+    domains: string[]
+    /** False: the provider's list says it does not serve it; its links go direct. */
+    available: boolean
+    /** announced: only the list says so; working, refused: seen by this server's downloads; down: the list. */
+    state: 'announced' | 'working' | 'refused' | 'down'
+    served_at: string | null
+    refused_at: string | null
+    /** null: the provider does not say. */
+    quota: { unlimited: boolean; bytes_per_day: number | null } | null
+    /** Bytes this server received from it today (not the rest of the account's use). */
+    used_today: number
+  }[]
 }
 
 export const downloadsApi = {
   list: () => api<ApiDownload[]>('/api/v1/downloads'),
-  add: (body: { source: { kind: 'url'; url: string } | { kind: 'magnet'; uri: string }; destination_library_id?: string; destination?: 'auto' | 'private' }) =>
+  add: (body: { source: DownloadSource; destination_library_id?: string; destination?: 'auto' | 'private'; route?: ApiDownloadRoute }) =>
     api<ApiDownload>('/api/v1/downloads', { method: 'POST', body }),
   act: (id: string, action: 'pause' | 'resume') => api<ApiDownload>(`/api/v1/downloads/${encodeURIComponent(id)}`, { method: 'PATCH', body: { action } }),
   /** Answers « film or series? » for a download waiting on it (ADR 0036). */
@@ -129,8 +185,8 @@ export function useServerDownloads(): ServerDownloads | null {
 }
 
 /** The Mega-Debrid account, for admins on a server; null otherwise. */
-/** How often the page asks again: the server itself asks Mega-Debrid at most hourly. */
-const HOSTERS_EVERY_MS = 10 * 60_000
+/** How often the page asks again: what the downloads see moves; the server itself asks Mega-Debrid at most hourly. */
+const HOSTERS_EVERY_MS = 60_000
 
 /** Mega-Debrid's hosts and their state, while the page is open; null until known. */
 export function useDebridHosters(enabled: boolean) {

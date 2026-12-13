@@ -78,16 +78,15 @@ func TestAWokenReserveIsGivenBack(t *testing.T) {
 		rs.mu.Lock()
 		gone := rs.spare == nil
 		rs.mu.Unlock()
-		if gone {
-			break
+		// Its folder goes right after it, not at the same instant.
+		left, _ := filepath.Glob(filepath.Join(root, ".reserve-*"))
+		if gone && len(left) == 0 {
+			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("still there")
+			t.Fatalf("given back: %v, its folder: %v", gone, left)
 		}
 		time.Sleep(20 * time.Millisecond)
-	}
-	if left, _ := filepath.Glob(filepath.Join(root, ".reserve-*")); len(left) > 0 {
-		t.Fatalf("its folder stays: %v", left)
 	}
 }
 

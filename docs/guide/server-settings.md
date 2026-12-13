@@ -48,6 +48,17 @@ Si la page affiche **Mises à jour gérées hors de ProtoFlix**, le serveur ne p
 
 ![Le bloc Mises à jour, avec une version disponible et les réglages ouverts](../captures/reglages-mises-a-jour.webp "Une mise à jour disponible et ses réglages")
 
+## Priorité à la lecture
+
+Allumé d'office. Quand quelqu'un regarde, les téléchargements, les envois aux autres et les tâches lourdes (aperçus, génériques, analyse) lui laissent la place :
+
+- **À distance** : ils ralentissent dès le début de la lecture, puis reprennent peu à peu tout ce que le film n'utilise pas.
+- **À la maison** : ils ne ralentissent que si la lecture en souffre.
+
+Rien ne s'arrête ni n'échoue. Après la lecture, ou après une minute de pause, tout repart à pleine vitesse. Pendant ce temps, la page **Téléchargements** affiche « Ralenti : quelqu'un regarde ». Un film regardé pendant qu'il se télécharge n'est jamais ralenti.
+
+Éteignez ce réglage seulement si vos téléchargements comptent plus que la lecture.
+
 ## Quand la conversion ne suit pas
 
 Si la machine convertit moins vite que la lecture, la vidéo s'arrête régulièrement pour charger. Deux choix :

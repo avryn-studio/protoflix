@@ -371,16 +371,16 @@ func (rp *remotePlayer) Subtitle(ctx context.Context, sid id.ID, name string, of
 }
 
 // Heartbeat: at most every 10 seconds, or when the state changes.
-func (rp *remotePlayer) Heartbeat(sid id.ID, positionMs int64, state string, seq int64) {
+func (rp *remotePlayer) Heartbeat(sid id.ID, positionMs int64, ev playback.ProgressEvent) {
 	rs, ok := rp.either(sid)
 	if !ok {
 		return
 	}
 	now := rp.s.o.Now()
 	rp.mu.Lock()
-	due := now.Sub(rs.lastBeat) >= 10*time.Second || state != rs.state
+	due := now.Sub(rs.lastBeat) >= 10*time.Second || ev.State != rs.state
 	if due {
-		rs.lastBeat, rs.state = now, state
+		rs.lastBeat, rs.state = now, ev.State
 	}
 	rp.mu.Unlock()
 	if !due {
@@ -389,7 +389,7 @@ func (rp *remotePlayer) Heartbeat(sid id.ID, positionMs int64, state string, seq
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		body, _ := json.Marshal(Heartbeat{PositionMs: positionMs, State: state, Seq: seq})
+		body, _ := json.Marshal(Heartbeat{PositionMs: positionMs, State: ev.State, Seq: ev.Seq, BufferMs: ev.BufferMs, ThroughputBps: ev.ThroughputBps})
 		var ans PlayAnswer
 		if _, err := rp.s.call(ctx, rs.link, http.MethodPut, rp.path(rs, "/heartbeat"), body, &ans); err != nil {
 			rp.s.log.Info("federation: heartbeat not passed on", slog.Any("error", err))

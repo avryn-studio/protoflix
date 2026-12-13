@@ -109,6 +109,10 @@ function byContext(ctx: ErrorContext): Record<string, Entry> {
         torrents_unavailable: { text: d.torrentsUnavailable, retry: false },
         search_unavailable: { text: d.searchUnavailable, retry: false },
         search_failed: { text: d.searchFailed, retry: true },
+        search_result_gone: { text: d.searchResultGone, retry: false },
+        // The indexer's reason, said by the module.
+        torrent_file_unavailable: { text: (err) => d.torrentFileUnavailable(err.message), retry: true },
+        torrent_file_unreadable: { text: d.torrentFileUnreadable, retry: false },
         debrid_not_linked: { text: d.debridNotLinked, retry: false },
         debrid_bad_credentials: { text: d.debridBadCredentials, retry: false },
         debrid_not_premium: { text: d.debridNotPremium, retry: false },
@@ -134,6 +138,7 @@ function byContext(ctx: ErrorContext): Record<string, Entry> {
         no_compatible_profile: { text: p.noCompatiblePlan, retry: false },
         transcode_failed: { text: p.transcodeFailed, retry: true },
         session_ended: { text: p.sessionEnded, retry: true },
+        session_stopped: { text: p.sessionStopped, retry: false },
       }
     }
     case 'catalog':
@@ -238,6 +243,9 @@ const downloadFailureKeys: Record<string, Exclude<keyof Dict['errors']['download
   compressed_response: 'compressedResponse',
   download_forbidden: 'forbidden',
   torrents_unavailable: 'torrentsUnavailable',
+  module_too_old: 'moduleTooOld',
+  torrent_bad_magnet: 'torrentUnreadable',
+  torrent_file_unreadable: 'torrentUnreadable',
   client_refused: 'clientRefused',
   client_unavailable: 'clientUnavailable',
   client_file_missing: 'clientFileMissing',
@@ -247,6 +255,8 @@ const downloadFailureKeys: Record<string, Exclude<keyof Dict['errors']['download
   debrid_not_linked: 'debridNotLinked',
   debrid_token_expired: 'debridTokenExpired',
   debrid_not_premium: 'debridNotPremium',
+  debrid_host_busy: 'debridHostBusy',
+  debrid_no_source: 'debridNoSource',
   download_failed: 'failedAfterRetries',
   upload_waiting: 'uploadWaiting',
 }

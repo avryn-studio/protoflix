@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"protoflix/server/internal/platform/id"
 )
 
 // A large file served by ranges comes over several connections, and is the
@@ -125,5 +127,30 @@ func TestRefusedConnectionsDoNotComeBack(t *testing.T) {
 	}
 	if n := during.Load(); n != others {
 		t.Errorf("%d refusals while the one connection was served, want %d", n, others)
+	}
+}
+
+// What is shown moves while the first blocks arrive, not once they are whole.
+func TestASlowDownloadShowsWhatItReceived(t *testing.T) {
+	e := newEnv(t)
+	total := int64(100)
+	d := Download{ID: id.New(), State: Downloading, BytesTotal: &total, BytesDone: 10, RateBps: 7, UpdatedAt: time.Now()}
+	b := &rangedBody{from: 10, total: total, gate: &hostGate{}}
+	b.received.Store(30)
+	e.s.bodies.Store(d.ID, b)
+	if v := e.s.View(d); v.BytesDone != 40 || v.Progress != 0.4 {
+		t.Errorf("%d, %v", v.BytesDone, v.Progress)
+	}
+	if v := e.s.View(d); v.RateBps != 7 {
+		t.Errorf("rate %d", v.RateBps)
+	}
+	old := d
+	old.UpdatedAt = e.s.started.Add(-time.Minute) // the server was cut, the row is from before
+	if v := e.s.View(old); v.RateBps != 0 || v.EtaMs != nil {
+		t.Errorf("the last run's rate: %d, %v", v.RateBps, v.EtaMs)
+	}
+	b.received.Store(500) // a block asked twice
+	if v := e.s.View(d); v.BytesDone != 100 {
+		t.Errorf("%d", v.BytesDone)
 	}
 }

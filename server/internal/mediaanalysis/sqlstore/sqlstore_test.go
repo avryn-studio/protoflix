@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -29,6 +30,7 @@ type fakeProber struct {
 	mu     sync.Mutex
 	calls  map[string]int
 	during func(rel string)
+	err    error // the disk fails: every probe does
 }
 
 func (p *fakeProber) Probe(_ context.Context, root *storage.Root, rel string) (ma.Analysis, error) {
@@ -38,11 +40,14 @@ func (p *fakeProber) Probe(_ context.Context, root *storage.Root, rel string) (m
 	if _, err := root.Stat(rel); err != nil {
 		return ma.Analysis{}, err
 	}
+	if p.err != nil {
+		return ma.Analysis{}, p.err
+	}
 	if p.during != nil {
 		p.during(rel)
 	}
 	if rel == "bad.mkv" {
-		return ma.Analysis{}, errors.New("mediaanalysis: the file could not be read as media: Invalid data found")
+		return ma.Analysis{}, fmt.Errorf("%w: Invalid data found", ma.ErrUnreadable)
 	}
 	return ma.Analysis{Container: "matroska", Duration: 90 * time.Minute, BitRate: 8_000_000, ParserVersion: ma.ParserVersion,
 		Engine: "fake 1", Streams: []ma.Stream{
@@ -60,6 +65,7 @@ type env struct {
 	sc     *scanner.Scanner
 	scans  *scanstore.Store
 	store  *sqlstore.Store
+	db     *sqlitedb.DB
 	prober *fakeProber
 	an     *ma.Analyzer
 }
@@ -95,7 +101,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e := &env{t: t, ctx: ctx, root: root, src: scanner.SourceInfo{ID: lib.Sources[0].ID, Root: lib.Sources[0].Root},
-		scans: scanstore.New(db), store: sqlstore.New(db), prober: &fakeProber{calls: map[string]int{}}}
+		scans: scanstore.New(db), store: sqlstore.New(db), db: db, prober: &fakeProber{calls: map[string]int{}}}
 	e.sc = scanner.New(e.scans, scanner.Options{})
 	e.an = ma.NewAnalyzer(e.store, e.prober, ma.Options{})
 	return e
@@ -212,5 +218,131 @@ func TestAnalyseWithoutEngine(t *testing.T) {
 	an := ma.NewAnalyzer(e.store, nil, ma.Options{})
 	if _, err := an.AnalyseSource(e.ctx, e.src.ID, e.src.Root, nil); !errors.Is(err, ma.ErrEngineMissing) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// due makes every postponed file's time come.
+func (e *env) due() {
+	e.t.Helper()
+	if err := e.db.WithTx(e.ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(e.ctx, `UPDATE analysis_retries SET retry_at = 0`)
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// A read error says nothing of the file: it is read again later, not at every
+// run, and analysed once the disk answers.
+func TestAFileNotReadableForNowIsTriedAgain(t *testing.T) {
+	e := newEnv(t)
+	e.write("film.mkv", "v1")
+	e.scan()
+	e.prober.err = errors.New("input/output error")
+	if c := e.analyse(); c != (ma.Counters{Postponed: 1}) {
+		t.Fatalf("disk failing: %+v", c)
+	}
+	e.prober.err = nil
+	e.scan()
+	if c := e.analyse(); c != (ma.Counters{}) || e.prober.calls["film.mkv"] != 1 {
+		t.Fatalf("tried again at once: %+v, calls %v", c, e.prober.calls)
+	}
+	if n, err := e.store.Pending(e.ctx, e.src.ID); err != nil || n != 0 {
+		t.Fatalf("pending: %d %v", n, err)
+	}
+	e.due()
+	if c := e.analyse(); c != (ma.Counters{Analysed: 1}) {
+		t.Fatalf("disk back: %+v", c)
+	}
+	if got, err := e.store.Get(e.ctx, e.fileID("film.mkv")); err != nil || got.Status != "ok" || len(got.Analysis.Streams) != 3 {
+		t.Fatalf("stored: %+v %v", got, err)
+	}
+}
+
+// A file that never reads is given up after a few times, and read again when it changes.
+func TestAFileNeverReadableIsGivenUp(t *testing.T) {
+	e := newEnv(t)
+	e.write("film.mkv", "v1")
+	e.scan()
+	e.prober.err = errors.New("timed out")
+	for range 10 {
+		e.analyse()
+		e.due()
+	}
+	if n := e.prober.calls["film.mkv"]; n != 4 {
+		t.Fatalf("read %d times", n)
+	}
+	if got, err := e.store.Get(e.ctx, e.fileID("film.mkv")); err != nil || got.Status != "unreadable" {
+		t.Fatalf("given up: %+v %v", got, err)
+	}
+	e.prober.err = nil
+	e.write("film.mkv", "another content")
+	e.scan()
+	if c := e.analyse(); c != (ma.Counters{Analysed: 1}) {
+		t.Fatalf("new content: %+v", c)
+	}
+}
+
+// What was known of a file stays while its disk fails.
+func TestAPostponedFileKeepsItsAnalysis(t *testing.T) {
+	e := newEnv(t)
+	e.write("film.mkv", "v1")
+	e.scan()
+	e.analyse()
+	fid := e.fileID("film.mkv")
+	if err := e.db.WithTx(e.ctx, func(tx *sql.Tx) error { // an older parser's
+		_, err := tx.ExecContext(e.ctx, `UPDATE media_files SET analysis_version = 1 WHERE id = ?`, fid.Bytes())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.prober.err = errors.New("input/output error")
+	if c := e.analyse(); c.Postponed != 1 {
+		t.Fatalf("counters %+v", c)
+	}
+	if got, err := e.store.Get(e.ctx, fid); err != nil || got.Status != "ok" || len(got.Analysis.Streams) != 3 {
+		t.Fatalf("lost: %+v %v", got, err)
+	}
+}
+
+// The disk leaves during a run: the run stops, and nothing is held against the files.
+func TestASourceGoneDuringTheAnalysisMarksNothing(t *testing.T) {
+	e := newEnv(t)
+	e.write("a.mkv", "a")
+	e.write("b.mkv", "b")
+	e.scan()
+	e.prober.during = func(string) {
+		e.prober.during = nil
+		for _, n := range []string{"a.mkv", "b.mkv"} { // an empty mount point is left
+			if err := os.Remove(filepath.Join(e.root, n)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := e.an.AnalyseSource(e.ctx, e.src.ID, e.src.Root, nil); !errors.Is(err, ma.ErrSourceGone) {
+		t.Fatalf("err = %v", err)
+	}
+	e.write("a.mkv", "a")
+	e.write("b.mkv", "b")
+	e.scan()
+	if c := e.analyse(); c != (ma.Counters{Analysed: 1}) {
+		t.Fatalf("disk back: %+v", c)
+	}
+}
+
+// The engine calls a file bad when its disk stops answering halfway too: one
+// that cannot be read any more is not judged.
+func TestABadFileThatCannotBeReadIsNotJudged(t *testing.T) {
+	e := newEnv(t)
+	e.write("bad.mkv", "cut")
+	e.write("other.mkv", "fine")
+	e.scan()
+	e.prober.during = func(rel string) {
+		if rel == "bad.mkv" {
+			_ = os.Remove(filepath.Join(e.root, rel))
+		}
+	}
+	if c := e.analyse(); c != (ma.Counters{Analysed: 1, Postponed: 1}) {
+		t.Fatalf("counters = %+v", c)
 	}
 }

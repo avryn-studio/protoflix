@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ShieldAlert } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { errorText } from '../../api/errors'
@@ -8,11 +8,13 @@ import { Button } from '../../design/primitives/Button'
 import { t } from '../../i18n'
 import { buttonClass } from '../../design/primitives/buttonClass'
 import { useActiveModules } from '../../lib/catalog'
-import { downloadsApi, useDebridAccount, useDebridHosters, useServerDownloads } from '../../lib/downloads'
+import { downloadsApi, torrentSource, type DownloadSource, type TorrentFile, useDebridAccount, useDebridHosters, useServerDownloads } from '../../lib/downloads'
 import { resumeDrop, stopDrop } from '../../lib/drops'
 import { modules, useCurrentMember, useHousehold, useModules } from '../../lib/household'
 import { useServerLibraries } from '../../lib/serverAdmin'
 import { useOnServer } from '../../lib/library'
+import { useResourceIf } from '../../api/store'
+import { spaceResource } from '../../api/resources/downloads'
 import { SearchPanel } from './SearchPanel'
 import { AddForm } from './AddForm'
 import type { Destination, NewDownload } from './AddForm'
@@ -20,6 +22,7 @@ import { Card, Done } from './Cards'
 import type { CardAction } from './Cards'
 import styles from './Downloads.module.css'
 import { Header } from './Header'
+import { hostsOf, quotaText } from './hosts'
 import { debridHosts } from './inspect'
 import type { Host } from './inspect'
 import { actDemo, advanceDemo, fromServer, moving, pauseAllDemo, resumeAllDemo, seed, seedHistory } from './model'
@@ -49,15 +52,18 @@ export function DownloadsPage() {
   // A server session decides the mode, not the arrival of the queue: until it comes, an empty
   // queue, never the demo's (its made-up rates would land in the curve).
   const live = useOnServer()
+  const space = useResourceIf(live, spaceResource).data
   // On a server, what the page shows comes from it; the demo keeps its own switches.
   // i18n-ignore: module id
   const debridLinked = activeMods.has('debrid.megadebrid') && (!isAdmin || !!debridAcc.account?.connected)
   // i18n-ignore: module id
   const hostersList = useDebridHosters(live && activeMods.has('debrid.megadebrid'))
   // Mega-Debrid's hosts: the server's list, or the demo's sample.
-  const hosts: Host[] | null = live
-    ? (hostersList?.hosters.map((h) => ({ host: h.domains[0] ?? h.name, domains: h.domains, name: h.name, status: h.available ? 'up' : 'down' })) ?? null)
-    : debridHosts
+  const hosts: Host[] | null = live ? hostsOf(hostersList) : debridHosts
+  const quotaOf = (i: Item) => {
+    const h = i.hoster ? hosts?.find((x) => x.name === i.hoster) : undefined
+    return h?.quota ? quotaText(h) : undefined
+  }
   const mod = live
     ? {
         downloads: activeMods.has('downloads'),
@@ -71,11 +77,12 @@ export function DownloadsPage() {
 
   const [demoItems, setItems] = useState(seed)
   const [error, setError] = useState('')
+  const form = useRef<HTMLDivElement>(null)
   const [scope, setScope] = useState<'mine' | 'all'>('mine')
   // The history, a page at a time: the latest first.
   const [donePage, setDonePage] = useState(0)
   const [dragging, setDragging] = useState(false)
-  const [dropped, setDropped] = useState<{ link?: string; file?: string; k: number } | null>(null)
+  const [dropped, setDropped] = useState<{ link?: string; file?: TorrentFile; k: number } | null>(null)
   // Total rates seen on this page; the demo starts from a drawn past, a server from nothing.
   const [throughput, setThroughput] = useState<number[]>([])
 
@@ -112,7 +119,7 @@ export function DownloadsPage() {
     // The kind under the name, unless the name already says it (« Films » · « Films »).
     .map((l) => {
       const kind = t.downloads.page.kindHint[l.kind] ?? ''
-      return { id: l.id, label: l.name, hint: kind.toLocaleLowerCase() === l.name.trim().toLocaleLowerCase() ? '' : kind }
+      return { id: l.id, label: l.name, free: space?.[l.id], hint: kind.toLocaleLowerCase() === l.name.trim().toLocaleLowerCase() ? '' : kind }
     })
   const destinations: Destination[] = live
     ? // « Automatique » first, chosen by default: the server files each file itself (ADR 0036).
@@ -149,13 +156,15 @@ export function DownloadsPage() {
         )
         return false
       }
-      return run(downloadsApi.add({ source: n.kind === 'magnet' ? { kind: 'magnet', uri: n.link } : { kind: 'url', url: n.link }, ...(n.dest === 'auto' ? { destination: 'auto' as const } : { destination_library_id: n.dest }) }))
+      const source = async (): Promise<DownloadSource> =>
+        n.file ? torrentSource(n.file) : n.kind === 'magnet' ? { kind: 'magnet', uri: n.link } : { kind: 'url', url: n.link }
+      return run(source().then((s) => downloadsApi.add({ source: s, ...(n.route && { route: n.route }), ...(n.dest === 'auto' ? { destination: 'auto' as const } : { destination_library_id: n.dest }) })))
     }
     const item: Item = {
       id: `d${Date.now()}`,
       name: n.name || (n.kind === 'magnet' ? t.downloads.page.newMagnet : t.downloads.page.someFile),
       kind: n.kind,
-      source: n.file ?? (n.kind === 'magnet' ? t.downloads.source.magnet : (n.host ?? t.downloads.page.someLink)),
+      source: n.file?.name ?? (n.kind === 'magnet' ? t.downloads.source.magnet : (n.host ?? t.downloads.page.someLink)),
       via: n.viaDebrid ? 'debrid' : undefined,
       cached: n.viaDebrid ? (Math.random() < 0.6 ? 1 : 0.1) : undefined,
       destination: n.dest,
@@ -192,7 +201,7 @@ export function DownloadsPage() {
     setDragging(false)
     const f = e.dataTransfer.files[0]
     const text = e.dataTransfer.getData('text')
-    setDropped({ file: f?.name.endsWith('.torrent') ? f.name : undefined, link: text || undefined, k: Date.now() })
+    setDropped({ file: f?.name.toLowerCase().endsWith('.torrent') ? { name: f.name, data: f } : undefined, link: text || undefined, k: Date.now() })
   }
   const ownerOf = (i: Item) => (scope === 'all' ? members.find((m) => m.id === i.owner)?.name : undefined)
 
@@ -226,12 +235,15 @@ export function DownloadsPage() {
       />
 
       {/* i18n-ignore: module id */}
-      {live && activeMods.has('search.torznab') && <SearchPanel onPick={(magnet) => setDropped((d) => ({ link: magnet, k: (d?.k ?? 0) + 1 }))} />}
+      {live && activeMods.has('search.torznab') && <SearchPanel onPick={(r) => { form.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setDropped((d) => ({ ...(r.magnet ? { link: r.magnet } : { file: { name: r.title, ref: r.ref } }), k: (d?.k ?? 0) + 1 })) }} />}
 
+      <div ref={form}>
       <AddForm
         live={live}
         isAdmin={isAdmin}
         torrents={mod.torrents}
+        // i18n-ignore: module id
+        directTorrents={live && activeMods.has('downloads.bittorrent')}
         seeding={mod.seeding}
         debrid={mod.debrid}
         hosts={hosts}
@@ -241,6 +253,7 @@ export function DownloadsPage() {
         error={error}
         onAdd={add}
       />
+      </div>
 
       <section aria-labelledby="dl-active">
         <h2 id="dl-active" className={styles.h2}>
@@ -249,7 +262,7 @@ export function DownloadsPage() {
         {active.length ? (
           <ul className={styles.cards}>
             {active.map((i, n) => (
-              <Card key={i.id} item={i} order={n} ownerName={ownerOf(i)} onAction={(a, tmdb, album) => act(i.id, a, tmdb, album)} />
+              <Card key={i.id} item={i} hostQuota={quotaOf(i)} order={n} ownerName={ownerOf(i)} onAction={(a, tmdb, album) => act(i.id, a, tmdb, album)} />
             ))}
           </ul>
         ) : (

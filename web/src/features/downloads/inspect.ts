@@ -9,9 +9,21 @@
 
 import { t } from '../../i18n'
 
-export type HostStatus = 'up' | 'slow' | 'down'
+/** announced: only Mega-Debrid's list says it is served; working and refused: seen by the server; down: the list says so. */
+export type HostStatus = 'announced' | 'working' | 'slow' | 'refused' | 'down'
 /** domains: every machine name of the host (turbobit.net, trbt.cc…); host alone when absent. */
-export type Host = { host: string; name: string; status: HostStatus; domains?: string[] }
+export type Host = {
+  host: string
+  name: string
+  status: HostStatus
+  domains?: string[]
+  servedAt?: string | null
+  refusedAt?: string | null
+  /** null or absent: Mega-Debrid does not say. */
+  quota?: { unlimited: boolean; bytes_per_day: number | null } | null
+  /** Bytes this server received from it today. */
+  usedToday?: number
+}
 
 /**
  * Hosts Mega-Debrid supports, with their current state (the server reads the
@@ -19,25 +31,25 @@ export type Host = { host: string; name: string; status: HostStatus; domains?: s
  */
 export const debridHosts: Host[] = [
   // i18n-ignore: host or file names (demo data)
-  { host: '1fichier.com', name: '1fichier', status: 'up' },
+  { host: '1fichier.com', name: '1fichier', status: 'announced', quota: { unlimited: true, bytes_per_day: null } },
   // i18n-ignore: host or file names (demo data)
   { host: 'uptobox.com', name: 'Uptobox', status: 'down' },
   // i18n-ignore: host or file names (demo data)
   { host: 'rapidgator.net', name: 'Rapidgator', status: 'slow' },
   // i18n-ignore: host or file names (demo data)
-  { host: 'mega.nz', name: 'MEGA', status: 'up' },
+  { host: 'mega.nz', name: 'MEGA', status: 'announced', quota: { unlimited: true, bytes_per_day: null } },
   // i18n-ignore: host or file names (demo data)
-  { host: 'turbobit.net', name: 'Turbobit', status: 'up' },
+  { host: 'turbobit.net', name: 'Turbobit', status: 'working', quota: { unlimited: false, bytes_per_day: 80e9 }, usedToday: 12.4e9 },
   // i18n-ignore: host or file names (demo data)
-  { host: 'nitroflare.com', name: 'Nitroflare', status: 'up' },
+  { host: 'nitroflare.com', name: 'Nitroflare', status: 'announced', quota: { unlimited: true, bytes_per_day: null } },
   // i18n-ignore: host or file names (demo data)
-  { host: 'mediafire.com', name: 'MediaFire', status: 'up' },
+  { host: 'mediafire.com', name: 'MediaFire', status: 'announced', quota: { unlimited: true, bytes_per_day: null } },
   // i18n-ignore: host or file names (demo data)
-  { host: 'uploaded.net', name: 'Uploaded', status: 'up' },
+  { host: 'uploaded.net', name: 'Uploaded', status: 'announced', quota: { unlimited: true, bytes_per_day: null } },
   // i18n-ignore: host or file names (demo data)
-  { host: 'katfile.com', name: 'Katfile', status: 'up' },
+  { host: 'katfile.com', name: 'Katfile', status: 'announced', quota: { unlimited: true, bytes_per_day: null } },
   // i18n-ignore: host or file names (demo data)
-  { host: 'ddownload.com', name: 'DDownload', status: 'down' },
+  { host: 'ddownload.com', name: 'DDownload', status: 'down', quota: { unlimited: false, bytes_per_day: 10e9 } },
 ]
 
 /** The host of the list a link points to (the machine or one of its parents), if any. */

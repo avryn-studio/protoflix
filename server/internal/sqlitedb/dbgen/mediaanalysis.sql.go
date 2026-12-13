@@ -9,18 +9,39 @@ import (
 	"context"
 )
 
+const analysisFailures = `-- name: AnalysisFailures :one
+SELECT failures FROM analysis_retries WHERE file_id = ?1 AND size_bytes = ?2 AND mtime = ?3
+`
+
+type AnalysisFailuresParams struct {
+	FileID    []byte
+	SizeBytes int64
+	Mtime     int64
+}
+
+// How many times this very file could not be read for now.
+func (q *Queries) AnalysisFailures(ctx context.Context, db DBTX, arg AnalysisFailuresParams) (int64, error) {
+	row := db.QueryRowContext(ctx, analysisFailures, arg.FileID, arg.SizeBytes, arg.Mtime)
+	var failures int64
+	err := row.Scan(&failures)
+	return failures, err
+}
+
 const countFilesToAnalyse = `-- name: CountFilesToAnalyse :one
 SELECT count(*) FROM media_files
 WHERE source_id = ?1 AND (presence = 'present' OR id IN (SELECT file_id FROM media_arrivals)) AND analysis_version < ?2
+  AND NOT EXISTS (SELECT 1 FROM analysis_retries r WHERE r.file_id = media_files.id AND r.size_bytes = media_files.size_bytes
+                  AND r.mtime = media_files.mtime AND r.retry_at > ?3)
 `
 
 type CountFilesToAnalyseParams struct {
 	SourceID      []byte
 	ParserVersion int64
+	Now           int64
 }
 
 func (q *Queries) CountFilesToAnalyse(ctx context.Context, db DBTX, arg CountFilesToAnalyseParams) (int64, error) {
-	row := db.QueryRowContext(ctx, countFilesToAnalyse, arg.SourceID, arg.ParserVersion)
+	row := db.QueryRowContext(ctx, countFilesToAnalyse, arg.SourceID, arg.ParserVersion, arg.Now)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -138,12 +159,15 @@ func (q *Queries) FileStreams(ctx context.Context, db DBTX, fileID []byte) ([]Me
 const filesToAnalyse = `-- name: FilesToAnalyse :many
 SELECT id, rel_path, size_bytes, mtime FROM media_files
 WHERE source_id = ?1 AND (presence = 'present' OR id IN (SELECT file_id FROM media_arrivals)) AND analysis_version < ?2
-ORDER BY first_seen_at, id LIMIT ?3
+  AND NOT EXISTS (SELECT 1 FROM analysis_retries r WHERE r.file_id = media_files.id AND r.size_bytes = media_files.size_bytes
+                  AND r.mtime = media_files.mtime AND r.retry_at > ?3)
+ORDER BY first_seen_at, id LIMIT ?4
 `
 
 type FilesToAnalyseParams struct {
 	SourceID      []byte
 	ParserVersion int64
+	Now           int64
 	Lim           int64
 }
 
@@ -154,9 +178,15 @@ type FilesToAnalyseRow struct {
 	Mtime     int64
 }
 
-// Present files analysed by an older parser (or never), oldest first.
+// Present files analysed by an older parser (or never), oldest first. One that
+// could not be read for now waits for its time.
 func (q *Queries) FilesToAnalyse(ctx context.Context, db DBTX, arg FilesToAnalyseParams) ([]FilesToAnalyseRow, error) {
-	rows, err := db.QueryContext(ctx, filesToAnalyse, arg.SourceID, arg.ParserVersion, arg.Lim)
+	rows, err := db.QueryContext(ctx, filesToAnalyse,
+		arg.SourceID,
+		arg.ParserVersion,
+		arg.Now,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +211,15 @@ func (q *Queries) FilesToAnalyse(ctx context.Context, db DBTX, arg FilesToAnalys
 		return nil, err
 	}
 	return items, nil
+}
+
+const forgetAnalysisFailures = `-- name: ForgetAnalysisFailures :exec
+DELETE FROM analysis_retries WHERE file_id = ?
+`
+
+func (q *Queries) ForgetAnalysisFailures(ctx context.Context, db DBTX, fileID []byte) error {
+	_, err := db.ExecContext(ctx, forgetAnalysisFailures, fileID)
+	return err
 }
 
 const getAnalysis = `-- name: GetAnalysis :one
@@ -323,6 +362,38 @@ func (q *Queries) MarkFileAnalysed(ctx context.Context, db DBTX, arg MarkFileAna
 		arg.ParserVersion,
 		arg.Now,
 		arg.ID,
+		arg.SizeBytes,
+		arg.Mtime,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const postponeAnalysis = `-- name: PostponeAnalysis :execrows
+INSERT INTO analysis_retries (file_id, size_bytes, mtime, failures, retry_at)
+SELECT f.id, f.size_bytes, f.mtime, ?1, ?2 FROM media_files f
+WHERE f.id = ?3 AND f.size_bytes = ?4 AND f.mtime = ?5
+  AND (f.presence = 'present' OR f.id IN (SELECT file_id FROM media_arrivals))
+ON CONFLICT (file_id) DO UPDATE SET size_bytes = excluded.size_bytes, mtime = excluded.mtime,
+    failures = excluded.failures, retry_at = excluded.retry_at
+`
+
+type PostponeAnalysisParams struct {
+	Failures  int64
+	RetryAt   int64
+	FileID    []byte
+	SizeBytes int64
+	Mtime     int64
+}
+
+// Only if the file is still the one that was probed, as MarkFileAnalysed.
+func (q *Queries) PostponeAnalysis(ctx context.Context, db DBTX, arg PostponeAnalysisParams) (int64, error) {
+	result, err := db.ExecContext(ctx, postponeAnalysis,
+		arg.Failures,
+		arg.RetryAt,
+		arg.FileID,
 		arg.SizeBytes,
 		arg.Mtime,
 	)

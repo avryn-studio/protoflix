@@ -1,5 +1,6 @@
 import type { components } from '../api/schema'
 import type { Album } from '../data/music'
+import { onAccountLeft } from './accountTraces'
 import { api, ApiError, csrfToken } from './api'
 
 /*
@@ -75,6 +76,8 @@ let keeps: boolean | undefined
 export function forgetQueueSupport() {
   keeps = undefined
 }
+// Another account: a child's answer is not its parent's.
+onAccountLeft(forgetQueueSupport)
 
 async function keepsQueues() {
   if (keeps !== undefined) return keeps
@@ -83,6 +86,8 @@ async function keepsQueues() {
     await api<Queue | undefined>(`${base}?limit=1`)
     keeps = true
   } catch (e) {
+    // Signed out: that says nothing of the server, nor of who signs in next on this page.
+    if (e instanceof ApiError && e.status === 401) return false
     // A server from before ADR 0057 has no such route; a child account has no music player of its own.
     if (e instanceof ApiError && e.status >= 400 && e.status < 500) keeps = false
     else return false // the network or the server failed: asked again next time

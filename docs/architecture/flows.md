@@ -121,7 +121,7 @@ Seul le serveur fait passer une session d'un état à l'autre, à partir des év
 - On ignore un événement si `seq` ou `client_event_at` est plus ancien que la valeur enregistrée : l'idempotence est garantie.
 - La progression de session est en mémoire et écrite en base au plus toutes les 10 s. La **progression durable** (`playback_progress`) est écrite à la pause, à l'arrêt, au seek et périodiquement.
 - Complétion : à partir d'un seuil configurable (proposé : 90 %, ou générique de fin détecté plus tard).
-- Plusieurs appareils sur le même titre : **la dernière écriture l'emporte selon l'heure de l'événement**. La reprise propose la position la plus récente.
+- Plusieurs appareils sur le même titre : **la dernière position atteinte l'emporte, à l'heure du serveur** (l'horloge d'un appareil peut être fausse ; `client_event_at` ne sert qu'à ordonner les événements d'une même session). Une lecture en pause, fermée plus tard, garde la date de sa pause. La reprise propose la position la plus récente.
 
 ## 10. Indisponibilité ou démontage d'un stockage
 

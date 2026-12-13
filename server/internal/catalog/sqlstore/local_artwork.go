@@ -58,9 +58,10 @@ ORDER BY f.rel_path`, libraryID.Bytes())
 }
 
 // ReplaceLocalArtwork makes art the images found in the library: one still
-// there keeps its id, a changed file gets a new one, a gone one leaves. It
+// there keeps its id, a changed file gets a new one, a gone one leaves, unless
+// its folder did not answer. It
 // returns how many changed.
-func (s *Store) ReplaceLocalArtwork(ctx context.Context, libraryID id.ID, art []catalog.LocalArtwork, now time.Time) (int, error) {
+func (s *Store) ReplaceLocalArtwork(ctx context.Context, libraryID id.ID, art []catalog.LocalArtwork, unread func(source, path string) bool, now time.Time) (int, error) {
 	changed := 0
 	err := s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		type key struct{ item, kind, source string }
@@ -106,7 +107,10 @@ ON CONFLICT (item_id, kind, source) DO UPDATE SET id = excluded.id, remote_path 
 				return err
 			}
 		}
-		for _, r := range have {
+		for k, r := range have {
+			if unread(k.source, r.path) {
+				continue
+			}
 			changed++
 			if _, err := tx.ExecContext(ctx, `DELETE FROM artwork_assets WHERE id = ?`, r.id); err != nil {
 				return err

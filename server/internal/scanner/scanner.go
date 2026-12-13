@@ -132,8 +132,8 @@ func (s *Scanner) Scan(ctx context.Context, src SourceInfo, full, force bool, pr
 	}
 	defer root.Close()
 
-	seen, walkErrs, err := walk(ctx, root, progress)
-	run.Errors += walkErrs
+	seen, unread, err := walk(ctx, root, progress)
+	run.Errors += len(unread)
 	if err != nil {
 		if ctx.Err() != nil {
 			r, _ := finish("aborted", "cancelled")
@@ -151,6 +151,7 @@ func (s *Scanner) Scan(ctx context.Context, src SourceInfo, full, force bool, pr
 		}
 	}
 
+	known = outside(known, unread)
 	fp := func(rel string, size int64) ([]byte, error) { return fingerprint(root, rel, size) }
 	ops, counters, abort := Plan(known, seen, s.now().UTC(), full, force, s.rules, fp)
 	run.Counters = counters
@@ -219,10 +220,10 @@ func Indexable(name string) bool {
 	return mediaExt[path.Ext(lower)]
 }
 
-func walk(ctx context.Context, root *storage.Root, progress func(int)) ([]Seen, int, error) {
-	var seen []Seen
-	errs := 0
-	err := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+// walk lists the media files. unread are the folders and files that did not
+// answer: nothing is known of them, nor of what is below.
+func walk(ctx context.Context, root *storage.Root, progress func(int)) (seen []Seen, unread []string, err error) {
+	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -230,7 +231,7 @@ func walk(ctx context.Context, root *storage.Root, progress func(int)) ([]Seen, 
 			if p == "." {
 				return err // the root itself: abort
 			}
-			errs++ // unreadable folder or link leaving the source: skip it
+			unread = append(unread, p) // unreadable folder or link leaving the source: skip it
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
@@ -248,7 +249,7 @@ func walk(ctx context.Context, root *storage.Root, progress func(int)) ([]Seen, 
 		}
 		info, err := d.Info()
 		if err != nil {
-			errs++
+			unread = append(unread, p)
 			return nil
 		}
 		if !info.Mode().IsRegular() && info.Mode()&fs.ModeSymlink == 0 {
@@ -260,7 +261,30 @@ func walk(ctx context.Context, root *storage.Root, progress func(int)) ([]Seen, 
 		}
 		return nil
 	})
-	return seen, errs, err
+	return seen, unread, err
+}
+
+// outside leaves out of known what lies at or below a path that did not answer:
+// not seen there does not mean gone, so the scan changes nothing of it.
+func outside(known []Known, unread []string) []Known {
+	if len(unread) == 0 {
+		return known
+	}
+	closed := make(map[string]bool, len(unread))
+	for _, p := range unread {
+		closed[p] = true
+	}
+	kept := make([]Known, 0, len(known))
+	for _, k := range known {
+		in := closed[k.RelPath]
+		for dir := path.Dir(k.RelPath); !in && dir != "."; dir = path.Dir(dir) {
+			in = closed[dir]
+		}
+		if !in {
+			kept = append(kept, k)
+		}
+	}
+	return kept
 }
 
 // fingerprintChunk is read at each end of a file.

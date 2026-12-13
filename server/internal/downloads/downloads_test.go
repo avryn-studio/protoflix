@@ -54,6 +54,7 @@ type memStore struct {
 	seal    map[id.ID][]byte
 	acc     *Account
 	tok     []byte
+	facts   map[string]*HosterFact
 }
 
 func (m *memStore) Insert(_ context.Context, d Download, s []byte) error {

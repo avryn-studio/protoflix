@@ -356,6 +356,7 @@ const server: typeof fr = {
       transient: 'Temporary error: the queue retries on its own.',
       notStarted: 'Not started yet.',
       cancelAsked: 'Cancellation requested',
+      held: 'Slowed down: someone is watching and the machine keeps room for them. The task will carry on by itself.',
     },
   },
 
@@ -789,6 +790,11 @@ const server: typeof fr = {
     title: 'Default language',
     hint: 'Used on the sign-in screen and for new accounts. Each account then keeps its own.',
     label: 'Server default language',
+  },
+  playbackFirst: {
+    title: 'Playback first',
+    text: 'While someone is watching, downloads and heavy tasks make room: they slow down as much as needed, use what is left, and return to full speed on their own afterwards.',
+    saved: (on: boolean) => (on ? 'Playback comes first.' : 'Downloads and tasks no longer slow down.'),
   },
   keepUp: {
     title: 'When conversion can’t keep up',

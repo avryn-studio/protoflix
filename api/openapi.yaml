@@ -5075,6 +5075,7 @@ paths:
               properties:
                 hybrid_decode: { type: boolean }
                 when_too_slow: { enum: [best_quality, never_pause] }
+                playback_first: { type: boolean }
                 release_ahead_minutes: { type: integer, minimum: 2, maximum: 30 }
       responses:
         '200':
@@ -5838,8 +5839,9 @@ paths:
       summary: Cherche dans les indexeurs ajoutés par l'administrateur
       description: |
         Réservé aux comptes avec `downloads_allowed` (et aux admins). Il faut le module `search.torznab`
-        (sinon 409 `search_unavailable`). ProtoFlix ne fournit aucun indexeur. Seuls les résultats avec un
-        lien magnet sont rendus. Les termes vont à ces indexeurs et ne sont conservés nulle part.
+        (sinon 409 `search_unavailable`). ProtoFlix ne fournit aucun indexeur. Un résultat a un lien magnet,
+        ou, avec `files`, un `ref` à redonner comme source `search_result` : l'adresse de son fichier, qui porte
+        souvent la clé de l'administrateur, reste sur le serveur. Les termes vont à ces indexeurs et ne sont conservés nulle part.
       requestBody:
         required: true
         content:
@@ -5848,6 +5850,8 @@ paths:
               type: object
               properties:
                 query: { type: string, minLength: 1, maxLength: 200 }
+                files: { type: boolean, default: false, description: Rendre aussi les résultats qui sont des fichiers }
+                page: { type: integer, minimum: 0, maximum: 49, default: 0, description: "Page demandée à chaque indexeur, 100 résultats au plus chacun (module `search.torznab` 1.2.0)" }
               required: [query]
       responses:
         '200':
@@ -5859,7 +5863,7 @@ paths:
                 properties:
                   results:
                     type: array
-                    maxItems: 100
+                    maxItems: 400
                     items:
                       type: object
                       properties:
@@ -5868,13 +5872,39 @@ paths:
                         seeders: { type: integer }
                         magnet: { type: string }
                         source: { type: string }
+                        leechers: { type: integer, description: Ceux qui téléchargent ; absent quand l'indexeur ne le dit pas }
+                        grabs: { type: integer, description: Téléchargements déjà terminés, d'après l'indexeur }
+                        published: { type: string, format: date-time }
+                        kind: { enum: [movie, series, music, other] }
+                        health: { enum: [unknown, dead, weak, fair, good], description: "D'après les sources : 0, moins de 5, moins de 20, 20 et plus ; `unknown` quand l'indexeur ne les compte pas" }
+                        ref: { type: string }
                       required: [title, size, seeders, magnet, source]
                   failed: { type: array, items: { type: string } }
+                  more: { type: boolean, description: Au moins un indexeur a une page suivante }
                 required: [results]
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '502': { $ref: '#/components/responses/Problem' }
+  /api/v1/downloads/space:
+    get:
+      tags: [downloads]
+      summary: Place libre dans les bibliothèques où ce compte peut télécharger — implémenté
+      description: Place du disque où iraient les fichiers. Deux bibliothèques du même disque donnent le même chiffre. Un disque absent, ou qui ne répond pas en 2 secondes, est laissé de côté.
+      responses:
+        '200':
+          description: Place libre, par bibliothèque
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    library_id: { $ref: '#/components/schemas/Id' }
+                    free_bytes: { type: integer, format: int64 }
+                  required: [library_id, free_bytes]
+        '403': { $ref: '#/components/responses/Problem' }
   /api/v1/downloads/pause-all:
     post:
       tags: [downloads]
@@ -5895,8 +5925,11 @@ paths:
       summary: Hébergeurs du débrideur et leur état
       description: |
         La liste publique des hébergeurs de fichiers que le débrideur prend en charge (Mega-Debrid :
-        `getHostersList`, sans compte), relue au plus une fois par heure ; les indisponibles en premier.
-        Un lien passe par le débrideur seulement si son hébergeur y figure et est disponible ; sinon,
+        `getHostersList`, sans compte), relue au plus une fois par heure, avec le quota que publie sa page ;
+        les indisponibles en premier. Cette liste annonce « en marche » des hébergeurs pour lesquels le débrideur n'a
+        ensuite aucun serveur : `state` dit donc ce que les téléchargements de ce serveur ont vu.
+        Un lien passe par le débrideur seulement si son hébergeur y figure et est disponible (`available`) ; un hébergeur
+        `refused` garde cette route, et son téléchargement attend (`retry_at`). Sinon,
         téléchargement normal. Vide sans le module de débridage, ou tant que le débrideur n'a jamais répondu
         (`checked_at` nul).
       responses:
@@ -7716,8 +7749,14 @@ components:
               sharing_viewers: { type: integer, description: "Les spectateurs que le partage ajoute sur cette chaîne (helps)" }
     TranscodeSettings:
       type: object
-      required: [hybrid_decode, hybrid_available, when_too_slow, release_ahead_minutes]
+      required: [hybrid_decode, hybrid_available, when_too_slow, release_ahead_minutes, playback_first]
       properties:
+        playback_first:
+          type: boolean
+          description: |
+            « Priorité à la lecture » (ADR 0068) : les téléchargements, les envois et les tâches lourdes laissent la
+            place à ce qui est regardé, d'après ce que les lecteurs disent de leur avance et de leur débit, et
+            reprennent seuls. Activé par défaut ; s'applique tout de suite à ce qui tourne.
         release_ahead_minutes:
           type: integer
           minimum: 2
@@ -8315,6 +8354,7 @@ components:
         duration_ms: { type: [integer, 'null'] }
         error: { $ref: '#/components/schemas/JobError' }
         cancelling: { type: boolean, description: Annulation demandée, le job s'arrête à son prochain heartbeat }
+        held: { type: boolean, description: "En cours, mais attend que la machine ait de la place : quelqu'un regarde (ADR 0068). Absent sinon ; jamais dans les événements." }
         subject: { $ref: '#/components/schemas/JobSubject' }
       required: [id, type, label, state, attempts, max_attempts, created_at, run_at]
     JobSubject:
@@ -9090,8 +9130,13 @@ components:
               properties: { kind: { const: magnet }, uri: { type: string, pattern: '^magnet:' } }
               required: [kind, uri]
             - type: object
-              properties: { kind: { const: torrent_file }, upload_id: { $ref: '#/components/schemas/Id' } }
-              required: [kind, upload_id]
+              description: Fichier `.torrent` en base64, 700 000 octets au plus ; ses web seeds et adresses locales sont retirés
+              properties: { kind: { const: torrent_file }, content: { type: string, format: byte } }
+              required: [kind, content]
+            - type: object
+              description: Résultat de recherche que le serveur va chercher lui-même (`ref`, valable une heure, pour ce compte)
+              properties: { kind: { const: search_result }, ref: { type: string } }
+              required: [kind, ref]
         destination_library_id: { $ref: '#/components/schemas/Id', description: 'Requis, sauf avec `destination`' }
         destination:
           enum: [private, auto]
@@ -9111,7 +9156,9 @@ components:
             fichiers terminés sont copiés ; là non plus, le serveur ne rejoint pas le réseau P2P.
             `direct` : HTTP direct pour une URL.
             Par défaut : `debrid` si la route correspondante est activée, sinon `client` pour un magnet
-            si un client est actif, sinon `direct`.
+            si un client est actif, sinon `direct`. Une route donnée ici est gardée : un torrent envoyé exprès
+            en `debrid` ne passe jamais au module BitTorrent, ce que fait la route par défaut quand le service
+            le refuse ou n'y trouve aucune source.
           enum: [direct, debrid, client]
       required: [source]
     Download:
@@ -9128,7 +9175,11 @@ components:
         progress: { type: number, minimum: 0, maximum: 1 }
         bytes_total: { type: [integer, 'null'] }
         rate_bps: { type: integer }
+        slowed: { type: boolean, description: "Ralenti pour laisser la place à ce que quelqu'un regarde (ADR 0068) ; il reprend sa vitesse tout seul. Absent sinon." }
         peers: { type: [integer, 'null'] }
+        source_connections: { type: integer, minimum: 1, description: "Le serveur du fichier a refusé des connexions (403, 429 ou 503) : combien il en accepte à la fois, pour tous les téléchargements qui en viennent. Absent quand il n'a rien refusé." }
+        hoster: { type: string, description: "Le nom que donne le débrideur à l'hébergeur du lien (route `debrid`)" }
+        retry_at: { type: string, format: date-time, description: "Le débrideur n'a pas de serveur libre pour l'hébergeur (`error.code` `debrid_host_busy`, état `queued`) : heure du prochain essai. L'action `resume` essaie tout de suite. Absent sinon." }
         eta_ms: { type: [integer, 'null'] }
         destination_library_id: { $ref: '#/components/schemas/Id' }
         destination_auto: { type: boolean, description: "La bibliothèque est choisie par le serveur, fichier par fichier (ADR 0036) ; `destination_library_id` est celle du dernier rangé." }
@@ -9194,7 +9245,8 @@ components:
         error:
           type: [object, 'null']
           description: |
-            `code` `retrying` : erreur passagère, un nouvel essai suit. Sinon échec définitif :
+            `code` `retrying` : erreur passagère, un nouvel essai suit ; `debrid_host_busy` avec `retry_at` : en attente de
+            l'hébergeur, en échec une fois la journée d'essais passée. Sinon échec définitif :
             `link_dead`, `link_refused`, `not_a_file`, `not_media`, `torrents_unavailable`,
             `debrid_not_linked`, `debrid_token_expired`, `debrid_not_premium`, `debrid_refused`, `module_disabled`… En pause : `needs_choice`, `needs_album`, et pour un dépôt `upload_waiting` (le navigateur n'envoie plus rien : redéposer les mêmes fichiers reprend).
           properties: { code: { type: string }, message: { type: string } }
@@ -9229,11 +9281,24 @@ components:
           type: array
           items:
             type: object
-            required: [name, domains, available]
+            required: [name, domains, available, state, served_at, refused_at, quota, used_today]
             properties:
               name: { type: string, description: Le nom que donne le débrideur }
               domains: { type: array, items: { type: string } }
               available: { type: boolean, description: "Faux : le débrideur ne sert pas cet hébergeur en ce moment ; ses liens partent en téléchargement normal" }
+              state:
+                enum: [announced, working, refused, down]
+                description: "`announced` : seule la liste du débrideur le dit en marche. `working` : ce serveur en a reçu un fichier depuis moins de 24 h. `refused` : au dernier essai (moins de 12 h), le débrideur n'avait aucun serveur pour lui, sans dire si c'est une panne ou un quota. `down` : la liste le dit indisponible."
+              served_at: { type: [string, 'null'], format: date-time, description: Dernier fichier reçu de cet hébergeur par ce serveur }
+              refused_at: { type: [string, 'null'], format: date-time, description: "Dernier refus faute de serveur. Un fichier supprimé chez l'hébergeur ne compte pas." }
+              quota:
+                type: [object, 'null']
+                description: Ce que le débrideur publie pour un compte premium ; nul quand il ne le dit pas
+                required: [unlimited, bytes_per_day]
+                properties:
+                  unlimited: { type: boolean }
+                  bytes_per_day: { type: [integer, 'null'], minimum: 1 }
+              used_today: { type: integer, minimum: 0, description: "Octets reçus aujourd'hui (jour du serveur) par ce serveur ; le reste de l'usage du compte n'est pas connu" }
     SurfaceList:
       type: object
       description: Voir `api/surfaces/schema.json` (`SurfaceList`)

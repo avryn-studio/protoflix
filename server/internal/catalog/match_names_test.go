@@ -67,13 +67,14 @@ func (f *altTMDB) Image(context.Context, string, string) ([]byte, string, error)
 
 type matchLog struct{ updates []MatchUpdate }
 
-func (s *matchLog) ToMatch(context.Context, id.ID, time.Time, int) ([]MatchItem, error) {
+func (s *matchLog) ToMatch(context.Context, id.ID, time.Time, time.Time, int) ([]MatchItem, error) {
 	return nil, nil
 }
 func (s *matchLog) ApplyMatch(_ context.Context, u MatchUpdate) error {
 	s.updates = append(s.updates, u)
 	return nil
 }
+func (s *matchLog) MatchFinished(context.Context, id.ID) error      { return nil }
 func (s *matchLog) Children(context.Context, id.ID) ([]Item, error) { return nil, nil }
 func (s *matchLog) PurgeUnusedCredits(context.Context) error        { return nil }
 

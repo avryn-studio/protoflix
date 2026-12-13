@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
+	"protoflix/server/internal/app"
 	"protoflix/server/internal/modules/store"
 	"protoflix/server/internal/sqlitedb"
 )
@@ -14,7 +16,10 @@ import (
 // moduleCmd installs a module from a file, with the server stopped: the same
 // checks as from the interface, for a server with no way to reach a repository.
 func moduleCmd(args []string, stdout, stderr io.Writer) int {
-	const help = "usage: protoflix module install [-accept digest] [-accept-risk] <file>"
+	const help = "usage: protoflix module install [-accept digest] [-accept-risk] <file>\n       protoflix module update [id...]"
+	if len(args) > 0 && args[0] == "update" {
+		return moduleUpdate(args[1:], stdout, stderr)
+	}
 	if len(args) < 2 || args[0] != "install" {
 		fmt.Fprintln(stderr, help)
 		return exitUsage
@@ -43,6 +48,51 @@ func moduleCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	defer lock.Release()
 	return installFile(ctx, cfg.DataDir, fs.Arg(0), *accept, *risk, stdout, stderr)
+}
+
+// moduleUpdate asks the running server to update its official modules now, as an
+// administrator does in the interface. Only root may ask.
+func moduleUpdate(ids []string, stdout, stderr io.Writer) int {
+	for _, id := range ids {
+		if strings.HasPrefix(id, "-") {
+			fmt.Fprintln(stderr, "usage: protoflix module update [id...]")
+			return exitUsage
+		}
+	}
+	cfg, ok := loadConfig(stderr)
+	if !ok {
+		return exitUsage
+	}
+	ctx, stop := signalContext()
+	defer stop()
+	done, err := app.AskModuleUpdate(ctx, cfg.DataDir, ids)
+	if err != nil {
+		fmt.Fprintf(stderr, "module update: %v\n", err)
+		return exitError
+	}
+	if len(done) == 0 {
+		fmt.Fprintln(stdout, "Every official module is up to date.")
+		return exitOK
+	}
+	code := exitOK
+	for _, u := range done {
+		fmt.Fprintf(stdout, "%s %s -> %s: ", u.ID, u.From, u.Version)
+		switch u.Outcome {
+		case store.LocalUpdated:
+			fmt.Fprintln(stdout, "updated")
+		case store.LocalNeedsClick:
+			fmt.Fprintln(stdout, "not installed: it asks for something new, read it in the administration")
+		case store.LocalLeft:
+			fmt.Fprintf(stdout, "not installed: this version was left or failed before. To try again: protoflix module update %s\n", u.ID)
+		case store.LocalWentBack:
+			code = exitError
+			fmt.Fprintf(stdout, "failed its check, the previous version is back: %s\n", u.Reason)
+		default:
+			code = exitError
+			fmt.Fprintf(stdout, "failed, nothing changed: %s\n", u.Reason)
+		}
+	}
+	return code
 }
 
 func installFile(ctx context.Context, dataDir, path, accept string, risk bool, stdout, stderr io.Writer) int {
@@ -93,6 +143,6 @@ func installFile(ctx context.Context, dataDir, path, accept string, risk bool, s
 		fmt.Fprintf(stderr, "module install: %v\n", err)
 		return exitError
 	}
-	fmt.Fprintln(stdout, "\nInstalled, disabled. Start the server and enable it in the administration. To update an installed module, use the administration, which can check it and go back.")
+	fmt.Fprintln(stdout, "\nInstalled, disabled. Start the server and enable it in the administration. To update an installed module, use the administration or `protoflix module update`: the running server checks it and can go back.")
 	return exitOK
 }

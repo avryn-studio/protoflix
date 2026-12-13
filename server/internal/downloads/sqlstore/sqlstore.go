@@ -22,7 +22,7 @@ func New(db *sqlitedb.DB) *Store { return &Store{db: db} }
 var _ downloads.Store = (*Store)(nil)
 
 const cols = `id, owner_id, library_id, name, source_kind, source_sealed, route, state, remote_ref, cached_ratio,
-	bytes_total, bytes_done, rate_bps, imported_as, import_done, error_code, error_message, created_at, updated_at, finished_at, destination_auto, tmdb_id, music_artist, music_album`
+	bytes_total, bytes_done, rate_bps, imported_as, import_done, error_code, error_message, created_at, updated_at, finished_at, destination_auto, tmdb_id, music_artist, music_album, hoster, retry_at, route_chosen`
 
 // colsRead are cols and the guess, which only SetGuess writes.
 const colsRead = cols + `, guess`
@@ -41,9 +41,9 @@ func tm(v int64) time.Time { return time.UnixMilli(v).UTC() }
 // Insert adds a download.
 func (s *Store) Insert(ctx context.Context, d downloads.Download, sealed []byte) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO downloads (`+cols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		_, err := tx.ExecContext(ctx, `INSERT INTO downloads (`+cols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			d.ID.Bytes(), d.Owner.Bytes(), d.Library.Bytes(), d.Name, d.SourceKind, sealed, d.Route, string(d.State), d.RemoteRef,
-			d.CachedRatio, d.BytesTotal, d.BytesDone, d.RateBps, d.ImportedAs, d.ImportDone, d.ErrCode, d.ErrMsg, ms(d.CreatedAt), ms(d.UpdatedAt), nms(d.FinishedAt), b2i(d.DestinationAuto), d.TMDB, d.MusicArtist, d.MusicAlbum)
+			d.CachedRatio, d.BytesTotal, d.BytesDone, d.RateBps, d.ImportedAs, d.ImportDone, d.ErrCode, d.ErrMsg, ms(d.CreatedAt), ms(d.UpdatedAt), nms(d.FinishedAt), b2i(d.DestinationAuto), d.TMDB, d.MusicArtist, d.MusicAlbum, d.Hoster, nms(d.RetryAt), b2i(d.RouteChosen))
 		return err
 	})
 }
@@ -58,12 +58,13 @@ func scan(r scanner) (downloads.Download, []byte, error) {
 		state            string
 		ratio            sql.NullFloat64
 		total, finished  sql.NullInt64
+		retry            sql.NullInt64
 		created, updated int64
-		auto             int64
+		auto, chosen     int64
 		guess            string
 	)
 	err := r.Scan(&did, &owner, &lib, &d.Name, &d.SourceKind, &sealed, &d.Route, &state, &d.RemoteRef, &ratio, &total,
-		&d.BytesDone, &d.RateBps, &d.ImportedAs, &d.ImportDone, &d.ErrCode, &d.ErrMsg, &created, &updated, &finished, &auto, &d.TMDB, &d.MusicArtist, &d.MusicAlbum, &guess)
+		&d.BytesDone, &d.RateBps, &d.ImportedAs, &d.ImportDone, &d.ErrCode, &d.ErrMsg, &created, &updated, &finished, &auto, &d.TMDB, &d.MusicArtist, &d.MusicAlbum, &d.Hoster, &retry, &chosen, &guess)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, nil, downloads.ErrNotFound
 	}
@@ -77,7 +78,7 @@ func scan(r scanner) (downloads.Download, []byte, error) {
 	if err := errors.Join(e1, e2, e3); err != nil {
 		return d, nil, err
 	}
-	d.State, d.DestinationAuto = downloads.State(state), auto == 1
+	d.State, d.DestinationAuto, d.RouteChosen = downloads.State(state), auto == 1, chosen == 1
 	if ratio.Valid {
 		r := ratio.Float64
 		d.CachedRatio = &r
@@ -93,6 +94,10 @@ func scan(r scanner) (downloads.Download, []byte, error) {
 	if finished.Valid {
 		t := tm(finished.Int64)
 		d.FinishedAt = &t
+	}
+	if retry.Valid {
+		t := tm(retry.Int64)
+		d.RetryAt = &t
 	}
 	return d, sealed, nil
 }
@@ -128,9 +133,9 @@ func (s *Store) List(ctx context.Context, owner *id.ID) ([]downloads.Download, e
 func (s *Store) Update(ctx context.Context, d downloads.Download) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE downloads SET library_id = ?, destination_auto = ?, tmdb_id = ?, music_artist = ?, music_album = ?, name = ?, state = ?, remote_ref = ?, cached_ratio = ?, bytes_total = ?,
-			bytes_done = ?, rate_bps = ?, imported_as = ?, import_done = ?, error_code = ?, error_message = ?, updated_at = ?, finished_at = ? WHERE id = ?`,
+			bytes_done = ?, rate_bps = ?, imported_as = ?, import_done = ?, error_code = ?, error_message = ?, updated_at = ?, finished_at = ?, hoster = ?, retry_at = ?, route = ? WHERE id = ?`,
 			d.Library.Bytes(), b2i(d.DestinationAuto), d.TMDB, d.MusicArtist, d.MusicAlbum, d.Name, string(d.State), d.RemoteRef, d.CachedRatio, d.BytesTotal, d.BytesDone, d.RateBps, d.ImportedAs, d.ImportDone, d.ErrCode, d.ErrMsg,
-			ms(d.UpdatedAt), nms(d.FinishedAt), d.ID.Bytes())
+			ms(d.UpdatedAt), nms(d.FinishedAt), d.Hoster, nms(d.RetryAt), d.Route, d.ID.Bytes())
 		if err != nil {
 			return err
 		}
@@ -206,10 +211,71 @@ func (s *Store) PutAccount(ctx context.Context, a downloads.Account, sealed []by
 	})
 }
 
-// DeleteAccount forgets the account.
+// usageKept is how many days of use are kept: only today's is shown.
+const usageKept = 7
+
+// HosterServed adds to what came from a host, and notes when.
+func (s *Store) HosterServed(ctx context.Context, provider, domain, day string, bytes int64, at time.Time) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO debrid_hosters (provider, domain, served_at) VALUES (?,?,?)
+			ON CONFLICT (provider, domain) DO UPDATE SET served_at = excluded.served_at`, provider, domain, ms(at)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO debrid_usage (provider, domain, day, bytes) VALUES (?,?,?,?)
+			ON CONFLICT (provider, domain, day) DO UPDATE SET bytes = bytes + excluded.bytes`, provider, domain, day, bytes); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM debrid_usage WHERE day < ?`, at.AddDate(0, 0, -usageKept).Format(time.DateOnly))
+		return err
+	})
+}
+
+// HosterRefused notes when no server was free for a host.
+func (s *Store) HosterRefused(ctx context.Context, provider, domain string, at time.Time) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO debrid_hosters (provider, domain, refused_at) VALUES (?,?,?)
+			ON CONFLICT (provider, domain) DO UPDATE SET refused_at = excluded.refused_at`, provider, domain, ms(at))
+		return err
+	})
+}
+
+// HosterFacts returns what was seen of every host, with the use of one day.
+func (s *Store) HosterFacts(ctx context.Context, provider, day string) ([]downloads.HosterFact, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT h.domain, h.served_at, h.refused_at, COALESCE(u.bytes, 0)
+		FROM debrid_hosters h LEFT JOIN debrid_usage u ON u.provider = h.provider AND u.domain = h.domain AND u.day = ?
+		WHERE h.provider = ?`, day, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []downloads.HosterFact
+	for rows.Next() {
+		var f downloads.HosterFact
+		var served, refused sql.NullInt64
+		if err := rows.Scan(&f.Domain, &served, &refused, &f.UsedToday); err != nil {
+			return nil, err
+		}
+		if served.Valid {
+			t := tm(served.Int64)
+			f.ServedAt = &t
+		}
+		if refused.Valid {
+			t := tm(refused.Int64)
+			f.RefusedAt = &t
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// DeleteAccount forgets the account, and what it fetched.
 func (s *Store) DeleteAccount(ctx context.Context, provider string) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM debrid_accounts WHERE provider = ?`, provider)
-		return err
+		for _, table := range []string{"debrid_accounts", "debrid_hosters", "debrid_usage"} {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE provider = ?`, provider); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }

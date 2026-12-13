@@ -128,6 +128,7 @@ func (s *Service) publishLive(ctx context.Context, sessionID id.ID) {
 }
 
 func (s *Service) publishEnded(sessionID id.ID, state string) {
+	s.pace.End(sessionID)
 	if s.events != nil {
 		s.events.Publish("sessions", "ended", EndedEvent{ID: id.Encode(id.Session, sessionID), State: state}, events.Audience{Admins: true})
 	}

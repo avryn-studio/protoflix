@@ -246,6 +246,7 @@ Choix pris à l'implémentation :
 - **Une clé volée ne bloque pas pour toujours** : chaque plancher de version retient la clé qui l'a posé, et tombe quand cette clé est remplacée (index) ou révoquée (publication). Un index ne peut pas durer plus de 90 jours.
 - **L'accord porte sur une version précise** : une version publiée entre la lecture et le clic est refusée.
 - **`protoflix module install` ne fait qu'une première installation** : serveur arrêté, rien ne pourrait contrôler une mise à jour ni revenir en arrière. Ce qui s'y passe entre au journal d'audit au démarrage suivant, comme les reprises après un arrêt.
+- **`protoflix module update [id…]`** (2026-12-13, à la demande du propriétaire) met à jour les modules officiels **serveur en marche**, sans compte : la commande parle au serveur par `modules.sock`, dans son dossier de données. Seul root est écouté, et c'est le noyau qui dit qui appelle (`SO_PEERCRED`) : sans Landlock, un module tourne avec le compte du serveur et ne doit pas pouvoir demander une mise à jour. Être root sur la machine vaut l'accord d'un administrateur, donc la commande marche aussi sans Landlock, où le serveur ne met toujours rien à jour de lui-même. Tout le reste demeure : dépôt officiel seul, signatures, aucun nouvel accès sans accord dans l'administration, copie des données, vérification et retour à l'ancienne version, journal d'audit. Une version quittée à la main ou qui a échoué n'est reprise que si son module est nommé.
 - **Une archive ne contient que `manifest.json` et `bin/`**, le seul dossier qu'un module confiné peut lire.
 
 Critères d'acceptation : les tests couvrent 3, 4, 5, 6, 8 et 11 ; le critère 10 l'est depuis le lot 3. Le parcours complet, du dépôt signé au processus confiné avec retour arrière réel, est testé sur amd64 dans un conteneur. Une relecture indépendante du code en a retiré douze défauts, sans en trouver sur la confusion de signatures, l'usurpation d'un module officiel ou la sortie de dossier.
@@ -310,7 +311,7 @@ Testé : le module confiné avec un faux qBittorrent, sur amd64 avec Landlock, e
 
 - Pas de vrai téléchargement entre pairs dans ces essais, ni d'essai contre un vrai indexeur.
 - Annuler un téléchargement ne le retire pas du client.
-- Les fichiers `.torrent` et les résultats sans magnet restent refusés.
+- Les fichiers `.torrent` et les résultats sans magnet restaient refusés : acceptés depuis le 2026-12-13 (ADR 0017).
 - Le service systemd lit le dossier réglé, mais une installation Docker doit le monter dans le conteneur, au même usage que les bibliothèques.
 - Un torrent lent occupe l'une des places de téléchargements simultanés tant qu'il n'est pas fini, comme avec le débrideur.
 

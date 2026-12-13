@@ -133,7 +133,7 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
     timers.current[name] = window.setTimeout(fn, ms)
   }
 
-  const ended = position >= now.duration - (engine ? 0.5 : 0)
+  const ended = position >= now.duration - (engine ? 0.5 : 0) || !!engine?.ended
   const live = playing && !ended && !intro && !preparing
   const p = engine
     ? engine.session

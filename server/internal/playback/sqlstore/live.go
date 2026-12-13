@@ -224,6 +224,32 @@ func (s *Store) SetWhenTooSlow(ctx context.Context, value string, by id.ID, at t
 	})
 }
 
+const settingPlaybackFirst = "playback.playback_first"
+
+// PlaybackFirst says whether the background gives way to playback; true when
+// never set.
+func (s *Store) PlaybackFirst(ctx context.Context) (bool, error) {
+	row, err := s.q.GetSetting(ctx, s.db.Reader(), settingPlaybackFirst)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var on bool
+	if err := json.Unmarshal([]byte(row.Value), &on); err != nil {
+		return false, fmt.Errorf("%s: %w", settingPlaybackFirst, err)
+	}
+	return on, nil
+}
+
+// SetPlaybackFirst records the administrator's choice.
+func (s *Store) SetPlaybackFirst(ctx context.Context, on bool, by id.ID, at time.Time) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		return s.q.UpsertSetting(ctx, tx, dbgen.UpsertSettingParams{Key: settingPlaybackFirst, Value: strconv.FormatBool(on), UpdatedAt: at.UnixMilli(), UpdatedBy: by.Bytes()})
+	})
+}
+
 const settingReleaseAhead = "playback.release_ahead_minutes"
 
 // ReleaseAhead returns the lead, in minutes, past which a card's conversion

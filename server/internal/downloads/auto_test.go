@@ -18,19 +18,24 @@ import (
 
 func TestNatureOf(t *testing.T) {
 	for rel, want := range map[string]nature{
-		"Severance.S02E01.2160p.mkv":                     natEpisode,
-		"The.Bear.S03.1080p/The.Bear.S03E05.mkv":         natEpisode,
-		"Lost/Saison 1/Lost - 1x02.mkv":                  natEpisode,
-		"Oppenheimer.2023.2160p.mkv":                     natFilm,
-		"Dune (2021)/Dune.mkv":                           natFilm,
-		"Daft Punk - Random Access Memories/01.flac":     natAudio,
-		"Concert 1994 (SHN)/d1t01.shn":                   natAudio,
-		"Album (TAK)/03.tak":                             natAudio,
-		"Album DSD/01.dff":                               natAudio,
-		"Album/02.wv":                                    natAudio,
-		"bbb_sunflower_1080p_30fps_normal.mp4":           natUnknown,
-		"clip.mkv":                                       natUnknown,
-		"bbb_sunflower.zip/bbb_sunflower_1080p_30fp.mp4": natUnknown,
+		"Severance.S02E01.2160p.mkv":                 natEpisode,
+		"The.Bear.S03.1080p/The.Bear.S03E05.mkv":     natEpisode,
+		"Lost/Saison 1/Lost - 1x02.mkv":              natEpisode,
+		"Oppenheimer.2023.2160p.mkv":                 natFilm,
+		"Dune (2021)/Dune.mkv":                       natFilm,
+		"Daft Punk - Random Access Memories/01.flac": natAudio,
+		"Concert 1994 (SHN)/d1t01.shn":               natAudio,
+		"Album (TAK)/03.tak":                         natAudio,
+		"Album DSD/01.dff":                           natAudio,
+		"Album/02.wv":                                natAudio,
+		"bbb_sunflower_1080p_30fps_normal.mp4":       natUnknown,
+		"clip.mkv":                                   natUnknown,
+		// A set says film for the one whose name does not; a season's folder never.
+		"Transformers.COLLECTION.2007.2017/Transformers.mkv": natFilm,
+		"Matrix.Trilogy.1080p/CD1/Matrix.mkv":                natFilm,
+		"Lost.Collection/Saison 2/03 - Orientation.mkv":      natUnknown,
+		"Kaamelott.Integrale/Heat.mkv":                       natUnknown,
+		"bbb_sunflower.zip/bbb_sunflower_1080p_30fp.mp4":     natUnknown,
 	} {
 		if got := natureOf(rel); got != want {
 			t.Errorf("%q: %v, want %v", rel, got, want)

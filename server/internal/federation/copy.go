@@ -301,7 +301,7 @@ func (s *Service) fetchFrom(ctx context.Context, l Link, c Copy, n int, part str
 	if err != nil {
 		return err
 	}
-	buf := make([]byte, 1<<20)
+	buf := make([]byte, 256<<10)
 	last := time.Now()
 	for have < size {
 		k, rerr := resp.Body.Read(buf)
@@ -314,6 +314,10 @@ func (s *Service) fetchFrom(ctx context.Context, l Link, c Copy, n int, part str
 				return err
 			}
 			have += int64(k)
+			if err := s.o.Pace.Down().Wait(ctx, k); err != nil { // gives way to what is watched
+				out.Close()
+				return err
+			}
 			if time.Since(last) > 2*time.Second {
 				last = time.Now()
 				c.BytesDone, c.UpdatedAt = before+have, s.now()

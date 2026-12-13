@@ -263,6 +263,11 @@ func (s *Service) Ask(ctx context.Context, p identity.Principal, r Request) (Vie
 		return View{}, ErrNoSpace
 	}
 	got, created, err := s.o.Store.Add(ctx, c)
+	if err == nil && !created {
+		if got = s.settle(ctx, got); got.State == Failed {
+			got, created, err = s.o.Store.Add(ctx, c) // replaces it: asking again is trying again
+		}
+	}
 	if err != nil {
 		return View{}, err
 	}
@@ -362,6 +367,7 @@ func (s *Service) List(ctx context.Context, p identity.Principal) ([]View, error
 	}
 	out := make([]View, 0, len(list))
 	for _, c := range list {
+		c = s.settle(ctx, c)
 		out = append(out, s.view(ctx, c, ""))
 	}
 	return out, nil
@@ -373,7 +379,45 @@ func (s *Service) Get(ctx context.Context, p identity.Principal, copyID id.ID) (
 	if err != nil {
 		return View{}, err
 	}
-	return s.view(ctx, c, ""), nil
+	return s.view(ctx, s.settle(ctx, c), ""), nil
+}
+
+// queueDelay: a copy is tied to its job right after it is kept; without one
+// for this long, the server stopped in between, or the job is gone.
+const queueDelay = time.Minute
+
+// settle marks failed a copy still being prepared that nothing prepares any
+// more. The handler says how a conversion ended, but not every job ends in
+// it: one cancelled from the tasks page, or given up after the server stopped
+// in the middle of it, left its copy "preparing" for good, and asking again
+// returned that one.
+func (s *Service) settle(ctx context.Context, c Copy) Copy {
+	if c.State != Preparing || c.Mode != ModeConverted || s.o.Jobs == nil {
+		return c
+	}
+	code := "conversion_failed"
+	if c.Job == nil {
+		if s.o.Now().Sub(c.CreatedAt) < queueDelay {
+			return c
+		}
+		code = "not_queued"
+	} else if j, err := s.o.Jobs.Get(ctx, *c.Job); err == nil && !j.State.Terminal() || err != nil && !errors.Is(err, jobs.ErrNotFound) {
+		return c
+	}
+	// Read again: the copy may have become ready just before its job ended.
+	now, err := s.o.Store.Get(ctx, c.Account, c.ID)
+	if err != nil || now.State != Preparing {
+		if err == nil {
+			c = now
+		}
+		return c
+	}
+	if err := s.o.Store.MarkFailed(ctx, c.ID, code); err != nil {
+		s.o.Logger.WarnContext(ctx, "offline: a copy left without its job could not be marked failed", slog.Any("error", err))
+		return c
+	}
+	now.State, now.Error = Failed, code
+	return now
 }
 
 func (s *Service) view(ctx context.Context, c Copy, container string) View {

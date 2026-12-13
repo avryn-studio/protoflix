@@ -54,6 +54,8 @@ type Queue struct {
 	recurring map[string]recurringJob
 	// privateOf names the account whose private space a job works on (ADR 0018); nil: none.
 	privateOf func(ctx context.Context, j Job) (*id.ID, error)
+	// heldNow says which types wait for what is being watched (ADR 0068); nil: none.
+	heldNow func(jobType string) bool
 
 	finished metric.Int64Counter
 	statsReg metric.Registration
@@ -160,12 +162,21 @@ func (q *Queue) Enqueue(ctx context.Context, req EnqueueRequest) (job Job, creat
 		}
 		subject = sql.NullString{String: string(b), Valid: true}
 	}
+	hastened := false
 	err = q.db.WithTx(ctx, func(tx *sql.Tx) error {
 		if req.IdempotencyKey != "" {
 			existing, err := q.q.GetLiveJobByKey(ctx, tx, dbgen.GetLiveJobByKeyParams{Type: req.Type, IdempotencyKey: nstr(req.IdempotencyKey)})
 			if err == nil {
-				job, err = toJob(existing)
-				return err
+				if job, err = toJob(existing); err != nil || !req.Hasten || job.State != StateRetryWait || !job.RunAt.After(now) {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE jobs SET run_at = ?, max_attempts = max_attempts + 1, updated_at = ? WHERE id = ? AND state = 'retry_wait'`,
+					ms(now), ms(now), job.ID.Bytes()); err != nil {
+					return err
+				}
+				job.RunAt, hastened = now, true
+				job.MaxAttempts++ // asked for by someone: not one of its own tries
+				return nil
 			}
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
@@ -200,6 +211,9 @@ func (q *Queue) Enqueue(ctx context.Context, req EnqueueRequest) (job Job, creat
 		if !runAt.After(now) {
 			q.signal()
 		}
+	} else if hastened {
+		q.publish(job)
+		q.signal()
 	}
 	return job, created, nil
 }
@@ -359,7 +373,11 @@ func (q *Queue) Fail(ctx context.Context, w WorkerInfo, jobID id.ID, jerr JobErr
 		var n int64
 		var err error
 		if state == StateRetryWait {
-			n, err = q.q.RetryJobLater(ctx, tx, dbgen.RetryJobLaterParams{RunAt: ms(now.Add(q.backoff(job.Attempts))),
+			wait := jerr.After
+			if wait <= 0 {
+				wait = q.backoff(job.Attempts)
+			}
+			n, err = q.q.RetryJobLater(ctx, tx, dbgen.RetryJobLaterParams{RunAt: ms(now.Add(wait)),
 				LastError: errJSON(&jerr), Now: ms(now), ID: jobID.Bytes(), Worker: nstr(w.ID)})
 		} else {
 			n, err = q.q.FinishJob(ctx, tx, dbgen.FinishJobParams{State: string(state), LastError: errJSON(&jerr),
@@ -458,6 +476,19 @@ func (q *Queue) Release(ctx context.Context, w WorkerInfo, jobID id.ID) error {
 }
 
 // ---------- coordinator maintenance ----------
+
+// TakeBackLocal ends the leases of the local worker of an earlier process: at
+// startup, before this one claims anything, nobody can still be working on
+// them. The attempt counts, as any lost lease: a job that kills the server
+// ends in dead_letter.
+func (q *Queue) TakeBackLocal(ctx context.Context) error {
+	if _, err := q.db.Writer().ExecContext(ctx, `UPDATE jobs SET lease_expires_at = 0
+		WHERE state = 'running' AND lease_owner LIKE 'local-%'`); err != nil {
+		return err
+	}
+	_, err := q.Reap(ctx)
+	return err
+}
 
 // Reap takes back jobs whose lease expired (worker crashed, hung or lost):
 // they are retried later, or end in dead_letter when attempts are used up.
@@ -848,7 +879,9 @@ type View struct {
 	DurationMs  *int64            `json:"duration_ms"`
 	Error       *JobError         `json:"error"`
 	Cancelling  bool              `json:"cancelling"`
-	Subject     *Subject          `json:"subject"`
+	// Held: it runs, and waits while someone is watching (ADR 0068).
+	Held    bool     `json:"held,omitempty"`
+	Subject *Subject `json:"subject"`
 }
 
 // ToView converts a job for the API and events.
@@ -871,6 +904,24 @@ func (q *Queue) SetPrivacy(f func(ctx context.Context, j Job) (*id.ID, error)) {
 	q.mu.Lock()
 	q.privateOf = f
 	q.mu.Unlock()
+}
+
+// SetHeld says how to tell the jobs that wait for what is being watched (ADR
+// 0068). Set once, before the queue runs.
+func (q *Queue) SetHeld(f func(jobType string) bool) {
+	q.mu.Lock()
+	q.heldNow = f
+	q.mu.Unlock()
+}
+
+// View is ToView, with what only this server knows of a job that runs.
+func (q *Queue) View(j Job) View {
+	v := ToView(j)
+	q.mu.Lock()
+	f := q.heldNow
+	q.mu.Unlock()
+	v.Held = f != nil && j.State == StateRunning && f(j.Type)
+	return v
 }
 
 // PrivateOwner is the account whose private space j works on; nil when j is not private.

@@ -845,8 +845,11 @@ func (s *Service) handleHeartbeat(w http.ResponseWriter, r *http.Request, c *pee
 	if hb.State != "playing" && hb.State != "paused" && hb.State != "buffering" {
 		hb.State = "playing"
 	}
+	if hb.BufferMs != nil && *hb.BufferMs < 0 {
+		hb.BufferMs = nil
+	}
 	if _, err := s.o.Playback.ProgressAdvice(r.Context(), c.owner, sid, playback.ProgressEvent{PositionMs: hb.PositionMs, State: hb.State,
-		Seq: hb.Seq, ClientEventAt: s.o.Now()}); err != nil {
+		Seq: hb.Seq, ClientEventAt: s.o.Now(), BufferMs: hb.BufferMs, ThroughputBps: max(hb.ThroughputBps, 0)}); err != nil {
 		writePeerError(w, err)
 		return
 	}
@@ -1030,7 +1033,7 @@ func (s *Service) handleCopyFile(w http.ResponseWriter, r *http.Request, c *peer
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
-	http.ServeContent(s.paced(w, r, c.link), r, "", st.ModTime(), file)
+	http.ServeContent(giveWay{ResponseWriter: s.paced(w, r, c.link), ctx: r.Context(), lane: s.o.Pace.Up()}, r, "", st.ModTime(), file)
 }
 
 // notifyChanged tells the other server to read the shares again.

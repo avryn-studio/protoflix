@@ -90,6 +90,8 @@ export function JobDetail({ job, label, path, onClose, onAction }: Props) {
             )}
           </dl>
 
+          {job.held && <p className={styles.note}>{td.held}</p>}
+
           {job.error && (
             <section className={styles.error}>
               <h3 className={styles.h3}>{td.lastError}</h3>

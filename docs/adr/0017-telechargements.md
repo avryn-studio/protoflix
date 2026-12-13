@@ -101,6 +101,77 @@ Inchangé :
 - La page Téléchargements montre les hébergeurs indisponibles sans qu'on les cherche (`GET /downloads/hosters`), et le formulaire prévient quand le lien collé en vise un. Le module donne l'état par `down` dans `debrid.hosters` ; un module plus ancien ne l'envoie pas, et tous ses hébergeurs comptent alors comme disponibles.
 - Le module `debrid.megadebrid` n'est plus expérimental depuis sa version 1.2.0 (`support: validated`), après des téléchargements réels sur le Pixel de test.
 
+## État réel et quotas des hébergeurs (2026-12-12)
+
+- **La liste de Mega-Debrid ne dit pas l'état réel.** Le 2026-12-12, `getHostersList` donnait « up » à ses 100 entrées, Turbobit compris, alors que le débridage d'un lien Turbobit répondait « Aucun serveur disponible pour cet hébergeur ». L'état montré vient donc des téléchargements du serveur (`GET /downloads/hosters`, `state`) :
+  - `announced` : seule la liste le dit en marche ;
+  - `working` : le serveur en a reçu des octets depuis moins de 24 heures ;
+  - `refused` : au dernier essai, aucun serveur pour lui ; jusqu'à une réussite, ou 12 heures sans nouveau refus ;
+  - `down` : la liste elle-même le dit indisponible.
+- Un fichier supprimé, un lien invalide ou une panne de Mega-Debrid ne comptent pas contre l'hébergeur. Le module donne la raison du refus (`reason` `host_busy`, depuis la version 1.3.0) ; pour un module plus ancien, le serveur la reconnaît à ses mots.
+- **Un hébergeur refusé attend, il ne part pas en direct.** En direct, un lien d'hébergeur de fichiers ne donne que sa page d'attente, refusée comme tout HTML. Le lien reste sur la route `debrid`, est essayé tout de suite, puis après 5 min, 20 min, 1 h, 2 h, 4 h, 8 h et 8 h : une journée, le temps qu'un quota quotidien se libère. La carte dit l'heure du prochain essai (`retry_at`) et permet d'essayer tout de suite. Un hébergeur que la liste dit indisponible (`down`) part toujours en téléchargement normal, comme décidé le 2026-12-10.
+- **Quotas** : le module lit la colonne premium de la page publique `index.php?page=hosters`, en anglais ou en français, sur l'hôte déjà permis et sans compte. L'API ne les donne pas. Une cellule illisible, une page changée ou muette (3 secondes au plus) donnent « quota non indiqué », jamais une valeur supposée. Ce jour-là : 5 hébergeurs de fichiers limités (Turbobit 80 Go, Filestore.me 50, Isra.cloud 20, ddownload.com et Uploady 10 par jour), 31 illimités, 16 sans indication.
+- **Volume du jour** : les octets que ce serveur a reçus de chaque hébergeur, par jour de son horloge, gardés 7 jours (`debrid_usage`). L'écran dit qu'il ne couvre que ce serveur. `getUserHistory` existe dans l'API, mais sa réponse n'est pas décrite et n'a pas été essayée : rien ne s'appuie dessus.
+- **Panne ou quota : on ne sait pas.** Le message de Mega-Debrid ne le dit pas, et la cause du refus du 2026-12-12 à 22:36 n'est pas établie. L'écran le dit tel quel.
+- Seul le domaine de l'hébergeur est gardé en clair (`debrid_hosters`, `debrid_usage`, `downloads.hoster`), jamais le lien. Ces constats partent avec le compte relié.
+
+## Connexions acceptées par la source (2026-12-12)
+
+Sur le Pixel, le débit d'un téléchargement Mega-Debrid allait de 0 à 19 Mo/s selon la seconde, alors que la ligne donnait 97 Mo/s au même moment vers un autre serveur. Après un seul refus (403, 429 ou 503), le serveur ne demandait plus qu'un morceau à la fois pour tout le reste du fichier.
+
+- **Ce que dit le journal** : un premier fichier, parti à 22:39:14, n'a été refusé qu'une fois le second lancé (22:40:20) ; un refus chacun, à 22:41:11 et 22:42:18. Un troisième, parti à 22:45:29 à côté des deux autres déjà réduits à une connexion, n'en a eu aucun. La limite semble donc commune aux téléchargements d'un même serveur, quelque part entre 6 et 8. C'est une déduction : ni le code HTTP ni le nombre de connexions n'étaient notés.
+- **La limite est apprise par serveur et partagée** (`hostgate.go`). Un refus garde le nombre de requêtes qui passaient. Après une minute sans refus, une de plus est essayée ; si elle est refusée, l'attente double, jusqu'à 16 minutes. Les téléchargements d'un même serveur se partagent la limite, et chacun garde toujours au moins une connexion.
+- Un morceau refusé est rendu aux autres connexions, jamais redemandé tout de suite : le défaut corrigé par 0881bf69 ne revient pas. Si tout est refusé, le lien est en cause et le téléchargement échoue après quatre essais. Si un autre téléchargement occupe le même serveur, il attend environ trois minutes avant.
+- La première réponse est fermée avant d'ouvrir les connexions : la source en comptait une de trop.
+- Le journal donne le code HTTP, le protocole, `Retry-After`, le nombre de requêtes ouvertes et celui gardé, sans l'adresse. La carte dit « La source limite » tant que la limite tient (`source_connections`).
+
+Mesures :
+
+| Essai | Avant | Après |
+| --- | --- | --- |
+| Un fichier, source à 3 connexions | 15,2 à 15,3 Mio/s | 28,4 à 28,6 Mio/s |
+| Un fichier, refus passager | 22,2 Mio/s | 35,4 à 35,8 Mio/s |
+| Deux fichiers, source à 6 connexions | 28,7 à 28,8 Mio/s | 62,3 à 63,3 Mio/s |
+
+Conditions : source **simulée** à 20 Mio/s au plus par connexion, fichiers de 320 Mio, portable Ubuntu (Ryzen), trois tours alternés avant puis après. Ces chiffres montrent l'effet de la règle, pas le débit de Mega-Debrid.
+
+**HTTP/2 reste, mais chaque connexion est une vraie connexion (2026-12-13).** En HTTP/2, un client Go fait passer toutes ses demandes vers un serveur par une seule connexion TCP : celles d'un fichier, et celles de tous les fichiers du même serveur. Une seule boucle la lit et la déchiffre, sur un seul cœur. Chaque voie d'un téléchargement a donc son propre client (`outbound.Client.Apart`).
+
+Pixel 6 en Wi-Fi, quatre demandes à la fois sur une archive de cdn.kernel.org, 9 s par essai, alternés, sans lecture ni téléchargement à côté :
+
+| | Une connexion partagée | Quatre connexions HTTP/2 | Quatre connexions HTTP/1.1 |
+| --- | --- | --- | --- |
+| `nice` 15, comme le serveur | 42, 46 et 100 Mo/s | 110, 120 et 107 Mo/s | 124, 120 et 120 Mo/s |
+| priorité normale | 96 Mo/s | 116 Mo/s | |
+
+Depuis la tour en filaire : 112 et 113 Mo/s partagée, 115 et 116 Mo/s à quatre. La mesure du 12, faite depuis la tour seulement, ne montrait pas le défaut.
+
+**Sur Mega-Debrid** (1.4.0-dev.64, sans cette correction, un même hébergeur, 2026-12-13, 9 h 55 à 10 h 03) : deux à trois fichiers ensemble, 57 à 108 Mo/s par tranches de 10 s ; le dernier seul, 25 à 31 Mo/s. Aucune connexion refusée. Reste à mesurer : un fichier seul avec la correction.
+
+## Fichiers `.torrent`, secours et DNS (2026-12-13)
+
+À la demande du propriétaire : des indexeurs ne donnent que des fichiers `.torrent`, sans lien magnet.
+
+- **Un `.torrent` est une source comme un magnet** (`torrent_file`, 700 000 octets au plus), donné par la personne ou trouvé par la recherche. Il est gardé scellé avec le téléchargement : sur un site privé, il contient la clé du compte.
+- **Le serveur le nettoie** comme un magnet : il garde le contenu et les trackers publics, et retire les web seeds, les pairs et les adresses locales. L'empreinte ne change pas.
+- **Route** : Mega-Debrid si sa route est active, sinon le client (seulement si le torrent n'est pas privé), sinon le module BitTorrent. Si Mega-Debrid refuse un torrent, le module BitTorrent le reprend lorsqu'il est installé et activé. L'adresse IP est alors visible des autres participants, ce que dit la description du module.
+- **Un torrent privé ne devient jamais un magnet** : le lien ne dirait pas qu'il est privé, et il serait annoncé à tout le monde. Un module trop ancien pour les fichiers le refuse donc, avec un message clair. Il faut Mega-Debrid 1.4.0 et BitTorrent 1.2.0.
+- **L'adresse d'un résultat ne sort pas du serveur** : elle porte souvent la clé de l'administrateur. La page reçoit un `ref` valable une heure, pour ce compte seulement, et le module va chercher le fichier.
+- **Adresses de secours** (module de recherche 1.1.0) : deux adresses du même site, au même chemin, qui ne diffèrent que par la fin du domaine sont un indexeur et son secours. Les trackers de secours ont leur propre réglage, gardé secret, et ne sont ajoutés qu'aux torrents du même site.
+- **`PROTOFLIX_DNS`** : le serveur, et le module BitTorrent avec lui, interrogent les serveurs DNS choisis par l'administrateur, sans toucher à ceux de la machine. Sans ce réglage, quand un nom public mène à la machine elle-même, le module le dit au lieu de « host refused ». Rien n'est changé d'office.
+
+Essai du 2026-12-13 dans un conteneur (Docker de la tour, serveur et modules de ce jour) : le DNS de la box répond 127.0.0.1 pour un indexeur réel, et le module le dit ; avec `1.1.1.1`, le même indexeur répond et refuse une fausse clé. Le torrent libre Sintel (129 Mo), envoyé en fichier puis trouvé par un faux indexeur à clé, arrive en moins d'une minute par le module BitTorrent ; la clé n'apparaît ni dans la réponse de recherche, ni dans le journal. Le même torrent lancé deux fois à la fois se gêne, puis aboutit. 
+
+Essai du même jour sur le Pixel 6, avec le vrai Mega-Debrid (module 1.4.0) : le `.torrent` public Sintel est accepté en fichier et récupéré. Un torrent privé réel de 7,6 Go, annoncé avec 345 sources par son indexeur, est accepté lui aussi (même empreinte, marqué privé, ses deux trackers présents), mais `getTorrent` répond 0 pair, 0 octet/s et 0 % pendant plus de 5 minutes. Rien ne dit si c'est le site ou Mega-Debrid qui refuse l'autre. D'où, dans `cache` : sans pair, sans débit et sans progrès pendant 10 minutes, `debrid_no_source`, c'est-à-dire le module BitTorrent s'il est là, sinon un message et un abandon après 24 heures. `uploadTorrent` donne la taille dans une autre unité (« 7 » pour 7,6 Go) : seule celle de `getTorrent`, en octets, compte.
+
+**Recherche par pages** (module 1.2.0) : l'indexeur ne rendait que ses 25 premiers résultats, faute de `limit`. Le module en demande 100 par page et par indexeur, avec `offset`, et redemande ce qui manque à un indexeur qui en rend moins à la fois. Le serveur classe la fiabilité sur les sources seules : 0, moins de 5, moins de 20, 20 et plus ; un indexeur qui ne les compte pas donne « inconnu », pas « aucune source ». Les filtres lisent le nom, dans le navigateur.
+
+### Relecture avant la 1.4.0 (2026-12-13)
+
+- Le relais vers BitTorrent ne se fait que si Mega-Debrid refuse le torrent (`debrid_refused`, `module_too_old`), ou si l'administrateur a délié le compte ou coupé le module. Une session expirée ou un abonnement fini arrête le téléchargement : la promesse « pas de réseau P2P » ne tombe pas à cause d'un compte.
+- La première demande d'un téléchargement refusée en 403, 429 ou 503 pendant qu'un autre occupe le même serveur est redemandée (11 fois, de plus en plus espacées), puis réessayée par la file. Seule, une réponse 403 veut toujours dire « lien mort ».
+- « Essayer maintenant » ajoute un essai au lieu d'en prendre un sur les huit de la journée, et « Tout reprendre » laisse leur heure à ceux qui attendent leur hébergeur.
+
 ## Implémentation, premier lot (2026-11-05)
 
 - **Modules** (ADR 0022) : `downloads` (Téléchargements) et `debrid.megadebrid` (qui requiert `downloads`), tous deux expérimentaux et désactivés par défaut. Réglages : téléchargements simultanés (pris en compte au démarrage) et débit maximal global.
@@ -111,3 +182,11 @@ Inchangé :
 - **Limites (2026-11-06)** : taille maximale par fichier (`max_file_gib`, 200 Gio par défaut), vérifiée sur la taille annoncée puis sur ce qui arrive réellement, le fichier partiel étant alors supprimé (`too_large`). Espace à garder libre (`min_free_gib`, 10 Gio par défaut) sur le disque de `DATA_DIR`, qui porte aussi la base : vérifié au départ, sur la taille annoncée, puis chaque seconde (`disk_full`, fichier partiel gardé pour une reprise). Une réponse compressée est refusée (`compressed_response`), rien n'est décompressé. 100 téléchargements non terminés au plus par compte non admin (`too_many_downloads`). Les fichiers partiels sans téléchargement sont retirés à la vérification du module. Avant l'import, ffprobe lit le type réel du fichier, dans les mêmes conditions qu'une analyse de scan : illisible ou sans image ni son, il reste dans le dossier d'arrivée (`not_media`). Sans ffprobe, seul le nom décide. L'import passe par un lien physique, qui échoue si le nom vient d'être pris, sans jamais écraser ; sur un système de fichiers sans liens, une vérification juste avant le renommage le remplace, avec une fenêtre très courte.
 - **Messages d'erreur** : un téléchargement et son job sont lus par leur propriétaire. Ils ne portent que des textes écrits pour lui, jamais d'erreur brute ni de chemin ; le détail va dans les journaux.
 - **Droits** : le droit est revérifié quand le téléchargement démarre, puis chaque minute : un droit retiré arrête aussi ce qui était en file (`download_forbidden`), et interdit la reprise. Mettre en pause et supprimer restent possibles. Une route de débridage coupée par l'admin s'applique même si le client la demande (`debrid_route_disabled`). `downloads_allowed` ou rôle admin. **Destination (décision du 2026-11-06)** : voir une bibliothèque ne donne pas le droit d'y ajouter, car le nom d'un fichier décide de ce qu'il devient au catalogue (un film quelconque nommé comme un film pour enfants). L'administrateur ouvre donc chaque bibliothèque aux téléchargements (`accepts_downloads`, fermé par défaut, y compris pour les bibliothèques existantes) ; ailleurs, un compte non admin reçoit `destination_not_allowed`. Fermer une bibliothèque arrête aussi ce qui y était en file. L'administrateur n'est pas concerné. Un compte ne voit que ses téléchargements ; l'admin les voit tous, car les bibliothèques privées (ADR 0018) ne sont pas encore une destination.
+
+### Collections de films (2026-12-13)
+
+Une archive ou un torrent qui contient plusieurs films est rangé fichier par fichier, chacun dans « Titre (Année)/ ». Les noms de dossier ou de release qui annoncent un ensemble de films (collection, saga, trilogie…) suffisent à dire « film » pour un fichier sans année : la question « Film ou série ? » ne bloque plus tout l'ensemble. « Intégrale » et « coffret » ne suffisent pas, parce qu'ils se disent autant d'une série ; la question est alors posée une fois pour tout. Un dossier de saison n'est jamais un film. Dans un ensemble, le numéro d'ordre ou l'année placés avant le titre ne font pas partie du titre. Les bonus, extraits et bandes-annonces sont écartés des torrents comme ils l'étaient des archives, sauf s'ils sont seuls.
+
+### Route choisie (2026-12-13)
+
+À l'ajout d'un torrent, la personne peut nommer sa route : Mega-Debrid, module BitTorrent ou client. Sans choix, le serveur garde son ordre, et BitTorrent prend le relais de Mega-Debrid s'il est installé. Une route nommée est enregistrée (`route_chosen`) et rien ne la change : choisir Mega-Debrid garde l'adresse IP hors du réseau P2P, même en cas d'échec.

@@ -49,16 +49,21 @@ type MatchUpdate struct {
 	State      MatchState // auto, pending_review, unmatched (child updates: "")
 	Candidates []metadata.Candidate
 	Scores     []float64
+	// Unfinished: seasons and episodes are still to come. Until MatchFinished,
+	// the series is asked again later, whatever stopped it.
+	Unfinished bool
 	Now        time.Time
 }
 
 // MatchStore persists matching.
 type MatchStore interface {
-	ToMatch(ctx context.Context, libraryID id.ID, retryBefore time.Time, limit int) ([]MatchItem, error)
+	ToMatch(ctx context.Context, libraryID id.ID, now, retryBefore time.Time, limit int) ([]MatchItem, error)
 	// ApplyMatch replaces the provider's values, ids, artwork and
 	// candidates of an item, sets its match state and checked time, and
 	// recomputes what is shown, in one transaction.
 	ApplyMatch(ctx context.Context, u MatchUpdate) error
+	// MatchFinished records that the seasons and episodes of a series came too.
+	MatchFinished(ctx context.Context, itemID id.ID) error
 	Children(ctx context.Context, parentID id.ID) ([]Item, error)
 	// PurgeUnusedCredits forgets people and sagas no work refers to any more.
 	PurgeUnusedCredits(ctx context.Context) error
@@ -100,7 +105,7 @@ func (m *Matcher) MatchLibrary(ctx context.Context, p metadata.Provider, library
 	done := 0
 	for {
 		now := m.now().UTC()
-		items, err := m.store.ToMatch(ctx, libraryID, now.Add(-retryAfter), 50)
+		items, err := m.store.ToMatch(ctx, libraryID, now, now.Add(-retryAfter), 50)
 		if err != nil || len(items) == 0 {
 			return c, err
 		}
@@ -295,6 +300,7 @@ func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, 
 		ids[k] = v
 	}
 	u := MatchUpdate{ItemID: itemID, Source: src, State: Auto, IDs: ids, Now: now, Credits: d.Credits, Collection: d.Collection, Replace: true,
+		Unfinished: kind == Series,
 		Values: compact(V(FieldTitle, src, d.Title), V(FieldOriginalTitle, src, d.OriginalTitle), V(FieldYear, src, d.Year),
 			V(FieldSynopsis, src, d.Overview), V(FieldAgeMin, src, d.AgeMin), V(FieldGenres, src, d.Genres))}
 	for _, im := range d.Images {
@@ -349,7 +355,7 @@ func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, 
 			}
 		}
 	}
-	return nil
+	return m.store.MatchFinished(ctx, itemID)
 }
 
 func compact(vs ...*Value) []Value {

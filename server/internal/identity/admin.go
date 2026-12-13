@@ -223,6 +223,10 @@ func (s *Service) UpdateAccount(ctx context.Context, p Principal, target id.ID, 
 		return st.Audit(ctx, AuditEvent{At: now, Actor: &p.AccountID, Action: "account.updated", TargetType: "account",
 			TargetID: &target, Details: map[string]any{"role": string(role), "state": string(state)}})
 	})
+	// A child's limits come with the role: what plays now is cut as for a new policy.
+	if err == nil && ch.Role != nil && s.policyChanged != nil {
+		s.policyChanged(ctx, target)
+	}
 	return out, err
 }
 

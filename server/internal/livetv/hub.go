@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -64,10 +66,18 @@ type Hub struct {
 	Idle time.Duration
 	// StartTimeout bounds the wait for the first playlist. Default 20 s.
 	StartTimeout time.Duration
+	// Silent is how long a started stream of the box may write nothing.
+	// Default 30 s: fifteen of its 2 s segments. FFmpeg reads the box's RTP
+	// itself and waits for good when it stops coming; every viewer then found
+	// the same dead stream, held by their own requests. Not for an IPTV
+	// channel: its feed has its own limits (feedLimits), up to minutes for a
+	// playlist of long segments, and ends the stream itself.
+	Silent time.Duration
 
 	mu      sync.Mutex
 	max     int
 	streams map[string]*stream
+	opened  int // streams started so far: each has a folder of its own
 	closed  bool
 	stopBg  context.CancelFunc
 	bgDone  chan struct{}
@@ -81,6 +91,10 @@ type stream struct {
 	ready    chan struct{} // closed once the playlist exists or start failed
 	err      error         // start failure, set before ready closes
 	lastUsed time.Time
+	// fromBox: FFmpeg reads it from the box (Hub.Silent); written, its
+	// playlist's last date, and wrote, when that was seen to change.
+	fromBox        bool
+	written, wrote time.Time
 }
 
 // NewHub prepares root (removing streams left by a previous run: their
@@ -98,7 +112,7 @@ func NewHub(root string, runner Runner, max int, log *slog.Logger) (*Hub, error)
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{
 		root: root, runner: runner, log: log, now: time.Now,
-		Idle: 45 * time.Second, StartTimeout: 20 * time.Second,
+		Idle: 45 * time.Second, StartTimeout: 20 * time.Second, Silent: 30 * time.Second,
 		max: max, streams: map[string]*stream{}, stopBg: cancel, bgDone: make(chan struct{}),
 	}
 	go h.reap(ctx)
@@ -160,7 +174,7 @@ func safeError(err error) string {
 }
 
 // Open makes sure the stream key is running from inputURL and waits until
-// its playlist exists. key must be a safe directory name (an encoded
+// its playlist exists. key must be a safe file name (an encoded
 // channel ID plus quality).
 func (h *Hub) Open(ctx context.Context, key, inputURL string) error {
 	return h.OpenIn(ctx, key, inputURL, hubGroupFreebox, -1)
@@ -215,7 +229,10 @@ func (h *Hub) OpenSpec(ctx context.Context, key string, spec StreamSpec, group s
 			h.mu.Unlock()
 			return ErrTunerBusy
 		}
-		s = &stream{key: key, group: group, dir: filepath.Join(h.root, key), ready: make(chan struct{}), lastUsed: h.now()}
+		// A folder of its own: the same channel's stream before this one may
+		// still be ending, and removes its folder once it has.
+		h.opened++
+		s = &stream{key: key, group: group, dir: filepath.Join(h.root, key+"."+strconv.Itoa(h.opened)), fromBox: strings.HasPrefix(spec.InputURL, "rtsp:"), ready: make(chan struct{}), lastUsed: h.now()}
 		h.streams[key] = s
 		go h.start(s, spec)
 	}
@@ -397,7 +414,7 @@ func (h *Hub) reap(ctx context.Context) {
 
 func (h *Hub) reapOnce() {
 	now := h.now()
-	var idle []*stream
+	var idle, silent []*stream
 	h.mu.Lock()
 	for k, s := range h.streams {
 		select {
@@ -408,6 +425,9 @@ func (h *Hub) reapOnce() {
 		if now.Sub(s.lastUsed) > h.Idle {
 			idle = append(idle, s)
 			delete(h.streams, k)
+		} else if s.silentFor(now) > h.Silent {
+			silent = append(silent, s)
+			delete(h.streams, k)
 		}
 	}
 	h.mu.Unlock()
@@ -415,4 +435,25 @@ func (h *Hub) reapOnce() {
 		h.log.Info("live stream idle, stopping", slog.String("stream", s.key))
 		h.stop(s)
 	}
+	for _, s := range silent {
+		h.log.Warn("live stream silent, stopping: nothing comes from the box any more", slog.String("stream", s.key))
+		h.stop(s)
+	}
+}
+
+// silentFor is how long a started stream of the box has written nothing, 0
+// for another. Its playlist is written again with each segment; its date is
+// only compared with the one before, never with the clock. Called under mu.
+func (s *stream) silentFor(now time.Time) time.Duration {
+	if !s.fromBox {
+		return 0
+	}
+	var at time.Time
+	if st, err := os.Stat(filepath.Join(s.dir, PlaylistName)); err == nil {
+		at = st.ModTime()
+	}
+	if s.wrote.IsZero() || !at.Equal(s.written) {
+		s.written, s.wrote = at, now
+	}
+	return now.Sub(s.wrote)
 }

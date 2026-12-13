@@ -4,6 +4,100 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.4.0] — 2026-12-13
+
+La lecture passe avant les téléchargements, la recherche de torrents est refaite, chaque torrent passe par Mega-Debrid ou BitTorrent au choix, les collections se rangent seules, et de nombreux défauts de lecture et de bibliothèque sont corrigés.
+
+Application du téléphone 1.1.1 : la page Téléchargements dit quand un téléchargement est ralenti parce que quelqu'un regarde, quand la source limite les connexions, jusqu'à quand un hébergeur fait attendre, et quand Mega-Debrid ne trouve aucune source. L'application TV reste en 1.1.0.
+
+### Ajouté — 2026-12-12 (priorité à la lecture)
+
+- **Un film regardé à distance passe avant le reste** : les téléchargements, les envois aux autres et les tâches lourdes ralentissent dès le début de la lecture, puis reprennent peu à peu ce que le film n'utilise pas. À la maison, ils ne ralentissent que si la lecture en souffre. Rien n'échoue : tout repart à pleine vitesse après la lecture, ou après une minute de pause.
+- **La page Téléchargements dit pourquoi** : « Ralenti : quelqu'un regarde ». Le détail d'une tâche le dit aussi.
+- **Un seul réglage**, « Priorité à la lecture », dans la page Serveur, allumé d'office.
+- Pour les torrents, il faut la version 1.1.0 du module BitTorrent, disponible sur le dépôt officiel ; avant, ils gardent leur vitesse.
+
+### Amélioré — 2026-12-12 (Mega-Debrid)
+
+- **L'état d'un hébergeur dit ce qui arrive vraiment** : « En ligne » ou « Hors ligne » selon Mega-Debrid, « vérifié » avec l'heure quand ce serveur en a reçu un fichier, « Refusé » avec l'heure quand Mega-Debrid n'avait aucun serveur pour lui. Avant, la page ne montrait que la liste de Mega-Debrid, qui se trompe parfois.
+- **Un hébergeur refusé n'arrête plus le téléchargement** : il attend et réessaie tout seul pendant une journée. La carte dit l'heure du prochain essai, avec « Essayer maintenant ». Le formulaire l'annonce avant l'ajout.
+- **Les quotas s'affichent** avec ce que ce serveur a reçu dans la journée (Turbobit : « 0 / 80 Go aujourd'hui », par exemple). Le reste de l'usage du compte n'est pas connu.
+- Les quotas demandent la version 1.3.0 du module Mega-Debrid ; le reste marche avec les versions précédentes.
+
+### Amélioré — 2026-12-12 (débit des téléchargements)
+
+- **Un refus de connexion ne ralentit plus tout le fichier** : quand un serveur limite les connexions, ProtoFlix garde le nombre qui passait, puis en réessaie une de plus de temps en temps. Avant, un seul refus ramenait à une connexion jusqu'à la fin.
+- **Un seul fichier va aussi vite que plusieurs** : ses quatre connexions passaient en fait par une seule, qui plafonnait. Chacune est maintenant une vraie connexion.
+- **Deux téléchargements du même serveur se partagent sa limite** au lieu de se faire refuser l'un l'autre.
+- **La carte dit quand c'est la source qui limite**, et avance aussi pendant un téléchargement lent : elle pouvait rester à 0 pendant plusieurs minutes.
+- **Après une coupure brutale du serveur**, un téléchargement repart en quelques secondes au lieu d'attendre une minute ou plus, et la carte n'affiche plus l'ancienne vitesse.
+- **Boutique de modules** : juste après le démarrage du serveur, elle attend la vérification en cours au lieu de répondre « occupée ».
+- **Un second téléchargement du même serveur attend son tour** quand le premier occupe toutes les connexions permises. Avant, son lien pouvait être déclaré mort.
+
+### Ajouté — 2026-12-13 (torrents et recherche)
+
+- **Les fichiers `.torrent` sont acceptés** : choisis depuis la page Téléchargements, déposés dessus, ou trouvés par la recherche. Ils passent par Mega-Debrid d'abord. Si Mega-Debrid refuse un torrent, le module BitTorrent prend le relais, à condition d'être installé : votre adresse IP est alors visible des autres participants, et la page le dit. Un compte Mega-Debrid expiré ne déclenche pas ce relais : le téléchargement s'arrête et le dit.
+- **La recherche montre aussi les résultats sans lien magnet**, vérifie vraiment la clé API, et dit pourquoi un indexeur n'a pas répondu.
+- **Adresses de secours** pour les indexeurs et pour les trackers, dans les réglages du module de recherche.
+- **Un DNS propre à ProtoFlix** (`PROTOFLIX_DNS`), quand celui de la box bloque ou détourne un site. Le reste de la machine ne change pas.
+- **La recherche dit la fiabilité de chaque torrent**, d'après son nombre de sources : aucune source, risqué, correct ou fiable. Elle montre aussi sa date, combien de personnes le téléchargent et combien de fois il l'a été, quand l'indexeur le dit.
+- **Beaucoup plus de résultats** : 100 par indexeur et par page au lieu des 25 premiers, avec des pages, un tri (fiabilité, date, taille) et des filtres par type, qualité et langue.
+- **Un torrent sans source chez Mega-Debrid n'attend plus en silence.** Après 10 minutes sans source, le module BitTorrent prend le relais s'il est installé ; sinon la carte le dit, et le téléchargement s'arrête au bout de 24 heures. C'est fréquent avec un site privé. La taille affichée pendant cette attente est la bonne.
+- **Une collection entière se range toute seule** : archive ZIP ou RAR, ou torrent de plusieurs films, chaque film va dans son propre dossier. Un film sans année dans son nom ne bloque plus toute la collection, les numéros d'ordre (« 01 - ») ne passent plus dans le titre, et les bonus et bandes-annonces ne sont plus rangés comme des films.
+- **Résultats plus lisibles** : le titre et l'année en clair, les collections signalées, et des colonnes pour ceux qui partagent, ceux qui téléchargent, la taille et la date. Un clic sur une colonne trie.
+- **Mega-Debrid ou BitTorrent, au choix** : au moment d'ajouter un torrent, vous dites par où il passe. « Automatique » essaie Mega-Debrid, puis BitTorrent s'il n'y arrive pas. « Mega-Debrid » choisi exprès ne passe jamais en BitTorrent.
+- **La place libre de chaque bibliothèque** s'affiche à côté de son nom, là où l'on choisit la destination d'un téléchargement. Elle passe en orange sous 20 Go.
+- Il faut les nouvelles versions des modules : Recherche 1.2.1, Mega-Debrid 1.4.0, BitTorrent 1.2.0.
+
+### Corrigé — 2026-12-13 (lectures en cours)
+
+- **La fiche d'une lecture en cours retrouve sa mise en page** : une case vide apparaissait en haut à gauche, et l'image du film passait à droite.
+
+### Corrigé — 2026-12-13 (mises à jour du serveur)
+
+- **Un retour en arrière n'écrase plus une base utilisée depuis** : quand une mise à jour ratée laissait sa trace, un redémarrage ultérieur pouvait remettre la vieille copie de la base par-dessus l'actuelle. Si l'ancienne version tourne, sa base reste en place ; sinon, la base remplacée est gardée à côté.
+- **Un `apt` occupé ou cassé ne laisse plus le serveur arrêté** : la mise à jour attend son tour, vérifie l'installation avant d'arrêter le serveur, et le redémarre dans tous les cas où l'ancienne version est encore là.
+- **Une mise à jour refusée avant l'arrêt du serveur dit pourquoi**, au lieu de rester « en cours » jusqu'au redémarrage.
+- **Docker : une mise à jour coupée net se termine au démarrage suivant**. Avant, le serveur pouvait rester arrêté, et l'ancien conteneur bloquait les mises à jour suivantes.
+- **Une migration de la base qui échoue ne remplit plus le disque** : une seule copie reste, et les essais s'espacent (systemd 254 et plus).
+
+### Corrigé — 2026-12-13 (lecture)
+
+- **La reprise ne revient plus en arrière** quand un autre appareil était resté en pause sur le même film, puis fermé, ni quand l'horloge d'un appareil est fausse : c'est l'heure du serveur qui compte.
+- **Une conversion interrompue en plein film ne passe plus pour la fin du film.** Pendant un téléchargement, elle attend aussi la suite plus longtemps (10 minutes au lieu de 2).
+- **Le démarrage d'une conversion n'est plus coupé** par le nettoyage des lectures abandonnées, avec le message « Un administrateur a arrêté cette lecture ».
+- **TV en direct de la box** : une chaîne dont l'image ne vient plus est relancée au lieu de rester figée, et rouvrir une chaîne tout juste fermée marche.
+- **Copies hors ligne** : une copie dont la tâche a disparu ne reste plus « en préparation » sans fin.
+
+### Corrigé — 2026-12-13 (site web)
+
+- **La musique s'arrête quand un film s'ouvre** ou quand on se déconnecte. Elle continuait, sans bouton pour l'arrêter.
+- **La pause marche sur tous les morceaux**, y compris ceux de YouTube Music joués sans téléchargement.
+- **Après une coupure du réseau, le film ou le morceau reprend** au même endroit. Un film converti restait sur « Chargement ». Un morceau repart aussi après une longue pause.
+- **L'écran de fin et l'épisode suivant s'affichent** même quand le fichier finit un peu avant sa durée annoncée.
+- **Une lecture arrêtée par un administrateur le dit.**
+- **Les pages restent à jour après un redémarrage du serveur**, sans les recharger.
+- **La file de musique revient** quand on se connecte après avoir ouvert le site déconnecté.
+
+### Corrigé — 2026-12-13 (bibliothèques)
+
+- **Un dossier illisible un moment ne fait plus disparaître ses films.**
+- **Une erreur passagère du disque ne marque plus un fichier « illisible » pour de bon** : il est relu plus tard, jusqu'à quatre fois.
+- **Un fichier non reconnu puis renommé est réessayé** avec son nouveau nom.
+- **Un fichier daté dans le futur entre dans la bibliothèque.**
+- **Une recherche de fiche interrompue se termine plus tard** : des épisodes restaient sans titre ni image.
+- **Les épisodes à partir du numéro 1000 sont reconnus** (S21E1015, par exemple).
+- **Un envoi terminé dans l'espace privé n'est plus jeté** quand sa vérification n'aboutit pas.
+- Au premier passage après la mise à jour, les fichiers illisibles ou non reconnus et les séries incomplètes sont repris une fois. Des titres peuvent apparaître.
+
+### Corrigé — 2026-12-13 (comptes)
+
+- **Un compte qui devient un compte enfant** voit ses limites appliquées tout de suite, y compris à ce qu'il regarde.
+
+### Ajouté — 2026-12-13 (modules)
+
+- **Mettre les modules à jour depuis le terminal du serveur** : `sudo protoflix module update` installe les nouvelles versions officielles, serveur en marche, sans passer par l'administration (pas avec Docker, où l'administration reste le chemin). Une version qui demande un nouvel accès attend toujours votre accord, et l'ancienne revient seule si la nouvelle ne passe pas sa vérification.
+
 ## [1.3.2] — 2026-12-12
 
 Conversion plus légère sur le processeur, pour l'image comme pour le son, AV1 des Pixel par la puce, téléchargements qui ne s'arrêtent plus sur les serveurs qui limitent les connexions.

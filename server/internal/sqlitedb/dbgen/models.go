@@ -73,6 +73,14 @@ type AccountWish struct {
 	AddedAt      int64
 }
 
+type AnalysisRetry struct {
+	FileID    []byte
+	SizeBytes int64
+	Mtime     int64
+	Failures  int64
+	RetryAt   int64
+}
+
 type ArtworkAsset struct {
 	ID            []byte
 	ItemID        []byte
@@ -128,6 +136,20 @@ type DebridAccount struct {
 	ErrorCode     string
 	ErrorMessage  string
 	UpdatedAt     int64
+}
+
+type DebridHoster struct {
+	Provider  string
+	Domain    string
+	ServedAt  sql.NullInt64
+	RefusedAt sql.NullInt64
+}
+
+type DebridUsage struct {
+	Provider string
+	Domain   string
+	Day      string
+	Bytes    int64
 }
 
 type Device struct {
@@ -187,6 +209,9 @@ type Download struct {
 	MusicArtist     string
 	MusicAlbum      string
 	Guess           string
+	Hoster          string
+	RetryAt         sql.NullInt64
+	RouteChosen     int64
 }
 
 type Edition struct {
@@ -439,6 +464,12 @@ type MatchCandidate struct {
 	CreatedAt  int64
 	PosterPath string
 	Overview   string
+}
+
+type MatchUnfinished struct {
+	ItemID   []byte
+	Failures int64
+	RetryAt  int64
 }
 
 type MediaAnalysis struct {

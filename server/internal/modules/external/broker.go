@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/modules/protocol"
+	"protoflix/server/internal/platform/dns"
 	"protoflix/server/internal/platform/outbound"
 )
 
@@ -233,6 +234,9 @@ func (b *broker) fetch(ctx context.Context, params json.RawMessage) (any, error)
 	}
 	resp, err := client.Do(ctx, req)
 	if err != nil {
+		if dns.LoopsBack(ctx, req.URL.Hostname()) {
+			return nil, protocol.Errorf(protocol.CodeUnavailable, "le DNS de ce serveur bloque ou détourne ce site, choisissez-en un autre avec PROTOFLIX_DNS")
+		}
 		if errors.Is(err, outbound.ErrHostNotAllowed) || errors.Is(err, outbound.ErrPrivateAddress) {
 			return nil, protocol.Errorf(protocol.CodeHostRefused, "host refused")
 		}

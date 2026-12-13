@@ -105,6 +105,8 @@ var (
 	// ErrUnreadable: the engine could not parse the file (corrupt,
 	// truncated, not media). Permanent until the file changes.
 	ErrUnreadable = errors.New("mediaanalysis: the file could not be read as media")
+	// ErrSourceGone: the source's folder went away during the analysis.
+	ErrSourceGone = errors.New("mediaanalysis: the source cannot be read any more")
 	// ErrEngineMissing: no analysis engine is installed or configured.
 	ErrEngineMissing = errors.New("mediaanalysis: ffprobe is not available")
 )

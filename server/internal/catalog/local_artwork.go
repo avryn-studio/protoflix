@@ -48,7 +48,8 @@ type LocalArtwork struct {
 // LocalArtworkStore keeps the images found in libraries.
 type LocalArtworkStore interface {
 	LocalArtworkWorks(ctx context.Context, libraryID id.ID) ([]LocalWork, error)
-	ReplaceLocalArtwork(ctx context.Context, libraryID id.ID, art []LocalArtwork, now time.Time) (int, error)
+	// unread tells the images whose folder did not answer: they stay as they are.
+	ReplaceLocalArtwork(ctx context.Context, libraryID id.ID, art []LocalArtwork, unread func(source, path string) bool, now time.Time) (int, error)
 	SourceRoot(ctx context.Context, sourceID id.ID) (string, error)
 }
 
@@ -79,6 +80,7 @@ func (d *Identifier) linkLocalArtwork(ctx context.Context, libraryID id.ID) (int
 			r.Close()
 		}
 	}()
+	closed := map[string]bool{} // source and folder that did not answer
 	list := func(sourceID id.ID, root, dir string) map[string]localEntry {
 		r, ok := roots[sourceID]
 		if !ok {
@@ -88,14 +90,24 @@ func (d *Identifier) linkLocalArtwork(ctx context.Context, libraryID id.ID) (int
 			}
 			roots[sourceID] = r
 		}
-		if r == nil {
-			return nil
+		var images map[string]localEntry
+		if r != nil {
+			images = listImages(r.FS(), dir)
 		}
-		return listImages(r.FS(), dir)
+		if images == nil {
+			closed[LocalArtworkSource+id.Encode(id.Source, sourceID)+"\x00"+dir] = true
+		}
+		return images
 	}
-	return store.ReplaceLocalArtwork(ctx, libraryID, FindLocalArtwork(works, list), d.now().UTC().Truncate(time.Millisecond))
+	unread := func(source, p string) bool {
+		_, rel, _ := strings.Cut(p, ":")
+		dir, _ := path.Split(rel)
+		return closed[source+"\x00"+dir]
+	}
+	return store.ReplaceLocalArtwork(ctx, libraryID, FindLocalArtwork(works, list), unread, d.now().UTC().Truncate(time.Millisecond))
 }
 
+// listImages lists the images of a folder; nil when it does not answer.
 func listImages(fsys fs.FS, dir string) map[string]localEntry {
 	if dir == "" {
 		dir = "."

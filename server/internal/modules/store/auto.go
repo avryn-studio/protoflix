@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"time"
 )
 
@@ -101,16 +100,9 @@ func (s *Store) autoOnce(ctx context.Context, p AutoPolicy) bool {
 // version in place: an unreadable manifest says nothing of what is being added.
 func (s *Store) autoAllowed(o Offer) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.st.AutoFailed[o.ID] == o.Sequence || s.o.Now().Before(s.autoWait[o.ID]) {
-		return false
-	}
-	in := s.st.Install[o.ID]
-	if in == nil {
-		return false
-	}
-	_, err := readDefinition(filepath.Join(s.moduleDir(o.ID), in.Current.Dir))
-	return err == nil
+	held := s.st.AutoFailed[o.ID] == o.Sequence || s.o.Now().Before(s.autoWait[o.ID])
+	s.mu.Unlock()
+	return !held && s.comparable(o.ID)
 }
 
 func (s *Store) holdBack(id string) {

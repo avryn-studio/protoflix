@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/transcoding"
 )
 
@@ -21,7 +22,7 @@ func (e Engine) AudioFingerprint(ctx context.Context, root, rel string, audio in
 		return nil, transcoding.ErrStart
 	}
 	limit := engineDeadline(length)
-	run, cancel := context.WithTimeout(ctx, limit)
+	run, cancel := yield.Timeout(ctx, limit, yield.Held(ctx))
 	defer cancel()
 	seconds := func(d time.Duration) string { return strconv.FormatFloat(d.Seconds(), 'f', 3, 64) }
 	before := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-ss", seconds(from)}
@@ -41,6 +42,7 @@ func (e Engine) AudioFingerprint(ctx context.Context, root, rel string, audio in
 		return nil, fmt.Errorf("%w: %v", transcoding.ErrStart, err)
 	}
 	lowerPriority(cmd)
+	defer giveWay(ctx, cmd)()
 	if err := cmd.Wait(); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

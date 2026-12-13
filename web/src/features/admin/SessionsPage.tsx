@@ -162,7 +162,7 @@ function SessionCard({ s, order, live }: { s: PlaybackSession; order: number; li
               <Cpu size={14} aria-hidden="true" />
               {s.encoder}
               {s.card && (
-                <span className={styles.card} title={ts.onCard}>
+                <span className={styles.onCard} title={ts.onCard}>
                   {s.card}
                 </span>
               )}

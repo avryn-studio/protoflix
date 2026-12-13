@@ -1,27 +1,36 @@
 import { AlertTriangle, ArrowDownToLine, Check, Clapperboard, FileDown, Link2, Magnet, Upload, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../../design/primitives/Button'
-import { t } from '../../i18n'
+import { formatBytes, t } from '../../i18n'
+import { MAX_TORRENT_FILE, type ApiDownloadRoute, type TorrentFile } from '../../lib/downloads'
 import styles from './Downloads.module.css'
 import { identify, magnetName, sourceName } from './identify'
 import type { Match } from './identify'
+import { quotaSpent, quotaText, seenAt, stateText } from './hosts'
 import { hostOf, inspect } from './inspect'
 import type { Host, Inspection } from './inspect'
 import { destIcon, detect, displayTitle, kindMeta, size } from './model'
 import type { Kind } from './model'
 import { MediaArt, Recognition } from './visuals'
+import { words } from './words'
 
-export type Destination = { id: string; label: string; hint: string }
+export type Destination = { id: string; label: string; hint: string; free?: number }
+
+/** Under this, the room left is shown as a warning: less than a 4K film. */
+const LOW = 20e9
 
 /** What the form hands to the page to add. */
 export type NewDownload = {
   kind: Kind
   link: string
-  file: string | null
+  file: TorrentFile | null
   dest: string
   /** The name read before anything is fetched (demo card). */
   name: string
   viaDebrid: boolean
+  /** The route the person chose for a torrent; absent: the server decides. */
+  route?: ApiDownloadRoute
   host?: string
   sizeMb?: number
   pick?: string
@@ -32,6 +41,8 @@ type Props = {
   live: boolean
   isAdmin: boolean
   torrents: boolean
+  /** Torrents without Mega-Debrid go through the BitTorrent module, not a client. */
+  directTorrents?: boolean
   seeding: boolean
   debrid: { connected: boolean; torrents: boolean; hosters: boolean }
   /** Mega-Debrid's hosts and their states, when known. */
@@ -39,16 +50,17 @@ type Props = {
   destinations: Destination[]
   dragging: boolean
   /** A link or a .torrent file dropped on the page (k changes with each drop). */
-  dropped: { link?: string; file?: string; k: number } | null
+  dropped: { link?: string; file?: TorrentFile; k: number } | null
   error: string
   /** True once added: the form then empties. */
   onAdd: (d: NewDownload) => Promise<boolean>
 }
 
-export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, destinations, dragging, dropped, error, onAdd }: Props) {
+export function AddForm({ live, isAdmin, torrents, directTorrents, seeding, debrid, hosts, destinations, dragging, dropped, error, onAdd }: Props) {
   const [link, setLink] = useState('')
-  const [file, setFile] = useState<string | null>(null)
+  const [file, setFile] = useState<TorrentFile | null>(null)
   const [dest, setDest] = useState('private')
+  const [asked, setAsked] = useState<ApiDownloadRoute | 'auto'>('auto')
   const [pick, setPick] = useState<{ name: string; key: string } | null>(null)
   const [inspected, setInspected] = useState<{ link: string; result: Inspection } | null>(null)
   const [flash, setFlash] = useState(0)
@@ -80,16 +92,20 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
   // Links: inspected. Torrents: Mega-Debrid when its route is on, else BitTorrent if enabled.
   const result = !live && kind === 'url' && inspected?.link === link.trim() ? inspected.result : null
   const checking = !live && kind === 'url' && !result
-  const viaDebrid = isTorrent ? torrentsViaDebrid : result?.route === 'debrid'
-  const torrentBlocked = (isTorrent && !torrents && !torrentsViaDebrid) || (live && kind === 'torrent_file')
+  // The ways a torrent can go, offered when there is a choice. « Automatique » : the
+  // server's own order, with BitTorrent behind Mega-Debrid when it fails.
+  const ways: ApiDownloadRoute[] = live && isTorrent ? [...(torrentsViaDebrid ? ['debrid' as const] : []), ...(directTorrents ? ['direct' as const] : []), ...(torrents ? ['client' as const] : [])] : []
+  const way = ways.length > 1 && asked !== 'auto' && ways.includes(asked) ? asked : undefined
+  const viaDebrid = way ? way === 'debrid' : isTorrent ? torrentsViaDebrid : result?.route === 'debrid'
+  const torrentBlocked = isTorrent && !torrents && !directTorrents && !torrentsViaDebrid
   const invalid = result?.route === 'invalid'
-  const canAdd = !!kind && !torrentBlocked && !checking && !invalid
+  const tooBig = (file?.data?.size ?? 0) > MAX_TORRENT_FILE
+  const canAdd = !!kind && !tooBig && !torrentBlocked && !checking && !invalid
   // What the download will be called, read before anything is fetched.
-  const candidate = file ?? (kind === 'magnet' ? magnetName(link) : result && 'name' in result ? result.name : '')
+  const candidate = file?.name ?? (kind === 'magnet' ? magnetName(link) : result && 'name' in result ? result.name : '')
   const preview = candidate ? identify(candidate, pick?.name === candidate ? pick.key : undefined) : null
-  // On a server: a pasted link whose host Mega-Debrid does not serve now goes direct, said before adding.
-  const downHost = live && kind === 'url' && hostersOk ? hostOf(link, hosts ?? []) : undefined
-  const hostDownNow = downHost?.status === 'down' ? downHost : undefined
+  // The pasted link's host: its state, its quota, and what will happen to the link, said before adding.
+  const linkHost = kind === 'url' && hostersOk ? hostOf(link, hosts ?? []) : undefined
   const destId = destinations.some((d) => d.id === dest) ? dest : (destinations[0]?.id ?? '')
 
   const submit = async () => {
@@ -101,6 +117,7 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
       dest: destId,
       name: candidate,
       viaDebrid,
+      route: way,
       host: result?.host,
       sizeMb: result && 'sizeMb' in result ? result.sizeMb : undefined,
       pick: pick?.name === candidate ? pick.key : undefined,
@@ -112,6 +129,7 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
   }
 
   const tx = t.downloads.add
+  const tw = words().way
   return (
     <form
       className={styles.add}
@@ -128,7 +146,7 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
         </span>
         {file ? (
           <span className={styles.fileChip}>
-            {file}
+            {file.name}
             <button type="button" onClick={() => setFile(null)} aria-label={tx.removeFile}>
               <X size={14} />
             </button>
@@ -166,12 +184,20 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
             )}
           </span>
         )}
-        {!live && (
-          <Button type="button" variant="secondary" size="sm" onClick={() => fileInput.current?.click()}>
-            <Upload size={15} aria-hidden="true" /> {tx.torrentFile}
-          </Button>
-        )}
-        <input ref={fileInput} type="file" accept=".torrent" hidden onChange={(e) => e.target.files?.[0] && setFile(e.target.files[0].name)} />
+        <Button type="button" variant="secondary" size="sm" onClick={() => fileInput.current?.click()}>
+          <Upload size={15} aria-hidden="true" /> {tx.torrentFile}
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".torrent"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) setFile({ name: f.name, data: f })
+            e.target.value = '' // the same file can be chosen again
+          }}
+        />
       </div>
 
       {preview && (
@@ -201,6 +227,19 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
         </div>
       )}
 
+      {live && isTorrent && (ways.length > 1 || (isAdmin && torrentsViaDebrid && !directTorrents)) && (
+        <div className={styles.ways}>
+          <span id="dl-way">{tw.label}</span>
+          <div role="radiogroup" aria-labelledby="dl-way">
+            {(ways.length > 1 ? (['auto', ...ways] as const) : ways).map((w) => (
+              <button type="button" key={w} role="radio" aria-checked={ways.length < 2 || (way ?? 'auto') === w} onClick={() => setAsked(w)}>
+                {tw[w]}
+              </button>
+            ))}
+          </div>
+          {isAdmin && !directTorrents && <Link to="/admin/modules">{tw.install}</Link>}
+        </div>
+      )}
       <div className={styles.addFoot}>
         <div className={styles.dests} role="radiogroup" aria-label={tx.destination}>
           {live && destinations.length === 0 && (
@@ -220,6 +259,7 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
                 <span className={styles.destText}>
                   {d.label}
                   {d.hint && <small>{d.hint}</small>}
+                  {d.free !== undefined && <small data-low={d.free < LOW || undefined}>{tx.free(formatBytes(d.free))}</small>}
                 </span>
               </button>
             )
@@ -233,18 +273,26 @@ export function AddForm({ live, isAdmin, torrents, seeding, debrid, hosts, desti
           )}
           {torrentBlocked && (
             <span className={styles.warn}>
-              {live
-                ? kind === 'torrent_file'
-                  ? tx.torrentFileUnsupported
-                  : tx.torrentsNeedDebrid
-                : tx.torrentsOff}
+              {live ? tx.torrentsNeedDebrid : tx.torrentsOff}
             </span>
           )}
-          {hostDownNow && <span className={styles.warn}>{tx.hostDownNow(hostDownNow.name)}</span>}
-          {live && kind === 'url' && !error && <span className={styles.hintLine}>{tx.serverChecks}</span>}
-          {!torrentBlocked && isTorrent && live && !viaDebrid && <span className={styles.hintLine}>{tx.viaClient}</span>}
+          {tooBig && <span className={styles.warn}>{tx.torrentFileTooBig}</span>}
+          {linkHost && (
+            <span className={styles.linkHost}>
+              <span className={styles.hintLine}>
+                <b>{linkHost.name}</b> · {stateText(linkHost)} · {quotaText(linkHost)}
+              </span>
+              {live && linkHost.status === 'down' && <span className={styles.warn}>{tx.hostDownNow(linkHost.name)}</span>}
+              {live && linkHost.status === 'refused' && (
+                <span className={styles.warn}>{tx.hostRefusedNow(linkHost.name, linkHost.refusedAt ? seenAt(linkHost.refusedAt) : '')}</span>
+              )}
+              {linkHost.status !== 'refused' && quotaSpent(linkHost) && <span className={styles.warn}>{tx.quotaSpent(linkHost.name)}</span>}
+            </span>
+          )}
+          {live && kind === 'url' && !error && !linkHost && <span className={styles.hintLine}>{tx.serverChecks}</span>}
+          {!torrentBlocked && isTorrent && live && !viaDebrid && <span className={styles.hintLine}>{way === 'client' || (!way && torrents) || !directTorrents ? tx.viaClient : tx.viaBitTorrent}</span>}
           {!torrentBlocked && isTorrent && !(live && !viaDebrid) && (
-            <span className={styles.hintLine}>{viaDebrid ? tx.viaDebrid : tx.bittorrent(seeding)}</span>
+            <span className={styles.hintLine}>{way === 'debrid' ? tw.debridOnly : viaDebrid ? (directTorrents ? tx.viaDebridThenBitTorrent : tx.viaDebrid) : tx.bittorrent(seeding)}</span>
           )}
           {result?.route === 'debrid' && <span className={styles.hintLine}>{result.note ?? tx.hostSupported}</span>}
           {result?.route === 'direct' && (

@@ -155,7 +155,7 @@ func (a *jobsAPI) handleList(w http.ResponseWriter, r *http.Request, p identity.
 			return
 		}
 		if ok {
-			items = append(items, jobs.ToView(j))
+			items = append(items, a.q.View(j))
 		}
 	}
 	var cursor *string
@@ -176,7 +176,7 @@ func validJobState(s jobs.State) bool {
 
 func (a *jobsAPI) handleGet(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	if j, ok := a.load(w, r, p); ok {
-		writeJSON(w, http.StatusOK, jobs.ToView(j))
+		writeJSON(w, http.StatusOK, a.q.View(j))
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -78,6 +80,9 @@ func TestARemoteAnalysisWritesOnTheCoordinator(t *testing.T) {
 	ex := NewExchange(store)
 	job := jobs.Job{ID: id.New()}
 	local := t.TempDir()
+	if err := os.WriteFile(filepath.Join(local, "bad.mkv"), []byte("not a film"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	prober := &fakeProber{version: ParserVersion}
 	h := RemoteHandler(prober, func(r string) (string, bool) { return local, r == "/srv/films" }, wire(ex, job, source))
 	payload, _ := json.Marshal(RemoteJob{SourceID: id.Encode(id.Source, source), Root: "/srv/films", Pending: 3})

@@ -373,6 +373,8 @@ SET rel_path = ?1, size_bytes = ?2, mtime = ?3,
     quick_fingerprint = ?4, presence = ?5,
     presence_since = ?6, missed_scans = 0, last_seen_at = ?7,
     analysis_version = CASE WHEN ?8 = 1 THEN 0 ELSE analysis_version END,
+    -- A new name may say what the old one did not. What is linked stays linked.
+    identify_state = CASE WHEN rel_path <> ?1 AND identify_state IN ('unrecognized', 'extra') THEN 'pending' ELSE identify_state END,
     updated_at = ?7
 WHERE id = ?9
 `

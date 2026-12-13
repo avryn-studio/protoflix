@@ -8,9 +8,11 @@ package downloads
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -30,6 +32,7 @@ import (
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/outbound"
 	"protoflix/server/internal/platform/secretbox"
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/storage"
 )
 
@@ -58,7 +61,7 @@ type Download struct {
 	Owner       id.ID
 	Library     id.ID
 	Name        string
-	SourceKind  string // url, magnet
+	SourceKind  string // url, magnet, torrent_file, upload
 	Source      string
 	Route       string // direct, debrid
 	State       State
@@ -69,6 +72,8 @@ type Download struct {
 	RateBps     int64
 	ImportedAs  string
 	ImportDone  int // files already in the library, for a torrent of several
+	// RouteChosen: the person named the route; nothing changes it for them.
+	RouteChosen bool
 	// DestinationAuto: the server picks Library file by file (ADR 0036).
 	DestinationAuto bool
 	// TMDB is the id its owner gave when asked what it is (0: none); written
@@ -78,7 +83,11 @@ type Download struct {
 	// known (answered by its owner, or read from its first track).
 	MusicArtist, MusicAlbum string
 	// Guess: what its name says it is (guess.go); written apart, by SetGuess.
-	Guess      Guess
+	Guess Guess
+	// Hoster: the listed domain of a debrided link's host. RetryAt: when a
+	// download waiting for that host to be served asks again.
+	Hoster     string
+	RetryAt    *time.Time
 	ErrCode    string
 	ErrMsg     string
 	CreatedAt  time.Time
@@ -110,6 +119,12 @@ type Store interface {
 	DeleteAccount(ctx context.Context, provider string) error
 	// SetGuess writes a download's Guess alone: Update leaves it as it is.
 	SetGuess(ctx context.Context, downloadID id.ID, g Guess) error
+	// HosterServed adds bytes received from a host to its day and notes when;
+	// HosterRefused notes that no server was free for it. DeleteAccount
+	// forgets both.
+	HosterServed(ctx context.Context, provider, domain, day string, bytes int64, at time.Time) error
+	HosterRefused(ctx context.Context, provider, domain string, at time.Time) error
+	HosterFacts(ctx context.Context, provider, day string) ([]HosterFact, error)
 }
 
 // ErrNotFound is returned by stores for a missing row.
@@ -155,6 +170,10 @@ func invalid(msg string) error { return &Error{"validation_failed", 422, msg} }
 
 // Options configure the service.
 type Options struct {
+	// DNS: the servers the administrator chose, for the modules that ask names themselves.
+	DNS []netip.AddrPort
+	// Pace makes the transfers give way to what is watched (ADR 0068); nil: never.
+	Pace      *yield.Controller
 	Store     Store
 	Box       *secretbox.Box
 	Libraries *library.Service
@@ -204,14 +223,25 @@ type Options struct {
 
 // Service runs downloads.
 type Service struct {
-	o    Options
-	log  *slog.Logger
-	http *outbound.Client
+	o Options
+	// started dates this process: a row not touched since shows the last run.
+	started time.Time
+	log     *slog.Logger
+	http    *outbound.Client
 	// space is « Ma bibliothèque », privateLibs what is known of each library.
 	space       PrivateSpace
 	privateLibs sync.Map
-	now         func() time.Time
-	free        func(string) (int64, bool)
+	// gates: what each server takes at once (hostgate.go); gateFirst shortens
+	// its first wait (tests). bodies: the running ones, by download.
+	gatesMu   sync.Mutex
+	gates     map[string]*hostGate
+	gateFirst time.Duration
+	bodies    sync.Map
+	now       func() time.Time
+	free      func(string) (int64, bool)
+	// spared: the torrents watched as they arrive, not slowed (torrentPace).
+	sparedMu sync.Mutex
+	spared   map[id.ID]bool
 
 	mu       sync.RWMutex
 	ytWho    YouTubeWho // the accounts' pseudonyms for YouTube Music (ytmusic_catalog.go)
@@ -245,6 +275,9 @@ type Service struct {
 	clientTick  time.Duration // between looks at a client; tests shorten it
 	searchOwner *SearchModule
 	searcher    indexsearch.Provider
+	// found: what searches gave that is a file, until it is asked for.
+	foundMu sync.Mutex
+	found   map[string]foundTorrent
 	// policy is a module that chooses routes and names (role "downloads").
 	policy      policyCaller
 	policyOwner *PolicyModule
@@ -290,7 +323,7 @@ func New(o Options) *Service {
 		h = outbound.New(outbound.Options{AnyHost: true, AllowHTTP: true, Stream: true, Timeout: 60 * time.Second,
 			UserAgent: "ProtoFlix downloads"})
 	}
-	return &Service{o: o, log: o.Logger.With(slog.String("component", "downloads")), http: h,
+	return &Service{o: o, started: time.Now().UTC(), log: o.Logger.With(slog.String("component", "downloads")), http: h,
 		now: func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) }, limiter: &limiter{},
 		free: storage.FreeBytes, maxFile: defaultMaxFile, minFree: defaultMinFree}
 }
@@ -406,8 +439,10 @@ func tokenAD(provider string) []byte {
 
 // Request is a new download (DownloadRequest in the contract).
 type Request struct {
-	Kind    string // url, magnet
-	Source  string
+	Kind   string // url, magnet, torrent_file, search_result
+	Source string
+	// File is the .torrent file of a torrent_file.
+	File    []byte
 	Library id.ID
 	// Private sends it to the caller's own space (ADR 0018), not to Library.
 	Private bool
@@ -508,6 +543,12 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 	if !p.IsAdmin() && !p.Policy.DownloadsAllowed {
 		return Download{}, errForbidden
 	}
+	if r.Kind == KindSearchResult {
+		var err error
+		if r, err = s.fetchFound(ctx, p.AccountID, r); err != nil {
+			return Download{}, err
+		}
+	}
 	if r.Auto {
 		kind := natureOf(nameOf(r)).kind()
 		lid, err := s.libraryOf(ctx, p, kind)
@@ -535,6 +576,7 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 		}
 	}
 	src := strings.TrimSpace(r.Source)
+	var file torrentFile
 	if len(src) > 8192 {
 		return Download{}, invalid("source: too long")
 	}
@@ -558,8 +600,14 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 		if src, err = cleanMagnet(ctx, u); err != nil {
 			return Download{}, err
 		}
+	case KindTorrentFile:
+		var err error
+		if file, err = readTorrent(r.File); err != nil {
+			return Download{}, err
+		}
+		name, src = file.name, base64.StdEncoding.EncodeToString(file.clean())
 	default:
-		return Download{}, invalid("source.kind: url or magnet")
+		return Download{}, invalid("source.kind: url, magnet, torrent_file or search_result")
 	}
 	if !p.IsAdmin() {
 		own, err := s.o.Store.List(ctx, &p.AccountID)
@@ -595,8 +643,12 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 		debridOn := s.isDebridOn() && acc.Token != ""
 		// Asked of the provider only when its answer can matter.
 		hoster := r.Kind == "url" && debridOn && acc.RouteHosters && s.hosterOf(ctx, src)
-		a := s.route(ctx, RouteQuestion{Kind: r.Kind, Source: src, Debrid: debridOn,
-			RouteTorrents: acc.RouteTorrents, RouteHosters: acc.RouteHosters, Client: hasClient, Hoster: hoster})
+		kind, asked := r.Kind, src
+		if kind == KindTorrentFile { // the same question as for its link, its trackers left out
+			kind, asked = "magnet", "magnet:?xt=urn:btih:"+file.hash+"&"+url.Values{"dn": {file.name}}.Encode()
+		}
+		a := s.route(ctx, RouteQuestion{Kind: kind, Source: asked, Debrid: debridOn,
+			RouteTorrents: acc.RouteTorrents, RouteHosters: acc.RouteHosters, Client: hasClient && !file.private, Hoster: hoster})
 		route = a.Route
 		if a.Name != "" {
 			name = a.Name
@@ -604,12 +656,12 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 	}
 	switch route {
 	case "direct":
-		if r.Kind == "magnet" && s.torrentProgram() == nil {
+		if isTorrent(r.Kind) && s.torrentProgram() == nil {
 			return Download{}, errTorrents
 		}
 	case "client":
-		if r.Kind != "magnet" {
-			return Download{}, invalid("route: a client takes magnet links")
+		if !isTorrent(r.Kind) || file.private {
+			return Download{}, invalid("route: a client takes magnet links, and .torrent files that are not private")
 		}
 		if !hasClient {
 			return Download{}, errTorrents
@@ -626,7 +678,7 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 	}
 	now := s.now()
 	d := Download{ID: id.New(), Owner: p.AccountID, Library: r.Library, Name: trimName(name), SourceKind: r.Kind, Source: src,
-		Route: route, State: Queued, CreatedAt: now, UpdatedAt: now, DestinationAuto: r.Auto}
+		Route: route, State: Queued, CreatedAt: now, UpdatedAt: now, DestinationAuto: r.Auto, RouteChosen: r.Route != ""}
 	sealed, err := s.o.Box.Seal([]byte(src), sourceAD(d.ID))
 	if err != nil {
 		return Download{}, err
@@ -657,7 +709,7 @@ func MayDownloadToOwn(p identity.Principal) bool {
 // routeOn says whether the administrator leaves this kind of source to the
 // debrid account: asking for the route by name changes nothing.
 func routeOn(a Account, kind string) bool {
-	if kind == "magnet" {
+	if isTorrent(kind) {
 		return a.RouteTorrents
 	}
 	return a.RouteHosters
@@ -684,6 +736,10 @@ func hosterLink(raw string) bool {
 
 // nameOf is what a request's source says of its name, before anything is fetched.
 func nameOf(r Request) string {
+	if r.Kind == KindTorrentFile {
+		t, _ := readTorrent(r.File)
+		return t.name
+	}
 	u, err := url.Parse(strings.TrimSpace(r.Source))
 	if err != nil {
 		return ""
@@ -720,8 +776,8 @@ func (s *Service) enqueue(ctx context.Context, d Download) error {
 		label += " : " + d.Name
 		params = map[string]string{"name": d.Name}
 	}
-	_, _, err := s.o.Queue.Enqueue(ctx, jobs.EnqueueRequest{Type: JobFetch, Label: label, LabelParams: params, Priority: 40, MaxAttempts: 8,
-		IdempotencyKey: "dl:" + d.ID.String(), Payload: fetchPayload{DownloadID: id.Encode(id.Download, d.ID)},
+	_, _, err := s.o.Queue.Enqueue(ctx, jobs.EnqueueRequest{Type: JobFetch, Label: label, LabelParams: params, Priority: 40, MaxAttempts: fetchTries,
+		IdempotencyKey: "dl:" + d.ID.String(), Hasten: true, Payload: fetchPayload{DownloadID: id.Encode(id.Download, d.ID)},
 		Owner: &d.Owner, Subject: &jobs.Subject{Kind: "download", ID: id.Encode(id.Download, d.ID)}})
 	return err
 }
@@ -820,9 +876,10 @@ func (s *Service) Resume(ctx context.Context, p identity.Principal, downloadID i
 			return Download{}, errDestination
 		}
 	}
-	if d.State != Paused && d.State != Failed {
-		return d, nil
+	if d.State != Paused && d.State != Failed && d.RetryAt == nil {
+		return d, nil // a download waiting for its host asks again now
 	}
+	d.RetryAt = nil
 	d.State, d.ErrCode, d.ErrMsg, d.UpdatedAt = Queued, "", "", s.now()
 	if err := s.o.Store.Update(ctx, d); err != nil {
 		return Download{}, err
@@ -865,7 +922,13 @@ func (s *Service) PauseAll(ctx context.Context, p identity.Principal, owner id.I
 
 // ResumeAll resumes every paused download of owner.
 func (s *Service) ResumeAll(ctx context.Context, p identity.Principal, owner id.ID) error {
-	return s.all(ctx, p, owner, s.Resume)
+	// One that waits for its host keeps its time: it is not stopped.
+	return s.all(ctx, p, owner, func(ctx context.Context, p identity.Principal, downloadID id.ID) (Download, error) {
+		if d, err := s.mine(ctx, p, downloadID); err != nil || d.RetryAt != nil && d.State == Queued {
+			return d, err
+		}
+		return s.Resume(ctx, p, downloadID)
+	})
 }
 
 func (s *Service) all(ctx context.Context, p identity.Principal, owner id.ID, fn func(context.Context, identity.Principal, id.ID) (Download, error)) error {
@@ -890,25 +953,34 @@ func (s *Service) all(ctx context.Context, p identity.Principal, owner id.ID, fn
 
 // View is a download for clients (Download in the contract): no source.
 type View struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	SourceKind  string         `json:"source_kind"`
-	Route       string         `json:"route"`
-	State       State          `json:"state"`
-	CachedRatio *float64       `json:"cached_ratio"`
-	Progress    float64        `json:"progress"`
-	BytesTotal  *int64         `json:"bytes_total"`
-	BytesDone   int64          `json:"bytes_done"`
-	RateBps     int64          `json:"rate_bps"`
-	Peers       *int           `json:"peers"`
-	EtaMs       *int64         `json:"eta_ms"`
-	Library     string         `json:"destination_library_id"`
-	Auto        bool           `json:"destination_auto"`
-	Owner       string         `json:"owner_id"`
-	ImportedAs  string         `json:"imported_as,omitempty"`
-	Error       map[string]any `json:"error"`
-	CreatedAt   time.Time      `json:"created_at"`
-	FinishedAt  *time.Time     `json:"finished_at"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	SourceKind  string   `json:"source_kind"`
+	Route       string   `json:"route"`
+	State       State    `json:"state"`
+	CachedRatio *float64 `json:"cached_ratio"`
+	Progress    float64  `json:"progress"`
+	BytesTotal  *int64   `json:"bytes_total"`
+	BytesDone   int64    `json:"bytes_done"`
+	RateBps     int64    `json:"rate_bps"`
+	// Slowed: held back for what is being watched (ADR 0068); it goes on by itself.
+	Slowed     bool           `json:"slowed,omitempty"`
+	Peers      *int           `json:"peers"`
+	EtaMs      *int64         `json:"eta_ms"`
+	Library    string         `json:"destination_library_id"`
+	Auto       bool           `json:"destination_auto"`
+	Owner      string         `json:"owner_id"`
+	ImportedAs string         `json:"imported_as,omitempty"`
+	Error      map[string]any `json:"error"`
+	CreatedAt  time.Time      `json:"created_at"`
+	FinishedAt *time.Time     `json:"finished_at"`
+	// SourceConnections: how many connections the file's server takes at once,
+	// when it refused more: what is slow then is the source. Absent otherwise.
+	SourceConnections int `json:"source_connections,omitempty"`
+	// Hoster: the debrid provider's name for the link's host. RetryAt: when a
+	// download whose host has no server for now asks again.
+	Hoster  string     `json:"hoster,omitempty"`
+	RetryAt *time.Time `json:"retry_at,omitempty"`
 	// Identify: the work its file was taken for waits to be identified
 	// (administrators, who may identify it; Views only).
 	Identify *Identify `json:"identify,omitempty"`
@@ -1032,10 +1104,26 @@ func ToView(d Download) View {
 // says it is, what « which album? » proposes. A name not asked about yet is,
 // in the background.
 func (s *Service) View(d Download) View {
+	if d.State == Downloading {
+		d.BytesDone = s.receivedOf(d)
+		if d.UpdatedAt.Before(s.started) {
+			d.RateBps = 0 // the last run's, cut short: nothing comes in yet
+		}
+	}
 	v := ToView(d)
 	s.recognizeLater(d)
 	v.Guess = guessView(d, s.guessOf(d))
 	v.Peers = s.peers.of(d)
+	v.Slowed = s.slowed(d)
+	if d.State == Downloading {
+		v.SourceConnections = s.sourceLimit(d.ID)
+	}
+	if d.Hoster != "" {
+		v.Hoster = s.hosterName(d.Hoster)
+	}
+	if d.State == Queued {
+		v.RetryAt = d.RetryAt
+	}
 	if d.ErrCode == needsAlbumCode {
 		h := s.albumProposal(d)
 		v.AlbumHint = &h

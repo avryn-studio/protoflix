@@ -1,12 +1,17 @@
 -- name: FilesToAnalyse :many
--- Present files analysed by an older parser (or never), oldest first.
+-- Present files analysed by an older parser (or never), oldest first. One that
+-- could not be read for now waits for its time.
 SELECT id, rel_path, size_bytes, mtime FROM media_files
 WHERE source_id = sqlc.arg(source_id) AND (presence = 'present' OR id IN (SELECT file_id FROM media_arrivals)) AND analysis_version < sqlc.arg(parser_version)
+  AND NOT EXISTS (SELECT 1 FROM analysis_retries r WHERE r.file_id = media_files.id AND r.size_bytes = media_files.size_bytes
+                  AND r.mtime = media_files.mtime AND r.retry_at > sqlc.arg(now))
 ORDER BY first_seen_at, id LIMIT sqlc.arg(lim);
 
 -- name: CountFilesToAnalyse :one
 SELECT count(*) FROM media_files
-WHERE source_id = sqlc.arg(source_id) AND (presence = 'present' OR id IN (SELECT file_id FROM media_arrivals)) AND analysis_version < sqlc.arg(parser_version);
+WHERE source_id = sqlc.arg(source_id) AND (presence = 'present' OR id IN (SELECT file_id FROM media_arrivals)) AND analysis_version < sqlc.arg(parser_version)
+  AND NOT EXISTS (SELECT 1 FROM analysis_retries r WHERE r.file_id = media_files.id AND r.size_bytes = media_files.size_bytes
+                  AND r.mtime = media_files.mtime AND r.retry_at > sqlc.arg(now));
 
 -- name: SetFileTags :exec
 UPDATE media_files SET tags = ? WHERE id = ?;
@@ -16,6 +21,22 @@ UPDATE media_files SET tags = ? WHERE id = ?;
 -- content meanwhile reset analysis_version and the result is discarded.
 UPDATE media_files SET analysis_version = sqlc.arg(parser_version), updated_at = sqlc.arg(now)
 WHERE id = sqlc.arg(id) AND size_bytes = sqlc.arg(size_bytes) AND mtime = sqlc.arg(mtime) AND (presence = 'present' OR id IN (SELECT file_id FROM media_arrivals));
+
+-- name: AnalysisFailures :one
+-- How many times this very file could not be read for now.
+SELECT failures FROM analysis_retries WHERE file_id = sqlc.arg(file_id) AND size_bytes = sqlc.arg(size_bytes) AND mtime = sqlc.arg(mtime);
+
+-- name: PostponeAnalysis :execrows
+-- Only if the file is still the one that was probed, as MarkFileAnalysed.
+INSERT INTO analysis_retries (file_id, size_bytes, mtime, failures, retry_at)
+SELECT f.id, f.size_bytes, f.mtime, sqlc.arg(failures), sqlc.arg(retry_at) FROM media_files f
+WHERE f.id = sqlc.arg(file_id) AND f.size_bytes = sqlc.arg(size_bytes) AND f.mtime = sqlc.arg(mtime)
+  AND (f.presence = 'present' OR f.id IN (SELECT file_id FROM media_arrivals))
+ON CONFLICT (file_id) DO UPDATE SET size_bytes = excluded.size_bytes, mtime = excluded.mtime,
+    failures = excluded.failures, retry_at = excluded.retry_at;
+
+-- name: ForgetAnalysisFailures :exec
+DELETE FROM analysis_retries WHERE file_id = ?;
 
 -- name: DeleteFileStreams :exec
 DELETE FROM media_streams WHERE file_id = ?;

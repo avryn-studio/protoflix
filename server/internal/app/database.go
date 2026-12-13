@@ -185,6 +185,13 @@ func migrateLocked(ctx context.Context, cfg config.Config, log *slog.Logger) (Mi
 	}
 	rep.Applied, err = m.Up(ctx)
 	if err != nil {
+		if first := earlierMigrationBackup(cfg.BackupDir(), cur, rep.Backup); first != "" {
+			// The service manager starts a server that fails again every few
+			// seconds: one whole copy each time fills the disk. The first is enough.
+			if rerr := os.Remove(rep.Backup); rerr == nil {
+				rep.Backup = first
+			}
+		}
 		if rep.Backup != "" {
 			return rep, fmt.Errorf("%w (backup of the previous state: %s)", err, rep.Backup)
 		}
@@ -198,6 +205,26 @@ func migrateLocked(ctx context.Context, cfg config.Config, log *slog.Logger) (Mi
 		}
 	}
 	return rep, nil
+}
+
+// earlierMigrationBackup gives the oldest copy of this schema version made in
+// the day before latest, "" if there is none.
+func earlierMigrationBackup(dir string, version int64, latest string) string {
+	ents, err := os.ReadDir(dir)
+	st, serr := os.Stat(latest)
+	if err != nil || serr != nil {
+		return ""
+	}
+	for _, e := range ents { // by name, so by age
+		if !e.Type().IsRegular() || !strings.HasPrefix(e.Name(), fmt.Sprintf("pre-migrate-v%d-", version)) || !strings.HasSuffix(e.Name(), ".db") ||
+			e.Name() == filepath.Base(latest) {
+			continue
+		}
+		if i, err := e.Info(); err == nil && st.ModTime().Sub(i.ModTime()) < 24*time.Hour {
+			return filepath.Join(dir, e.Name())
+		}
+	}
+	return ""
 }
 
 // keptMigrationBackups: the copies taken before a migration are whole databases. Kept

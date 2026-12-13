@@ -72,6 +72,13 @@ describe('a download that asks which album', () => {
   })
 })
 
+describe('a download held back for what someone is watching', () => {
+  it('says so, and only then', () => {
+    expect(fromServer({}, {})(download({ state: 'downloading', slowed: true })).slowed).toBe(true)
+    expect(fromServer({}, {})(download({})).slowed).toBeUndefined()
+  })
+})
+
 describe('the peers of a torrent', () => {
   it('reach its card while it downloads, and only then', () => {
     expect(fromServer({}, {})(download({ source_kind: 'magnet', state: 'downloading', peers: 7 })).peers).toBe(7)

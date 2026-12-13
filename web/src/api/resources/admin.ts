@@ -281,6 +281,8 @@ export type TranscodeSettings = {
   when_too_slow: WhenTooSlow
   /** A conversion all on the card, this far ahead of its player, gives its place back (2 to 30). */
   release_ahead_minutes: number
+  /** « Priorité à la lecture »: downloads and heavy tasks give way to what is watched (ADR 0068). */
+  playback_first: boolean
 }
 /** « Jamais de pause »: the planned resolution whatever the wait (the default), or a lower one when the conversion cannot keep up. */
 export type WhenTooSlow = 'best_quality' | 'never_pause'
@@ -295,6 +297,7 @@ export const transcodeApi = {
   /** Applies to the conversions that start; those running stay as they are. */
   setHybrid: (on: boolean) => api<TranscodeSettings>('/api/v1/admin/server/transcoding', { method: 'PUT', body: { hybrid_decode: on } }), // i18n-ignore: API path
   setWhenTooSlow: (when: WhenTooSlow) => api<TranscodeSettings>('/api/v1/admin/server/transcoding', { method: 'PUT', body: { when_too_slow: when } }), // i18n-ignore: API path
+  setPlaybackFirst: (on: boolean) => api<TranscodeSettings>('/api/v1/admin/server/transcoding', { method: 'PUT', body: { playback_first: on } }), // i18n-ignore: API path
   setReleaseAhead: (minutes: number) =>
     api<TranscodeSettings>('/api/v1/admin/server/transcoding', { method: 'PUT', body: { release_ahead_minutes: minutes } }), // i18n-ignore: API path
 }

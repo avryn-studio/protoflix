@@ -386,9 +386,16 @@ func (s *Store) saveState() error {
 	return os.Rename(tmp.Name(), filepath.Join(s.stateDir(), stateFile))
 }
 
+// opWait is how long an operation waits for the one under way.
+var opWait = 10 * time.Second
+
 func (s *Store) tryOp() (func(), error) {
-	if !s.op.TryLock() {
-		return nil, ErrBusy
+	// The server's own check, just after it starts, is short: wait for it
+	// rather than refuse the administrator.
+	for end := time.Now().Add(opWait); !s.op.TryLock(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			return nil, ErrBusy
+		}
 	}
 	return s.op.Unlock, nil
 }

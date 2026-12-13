@@ -63,6 +63,7 @@ type words struct {
 	library, account, size, pauseAll, resumeAll, pause, resume, cancel, retry, forget                                  string
 	cancelAsk, forgetAsk, done, failed, unknown, paused, resumed, cancelled, forgotten                                 string
 	fileOf, files                                                                                                      string
+	slowed                                                                                                             string
 	choice, isFilm, isSeries, classified                                                                               string
 	withTMDB, tmdbLabel, tmdbHelp, kindLabel, film, series, file                                                       string
 	albumChoice, nameAlbum, artistLabel, artistHelp, albumLabel                                                        string
@@ -84,6 +85,7 @@ var fr = words{
 	states: map[State]string{Queued: "En attente", Caching: "Mise en cache chez le débrideur", Downloading: "Téléchargement",
 		Paused: "En pause", Importing: "Import dans la bibliothèque", Extracting: "Extraction de l'archive"},
 	fileOf: "fichier %d sur %d", files: "%d fichiers",
+	slowed: "Ralenti : quelqu'un regarde",
 	choice: "Film ou série ? À vous de dire", isFilm: "C'est un film", isSeries: "C'est une série", classified: "Rangé, le téléchargement reprend",
 	withTMDB: "Avec l'ID TMDB", tmdbLabel: "ID TMDB (facultatif)", tmdbHelp: "Le numéro de la fiche, ou son lien themoviedb.org. Vide : ProtoFlix cherche seul.",
 	kindLabel: "C'est", film: "Un film", series: "Une série", file: "Ranger",
@@ -105,6 +107,7 @@ var en = words{
 	states: map[State]string{Queued: "Waiting", Caching: "Caching at the debrid service", Downloading: "Downloading",
 		Paused: "Paused", Importing: "Importing into the library", Extracting: "Extracting the archive"},
 	fileOf: "file %d of %d", files: "%d files",
+	slowed: "Slowed down: someone is watching",
 	choice: "Film or series? Your call", isFilm: "It's a film", isSeries: "It's a series", classified: "Filed, the download resumes",
 	withTMDB: "With the TMDB id", tmdbLabel: "TMDB id (optional)", tmdbHelp: "The page's number, or its themoviedb.org link. Empty: ProtoFlix searches on its own.",
 	kindLabel: "It is", film: "A film", series: "A series", file: "File it",
@@ -274,6 +277,9 @@ func (q *QueueSurface) RenderFor(ctx context.Context, p identity.Principal, r su
 		}
 		if d.ErrCode == needsAlbumCode {
 			state = w.albumChoice
+		}
+		if q.S.slowed(d) {
+			state += " · " + w.slowed
 		}
 		if n, ok := q.S.extracting.Load(d.ID); ok && d.State == Extracting {
 			state += " : " + fmt.Sprintf(w.fileOf, min(d.ImportDone+1, n.(int)), n.(int))

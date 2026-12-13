@@ -110,7 +110,7 @@ func TestFetchesOnlyWhatIsMedia(t *testing.T) {
 	e := newEngine(dir)
 	t.Cleanup(e.close)
 	e.configure(settings{allowLAN: true})
-	st, err := e.add(magnet)
+	st, err := e.add(magnet, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestFetchesOnlyWhatIsMedia(t *testing.T) {
 	}
 
 	// Adding it again finds it: a restart of the job must not start over.
-	again, err := e.add(magnet)
+	again, err := e.add(magnet, nil)
 	if err != nil || !again.Complete {
 		t.Errorf("again: %+v %v", again, err)
 	}
@@ -159,7 +159,7 @@ func TestLocalNetworkIsClosedByDefault(t *testing.T) {
 	e := newEngine(t.TempDir())
 	t.Cleanup(e.close)
 	e.configure(settings{})
-	st, err := e.add(magnet)
+	st, err := e.add(magnet, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestBadRefs(t *testing.T) {
 	t.Cleanup(e.close)
 	e.configure(settings{})
 	for _, bad := range []string{"", "http://x", "magnet:?xt=urn:btih:court"} {
-		if _, err := e.add(bad); err != errBadMagnet {
+		if _, err := e.add(bad, nil); err != errBadMagnet {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -217,5 +217,69 @@ func TestTheUnspecifiedAndCarriedAddressesAreRefused(t *testing.T) {
 	}
 	if err := refusePrivate("tcp", "[2a00:1450:4007:80e::200e]:443", nil); err != nil {
 		t.Errorf("a public address refused: %v", err)
+	}
+}
+
+// ADR 0068: what the server gives while someone watches bounds a torrent that
+// runs, never above the administrator's cap, and is given back.
+func TestPaceBoundsWhatRuns(t *testing.T) {
+	magnet := seeder(t, map[string][]byte{"film.mkv": body(24<<20, 5)})
+	e := newEngine(t.TempDir())
+	t.Cleanup(e.close)
+	e.configure(settings{allowLAN: true})
+	e.setPace(torrentwire.PaceRequest{Down: 512 << 10}) // before the client exists: kept for it
+	st, err := e.add(magnet, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(30 * time.Second); st.Done == 0; st, err = e.status(st.Ref) {
+		if err != nil || time.Now().After(end) {
+			t.Fatalf("nothing arrives: %+v %v", st, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	from, at := st.Done, time.Now()
+	time.Sleep(3 * time.Second)
+	if st, err = e.status(st.Ref); err != nil {
+		t.Fatal(err)
+	}
+	if got := float64(st.Done-from) / time.Since(at).Seconds(); got < 100<<10 || got > 900<<10 {
+		t.Errorf("%.0f KiB/s under a pace of 512", got/1024)
+	}
+	e.setPace(torrentwire.PaceRequest{})
+	if st, ok := waitComplete(t, e, st.Ref, 20*time.Second); !ok {
+		t.Errorf("not given back: %+v", st)
+	}
+	e.mu.Lock()
+	e.set.maxMbps, e.pace = 8, torrentwire.PaceRequest{Down: 50_000_000, Up: 300_000}
+	e.limit(e.set)
+	down, up := e.down.Limit(), e.up.Limit()
+	e.mu.Unlock()
+	if down != 1_000_000 || up != 300_000 {
+		t.Errorf("down %v, up %v: the administrator's cap holds", down, up)
+	}
+}
+
+// A .torrent file says everything before any peer answers.
+func TestTorrentFile(t *testing.T) {
+	private := true
+	info := metainfo.Info{Name: "film.mkv", Length: 20 << 10, PieceLength: 16 << 10, Pieces: make([]byte, 40), Private: &private}
+	var mi metainfo.MetaInfo
+	var err error
+	if mi.InfoBytes, err = bencode.Marshal(info); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := mi.Write(&b); err != nil {
+		t.Fatal(err)
+	}
+	e := newEngine(t.TempDir())
+	t.Cleanup(e.close)
+	st, err := e.add("", b.Bytes())
+	if err != nil || !st.HasInfo || st.Name != "film.mkv" || st.Size != 20<<10 || len(st.Files) != 1 {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if _, err := e.add("", []byte("not a torrent")); err == nil {
+		t.Fatal("taken")
 	}
 }

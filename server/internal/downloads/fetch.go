@@ -40,7 +40,7 @@ func (s *Service) Handlers() []jobs.HandlerSpec {
 	concurrency := s.maxActive
 	s.mu.RUnlock()
 	return []jobs.HandlerSpec{{Type: JobFetch, LocalOnly: true, Concurrency: max(concurrency, 1), Timeout: 24 * time.Hour,
-		Handler: s.handleFetch},
+		Held: s.o.Pace.Down().Slowing, Handler: s.handleFetch},
 		{Type: JobFollows, LocalOnly: true, Timeout: 30 * time.Minute, Handler: func(ctx context.Context, _ jobs.Lease, _ jobs.Progress) (json.RawMessage, error) {
 			n, err := s.SyncFollows(ctx)
 			if err != nil {
@@ -127,13 +127,33 @@ func (s *Service) handleFetch(ctx context.Context, l jobs.Lease, prog jobs.Progr
 		if je != nil {
 			code = je.Code
 		}
+		if errors.As(err, new(*hostBusyError)) {
+			code = hostBusyCode
+		}
 		return nil, s.fail(ctx, d, code, msg)
+	}
+	var busy *hostBusyError
+	if errors.As(err, &busy) {
+		// The host, not the link: asked again over a day. Going direct would
+		// only fetch the host's waiting page.
+		wait := hostBusyWait(l.Attempt - max(l.MaxAttempts-fetchTries, 0))
+		at := s.now().Add(wait)
+		d.State, d.RetryAt = Queued, &at
+		d.RateBps, d.ErrCode, d.ErrMsg, d.UpdatedAt = 0, hostBusyCode, short(msg), s.now()
+		_ = s.save(ctx, d)
+		return nil, &jobs.JobError{Code: hostBusyCode, Message: short(msg), Retryable: true, After: wait}
 	}
 	// Transient: shown, then retried by the queue with backoff.
 	d.RateBps, d.ErrCode, d.ErrMsg, d.UpdatedAt = 0, "retrying", "Nouvel essai bientôt : "+short(msg), s.now()
 	_ = s.save(ctx, d)
 	return nil, jobs.Retryable("download_retry", errors.New(short(msg)))
 }
+
+// hostBusyError is the provider having no server for the link's host.
+type hostBusyError struct{ err error }
+
+func (e *hostBusyError) Error() string { return e.err.Error() }
+func (e *hostBusyError) Unwrap() error { return e.err }
 
 // remoteError is a failure of the remote server or of the way to it.
 type remoteError struct{ err error }
@@ -236,6 +256,7 @@ func short(m string) string {
 // fail ends a download for good, keeping its partial file for a retry.
 func (s *Service) fail(ctx context.Context, d Download, code, msg string) error {
 	now := s.now()
+	d.RetryAt = nil
 	d.State, d.RateBps, d.ErrCode, d.ErrMsg, d.UpdatedAt, d.FinishedAt = Failed, 0, code, short(msg), now, &now
 	if err := s.save(ctx, d); err != nil && !errors.Is(err, errStopped) {
 		s.log.WarnContext(ctx, "download failed and not saved", slog.Any("error", err))
@@ -278,23 +299,43 @@ func (s *Service) run(ctx context.Context, d *Download, prog jobs.Progress, _ bo
 			return err
 		}
 		if !s.isDebridOn() || acc.Token == "" {
+			// An account that stopped working is not a choice: what was to stay off
+			// the P2P network does not go there because a session expired.
+			if acc.ErrCode != "" && s.isDebridOn() {
+				return jobs.Permanent(acc.ErrCode, say("Le compte de débridage ne fonctionne plus : l’administrateur doit le relier."))
+			}
+			if s.fallsBack(d) {
+				return s.runTorrent(ctx, d, prog)
+			}
 			return jobs.Permanent("debrid_not_linked", say("Aucun compte de débridage lié (ou module désactivé)."))
 		}
 		if !routeOn(acc, d.SourceKind) {
 			return jobs.Permanent(errRouteOff.Code, say("Cette route de débridage a été désactivée par l’administrateur."))
 		}
-		if d.SourceKind == "magnet" {
+		if isTorrent(d.SourceKind) {
 			if link, err = s.cache(ctx, d, acc.Token, prog); err != nil {
-				return s.debridErr(ctx, err)
+				err = s.debridErr(ctx, err)
+				var je *jobs.JobError
+				if errors.As(err, &je) && !je.Retryable && (je.Code == debrid.CodeRefused || je.Code == "module_too_old" || je.Code == noSourceCode) && s.fallsBack(d) {
+					s.log.InfoContext(ctx, "download: the debrid service does not take this torrent, the BitTorrent module does", slog.String("reason", je.Code))
+					return s.runTorrent(ctx, d, prog)
+				}
+				return err
 			}
 		}
 		if d.SourceKind == "url" {
 			link = s.providerLink(ctx, link)
+			d.Hoster = s.hosterDomain(ctx, link)
 		}
+		d.RetryAt = nil
 		if link, err = s.debrid().Unlock(ctx, acc.Token, link); err != nil {
+			if debrid.HostBusy(err) {
+				s.hosterRefused(ctx, d.Hoster)
+				return &hostBusyError{err}
+			}
 			return s.debridErr(ctx, err)
 		}
-	} else if d.SourceKind == "magnet" {
+	} else if isTorrent(d.SourceKind) {
 		return s.runTorrent(ctx, d, prog)
 	} else if isYTMusic(*d) { // a YouTube page: only the module can fetch what it names
 		return s.runYTMusic(ctx, d, prog)
@@ -356,11 +397,55 @@ func (s *Service) debridErr(ctx context.Context, err error) error {
 	return err
 }
 
-// cache hands a magnet to the debrid service and waits until it holds the
+// fallsBack sends a torrent the debrid service will not take to the BitTorrent
+// module, when the administrator installed it and turned it on; never one whose
+// owner chose the debrid service, which keeps their address to themself.
+func (s *Service) fallsBack(d *Download) bool {
+	if d.RouteChosen || !isTorrent(d.SourceKind) || s.torrentProgram() == nil {
+		return false
+	}
+	d.Route, d.RemoteRef, d.CachedRatio, d.BytesTotal = "direct", "", nil, nil
+	return true
+}
+
+// submit hands a torrent to the debrid service, as a file when it is one.
+func (s *Service) submit(ctx context.Context, d *Download, token string) (string, debrid.Torrent, error) {
+	if d.SourceKind != KindTorrentFile {
+		return s.debrid().SubmitMagnet(ctx, token, d.Source)
+	}
+	t, file, err := torrentOf(d)
+	if err != nil {
+		return "", debrid.Torrent{}, jobs.Permanent(errTorrentFile.Code, say("Ce fichier .torrent est illisible."))
+	}
+	if f, ok := s.debrid().(debrid.TorrentFiler); ok {
+		ref, st, err := f.SubmitTorrentFile(ctx, token, file)
+		if !errors.Is(err, debrid.ErrNoFile) {
+			return ref, st, err
+		}
+	}
+	if m := t.magnet(); m != "" {
+		return s.debrid().SubmitMagnet(ctx, token, m)
+	}
+	return "", debrid.Torrent{}, jobs.Permanent("module_too_old", say("Ce torrent privé demande la version 1.4.0 du module Mega-Debrid : mettez-le à jour."))
+}
+
+// noSourceCode: the debrid service took the torrent, then found nobody to get it
+// from. Frequent with a private tracker, which chooses who may ask it.
+const noSourceCode = "debrid_no_source"
+
+// How long the service may stay without a source: first it is said, or the
+// BitTorrent module takes over; then it is given up. Set by the tests.
+var (
+	cachePoll       = 10 * time.Second
+	noSourceAfter   = 10 * time.Minute
+	noSourceGivesUp = 24 * time.Hour
+)
+
+// cache hands a torrent to the debrid service and waits until it holds the
 // files, then returns the link to unlock.
 func (s *Service) cache(ctx context.Context, d *Download, token string, prog jobs.Progress) (string, error) {
 	if d.RemoteRef == "" {
-		ref, t, err := s.debrid().SubmitMagnet(ctx, token, d.Source)
+		ref, t, err := s.submit(ctx, d, token)
 		if err != nil {
 			return "", err
 		}
@@ -368,16 +453,15 @@ func (s *Service) cache(ctx context.Context, d *Download, token string, prog job
 		if d.Name == "" {
 			d.Name = trimName(t.Name)
 		}
-		if t.Size > 0 {
-			d.BytesTotal = &t.Size
-		}
 	}
 	d.State, d.ErrCode, d.ErrMsg, d.UpdatedAt = Caching, "", "", s.now()
 	if err := s.save(ctx, *d); err != nil {
 		return "", err
 	}
-	tick := time.NewTicker(10 * time.Second)
+	tick := time.NewTicker(cachePoll)
 	defer tick.Stop()
+	defer s.peers.forget(d.ID)
+	moved, best := time.Now(), -1.0
 	for {
 		t, err := s.debrid().Torrent(ctx, token, d.RemoteRef)
 		if err != nil {
@@ -385,6 +469,20 @@ func (s *Service) cache(ctx context.Context, d *Download, token string, prog job
 		}
 		r := t.Ratio
 		d.CachedRatio, d.RateBps, d.UpdatedAt = &r, t.Rate, s.now()
+		s.peers.set(d.ID, t.Peers)
+		// Its first answer gives the size in another unit (2026-12-13): only this one counts.
+		if t.Size >= 1<<20 {
+			d.BytesTotal = &t.Size
+		}
+		if r > best || t.Peers > 0 || t.Rate > 0 || t.Link != "" {
+			moved, best = time.Now(), max(r, best)
+			d.ErrCode, d.ErrMsg = "", ""
+		} else if idle := time.Since(moved); idle >= noSourceAfter {
+			if s.torrentProgram() != nil || idle >= noSourceGivesUp {
+				return "", jobs.Permanent(noSourceCode, say("Mega-Debrid n’a trouvé aucune source pour ce torrent."))
+			}
+			d.ErrCode, d.ErrMsg = noSourceCode, "Mega-Debrid ne trouve aucune source pour ce torrent."
+		}
 		if d.Name == "" && t.Name != "" {
 			d.Name = trimName(t.Name)
 		}
@@ -399,6 +497,36 @@ func (s *Service) cache(ctx context.Context, d *Download, token string, prog job
 		case <-ctx.Done():
 			return "", ctx.Err()
 		case <-tick.C:
+		}
+	}
+}
+
+// firstAnswer asks for the file. While another download holds connections of
+// the same server, a refusal says "one too many", not "dead link": it is asked
+// again for a while. A *refusedError: still refused.
+func (s *Service) firstAnswer(ctx context.Context, req *http.Request) (*http.Response, error) {
+	for turned := 1; ; turned++ {
+		resp, err := s.http.Do(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		switch resp.StatusCode {
+		case http.StatusForbidden, http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		default:
+			return resp, nil
+		}
+		if s.gateOf(resp.Request.URL.String()).busy() == 0 {
+			return resp, nil
+		}
+		resp.Body.Close()
+		no := &refusedError{resp.StatusCode, resp.Proto, retryAfter(resp.Header.Get("Retry-After"))}
+		if turned >= sharedTries {
+			return nil, no
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(max(time.Duration(turned)*time.Second, min(no.after, retryAfterMax))):
 		}
 	}
 }
@@ -437,8 +565,11 @@ func (s *Service) fetch(ctx context.Context, d *Download, link string, prog jobs
 	if have > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(have, 10)+"-")
 	}
-	resp, err := s.http.Do(ctx, req)
+	resp, err := s.firstAnswer(ctx, req)
 	if err != nil {
+		if errors.As(err, new(*refusedError)) {
+			return "", say("Le serveur distant donne déjà toutes ses connexions à un autre téléchargement.")
+		}
 		if strings.Contains(err.Error(), "private or local") || strings.Contains(err.Error(), "scheme") {
 			return "", jobs.Permanent("link_refused", say("Lien refusé : il mène à une adresse privée ou locale, ou n'est pas en http(s). "+
 				"Un site connu qui mène à la machine elle-même est souvent bloqué par la box ou le fournisseur d'accès : pour un hébergeur, passez par le débrideur."))
@@ -519,15 +650,19 @@ func (s *Service) fetch(ctx context.Context, d *Download, link string, prog jobs
 	// Several connections when the server gives ranges (parallel.go): the
 	// blocks still come in order.
 	var body io.Reader = resp.Body
+	received := func() int64 { return d.BytesDone }
 	if d.BytesTotal != nil && rangedOrNot(resp, have, *d.BytesTotal, s.connections()) {
-		rb := s.newRangedBody(ctx, resp.Request.URL.String(), have, *d.BytesTotal, s.connections())
+		resp.Body.Close() // first: the server would count it with the others
+		rb := s.newRangedBody(ctx, d.ID, resp.Request.URL.String(), have, *d.BytesTotal, s.connections())
 		defer rb.Close()
-		resp.Body.Close()
 		body = rb
+		received = rb.received.Load
 	}
 	buf := make([]byte, 256<<10)
 	out := newStreamWriter(f, have) // its pages do not pile up in memory
-	last, lastBytes := time.Now(), d.BytesDone
+	last, lastBytes := time.Now(), received()
+	meter := s.meterOf(d, lastBytes)
+	defer func() { meter.save(ctx) }()
 	var arr arriving // watched while it arrives (ADR 0048)
 	lastRight := time.Now()
 	var sniffed bool
@@ -565,18 +700,22 @@ func (s *Service) fetch(ctx context.Context, d *Download, link string, prog jobs
 					s.earlies.Store(d.ID, pre)
 				}
 			}
-			s.limiter.wait(ctx, n)
+			if body == resp.Body { // several connections wait on their own
+				s.holdBack(ctx, d.ID, n)
+			}
 		}
 		if since := time.Since(last); since >= time.Second || rerr != nil {
-			d.RateBps = int64(float64(d.BytesDone-lastBytes) / since.Seconds())
-			last, lastBytes, d.UpdatedAt = time.Now(), d.BytesDone, s.now()
+			now := received()
+			d.RateBps = int64(float64(now-lastBytes) / since.Seconds())
+			last, lastBytes, d.UpdatedAt = time.Now(), now, s.now()
+			meter.saw(ctx, now)
 			if err := s.save(ctx, *d); err != nil {
 				f.Close()
 				return "", err
 			}
 			if d.BytesTotal != nil && *d.BytesTotal > 0 {
 				base := 0.0
-				if d.Route == "debrid" && d.SourceKind == "magnet" {
+				if d.Route == "debrid" && isTorrent(d.SourceKind) {
 					base = 0.5
 				}
 				prog(base + (1-base)*float64(d.BytesDone)/float64(*d.BytesTotal))
@@ -784,6 +923,22 @@ func (s *Service) place(ctx context.Context, d *Download, file, name string, a a
 	past := s.now().Add(-settledFile)
 	_ = os.Chtimes(filepath.Join(src.Root, final), past, past)
 	return final, src, nil
+}
+
+// holdBack waits until n more bytes fit: under the module's own cap, and beside
+// what is being watched (ADR 0068). The download that brings the film watched
+// is not slowed for it.
+func (s *Service) holdBack(ctx context.Context, download id.ID, n int) {
+	s.limiter.wait(ctx, n)
+	if !s.o.Pace.Spares(download) {
+		_ = s.o.Pace.Down().Wait(ctx, n)
+	}
+}
+
+// slowed says whether d is held back now for what is being watched.
+func (s *Service) slowed(d Download) bool {
+	return d.State == Downloading && d.SourceKind != SourceUpload && d.Route != "client" && !fromYTMusic(d) &&
+		s.o.Pace.Down().Slowing() && !s.o.Pace.Spares(d.ID)
 }
 
 // limiter spreads a global byte rate over every running download.

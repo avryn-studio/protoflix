@@ -446,7 +446,8 @@ func (f *fixture) with(a *Applier, t *testing.T) *fixture {
 	f.a = a
 	a.Run = func(_ context.Context, name string, args ...string) error {
 		f.ran = append(f.ran, name+" "+strings.Join(args, " "))
-		if name != "systemctl" && f.onInst != nil {
+		simulated := len(args) > 0 && args[0] == "-s"
+		if name != "systemctl" && !simulated && f.onInst != nil {
 			f.onInst()
 		}
 		return nil
@@ -495,6 +496,10 @@ func TestApplyInstalls(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	want := []string{"systemctl stop protoflix.service", "healthy 1.1.0"}
+	if len(f.ran) == 0 || !strings.HasPrefix(f.ran[0], "apt-get -s install") {
+		t.Fatalf("apt not asked before the server was stopped: %v", f.ran)
+	}
+	f.ran = f.ran[1:]
 	if len(f.ran) != 3 || f.ran[0] != want[0] || !strings.HasPrefix(f.ran[1], "apt-get install") || !strings.Contains(f.ran[1], "--force-confold") || f.ran[2] != want[1] {
 		t.Errorf("%v", f.ran)
 	}
@@ -666,7 +671,7 @@ func TestApplyIsNotFooledByLinks(t *testing.T) {
 		if err := f.a.Main(context.Background()); err == nil {
 			t.Fatal("copied through a link")
 		}
-		if slices.ContainsFunc(f.ran, func(s string) bool { return strings.HasPrefix(s, "apt-get") }) {
+		if slices.ContainsFunc(f.ran, func(s string) bool { return strings.HasPrefix(s, "apt-get install") }) { // not the simulation
 			t.Errorf("went on: %v", f.ran)
 		}
 		if !slices.Contains(f.ran, "systemctl start protoflix.service") {
@@ -879,7 +884,7 @@ func TestApplyOnAWorkerMachineRestartsTheWorker(t *testing.T) {
 	if err := f.a.Main(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if f.ran[0] != "systemctl stop protoflix-worker.service" || slices.ContainsFunc(f.ran, func(c string) bool { return strings.Contains(c, "protoflix.service") }) {
+	if f.ran[1] != "systemctl stop protoflix-worker.service" || slices.ContainsFunc(f.ran, func(c string) bool { return strings.Contains(c, "protoflix.service") }) {
 		t.Fatalf("%v", f.ran)
 	}
 }

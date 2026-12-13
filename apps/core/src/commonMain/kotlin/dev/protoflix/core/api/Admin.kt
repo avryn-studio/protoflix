@@ -214,7 +214,15 @@ data class Download(
     val bytes_total: Long? = null,
     val bytes_done: Long = 0,
     val rate_bps: Long = 0,
+    /** Held back for what someone is watching; it picks up speed again by itself (ADR 0068). */
+    val slowed: Boolean = false,
     val eta_ms: Long? = null,
+    /** The file's server refused more connections: how many it takes at once. */
+    val source_connections: Int? = null,
+    /** The debrid provider's name for the link's host. */
+    val hoster: String? = null,
+    /** The provider had no server for that host: when this waiting download asks again (resume asks at once). */
+    val retry_at: String? = null,
     val error: DownloadError? = null,
     /** "youtube" for music the YouTube Music module fetched (ADR 0051). */
     val origin: String? = null,

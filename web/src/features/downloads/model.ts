@@ -1,6 +1,7 @@
 import { Clapperboard, FileDown, FolderLock, Link2, Magnet, Tv, Upload } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { downloadFailure, downloadRetrying } from '../../api/errors'
+import { seenAt } from './hosts'
 import { libraries } from '../../data/mock'
 import { art } from '../../design/scenes'
 import type { ArtworkSpec } from '../../data/types'
@@ -41,6 +42,8 @@ export type Item = {
   /** Last speeds, for the card's own curve. */
   history: number[]
   peers?: number
+  /** Held back for what someone is watching (ADR 0068). */
+  slowed?: boolean
   state: State
   error?: string
   /** A download on the real server (no demo extras such as watching while it downloads). */
@@ -59,6 +62,12 @@ export type Item = {
   guess?: ApiDownloadGuess
   /** needs_album: the artist and album the server proposes. */
   albumHint?: { artist: string; album: string }
+  /** The file's server refused more connections: how many it takes at once. */
+  sourceConnections?: number
+  /** The debrided link's host, as Mega-Debrid names it. */
+  hoster?: string
+  /** Mega-Debrid had no server for the host: it asks again by itself later. */
+  waitsForHost?: boolean
 }
 
 /** A server download, shaped for the cards. Rates are bytes per second there. */
@@ -73,23 +82,33 @@ export const fromServer =
       d.route === 'debrid'
         ? d.source_kind === 'magnet'
           ? t.downloads.source.debridMagnet
-          : t.downloads.source.debridHost
+          : d.source_kind === 'torrent_file'
+          ? t.downloads.source.debridTorrent
+          : d.hoster
+            ? t.downloads.source.debridFrom(d.hoster)
+            : t.downloads.source.debridHost
         : d.route === 'client'
           ? t.downloads.source.client
           : d.source_kind === 'magnet'
             ? t.downloads.source.magnet
+            : d.source_kind === 'torrent_file'
+            ? t.downloads.source.torrent
             : d.source_kind === 'upload'
               ? t.downloads.source.upload
               : t.downloads.source.direct,
     via: d.route === 'debrid' ? 'debrid' : d.route === 'client' ? 'client' : undefined,
     cached: d.cached_ratio ?? (d.route === 'debrid' ? 1 : undefined),
-    note: d.error?.code === 'retrying' ? downloadRetrying() : d.imported_as ? t.downloads.filedAs(d.imported_as) : undefined,
+    hoster: d.hoster,
+    sourceConnections: d.source_connections,
+    waitsForHost: !!d.retry_at || undefined,
+    note: d.retry_at ? t.downloads.waitsForHost(d.hoster ?? '', seenAt(d.retry_at)) : d.error?.code === 'retrying' ? downloadRetrying() : d.state === 'caching' && d.error?.code === 'debrid_no_source' ? t.downloads.card.noSource : d.imported_as ? t.downloads.filedAs(d.imported_as) : undefined,
     destination: d.destination_library_id,
     owner: d.owner_id,
     sizeMb: (d.bytes_total ?? d.bytes_done) / 1e6,
     progress: d.progress,
     rateMbps: d.rate_bps / 1e6,
     peers: d.peers ?? undefined,
+    slowed: d.slowed || undefined,
     history: (history[d.id] ?? []).map((b) => b / 1e6),
     state: d.state,
     choice: d.error?.code === 'needs_choice' || undefined,
@@ -98,7 +117,7 @@ export const fromServer =
     work: d.work ? { itemId: d.work.item_id, kind: d.work.kind, title: d.work.title, image: d.work.image, gone: d.work.gone } : undefined,
     guess: d.guess,
     albumHint: d.album_hint,
-    error: d.error && !['retrying', 'needs_choice', 'needs_album'].includes(d.error.code) ? downloadFailure(d.error) : undefined,
+    error: d.error && !d.retry_at && !['retrying', 'needs_choice', 'needs_album'].includes(d.error.code) ? downloadFailure(d.error) : undefined,
     live: true,
   })
 
@@ -180,7 +199,7 @@ export const stepsOf = (i: Item) =>
   i.via === 'debrid' ? ['Mega-Debrid', ...baseSteps(i)] : i.via === 'client' ? [t.downloads.steps.client, ...baseSteps(i)] : baseSteps(i)
 export const stepIndex = (i: Item) => {
   const shift = (i.via ? 1 : 0) + (archive(i) ? 1 : 0)
-  if (i.state === 'caching') return 0
+  if (i.state === 'caching' || i.waitsForHost) return 0
   if (i.state === 'completed') return 4 + shift
   if (i.state === 'importing') return 3 + shift
   if (i.state === 'extracting') return shift

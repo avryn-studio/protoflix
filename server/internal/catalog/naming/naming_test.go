@@ -42,6 +42,7 @@ func TestParseEpisode(t *testing.T) {
 		{"Kaamelott/Livre 1/Kaamelott.1x03.mkv", Episode{Series: "Kaamelott", Season: 1, Episode: 3, SeriesDir: "Kaamelott"}, true},
 		{"Breaking.Bad.S05E14.Ozymandias.1080p.BluRay.x264-GRP.mkv",
 			Episode{Series: "Breaking Bad", Season: 5, Episode: 14, Title: "Ozymandias"}, true},
+		{"Severance/Saison 1/Severance.S01E01-1080p.mkv", Episode{Series: "Severance", Season: 1, Episode: 1, SeriesDir: "Severance"}, true},
 		{"Friends/S01/Friends.S01E01E02.mkv", Episode{Series: "Friends", Season: 1, Episode: 1, EpisodeEnd: 2, SeriesDir: "Friends"}, true},
 		{"Severance/Saison 1/Severance S01E01.mkv", Episode{Series: "Severance", Season: 1, Episode: 1, SeriesDir: "Severance"}, true},
 		{"Doctor Who (2005)/Specials/Doctor.Who.S00E01.mkv", Episode{Series: "Doctor Who", SeriesYear: 2005, Season: 0, Episode: 1, SeriesDir: "Doctor Who (2005)"}, true},

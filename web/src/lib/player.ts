@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import type Hls from 'hls.js/light'
 import type { Album } from '../data/music'
 import { invalidate } from '../api/store'
-import { api } from './api'
+import { errorText } from '../api/errors'
+import { toast } from '../design/primitives/toast'
+import { api, ApiError } from './api'
 import { musicRecentResource, toAlbum } from './music'
 import { asAlbum, firstOf, gainFactor, itemKey, movedOrder, nextToPrepare, PREVIOUS_WINDOW_S, previousOf, queueApi, stepFrom, waitPassing } from './musicQueue'
 import type { Queue, QueueItem, QueueKind, Repeat, Report, Song } from './musicQueue'
@@ -140,6 +142,8 @@ export function usePlayerState(): Player {
   const levelRef = useRef(0.8)
   /** Loads the next song in a song's last seconds (lot 4); set after each render. */
   const prepareRef = useRef<(a: HTMLAudioElement) => void>(() => {})
+  /** The song's stream broke off; `refused`: the browser could not use the file. Set after each render. */
+  const lostRef = useRef<(refused?: boolean) => void>(() => {})
   // The sleep timer (lot 5); the ref for what runs at a song's end.
   const [sleep, setSleepState] = useState<Sleep | null>(null)
   const sleepRef = useRef<Sleep | null>(null)
@@ -295,14 +299,20 @@ export function usePlayerState(): Player {
     a.volume = levelRef.current
     const mine = () => audio.current === a
     a.addEventListener('timeupdate', () => {
-      if (!mine()) return
+      // Emptied to be opened again: its zero is not the song's place.
+      if (!mine() || a.readyState === 0) return
       setPosition(a.currentTime + live.current.offset)
       prepareRef.current(a)
     })
     a.addEventListener('play', () => mine() && setPlaying(true))
     a.addEventListener('pause', () => mine() && setPlaying(false))
     a.addEventListener('ended', () => mine() && onEnded.current())
-    a.addEventListener('error', () => mine() && setFailed(true))
+    a.addEventListener('error', () => {
+      if (!mine()) return
+      // Not decoded: the same file again would not be either. Anything else may be a session that ended.
+      if (a.error?.code === 3) setFailed(true)
+      else lostRef.current(a.error?.code === 4)
+    })
     return a
   }, [])
   const el = useCallback(() => {
@@ -361,13 +371,56 @@ export function usePlayerState(): Player {
     L.sessionId = ''
   }, [])
 
+  /*
+   * A stream that broke off: a pause longer than the session's life (5 min),
+   * a cut, a server restarted. The server says what became of the session:
+   * the song opens again where it was, a few times at most, unless an
+   * administrator stopped it.
+   */
+  const asking = useRef('')
+  const again = useRef<(() => boolean) | null>(null)
+  useLayoutEffect(() => {
+    lostRef.current = (refused) => {
+      const L = live.current
+      const id = L.sessionId
+      // A passing song has no session to ask about: its file is missing.
+      if (!id) return setFailed(true)
+      if (asking.current === id) return
+      asking.current = id
+      void (async () => {
+        // Apart from the first load, and already here: it came with serverPlayback when the song opened.
+        const { askSession, fewTimes, STOPPED } = await import('./playbackSession')
+        const got = await askSession<Session>(id, () => L.sessionId === id)
+        if (asking.current === id) asking.current = ''
+        if (!got) return
+        const a = audio.current
+        if (got.is === 'live' && refused) return setFailed(true)
+        // Read before: taking its stream away pauses the element.
+        const paused = a?.paused
+        hls.current?.destroy()
+        hls.current = null
+        finish()
+        // Paused meanwhile: nothing starts by itself, the play button opens the song again (toggle).
+        if (got.is !== 'stopped' && paused) return
+        if (got.is === 'live' || got.is === 'ended') {
+          if ((again.current ??= fewTimes())()) return setOpen((o) => ({ k: (o?.k ?? 0) + 1, start: position }))
+        }
+        a?.pause()
+        setPlaying(false)
+        if (got.is === 'stopped') toast(errorText(new ApiError(409, STOPPED, ''), 'playback'))
+        else setFailed(true)
+      })()
+    }
+  })
+
   useEffect(() => {
     const a = state.current.album
     const track = a?.tracks[state.current.index]
     if (!open || !a?.server || (!track?.id && !track?.url)) return
     const run = { live: true }
     const P = prepared.current
-    if (P && P.trackId === track.id && open.start === 0) {
+    // One that broke while it waited (a long pause near a song's end) is opened again instead.
+    if (P && P.trackId === track.id && open.start === 0 && !P.el.error) {
       // The next song is loaded already: it plays at once, in place of the one that ended.
       prepared.current = null
       preparing.current = ''
@@ -428,6 +481,8 @@ export function usePlayerState(): Player {
             if (!hls.current) {
               hls.current = new H({ maxBufferLength: 60 })
               hls.current.attachMedia(v)
+              // It stops reading for good on a fatal error: without this, the song froze, shown as playing.
+              hls.current.on(H.Events.ERROR, (_, d) => d.fatal && lostRef.current())
             }
             hls.current.loadSource(s.delivery.url)
           }
@@ -449,11 +504,17 @@ export function usePlayerState(): Player {
   useEffect(() => {
     const L = live.current
     if (!server || !L.sessionId) return
-    const report = (st: 'playing' | 'paused') =>
-      void api(`/api/v1/playback/sessions/${L.sessionId}/progress`, {
+    const report = (st: 'playing' | 'paused') => {
+      const id = L.sessionId
+      if (!id) return
+      void api(`/api/v1/playback/sessions/${id}/progress`, {
         method: 'PUT',
         body: { position_ms: Math.round(position * 1000), state: st, seq: ++L.seq, client_event_at: stamp() },
-      }).catch(() => {})
+      }).catch((e) => {
+        // Ended by the server (session_ended, session_stopped): what is left is only what the browser holds.
+        if (e instanceof ApiError && e.code.startsWith('session_') && L.sessionId === id) lostRef.current()
+      })
+    }
     report(playing ? 'playing' : 'paused')
     if (!playing) return
     const id = window.setInterval(() => report('playing'), 10_000)
@@ -526,6 +587,28 @@ export function usePlayerState(): Player {
     window.addEventListener('pagehide', bye)
     return () => window.removeEventListener('pagehide', bye)
   }, [finish, dropPrepared])
+
+  // The shell goes (a film opens, the account signs out): the music stops with its controls, its place kept.
+  useEffect(
+    () => () => {
+      const Q = q.current
+      if (Q.queue && Q.item) void queueApi.position(Q.item, position * 1000).catch(() => {})
+      Q.run++
+      Q.item = ''
+      Q.key = ''
+      finish()
+      dropPrepared()
+      hls.current?.destroy()
+      hls.current = null
+      const a = audio.current
+      audio.current = null
+      if (!a) return
+      a.pause()
+      a.removeAttribute('src')
+      a.load()
+    },
+    [finish, dropPrepared],
+  )
 
   /** A fresh queue from the server: its first song plays; false when it has none to play. */
   const begin = useCallback(
@@ -613,7 +696,10 @@ export function usePlayerState(): Player {
       if (cur && !cur.unavailable) playItem(cur, position)
       return
     }
-    if (!live.current.sessionId) return setOpen((o) => ({ k: (o?.k ?? 0) + 1, start: position }))
+    // A passing song plays from its address, without a session: open when the player holds that address.
+    const url = state.current.album.tracks[state.current.index]?.url
+    const opened = url ? v.src === new URL(url, window.location.href).href : !!live.current.sessionId
+    if (!opened || v.error) return setOpen((o) => ({ k: (o?.k ?? 0) + 1, start: position }))
     if (v.paused) void v.play().catch(() => setPlaying(false))
     else v.pause()
   }, [playItem])

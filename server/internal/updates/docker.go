@@ -239,6 +239,13 @@ func (a *Applier) Agent(ctx context.Context, logf func(format string, args ...an
 		return err
 	}
 	a.takeOver(ctx, logf)
+	if a.imagePending() {
+		logf("update-agent: an update was cut short, finishing it")
+		if err := a.recoverImage(ctx); err != nil {
+			logf("update-agent: %v", err)
+		}
+		a.Version = a.current()
+	}
 	// An image pulled by hand may run the server as another account than the
 	// one that wrote its folder (audit V1, 10.2).
 	uid, gid := a.serverAccountNow(ctx)

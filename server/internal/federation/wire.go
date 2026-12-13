@@ -294,6 +294,9 @@ type Heartbeat struct {
 	PositionMs int64  `json:"position_ms"`
 	State      string `json:"state"`
 	Seq        int64  `json:"seq"`
+	// What the player measures (ADR 0068); absent from older servers.
+	BufferMs      *int64 `json:"buffer_ms,omitempty"`
+	ThroughputBps int64  `json:"throughput_bps,omitempty"`
 }
 
 // SeekRequest restarts a conversion over there.

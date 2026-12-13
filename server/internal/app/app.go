@@ -8,6 +8,7 @@ package app
 import (
 	"protoflix/server/internal/accountexport"
 	"protoflix/server/internal/installkey"
+	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/sqlitedb"
 
 	"context"
@@ -50,6 +51,7 @@ import (
 	"protoflix/server/internal/offline"
 	"protoflix/server/internal/platform/buildinfo"
 	"protoflix/server/internal/platform/config"
+	"protoflix/server/internal/platform/dns"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/logging"
 	"protoflix/server/internal/platform/outbound"
@@ -88,6 +90,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	keepMemoryPrivate(log)
+	dns.Use(cfg.DNS)
 
 	var wg sync.WaitGroup
 	start := func(name string, fn func(context.Context) error) {
@@ -155,6 +158,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		guard    *guardian.Service
 	)
 	cfg = withoutOldEngines(ctx, cfg, log)
+	// Downloads and heavy tasks give way to what is watched (ADR 0068).
+	pace := yield.New(yield.Options{Log: log.With(slog.String("component", "pace")), CPUTimes: ffmpeg.Engine{}.CPUTimes})
 	bench := &benchJob{} // the quick bench's job, its service known once the API runs
 	if cfg.HasRole(config.RoleAPI) {
 		var err error
@@ -203,7 +208,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			return fmt.Errorf("catalogue: %w", err)
 		}
 		ident = catalog.NewIdentifier(catDB, catalog.IdentifierOptions{Analyses: cfg.FFprobePath != "", Logger: log.With(slog.String("component", "catalog"))})
-		if meta, err = newMetadata(ctx, cfg, log, cdb, bus, queue, libs, catDB, tv.svc); err != nil {
+		if meta, err = newMetadata(ctx, cfg, log, cdb, bus, queue, libs, catDB, tv.svc, pace); err != nil {
 			return err
 		}
 		defer meta.closeExternal()
@@ -240,9 +245,16 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 				return fmt.Errorf("job queue: %w", err)
 			}
 		}
+		if err := queue.TakeBackLocal(ctx); err != nil {
+			log.WarnContext(ctx, "jobs of the last run not taken back yet", slog.Any("error", err))
+		}
 		start("livetv", tv.svc.Run)
 		start("api", func(ctx context.Context) error {
-			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard, bench)
+			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard, bench, pace)
+		})
+		start("pace", func(ctx context.Context) error {
+			pace.Run(ctx)
+			return nil
 		})
 		start("reaper", func(ctx context.Context) error { return runReaper(ctx, queue, log) })
 	}
@@ -253,14 +265,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		if queue != nil {
 			specs := append(maintenanceHandlers(queue, cdb.db), libraryHandlers(libs)...)
 			specs = append(specs, scanHandlers(libs, scan, queue, an != nil)...)
-			specs = append(specs, analysisHandlers(libs, an, anDB, queue, previews != nil)...)
-			specs = append(specs, previewHandlers(libs, catDB, previews)...)
+			specs = append(specs, givingWay(pace, analysisHandlers(libs, an, anDB, queue, previews != nil))...)
+			specs = append(specs, givingWay(pace, previewHandlers(libs, catDB, previews))...)
 			specs = append(specs, guardianHandlers(guard)...)
 			specs = append(specs, loudnessHandlers(cfg.FFmpegPath, catDB, guard)...)
 			specs = append(specs, offlineHandlers(cfg, cdb.db)...)
 			specs = append(specs, bench.handlers()...)
 			if previews != nil {
-				specs = append(specs, markerHandlers(libs, catDB, ffmpeg.Engine{Path: cfg.FFmpegPath}.AudioFingerprint, recapCues(ffmpeg.Engine{Path: cfg.FFmpegPath}), log.With(slog.String("component", "markers")))...)
+				specs = append(specs, givingWay(pace, markerHandlers(libs, catDB, ffmpeg.Engine{Path: cfg.FFmpegPath}.AudioFingerprint, recapCues(ffmpeg.Engine{Path: cfg.FFmpegPath}), log.With(slog.String("component", "markers"))))...)
 			}
 			specs = append(specs, catalogHandlers(libs, ident, catDB, func(ctx context.Context, l library.Library) {
 				meta.afterIdentify(ctx, queue, l)
@@ -306,7 +318,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 // create the first administrator while none exists.
 const SetupCodeFile = "setup-code"
 
-func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []string, ln net.Listener, cdb *coordinatorDB, queue *jobs.Queue, bus *events.Bus, tv *livetv.Service, libs *library.Service, catDB *catsqlstore.Store, meta *metadataParts, previews *transcoding.PreviewStore, guard *guardian.Service, bench *benchJob) error {
+func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []string, ln net.Listener, cdb *coordinatorDB, queue *jobs.Queue, bus *events.Bus, tv *livetv.Service, libs *library.Service, catDB *catsqlstore.Store, meta *metadataParts, previews *transcoding.PreviewStore, guard *guardian.Service, bench *benchJob, pace *yield.Controller) error {
 	started := time.Now()
 	setupToken := cfg.SetupToken
 	if setupToken == "" {
@@ -346,6 +358,26 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 			check, install := meta.updates.ModulePolicy()
 			return modstore.AutoPolicy{Check: check, Install: install}
 		}, audit)
+		// `protoflix module update` asks there.
+		go serveModuleUpdates(ctx, cfg.DataDir, log, func(ctx context.Context, only []string) ([]modstore.LocalUpdate, error) {
+			done, err := meta.store.UpdateOfficial(ctx, only)
+			ctx = context.WithoutCancel(ctx)
+			audit(ctx)
+			for _, u := range done {
+				action := map[string]string{modstore.LocalUpdated: "module.installed", modstore.LocalWentBack: "module.update_failed"}[u.Outcome]
+				if action == "" {
+					continue
+				}
+				details := map[string]any{"module": u.ID, "version": u.Version, "source": modstore.OfficialID, "official": true, "on_this_machine": true}
+				if u.Reason != "" {
+					details["reason"] = u.Reason
+				}
+				if err := ids.RecordSystemAction(ctx, action, "module", details); err != nil {
+					log.ErrorContext(ctx, "modules: audit", slog.Any("error", err))
+				}
+			}
+			return done, err
+		})
 	}
 	_ = os.Remove(codeFile) // last start's: a code changes at each start
 	if need, err := ids.SetupRequired(ctx); err == nil && need {
@@ -459,7 +491,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		popts.Runner = playHub.Runner(popts.Runner)
 		go playHub.Run(ctx)
 	}
-	fed, err := newFederation(cfg, cdb, libs, ids, meta.welcome, log)
+	fed, err := newFederation(cfg, cdb, libs, ids, meta.welcome, pace, log)
 	if err != nil {
 		return fmt.Errorf("federation: %w", err)
 	}
@@ -476,7 +508,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		cat.SetPreviews(previewLayouts{store: previews, fed: fed})
 		fed.SetPreviews(fedPreviews{previews}) // seek bar images go across links
 	}
-	popts.Events = bus
+	popts.Events, popts.Pace = bus, pace
 	if meta != nil {
 		popts.Doctor = meta.doctor
 	}

@@ -132,8 +132,8 @@ func Plan(known []Known, seen []Seen, now time.Time, full, force bool, r Rules, 
 			fresh = append(fresh, s)
 			continue
 		}
-		settling := now.Sub(s.MTime) < r.Settle
 		changed := s.Size != k.Size || !s.MTime.Equal(k.MTime)
+		settling := now.Sub(s.MTime) < r.Settle && (changed || !s.MTime.After(now) || !stayedStill(k, now, r))
 		switch {
 		case settling:
 			c.Settling++
@@ -170,7 +170,10 @@ func Plan(known []Known, seen []Seen, now time.Time, full, force bool, r Rules, 
 	}
 	moved := map[id.ID]bool{}
 	for _, s := range fresh {
-		if now.Sub(s.MTime) < r.Settle {
+		settling := now.Sub(s.MTime) < r.Settle
+		// A date in the future says nothing of when the file was written: it
+		// may be a known file that moved.
+		if settling && (!s.MTime.After(now) || len(bySize[s.Size]) == 0) {
 			c.Settling++
 			ops = append(ops, Op{Kind: OpInsert, ID: id.New(), RelPath: s.RelPath, Size: s.Size, MTime: s.MTime, Presence: Settling})
 			continue
@@ -193,6 +196,11 @@ func Plan(known []Known, seen []Seen, now time.Time, full, force bool, r Rules, 
 			// n > 1: ambiguous (identical copies): never guess; treat as new.
 		} else {
 			f = nil
+		}
+		if settling {
+			c.Settling++
+			ops = append(ops, Op{Kind: OpInsert, ID: id.New(), RelPath: s.RelPath, Size: s.Size, MTime: s.MTime, Presence: Settling})
+			continue
 		}
 		c.New++
 		ops = append(ops, Op{Kind: OpInsert, ID: id.New(), RelPath: s.RelPath, Size: s.Size, MTime: s.MTime, Fingerprint: f, Presence: Present, ContentChanged: true})
@@ -222,4 +230,17 @@ func Plan(known []Known, seen []Seen, now time.Time, full, force bool, r Rules, 
 		return nil, c, AbortMassVanish
 	}
 	return ops, c, ""
+}
+
+// stayedStill reports whether a file dated in the future (a camera or a NAS
+// with a wrong clock) is whole: its age says nothing, so the same size and date
+// for Settle do.
+func stayedStill(k *Known, now time.Time, r Rules) bool {
+	switch k.Presence {
+	case Present:
+		return true
+	case Settling:
+		return now.Sub(k.PresenceSince) >= r.Settle
+	}
+	return k.Fingerprint != nil // missing, and whole before
 }

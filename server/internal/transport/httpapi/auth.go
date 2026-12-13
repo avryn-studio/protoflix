@@ -518,7 +518,11 @@ const maxJSONBody = 64 << 10
 // decodeJSON reads one JSON object, rejecting unknown fields, trailing data
 // and bodies over 64 KiB.
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody))
+	return decodeJSONUpTo(w, r, v, maxJSONBody)
+}
+
+func decodeJSONUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		writeProblem(w, r, badRequest("invalid JSON body: "+jsonErrorDetail(err)))

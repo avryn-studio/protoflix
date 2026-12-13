@@ -7,7 +7,7 @@ import (
 )
 
 // livePeers: how many peers each torrent being fetched has now, as its module
-// last said. It lives as long as the fetch, not in the store: a count from
+// or the debrid service last said. It lives as long as the fetch, not in the store: a count from
 // before a restart would say nothing true.
 type livePeers struct {
 	mu sync.Mutex
@@ -29,9 +29,9 @@ func (l *livePeers) forget(did id.ID) {
 	delete(l.by, did)
 }
 
-// of: the count while d downloads, nil otherwise (or for what has no peers).
+// of: the count while d arrives, nil otherwise (or for what has no peers).
 func (l *livePeers) of(d Download) *int {
-	if d.State != Downloading {
+	if d.State != Downloading && d.State != Caching {
 		return nil
 	}
 	l.mu.Lock()

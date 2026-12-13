@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/yield"
 )
 
 // Two streams of one link share its cap: together they do not go faster.
@@ -30,5 +31,26 @@ func TestPaceSharedByALink(t *testing.T) {
 	}
 	if ps.get(Link{ID: l.ID}) != nil {
 		t.Fatal("a link without a cap is not paced")
+	}
+}
+
+// ADR 0068: a copy a linked server asks for leaves the line to what is watched
+// from outside, and goes at full speed again when that stops.
+func TestACopySentGivesWay(t *testing.T) {
+	pace := yield.New(yield.Options{})
+	film := id.New()
+	pace.Begin(yield.Watch{ID: film, Remote: true})
+	go func() {
+		time.Sleep(400 * time.Millisecond)
+		pace.End(film)
+	}()
+	start := time.Now()
+	w := giveWay{ResponseWriter: httptest.NewRecorder(), lane: pace.Up(), ctx: t.Context()}
+	if n, err := w.Write(make([]byte, 8<<20)); n != 8<<20 || err != nil {
+		t.Fatalf("%d %v", n, err)
+	}
+	// 8 MiB at the 256 KiB/s of a start would take half a minute.
+	if d := time.Since(start); d < 350*time.Millisecond || d > 5*time.Second {
+		t.Errorf("took %v", d)
 	}
 }

@@ -6,6 +6,7 @@ import { buttonClass } from '../../design/primitives/buttonClass'
 import { formatNumber, t } from '../../i18n'
 import { Segmented } from '../admin/ui'
 import styles from './Downloads.module.css'
+import { isOut, quotaSpent, quotaText, seenAt, stateText } from './hosts'
 import type { Host } from './inspect'
 import { duration, rate, size } from './model'
 import { Curve } from './visuals'
@@ -37,6 +38,8 @@ export function Header({ throughput, debridConnected, hosts, isAdmin, scope, onS
   const [hostsOpen, setHostsOpen] = useState(false)
   const all = hosts ?? []
   const listed = all.length > 0
+  const out = all.filter(isOut)
+  const refused = all.filter((h) => h.status === 'refused')
   const down = all.filter((h) => h.status === 'down')
   const tx = t.downloads.header
   const state = (
@@ -72,9 +75,9 @@ export function Header({ throughput, debridConnected, hosts, isAdmin, scope, onS
             {listed ? (
               <button className={styles.debridCard} data-on={debridConnected || undefined} aria-expanded={hostsOpen} onClick={() => setHostsOpen((o) => !o)}>
                 {state}
-                {debridConnected && down.length > 0 && (
-                  <span className={styles.outage} title={tx.unavailable(down.map((h) => h.name).join(', '), down.length)}>
-                    <AlertTriangle size={12} aria-hidden="true" /> {down.length}
+                {debridConnected && out.length > 0 && (
+                  <span className={styles.outage} title={tx.unavailable(out.map((h) => h.name).join(', '), out.length)}>
+                    <AlertTriangle size={12} aria-hidden="true" /> {out.length}
                   </span>
                 )}
               </button>
@@ -87,16 +90,19 @@ export function Header({ throughput, debridConnected, hosts, isAdmin, scope, onS
               <div className={styles.hosts} role="dialog" aria-label={tx.hosts}>
                 <p className={styles.hostsHead}>
                   {tx.hosts}
-                  <small>{tx.hostsAvailable(all.length - down.length, all.length)}</small>
+                  <small>{tx.hostsCount(all.length, out.length)}</small>
                 </p>
                 <ul className={styles.hostList}>
                   {[...all]
-                    .sort((a, b) => (a.status === 'up' ? 1 : 0) - (b.status === 'up' ? 1 : 0))
+                    .sort((a, b) => (isOut(a) ? 0 : 1) - (isOut(b) ? 0 : 1))
                     .map((h) => (
                       <li key={h.host} data-status={h.status}>
                         <span className={styles.hostDot} aria-hidden="true" />
                         <span className={styles.hostName}>{h.name}</span>
-                        <span className={styles.hostState}>{tx.hostState[h.status]}</span>
+                        <span className={styles.hostState}>{stateText(h)}</span>
+                        <span className={styles.hostQuota} data-spent={quotaSpent(h) || undefined}>
+                          {quotaText(h)}
+                        </span>
                       </li>
                     ))}
                 </ul>
@@ -127,6 +133,30 @@ export function Header({ throughput, debridConnected, hosts, isAdmin, scope, onS
           )}
         </div>
       </div>
+      {/* The hosts it had no server for: seen by the server's own downloads, whatever its list says. */}
+      {debridConnected && refused.length > 0 && (
+        <p className={styles.outageLine} role="status">
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>
+            {tx.refusedNow}{' '}
+            {refused.slice(0, DOWN_SHOWN).map((h, i) => (
+              <span key={h.host}>
+                {i > 0 && ', '}
+                <b>{h.name}</b> ({h.refusedAt ? seenAt(h.refusedAt) : stateText(h)})
+              </span>
+            ))}
+            {refused.length > DOWN_SHOWN && (
+              <>
+                {' '}
+                <button type="button" className={styles.outageMore} onClick={() => setHostsOpen(true)}>
+                  {tx.downMore(refused.length - DOWN_SHOWN)}
+                </button>
+              </>
+            )}
+            . {tx.refusedWait(refused.length)}
+          </span>
+        </p>
+      )}
       {/* The hosts Mega-Debrid does not serve now, said where nobody has to look for them. */}
       {debridConnected && down.length > 0 && (
         <p className={styles.outageLine} role="status">

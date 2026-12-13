@@ -1,9 +1,9 @@
 {
   "protocol": 1,
   "id": "downloads.bittorrent",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "name": "BitTorrent",
-  "description": "Récupère les liens magnet directement, sans service de débridage. Votre adresse IP est visible des autres participants, et la responsabilité de ce que vous téléchargez vous revient. Par défaut, rien n'est envoyé aux autres, sauf ce qu'exige le protocole, et rien n'est partagé une fois le fichier arrivé. Seuls les fichiers audio et vidéo d'un torrent sont récupérés.",
+  "description": "Récupère les liens magnet et les fichiers .torrent directement, sans service de débridage. Votre adresse IP est visible des autres participants, et la responsabilité de ce que vous téléchargez vous revient. Par défaut, rien n'est envoyé aux autres, sauf ce qu'exige le protocole, et rien n'est partagé une fois le fichier arrivé. Seuls les fichiers audio et vidéo d'un torrent sont récupérés.",
   "category": "acquisition",
   "support": "experimental",
   "requires": ["downloads"],

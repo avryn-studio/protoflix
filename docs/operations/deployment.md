@@ -120,6 +120,7 @@ Configuration validée au démarrage : une combinaison invalide arrête le proce
 | `PROTOFLIX_ROLES` | `api,worker,scanner` | Rôles actifs dans ce processus (ADR 0002) |
 | `PROTOFLIX_TRUSTED_PROXIES` | vide | CIDR des reverse proxies dont les en-têtes `X-Forwarded-*` sont crus. Vide = aucun |
 | `PROTOFLIX_PLAIN_PASSWORD_FROM_OUTSIDE` | `false` | Depuis l'extérieur de la maison, un mot de passe (connexion, invitation, réinitialisation, changement, confirmations) n'est accepté qu'en HTTPS : en HTTP simple, la réponse est `403 https_required`. `true` l'accepte, pour un serveur pas encore derrière HTTPS ; le journal le signale alors une fois par heure |
+| `PROTOFLIX_DNS` | vide | Serveurs DNS que ProtoFlix interroge à la place de ceux de la machine, par exemple `1.1.1.1,8.8.8.8` (adresses IP, port 53 par défaut). Le reste de la machine ne change pas. Utile quand la box répond mal pour un site ; les noms connus d'elle seule ne sont alors plus trouvés, sauf ceux du fichier `hosts` |
 | `PROTOFLIX_PUBLIC_URL` | — | URL publique (vérification `Origin`, liens d'invitation) |
 | `PROTOFLIX_ADMIN_ADDR` | vide (désactivé) | Écoute d'administration sans authentification (`/metrics`, `/debug/pprof/`), ex. `127.0.0.1:9096`. Jamais derrière le proxy public |
 | `PROTOFLIX_OTLP_ENDPOINT` | vide (désactivé) | Export des traces en OTLP/HTTP vers un collecteur choisi par l'administrateur, ex. `http://127.0.0.1:4318` |

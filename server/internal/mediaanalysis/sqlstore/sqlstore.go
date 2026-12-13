@@ -31,7 +31,7 @@ var _ ma.Store = (*Store)(nil)
 // ToAnalyse lists files waiting for analysis.
 func (s *Store) ToAnalyse(ctx context.Context, sourceID id.ID, version, limit int) ([]ma.Pending, error) {
 	rows, err := s.q.FilesToAnalyse(ctx, s.db.Reader(), dbgen.FilesToAnalyseParams{
-		SourceID: sourceID.Bytes(), ParserVersion: int64(version), Lim: int64(limit)})
+		SourceID: sourceID.Bytes(), ParserVersion: int64(version), Now: time.Now().UnixMilli(), Lim: int64(limit)})
 	if err != nil {
 		return nil, err
 	}
@@ -49,17 +49,44 @@ func (s *Store) ToAnalyse(ctx context.Context, sourceID id.ID, version, limit in
 // Pending counts the files of a source waiting for analysis.
 func (s *Store) Pending(ctx context.Context, sourceID id.ID) (int, error) {
 	n, err := s.q.CountFilesToAnalyse(ctx, s.db.Reader(), dbgen.CountFilesToAnalyseParams{
-		SourceID: sourceID.Bytes(), ParserVersion: ma.ParserVersion})
+		SourceID: sourceID.Bytes(), ParserVersion: ma.ParserVersion, Now: time.Now().UnixMilli()})
 	return int(n), err
 }
 
 var errChanged = errors.New("file changed during analysis")
+
+// retryAfter: when a file that could not be read for now is tried again, the
+// first time, the second... Past the last, it is recorded as unreadable.
+var retryAfter = []time.Duration{time.Hour, 6 * time.Hour, 24 * time.Hour}
+
+// postpone has a file tried again later. It reports false when it failed enough.
+func (s *Store) postpone(ctx context.Context, tx *sql.Tx, r ma.Result) (bool, error) {
+	f, fid := r.File, r.File.FileID.Bytes()
+	n, err := s.q.AnalysisFailures(ctx, tx, dbgen.AnalysisFailuresParams{FileID: fid, SizeBytes: f.Size, Mtime: f.MTime})
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	if int(n) >= len(retryAfter) {
+		return false, nil
+	}
+	done, err := s.q.PostponeAnalysis(ctx, tx, dbgen.PostponeAnalysisParams{Failures: n + 1,
+		RetryAt: r.At.Add(retryAfter[n]).UnixMilli(), FileID: fid, SizeBytes: f.Size, Mtime: f.MTime})
+	if err == nil && done == 0 {
+		err = errChanged
+	}
+	return true, err
+}
 
 // Save stores a result, replacing any previous analysis of the file.
 func (s *Store) Save(ctx context.Context, r ma.Result) (bool, error) {
 	f, a := r.File, r.Analysis
 	fid := f.FileID.Bytes()
 	err := s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		if r.Temporary {
+			if later, err := s.postpone(ctx, tx, r); later || err != nil {
+				return err
+			}
+		}
 		version := a.ParserVersion
 		if r.Unreadable != "" {
 			version = ma.ParserVersion
@@ -71,6 +98,9 @@ func (s *Store) Save(ctx context.Context, r ma.Result) (bool, error) {
 		}
 		if n == 0 {
 			return errChanged // rolls back
+		}
+		if err := s.q.ForgetAnalysisFailures(ctx, tx, fid); err != nil {
+			return err
 		}
 		tags := []byte("{}")
 		if len(a.Tags) > 0 {

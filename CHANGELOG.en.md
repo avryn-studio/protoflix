@@ -4,6 +4,100 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-13
+
+Playback comes before downloads, the torrent search is redone, each torrent goes through Mega-Debrid or BitTorrent as you choose, collections file themselves, and many playback and library defects are fixed.
+
+Phone app 1.1.1: the Downloads page says when a download is slowed down because someone is watching, when the source limits connections, until when a host makes you wait, and when Mega-Debrid finds no source. The TV app stays at 1.1.0.
+
+### Added — 2026-12-12 (playback first)
+
+- **A film watched away from home comes before the rest**: downloads, uploads and heavy tasks slow down as soon as playback starts, then gradually take back what the film does not use. At home, they only slow down if playback suffers. Nothing fails: everything returns to full speed after playback, or after a minute of pause.
+- **The Downloads page says why**: "Slowed down: someone is watching". A task's detail says so too.
+- **A single setting**, "Playback first", on the Server page, on by default.
+- For torrents, version 1.1.0 of the BitTorrent module is needed, available from the official repository; before it, they keep their speed.
+
+### Improved — 2026-12-12 (Mega-Debrid)
+
+- **A host's state says what really happens**: "Online" or "Offline" as Mega-Debrid says, "checked" with the time when this server received a file from it, "Refused" with the time when Mega-Debrid had no server for it. Before, the page only showed Mega-Debrid's list, which is sometimes wrong.
+- **A refused host no longer stops the download**: it waits and tries again on its own for a day. The card gives the time of the next try, with "Try now". The form says so before the link is added.
+- **Quotas are shown** with what this server received during the day (Turbobit: "0 / 80 GB today", for example). The rest of the account's use is not known.
+- Quotas need version 1.3.0 of the Mega-Debrid module; the rest works with earlier versions.
+
+### Improved — 2026-12-12 (download speed)
+
+- **A refused connection no longer slows the whole file down**: when a server limits connections, ProtoFlix keeps the number that passed, then tries one more from time to time. Before, a single refusal meant one connection until the end.
+- **A single file is as fast as several**: its four connections really went through one, which was the ceiling. Each is now a real connection.
+- **Two downloads from the same server share its limit** instead of getting each other refused.
+- **The card says when the source is the limit**, and also moves during a slow download: it could stay at 0 for minutes.
+- **After the server is cut off abruptly**, a download starts again within seconds instead of waiting a minute or more, and the card no longer shows the old speed.
+- **Module store**: just after the server starts, it waits for the check under way instead of answering “busy”.
+- **A second download from the same server waits its turn** when the first one holds every connection allowed. Before, its link could be declared dead.
+
+### Added — 2026-12-13 (torrents and search)
+
+- **`.torrent` files are accepted**: chosen from the Downloads page, dropped on it, or found by the search. They go through Mega-Debrid first. If Mega-Debrid refuses a torrent, the BitTorrent module takes over, provided it is installed: your IP address is then visible to the other peers, and the page says so. An expired Mega-Debrid account does not trigger this: the download stops and says why.
+- **The search also shows results without a magnet link**, really checks the API key, and says why an indexer did not answer.
+- **Backup addresses** for indexers and for trackers, in the search module's settings.
+- **A DNS of ProtoFlix's own** (`PROTOFLIX_DNS`), when the router's blocks or diverts a site. The rest of the machine does not change.
+- **The search says how reliable each torrent is**, from its number of seeders: no source, risky, fair or reliable. It also shows its date, how many people are downloading it and how many times it has been downloaded, when the indexer says so.
+- **Many more results**: 100 per indexer and per page instead of the first 25, with pages, sorting (reliability, date, size) and filters by type, quality and language.
+- **A torrent without a source at Mega-Debrid no longer waits in silence.** After 10 minutes without a source, the BitTorrent module takes over if it is installed; otherwise the card says so, and the download stops after 24 hours. This is common with a private site. The size shown during this wait is the right one.
+- **A whole collection files itself**: ZIP or RAR archive, or torrent of several films, each film goes into its own folder. A film with no year in its name no longer holds the whole collection, order numbers (“01 - ”) no longer end up in the title, and bonuses and trailers are no longer filed as films.
+- **Clearer results**: title and year in plain words, collections marked, and columns for seeders, leechers, size and date. Click a column to sort.
+- **Mega-Debrid or BitTorrent, your choice**: when adding a torrent, you say which way it goes. “Automatic” tries Mega-Debrid, then BitTorrent if it fails. “Mega-Debrid” chosen on purpose never goes to BitTorrent.
+- **The free space of each library** shows beside its name, where a download's destination is chosen. It turns orange below 20 GB.
+- The new module versions are needed: Search 1.2.1, Mega-Debrid 1.4.0, BitTorrent 1.2.0.
+
+### Fixed — 2026-12-13 (now playing)
+
+- **The card of a current playback gets its layout back**: an empty cell appeared at the top left, and the film's picture moved to the right.
+
+### Fixed — 2026-12-13 (server updates)
+
+- **Going back no longer overwrites a database used since**: when a failed update left its mark, a later restart could put the old copy of the database over the current one. If the old version runs, its database stays in place; otherwise, the database replaced is kept beside it.
+- **A busy or broken `apt` no longer leaves the server stopped**: the update waits its turn, checks the installation before stopping the server, and starts it again whenever the old version is still there.
+- **An update refused before the server stops says why**, instead of staying “under way” until a restart.
+- **Docker: an update cut short finishes at the next start**. Before, the server could stay stopped, and the old container blocked later updates.
+- **A database migration that fails no longer fills the disk**: a single copy stays, and the tries are spaced out (systemd 254 and later).
+
+### Fixed — 2026-12-13 (playback)
+
+- **Resuming no longer goes back** when another device had stayed paused on the same film, then was closed, nor when a device's clock is wrong: the server's time counts.
+- **A conversion interrupted mid-film is no longer taken for the end of the film.** During a download, it also waits longer for the rest (10 minutes instead of 2).
+- **A conversion that starts is no longer cut** by the cleaning of abandoned playbacks, with the message “An administrator stopped this playback”.
+- **Live TV from the box**: a channel whose picture no longer comes is started again instead of staying frozen, and opening again a channel just closed works.
+- **Offline copies**: a copy whose job is gone no longer stays “in preparation” for ever.
+
+### Fixed — 2026-12-13 (website)
+
+- **Music stops when a film opens** or when you sign out. It went on, without a button to stop it.
+- **Pause works on every song**, those of YouTube Music played without a download included.
+- **After a network cut, the film or the song goes on** at the same place. A converted film stayed on “Loading”. A song also starts again after a long pause.
+- **The end screen and the next episode show** even when the file ends a little before its stated length.
+- **A playback stopped by an administrator says so.**
+- **Pages stay up to date after a server restart**, without reloading them.
+- **The music queue comes back** when you sign in after opening the site signed out.
+
+### Fixed — 2026-12-13 (libraries)
+
+- **A folder that cannot be read for a moment no longer makes its films disappear.**
+- **A passing disk error no longer marks a file “unreadable” for good**: it is read again later, up to four times.
+- **A file not recognised, then renamed, is tried again** with its new name.
+- **A file dated in the future enters the library.**
+- **An interrupted search for details ends later**: some episodes stayed without a title or a picture.
+- **Episodes from number 1000 are recognised** (S21E1015, for example).
+- **A finished upload to the private space is no longer thrown away** when its check does not complete.
+- On the first pass after the update, unreadable or unrecognised files and incomplete series are taken up again once. Titles may appear.
+
+### Fixed — 2026-12-13 (accounts)
+
+- **An account that becomes a child's** gets its limits at once, including for what it is watching.
+
+### Added — 2026-12-13 (modules)
+
+- **Update the modules from the server's terminal**: `sudo protoflix module update` installs the new official versions while the server runs, without the administration (not with Docker, where the administration remains the way). A version that asks for a new access still waits for your agreement, and the old one comes back on its own if the new one fails its check.
+
 ## [1.3.2] — 2026-12-12
 
 Lighter conversion on the processor, for the picture and the sound, AV1 on Pixel phones through the chip, downloads that no longer stop on servers that limit connections.

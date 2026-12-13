@@ -527,9 +527,11 @@ func (m *Manager) tryAgainLocked(e *entry, lived time.Duration) bool {
 // diedAhead takes a releasable run that ended on its own with an error, after
 // lived: it keeps its segments, gives its place back, and starts again nearer
 // its player (park, reclaim). False: it may not, its output ends there.
+// Nor before the session's first output: the start then falls back itself,
+// and a run parked behind its back left the fallback marked as failed.
 func (m *Manager) diedAhead(e *entry, run Run, lived time.Duration) bool {
 	m.mu.Lock()
-	if e.run != run || e.parked || e.switching || !m.tryAgainLocked(e, lived) {
+	if e.run != run || !e.shown || e.parked || e.switching || !m.tryAgainLocked(e, lived) {
 		m.mu.Unlock()
 		return false
 	}

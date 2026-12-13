@@ -499,16 +499,17 @@ func (a *playbackAPI) handleSetTranscodeSettings(w http.ResponseWriter, r *http.
 		HybridDecode        *bool   `json:"hybrid_decode"`
 		WhenTooSlow         *string `json:"when_too_slow"`
 		ReleaseAheadMinutes *int    `json:"release_ahead_minutes"`
+		PlaybackFirst       *bool   `json:"playback_first"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.HybridDecode == nil && body.WhenTooSlow == nil && body.ReleaseAheadMinutes == nil {
-		writeProblem(w, r, apierror.New(http.StatusBadRequest, "bad_request", "hybrid_decode, when_too_slow or release_ahead_minutes is required"))
+	if body.HybridDecode == nil && body.WhenTooSlow == nil && body.ReleaseAheadMinutes == nil && body.PlaybackFirst == nil {
+		writeProblem(w, r, apierror.New(http.StatusBadRequest, "bad_request", "hybrid_decode, when_too_slow, release_ahead_minutes or playback_first is required"))
 		return
 	}
 	set, err := a.svc.SetTranscodeSettings(r.Context(), p, playback.TranscodeChange{HybridDecode: body.HybridDecode, WhenTooSlow: body.WhenTooSlow,
-		ReleaseAheadMinutes: body.ReleaseAheadMinutes})
+		ReleaseAheadMinutes: body.ReleaseAheadMinutes, PlaybackFirst: body.PlaybackFirst})
 	if err != nil {
 		a.writeError(w, r, err)
 		return

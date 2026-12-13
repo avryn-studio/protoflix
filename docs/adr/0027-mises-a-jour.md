@@ -125,3 +125,11 @@ Trois conteneurs Debian 12 avec systemd sur une machine Debian de test. Chacun a
   - Il reste 212 Mo dans `/var/cache/protoflix-update` (le paquet et la copie de l'ancien état). La prochaine mise à jour les efface en commençant.
 
 Non vu en vrai : le retour en arrière quand la nouvelle version ne répond pas à l'attente de santé. Seuls les tests le couvrent : il faudrait une version publiée qui ne démarre pas. La reprise au démarrage (journal, unité `protoflix-update-recover`) ne servira qu'aux mises à jour qui partent d'une 1.2.0.
+
+## Relecture avant la 1.4.0 (2026-12-13)
+
+- **Journal resté en place.** Un retour en arrière qui échoue garde le journal. Au démarrage suivant, si la version installée est l'ancienne et qu'elle répond, seuls les fichiers sont remis, la base n'est pas touchée : elle a pu servir depuis. Une autre version, installée à la main, clôt le journal. Quand la copie de la base revient quand même, celle qu'elle remplace reste à côté (`protoflix.db.before-rollback`), une seule fois.
+- **`apt`.** L'installation est simulée avant l'arrêt du serveur et attend le verrou 5 minutes. Si `apt` échoue au retour alors que l'ancienne version est encore en place, elle est relancée sans lui ; sinon les fichiers copiés servent.
+- **Docker.** L'updater écrit `image.json` dans son dossier avant d'arrêter le serveur. S'il meurt, le suivant termine : le nouveau serveur reste s'il répond, sinon l'ancien revient. Limite : ce dossier est dans le conteneur de l'updater. S'il est recréé entre-temps, il ne reste que l'ancien conteneur `-previous`, retiré à la mise à jour suivante si le serveur tourne.
+- **Refus avant l'arrêt.** Le serveur lit le résultat et rend le bouton, avec la raison.
+- **Migration qui échoue.** Une seule copie par version du schéma et par jour ; redémarrages de plus en plus espacés, jusqu'à une minute (systemd 254 et plus). Pas de limite au nombre d'essais : un disque absent au démarrage peut revenir.

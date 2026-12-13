@@ -49,13 +49,19 @@ func (s *Service) hosterOf(ctx context.Context, raw string) bool {
 
 // listed finds the machine, or one of its parents, among the provider's domains.
 func listed(domains map[string]bool, h string) (up, ok bool) {
+	d, ok := listedDomain(domains, h)
+	return domains[d], ok
+}
+
+// listedDomain is which of them it is.
+func listedDomain(domains map[string]bool, h string) (string, bool) {
 	for {
-		if up, ok := domains[h]; ok {
-			return up, true
+		if _, ok := domains[h]; ok {
+			return h, true
 		}
 		i := strings.IndexByte(h, '.')
 		if i < 0 || !strings.Contains(h[i+1:], ".") {
-			return false, false // never a bare top-level domain
+			return "", false // never a bare top-level domain
 		}
 		h = h[i+1:]
 	}
@@ -127,6 +133,19 @@ func (s *Service) providerLink(ctx context.Context, raw string) string {
 	return u.String()
 }
 
+// hosterName is how the provider names the host of a domain, else the domain.
+// From the list already there: nothing is asked.
+func (s *Service) hosterName(domain string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, h := range s.hosterList {
+		if slices.Contains(h.Domains, domain) {
+			return h.Name
+		}
+	}
+	return domain
+}
+
 // hostersNow is the provider's list, asked again after hostersMaxAge: each
 // domain, true when its host is served, with the list itself and when it was
 // answered. Nil while the provider has never answered; after a failure, the
@@ -168,7 +187,7 @@ func (s *Service) hostersNow(ctx context.Context) (map[string]bool, []debrid.Hos
 			}
 		}
 		if len(ds) > 0 {
-			kept = append(kept, debrid.Hoster{Name: h.Name, Domains: ds, Down: h.Down})
+			kept = append(kept, debrid.Hoster{Name: h.Name, Domains: ds, Down: h.Down, Quota: h.Quota})
 		}
 	}
 	s.hosters, s.hosterList, s.hostersAt, s.hostersCheckedAt = fresh, kept, now, now
@@ -177,13 +196,29 @@ func (s *Service) hostersNow(ctx context.Context) (map[string]bool, []debrid.Hos
 
 // HosterView is one host of the debrid provider, for the downloads page.
 type HosterView struct {
-	Name      string   `json:"name"`
-	Domains   []string `json:"domains"`
-	Available bool     `json:"available"`
+	Name    string   `json:"name"`
+	Domains []string `json:"domains"`
+	// Available: the provider's list says it serves it, so its links go to it.
+	Available bool        `json:"available"`
+	State     HosterState `json:"state"`
+	// When this server last received a file from it, and was last refused.
+	ServedAt  *time.Time `json:"served_at"`
+	RefusedAt *time.Time `json:"refused_at"`
+	// Quota: nil when the provider does not say.
+	Quota *QuotaView `json:"quota"`
+	// UsedToday: bytes this server received from it today; nothing is known of
+	// what the account did elsewhere.
+	UsedToday int64 `json:"used_today"`
+}
+
+// QuotaView is what an account may fetch from a host; BytesPerDay is nil when unlimited.
+type QuotaView struct {
+	Unlimited   bool   `json:"unlimited"`
+	BytesPerDay *int64 `json:"bytes_per_day"`
 }
 
 // HostersView is the provider's list of file hosts (DebridHosters): the
-// unavailable first. CheckedAt is nil while the provider has never answered,
+// unavailable first, then those that worked lately. CheckedAt is nil while the provider has never answered,
 // and then the list is empty.
 type HostersView struct {
 	Provider  string       `json:"provider"`
@@ -206,15 +241,36 @@ func (s *Service) Hosters(ctx context.Context) HostersView {
 	}
 	t := at
 	v.CheckedAt = &t
-	for _, h := range list {
-		v.Hosters = append(v.Hosters, HosterView{Name: h.Name, Domains: h.Domains, Available: !h.Down})
+	facts := map[string]HosterFact{}
+	seen, err := s.o.Store.HosterFacts(ctx, "megadebrid", s.today())
+	if err != nil {
+		s.log.WarnContext(ctx, "downloads: what was seen of the hosts", "error", err)
 	}
-	slices.SortStableFunc(v.Hosters, func(a, b HosterView) int {
-		if a.Available != b.Available {
-			if a.Available {
-				return 1
+	for _, f := range seen {
+		facts[f.Domain] = f
+	}
+	now := s.now()
+	for _, h := range list {
+		w := HosterView{Name: h.Name, Domains: h.Domains, Available: !h.Down}
+		for _, d := range h.Domains {
+			f := facts[d]
+			w.ServedAt, w.RefusedAt = later(w.ServedAt, f.ServedAt), later(w.RefusedAt, f.RefusedAt)
+			w.UsedToday += f.UsedToday
+		}
+		w.State = hosterState(h.Down, w.ServedAt, w.RefusedAt, now)
+		if h.Quota != nil {
+			w.Quota = &QuotaView{Unlimited: h.Quota.Unlimited}
+			if !h.Quota.Unlimited {
+				n := h.Quota.BytesPerDay
+				w.Quota.BytesPerDay = &n
 			}
-			return -1
+		}
+		v.Hosters = append(v.Hosters, w)
+	}
+	order := map[HosterState]int{HosterRefusedState: 0, HosterDown: 1, HosterWorking: 2, HosterAnnounced: 3}
+	slices.SortStableFunc(v.Hosters, func(a, b HosterView) int {
+		if c := order[a.State] - order[b.State]; c != 0 {
+			return c
 		}
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})

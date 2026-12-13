@@ -97,6 +97,9 @@ type JobError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	// After, on a retryable error, is when to try again instead of the
+	// queue's backoff: what is waited for has its own pace. Local jobs only.
+	After time.Duration `json:"-"`
 }
 
 func (e *JobError) Error() string { return e.Code + ": " + e.Message }
@@ -149,8 +152,10 @@ type EnqueueRequest struct {
 	// and key is queued, running or waiting for a retry, Enqueue returns it
 	// instead of creating another (e.g. one scan per library source).
 	IdempotencyKey string
-	Owner          *id.ID // account that started it, for user-visible jobs
-	Subject        *Subject
+	// Hasten: when that live job waits for a retry, it runs now instead.
+	Hasten  bool
+	Owner   *id.ID // account that started it, for user-visible jobs
+	Subject *Subject
 }
 
 // Subject is what a job works on, shown to clients: public ids only,

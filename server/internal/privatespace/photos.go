@@ -159,8 +159,11 @@ func (s *Service) finishPhoto(ctx context.Context, u Upload) error {
 	if ct == "" {
 		return refuse()
 	}
-	width, height, ok := s.pictureSize(ctx, part)
-	if !ok || int64(width)*int64(height) > maxPhotoPixels {
+	width, height, err := s.pictureSize(ctx, part)
+	if err != nil && !errors.Is(err, ErrNotMedia) {
+		return err // not checked: kept whole, as in finish
+	}
+	if err != nil || int64(width)*int64(height) > maxPhotoPixels {
 		return refuse()
 	}
 	dir := s.photoDir(u.Account)
@@ -189,26 +192,30 @@ func (s *Service) finishPhoto(ctx context.Context, u Upload) error {
 }
 
 // pictureSize asks the analysis what the file holds. Without a prober nothing
-// more can be said, and the type read from its first bytes stands.
-func (s *Service) pictureSize(ctx context.Context, file string) (int, int, bool) {
+// more can be said, and the type read from its first bytes stands. ErrNotMedia:
+// no picture in it; any other error says nothing of the file.
+func (s *Service) pictureSize(ctx context.Context, file string) (int, int, error) {
 	if s.o.Prober == nil {
-		return 0, 0, true
+		return 0, 0, nil
 	}
 	root, err := storage.OpenRoot(filepath.Dir(file))
 	if err != nil {
-		return 0, 0, false
+		return 0, 0, err
 	}
 	defer root.Close()
 	a, err := s.o.Prober.Probe(ctx, root, filepath.Base(file))
+	if errors.Is(err, ma.ErrUnreadable) {
+		return 0, 0, ErrNotMedia
+	}
 	if err != nil {
-		return 0, 0, false
+		return 0, 0, err
 	}
 	for _, st := range a.Streams {
 		if st.Kind == ma.Video && st.Width > 0 && st.Height > 0 {
-			return st.Width, st.Height, true
+			return st.Width, st.Height, nil
 		}
 	}
-	return 0, 0, false
+	return 0, 0, ErrNotMedia
 }
 
 func photoView(p Photo) PhotoView {

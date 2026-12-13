@@ -75,6 +75,7 @@ Updates show in the **Catalogue**, **Updates** group. Open the module, read what
 - If the new version asks for more than the previous one, the page says so ("This version asks for more than the previous one: …") and waits for you to tick **I accept these new accesses.**, even for an official module.
 - **Update all** applies at once the official updates that ask for nothing new.
 - When the server's updates are set to automatic (see [Setting up the server](server-settings.md)), those same updates install on their own, during the installation hours. The others wait for your consent.
+- From the server's terminal, on Linux: `sudo protoflix module update` installs these same updates while the server runs. With Docker, this command does not work: use the administration.
 
 ## When an update fails
 

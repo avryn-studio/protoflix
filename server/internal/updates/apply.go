@@ -117,6 +117,9 @@ type Applier struct {
 	// image (image.go). self is this container.
 	docker *dockerAPI
 	self   string
+	// setAside keeps the database a rollback replaces (asideSuffix): after an
+	// interruption, nobody can say how old the copy is.
+	setAside bool
 }
 
 // NewApplier returns the applier of this machine.
@@ -341,6 +344,9 @@ func (a *Applier) Main(ctx context.Context) error {
 	if _, err := a.Recover(ctx); err != nil {
 		return err
 	}
+	if err := a.recoverImage(ctx); err != nil {
+		return err
+	}
 	req, err := a.takeRequest()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // already handled: the trigger fires on existence
@@ -396,7 +402,7 @@ func (a *Applier) Main(ctx context.Context) error {
 		data.Close()
 	}
 	// The copies stay while a journal does: they are what going back needs.
-	if _, pending, _ := a.readJournal(); !pending {
+	if _, pending, _ := a.readJournal(); !pending && !a.imagePending() {
 		_ = os.RemoveAll(a.Work)
 	}
 	if err != nil {
@@ -489,6 +495,13 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 	if err := a.takeArtifact(art, file); err != nil {
 		return err
 	}
+	if a.Layout == LayoutDeb {
+		// Asked before the server is stopped: an apt that another package broke
+		// would refuse this one, and the way back too.
+		if err := a.Run(ctx, "apt-get", append([]string{"-s"}, aptInstall(file)...)...); err != nil {
+			return fmt.Errorf("updates: nothing changed, apt refuses the package: %w", err)
+		}
+	}
 	// From here the server is stopped: any failure goes back to what was.
 	if err := a.stop(ctx); err != nil {
 		return err
@@ -531,13 +544,20 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 	return err
 }
 
+// aptInstall are the arguments that install a package file, waiting for another
+// apt (the system's own updates) to end rather than failing at once.
+func aptInstall(file string, more ...string) []string {
+	args := append([]string{"install", "-y", "--reinstall"}, more...)
+	return append(args, "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=300", file)
+}
+
 func (a *Applier) replace(ctx context.Context, file string) error {
 	if a.Layout == LayoutDeb {
 		// --reinstall: after a rollback, dpkg still records the version that
 		// failed (the old files were copied back by hand), and without it apt
 		// would see that version as installed and do nothing (laptop,
 		// 2026-12-01).
-		return a.Run(ctx, "apt-get", "install", "-y", "--reinstall", "-o", "Dpkg::Options::=--force-confold", file)
+		return a.Run(ctx, "apt-get", aptInstall(file)...)
 	}
 	dir := filepath.Join(a.Work, "release")
 	if err := extractTar(file, dir); err != nil {
@@ -628,19 +648,42 @@ func (a *Applier) saveDB() error {
 }
 
 func (a *Applier) rollBack(ctx context.Context) error {
+	err := a.putFilesBack(ctx)
+	if err == nil {
+		err = a.restoreDB()
+	}
+	if err != nil {
+		// A server that can still run is better than none: the journal stays, and
+		// the base was not touched, or not lost.
+		_ = a.start(ctx)
+		return err
+	}
+	if err := a.start(ctx); err != nil {
+		return err
+	}
+	return a.Healthy(ctx, a.Version)
+}
+
+// putFilesBack stops the server and puts the files of a.Version back.
+func (a *Applier) putFilesBack(ctx context.Context) error {
 	if err := a.stop(ctx); err != nil {
 		return err
 	}
 	if kept := a.keptDebOf(a.Version); kept != "" {
 		// Through dpkg: the files of the old version, and its records with them.
-		if err := a.Run(ctx, "apt-get", "install", "-y", "--reinstall", "--allow-downgrades",
-			"-o", "Dpkg::Options::=--force-confold", kept); err != nil {
-			return err
+		err := a.Run(ctx, "apt-get", aptInstall(kept, "--allow-downgrades")...)
+		if err == nil {
+			return a.stop(ctx) // apt started the old server on the new base
 		}
-		if err := a.stop(ctx); err != nil { // apt started the old server on the new base
-			return err
+		// apt refused before replacing anything: the old version is still there.
+		if a.Installed != nil {
+			if v, verr := a.Installed(ctx); verr == nil && v == a.Version {
+				return a.stop(ctx)
+			}
 		}
-	} else if a.Layout == LayoutDocker {
+		fmt.Fprintln(os.Stderr, "updates: the kept package does not install, its files are copied back:", err)
+	}
+	if a.Layout == LayoutDocker {
 		if err := a.restoreApp(); err != nil {
 			return err
 		}
@@ -669,13 +712,7 @@ func (a *Applier) rollBack(ctx context.Context) error {
 			}
 		}
 	}
-	if err := a.restoreDB(); err != nil {
-		return err
-	}
-	if err := a.start(ctx); err != nil {
-		return err
-	}
-	return a.Healthy(ctx, a.Version)
+	return nil
 }
 
 // restoreEngine puts back the engine launcher of the old server, or removes
@@ -713,6 +750,10 @@ func installExecutable(src, dst string) error {
 	return nil
 }
 
+// asideSuffix names the database replaced after an interruption: the one before
+// it goes, a second one is never needed.
+const asideSuffix = ".before-rollback"
+
 // restoreDB puts back the database saveDB copied.
 func (a *Applier) restoreDB() error {
 	// Without the copy (lost with root's cache), the base in place stays: an
@@ -720,12 +761,21 @@ func (a *Applier) restoreDB() error {
 	if st, err := os.Stat(a.saved("db")); err != nil || !st.IsDir() {
 		return errors.New("updates: no copy of the database to go back to")
 	}
+	if _, err := os.Stat(a.saved("db/" + dbFiles[0])); err != nil {
+		return fmt.Errorf("updates: no copy of the database to go back to: %w", err)
+	}
 	data, err := os.OpenRoot(a.DataDir)
 	if err != nil {
 		return err
 	}
 	defer data.Close()
 	for _, f := range dbFiles {
+		if a.setAside {
+			_ = data.Remove(f + asideSuffix)
+			if err := data.Rename(f, f+asideSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
 		if err := data.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

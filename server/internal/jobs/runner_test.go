@@ -169,13 +169,15 @@ func TestTimeoutIsRetried(t *testing.T) {
 	var calls atomic.Int32
 	h := func(ctx context.Context, l Lease, p Progress) (json.RawMessage, error) {
 		if calls.Add(1) == 1 {
-			<-ctx.Done() // first attempt hangs past its timeout
-			return nil, ctx.Err()
+			sub, cancel := context.WithCancel(ctx) // as handlers make their own
+			defer cancel()
+			<-sub.Done() // first attempt hangs past its timeout
+			return nil, sub.Err()
 		}
 		return nil, nil
 	}
 	j, _, _ := q.Enqueue(context.Background(), EnqueueRequest{Type: "t"})
-	stop := runRunner(t, q, []HandlerSpec{{Type: "t", Handler: h, Timeout: 100 * time.Millisecond}}, "w")
+	stop := runRunner(t, q, []HandlerSpec{{Type: "t", Handler: h, Timeout: 100 * time.Millisecond, Held: func() bool { return false }}}, "w")
 	defer stop()
 	waitFor(t, "success after timeout", func() bool {
 		got, _ := q.Get(context.Background(), j.ID)
@@ -310,5 +312,30 @@ func TestWorkerKilledMidJob(t *testing.T) {
 	}
 	if reaped != 8 {
 		t.Fatalf("%d attempts marked lease_expired, want the 8 jobs held by the killed worker", reaped)
+	}
+}
+
+// ADR 0068: the time a job is made to wait does not count in its timeout.
+func TestHeldTimeIsNotLate(t *testing.T) {
+	q := newTestQueue(t, QueueOptions{})
+	for _, held := range []bool{true, false} {
+		kind := map[bool]string{true: "held", false: "late"}[held]
+		done := make(chan error, 1)
+		stop := runRunner(t, q, []HandlerSpec{{Type: kind, Timeout: 200 * time.Millisecond, Held: func() bool { return held },
+			Handler: func(ctx context.Context, _ Lease, _ Progress) (json.RawMessage, error) {
+				select {
+				case <-ctx.Done():
+				case <-time.After(1200 * time.Millisecond):
+				}
+				done <- ctx.Err()
+				return nil, nil
+			}}}, kind)
+		if _, _, err := q.Enqueue(context.Background(), EnqueueRequest{Type: kind}); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; (err == nil) != held {
+			t.Errorf("held %v: %v", held, err)
+		}
+		stop()
 	}
 }

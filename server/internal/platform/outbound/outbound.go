@@ -138,6 +138,14 @@ func New(o Options) *Client {
 	return c
 }
 
+// Apart returns a client under the same rules whose connections are its own:
+// over HTTP/2, every request of one client to a host goes through a single TCP
+// connection, which then bounds them together. CloseIdle ends them.
+func (c *Client) Apart() *Client { return New(c.o) }
+
+// CloseIdle closes the connections no request is using.
+func (c *Client) CloseIdle() { c.http.CloseIdleConnections() }
+
 // control runs on the resolved address, after DNS: a name that resolves
 // to a private address is refused even if the name is allowed.
 func (c *Client) control(_, address string, _ syscall.RawConn) error {

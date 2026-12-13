@@ -2,10 +2,12 @@
 -- Films and series never asked, or asked before the given time (unmatched
 -- or ambiguous ones are asked again). A corrected one is only asked once it has
 -- a provider id: its corrected values stay locked. One without is left alone.
+-- A series whose seasons did not all come is asked again when its time comes.
 SELECT m.id, m.kind, m.title, m.year, m.match_state FROM media_items m
 WHERE m.library_id = sqlc.arg(library_id) AND m.parent_id IS NULL AND m.kind IN ('movie', 'series')
   AND (m.match_state <> 'manual' OR EXISTS (SELECT 1 FROM external_ids x WHERE x.item_id = m.id AND x.provider = 'tmdb'))
-  AND (m.provider_checked_at IS NULL OR (m.match_state IN ('unmatched', 'pending_review') AND m.provider_checked_at < sqlc.arg(retry_before)))
+  AND (m.provider_checked_at IS NULL OR (m.match_state IN ('unmatched', 'pending_review') AND m.provider_checked_at < sqlc.arg(retry_before))
+       OR EXISTS (SELECT 1 FROM match_unfinished u WHERE u.item_id = m.id AND u.retry_at <= sqlc.arg(now)))
 ORDER BY m.added_at DESC LIMIT sqlc.arg(lim);
 
 -- name: ItemExternalIDs :many
@@ -16,6 +18,16 @@ UPDATE media_items SET provider_checked_at = sqlc.arg(now) WHERE id = sqlc.arg(i
 
 -- name: ResetProviderChecked :exec
 UPDATE media_items SET provider_checked_at = NULL WHERE id = ?;
+
+-- name: MatchFailures :one
+SELECT failures FROM match_unfinished WHERE item_id = ?;
+
+-- name: SetMatchUnfinished :exec
+INSERT INTO match_unfinished (item_id, failures, retry_at) VALUES (?, ?, ?)
+ON CONFLICT (item_id) DO UPDATE SET failures = excluded.failures, retry_at = excluded.retry_at;
+
+-- name: ClearMatchUnfinished :exec
+DELETE FROM match_unfinished WHERE item_id = ?;
 
 -- name: SetMatchState :exec
 UPDATE media_items SET match_state = sqlc.arg(state), updated_at = sqlc.arg(now)

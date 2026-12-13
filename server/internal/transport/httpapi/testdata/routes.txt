@@ -103,6 +103,7 @@ account	GET /api/v1/collections/{collectionId}/parts/{partId}/poster
 public	GET /api/v1/devices/current/accounts
 account	GET /api/v1/downloads
 account	GET /api/v1/downloads/hosters
+account	GET /api/v1/downloads/space
 account	GET /api/v1/downloads/{downloadId}/files
 account	GET /api/v1/downloads/{downloadId}/image
 account	GET /api/v1/events

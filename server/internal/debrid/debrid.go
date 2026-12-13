@@ -7,6 +7,7 @@ package debrid
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -44,11 +45,19 @@ type Provider interface {
 // Hoster is a file host a provider unlocks, with the machine names its
 // links use: one host often has many (turbobit.net, trbt.cc, turb.to...).
 // Down: the provider says it does not serve this host at the moment; its
-// links then go direct, as if it were not listed.
+// links then go direct, as if it were not listed. Quota is nil when unknown.
 type Hoster struct {
 	Name    string
 	Domains []string
 	Down    bool
+	Quota   *Quota
+}
+
+// Quota is what the provider says an account may fetch from a host: without
+// limit, or a number of bytes each day.
+type Quota struct {
+	Unlimited   bool
+	BytesPerDay int64
 }
 
 // HosterLister is a provider that says which file hosts it unlocks, so that
@@ -57,10 +66,43 @@ type HosterLister interface {
 	Hosters(ctx context.Context) ([]Hoster, error)
 }
 
+// TorrentFiler is a provider that takes a .torrent file. ErrNoFile: it does not,
+// only magnets (a module before 1.4.0).
+type TorrentFiler interface {
+	SubmitTorrentFile(ctx context.Context, token string, file []byte) (ref string, t Torrent, err error)
+}
+
+// ErrNoFile: see TorrentFiler.
+var ErrNoFile = errors.New("this debrid module takes magnets only")
+
 // Error is a provider refusal with a stable code.
 type Error struct {
 	Code string
 	Msg  string
+	// Reason tells some refusals apart within their code ("" for the others).
+	Reason string
+}
+
+// ReasonHostBusy: the provider has no server for this host for now. It does
+// not say why (an outage, or its quota used up). The link itself is not at fault.
+const ReasonHostBusy = "host_busy"
+
+// HostBusy says whether a refusal is about the host, not the link. Modules
+// before 1.3.0 give no reason: their words say it.
+func HostBusy(err error) bool {
+	var e *Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	if e.Reason == ReasonHostBusy {
+		return true
+	}
+	if e.Code != CodeRefused && e.Code != CodeUnavailable {
+		return false
+	}
+	m := strings.ToLower(e.Msg)
+	return strings.Contains(m, "aucun serveur disponible") || strings.Contains(m, "no server available") ||
+		strings.Contains(m, "pas de serveur libre")
 }
 
 func (e *Error) Error() string { return e.Msg }

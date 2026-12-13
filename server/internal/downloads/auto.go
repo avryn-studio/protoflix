@@ -43,7 +43,8 @@ func natureOf(rel string) nature {
 	if _, ok := naming.ParseEpisode(rel); ok {
 		return natEpisode
 	}
-	if naming.ParseMovie(rel).Year > 0 {
+	// In a set of films, one whose name has no year is a film too: no question for the whole set.
+	if naming.ParseMovie(rel).Year > 0 || naming.InFilmSet(rel) {
 		return natFilm
 	}
 	return natUnknown
@@ -65,6 +66,21 @@ var errNeedsChoice = errors.New("downloads: film or series?")
 const needsChoiceCode = "needs_choice"
 
 const needsChoiceText = "Film ou série ? ProtoFlix n’a pas su le dire d’après le nom : choisissez, et le téléchargement reprend."
+
+// bonuses tells which of these files are trailers, samples or bonuses: not brought in
+// beside the works they come with. Alone, such a file is what was asked for.
+func bonuses(rels []string) func(rel string) bool {
+	extra := func(rel string) bool {
+		rel = strings.ReplaceAll(rel, `\`, "/")
+		return !catalog.IsAudio(rel) && naming.IsExtra(rel)
+	}
+	for _, rel := range rels {
+		if !extra(rel) {
+			return extra
+		}
+	}
+	return func(string) bool { return false }
+}
 
 // checkChoice runs before anything is imported: a download in automatic mode
 // with a file nobody can classify waits for a choice, whole.

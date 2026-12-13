@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Album } from '../data/music'
-import { asAlbum, firstOf, gainFactor, movedOrder, nextToPrepare, previousOf, stepFrom } from './musicQueue'
+import { followAccount } from './accountTraces'
+import { asAlbum, firstOf, gainFactor, movedOrder, nextToPrepare, previousOf, queueApi, stepFrom } from './musicQueue'
 import type { Queue, QueueItem } from './musicQueue'
 
 const item = (id: string, more: Partial<QueueItem> = {}): QueueItem => ({ id, part: 'context', source: 'library', track_id: `trk_${id}`, title: id, artist: 'A', liked: false, ...more })
@@ -155,5 +156,39 @@ describe('nextToPrepare', () => {
     const a = { server: { trackCount: 3, durationMs: 0 }, tracks: [{ id: 'a' }, { id: 'b', available: false }, { id: 'c' }] } as unknown as Album
     expect(nextToPrepare(null, a, 0)).toBe('c')
     expect(nextToPrepare(null, a, 2)).toBeUndefined()
+  })
+})
+
+describe('whether the server keeps queues', () => {
+  const answers = (...statuses: number[]) => {
+    const fetch = vi.fn(async () => {
+      const status = statuses.shift() ?? 204
+      return new Response(status === 204 ? null : '{}', { status, headers: { 'Content-Type': 'application/json' } })
+    })
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+  afterEach(() => {
+    followAccount('someone', storage)
+    vi.unstubAllGlobals()
+  })
+  const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, key: () => null, length: 0 }
+
+  it('asks again after a page opened signed out', async () => {
+    followAccount('someone', storage)
+    const fetch = answers(401, 204)
+    expect(await queueApi.keeps()).toBe(false)
+    expect(await queueApi.keeps()).toBe(true)
+    expect(await queueApi.keeps()).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again for another account', async () => {
+    followAccount('child', storage)
+    answers(403, 204)
+    expect(await queueApi.keeps()).toBe(false)
+    expect(await queueApi.keeps()).toBe(false)
+    followAccount('parent', storage)
+    expect(await queueApi.keeps()).toBe(true)
   })
 })
