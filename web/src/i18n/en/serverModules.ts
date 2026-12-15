@@ -514,6 +514,27 @@ const serverModules: typeof fr = {
       },
       storage: ['CACHE_DIR/covers (covers, made again if lost)'],
     },
+    'subtitles.ai': {
+      name: 'AI subtitle translation',
+      description:
+        'Translates a subtitle track, or text burned into the picture, with the model you choose: Claude, OpenAI, or an AI at home. An administrator starts it title by title, after an estimate.',
+      settings: {
+        provider: { label: 'Provider', choices: { compatible: 'Local AI, or OpenAI-compatible' } },
+        claude_key: { label: 'Claude API key', help: 'Created on platform.claude.com. Anthropic bills each translation to that account.' },
+        claude_model: { label: 'Model' },
+        openai_key: { label: 'OpenAI API key', help: 'Created on platform.openai.com. OpenAI bills each translation to that account.' },
+        openai_model: { label: 'Model', help: 'Its exact name at OpenAI. It must read images for burned-in text.' },
+        other_url: { label: 'Address', help: 'That of the OpenAI-compatible service, “/v1” included: http://192.168.1.20:11434/v1 for Ollama, :1234/v1 for LM Studio, :8080/v1 for llama.cpp.' },
+        other_model: { label: 'Model', help: 'Its exact name on that service. It must read images for burned-in text.' },
+        other_key: { label: 'Key (optional)', help: 'An AI at home often asks for none.' },
+      },
+      network: {
+        'api.anthropic.com': { why: 'With Claude: the text of the lines, or pictures of the bottom of the screen, and the title' },
+        'api.openai.com': { why: 'With OpenAI: the same' },
+        'l\'adresse que vous donnez': { host: 'the address you give', why: 'With another AI: the same; nothing leaves the house if it is there' },
+      },
+      storage: ['DATA_DIR/subtitles (translated tracks, and the pictures of the lines while they are translated)'],
+    },
   },
   studio: {
     title: 'Make a module',

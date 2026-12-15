@@ -4,6 +4,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+### Corrigé — 2026-12-15 (traduction des sous-titres)
+
+- **Les réglages de la traduction par IA s’affichent en anglais** quand l’interface est en anglais. Une partie restait en français.
+
 ## [1.4.1] — 2026-12-15
 
 Les sous-titres se traduisent par IA, texte incrusté dans l'image compris. Les films et séries en double se réunissent, les vieux AVI au son MP3 se lisent dans le navigateur, et le Pixel 6 convertit quatre films à la fois.

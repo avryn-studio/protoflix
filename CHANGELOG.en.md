@@ -4,6 +4,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+### Fixed — 2026-12-15 (subtitle translation)
+
+- **The AI translation settings show in English** when the interface is in English. Part of them stayed in French.
+
 ## [1.4.1] — 2026-12-15
 
 Subtitles are translated by AI, including text burned into the picture. Films and series held twice come together, old AVI files with MP3 sound play in the browser, and the Pixel 6 converts four films at once.

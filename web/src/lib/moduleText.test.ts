@@ -40,6 +40,20 @@ describe('server modules in the interface’s language', () => {
     expect(m.settings[0]).toMatchObject({ key: 'language', label: 'Details language' })
   })
 
+  it('name the AI translation, its choices and where its lines go', async () => {
+    await setLocale('en')
+    const m = translateModule({
+      id: 'subtitles.ai',
+      name: 'Traduction des sous-titres par IA',
+      description: 'Traduit…',
+      settings: [{ key: 'provider', label: 'Fournisseur', type: 'choice', choices: [{ value: 'compatible', label: 'IA locale ou compatible OpenAI' }] }],
+      capabilities: { network: [{ host: "l'adresse que vous donnez", why: 'Avec une autre IA…' }] },
+    } as unknown as Module)
+    expect(m.name).toBe('AI subtitle translation')
+    expect(m.settings[0].choices?.[0].label).toBe('Local AI, or OpenAI-compatible')
+    expect(m.capabilities?.network?.[0].host).toBe('the address you give')
+  })
+
   it('keep the server’s text for what is not known here', async () => {
     await setLocale('en')
     expect(translateModule(tmdb).settings[1].label).toBe('Nouveau réglage')
