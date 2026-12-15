@@ -365,6 +365,7 @@ Ou, sur la page de connexion, « Mot de passe oublié ? », puis le code ${code}
       tv: { title: 'TV en direct', meta: 'Freebox, tuner TNT, liste IPTV, guide' },
       freebox: { title: 'Freebox', meta: 'Chaînes Free en multiposte, guide, enregistrements' },
       debrid: { title: 'Mega-Debrid', meta: 'Compte du serveur, torrents et hébergeurs' },
+      links: { title: 'Liens entre serveurs', meta: 'Ami, famille, partager, inviter un serveur, rendez-vous protoflix.club' },
       translation: { title: 'Traduction des sous-titres', meta: 'IA, Claude, OpenAI, Ollama, clé API' },
       metadata: { title: 'Sources de métadonnées', meta: 'TMDB, MusicBrainz, clé API' },
       updates: { title: 'Mises à jour', meta: 'Nouvelles versions, installation automatique, horaires' },

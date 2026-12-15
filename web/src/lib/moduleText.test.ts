@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { loadLocale, setLocale } from '../i18n'
 import type { Module } from './catalog'
 import { noticeText, translateModule } from './moduleText'
+import go from '../../../server/internal/subtitles/ai/module.go?raw'
+import en from '../i18n/en/serverModules'
 
 beforeAll(() => loadLocale('en'))
 afterEach(() => setLocale('fr'))
@@ -52,6 +54,16 @@ describe('server modules in the interface’s language', () => {
     expect(m.name).toBe('AI subtitle translation')
     expect(m.settings[0].choices?.[0].label).toBe('Local AI, or OpenAI-compatible')
     expect(m.capabilities?.network?.[0].host).toBe('the address you give')
+  })
+
+  it('say in English everything the AI translation may lack or be refused', async () => {
+    await setLocale('en')
+    const said = [...go.matchAll(/(?:missing = |return nil, |return )"([^"]+)"/g)].map((m) => m[1]).filter((s) => s.includes(' '))
+    expect(said.length).toBeGreaterThan(10)
+    const known = en.moduleTexts['subtitles.ai'].details!
+    expect(said.filter((s) => !known[s])).toEqual([])
+    const m = translateModule({ id: 'subtitles.ai', name: '', description: '', settings: [], state_detail: 'Il manque la clé API Claude' } as unknown as Module)
+    expect(m.state_detail).toBe('The Claude API key is missing')
   })
 
   it('keep the server’s text for what is not known here', async () => {

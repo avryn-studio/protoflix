@@ -230,6 +230,29 @@ class PlaybackTest {
     }
 
     /**
+     * The next episode put up with the app already away (Home pressed during the countdown, seen on the TV on
+     * 2026-12-15): it waits in silence, its session freed, and plays on the way back.
+     */
+    @Test
+    fun aFilmOpenedInTheBackgroundWaitsForTheWayBack() = runTest {
+        val server = Server(hls)
+        val player = Player()
+        val p = playback(server, player)
+        p.suspendPlayback()
+        p.start("itm_1", null, fromStart = true)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertTrue(!player.playWhenReady, "playing in the background")
+        // Closed on its own thread, in real time.
+        withContext(Dispatchers.Default) { repeat(100) { if (server.asked.none { it.first == "DELETE" }) delay(20) } }
+        assertTrue(server.asked.any { it.first == "DELETE" }, "its session is kept: ${server.asked}")
+        p.resumePlayback()
+        runCurrent()
+        assertTrue(player.playWhenReady, "still silent on the way back")
+        assertTrue(p.phase.value is Playback.Phase.Playing, "${p.phase.value}")
+    }
+
+    /**
      * Renewed from outside above the remote quality cap, the session is ended by the server (409 session_ended, audit
      * V1, 11.1): a new one is asked at the place reached, and no error is shown.
      */

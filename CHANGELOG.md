@@ -4,9 +4,47 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.4.2] — 2026-12-15
+
+Le bandeau noir des traductions par IA arrive sur la TV et le téléphone, et l'application TV ne se ferme plus quand un film se lance pendant qu'une musique démarre. La touche Accueil arrête bien la lecture, même entre deux épisodes.
+
+Applications : TV 1.1.1, téléphone 1.1.2.
+
+### Ajouté — 2026-12-15 (TV 1.1.1, téléphone 1.1.2)
+
+- **Le bandeau noir arrive sur la TV et le téléphone** : la traduction par IA d'un texte incrusté dans l'image s'affiche à la place de l'anglais, comme sur le site.
+
+### Ajouté — 2026-12-15 (liens entre serveurs)
+
+- **« Liens entre serveurs » est aussi dans la gestion du serveur** : son menu et sa recherche. La page, pour partager avec le serveur d'un ami, ne s'ouvrait que depuis le menu du compte.
+
+### Corrigé — 2026-12-15 (bandeau des traductions)
+
+- **Le texte anglais ne se voit plus** juste avant ou juste après sa traduction : le bandeau arrive à l'instant près, et couvre aussi le contour des lettres (pour les traductions faites à partir de cette version).
+
+### Corrigé — 2026-12-15 (touche Accueil)
+
+- **L'épisode suivant ne démarre plus en fond** quand on appuie sur Accueil pendant le compte à rebours de fin d'épisode. Le son continuait derrière l'accueil de la TV, et le serveur croyait à tort que la TV n'affichait pas l'image. Au retour dans l'application, le compte à rebours repart du début. Pareil sur le téléphone, et pour une chaîne de TV en train de s'ouvrir.
+
+### Corrigé — 2026-12-15 (TV 1.1.1)
+
+- **L'application TV ne se ferme plus** quand un film est lancé alors qu'une musique démarre, par exemple depuis l'accueil d'Android TV.
+
+### Corrigé — 2026-12-15 (choix du dossier d'une bibliothèque)
+
+- **Un dossier qui en contient beaucoup d'autres se choisit de nouveau** : la liste défile, et le bouton « Choisir ce dossier » reste à l'écran. Il était poussé hors de portée.
+
+### Corrigé — 2026-12-15 (téléphone 1.1.2)
+
+- **Le bouton lecture d'une série mise en avant sur l'accueil** ouvre la page de la série, comme sur la TV. Il affichait une erreur.
+
+### Modifié — 2026-12-15 (TV 1.1.1, téléphone 1.1.2)
+
+- Les décodeurs de son FFmpeg des applications sont recompilés avec les outils Android actuels. Les formats lus ne changent pas.
+
 ### Corrigé — 2026-12-15 (traduction des sous-titres)
 
-- **Les réglages de la traduction par IA s’affichent en anglais** quand l’interface est en anglais. Une partie restait en français.
+- **Les réglages de la traduction par IA s’affichent en anglais** quand l’interface est en anglais, messages d’erreur compris. Une partie restait en français.
 
 ## [1.4.1] — 2026-12-15
 

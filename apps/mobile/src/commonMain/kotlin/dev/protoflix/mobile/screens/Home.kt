@@ -221,7 +221,9 @@ private fun Room(resume: List<ResumeEntry>, featured: Item?) {
     }.ifEmpty {
         featured?.let { f ->
             listOf(Card(f, f.title, listOfNotNull(f.year?.toString(), extent(f), f.genres.firstOrNull()).joinToString(" · ").ifEmpty { null },
-                null, null, Route.Title(f.id), Route.Player(f.id, null, fromStart = false)))
+                null, null, Route.Title(f.id),
+                // A series is no film: its page knows which episode comes first (the server refuses to play it whole).
+                if (f.kind == "series") Route.Title(f.id) else Route.Player(f.id, null, fromStart = false)))
         } ?: emptyList()
     }
     if (cards.isEmpty()) {

@@ -123,7 +123,7 @@ async function accessibilityFaults(page: Page) {
 }
 
 /** The pages of the audit: management, its sub-pages, and the account. */
-const PAGES = ['/admin', '/admin/bibliotheques', '/admin/identifier', '/admin/sessions', '/admin/taches', '/admin/utilisateurs', '/admin/serveur', '/admin/serveur/gardien', '/admin/serveur/erreurs', '/admin/serveur/workers', '/admin/modules', '/compte']
+const PAGES = ['/admin', '/admin/bibliotheques', '/admin/identifier', '/admin/sessions', '/admin/taches', '/admin/utilisateurs', '/admin/liens', '/admin/serveur', '/admin/serveur/gardien', '/admin/serveur/erreurs', '/admin/serveur/workers', '/admin/modules', '/compte']
 
 async function audit(page: Page, path: string) {
   await page.goto(path)

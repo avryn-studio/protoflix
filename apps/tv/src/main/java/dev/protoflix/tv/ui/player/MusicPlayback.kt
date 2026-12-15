@@ -177,7 +177,7 @@ object MusicPlayback {
         controller?.release()
         controller = null
         album = null
-        app?.let { it.stopService(Intent(it, MusicService::class.java)) }
+        MusicService.hide()
     }
 
     /** A track changed or the music paused: the notification says it. */
@@ -531,11 +531,22 @@ class MusicService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        asked = false
+        present()
+        // Stopped before Android got here: only now may the service end.
+        if (MusicPlayback.controller == null) stopSelf(startId) else running = this
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        if (running === this) running = null
+        super.onDestroy()
+    }
+
+    private fun present() {
         val n = notification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(ID, n)
-        if (MusicPlayback.controller == null) stopSelf()
-        return START_NOT_STICKY
     }
 
     private fun notification(): Notification {
@@ -558,8 +569,29 @@ class MusicService : Service() {
         private const val CHANNEL = "music"
         private const val ID = 7
 
+        // Main thread only, as the player.
+        private var running: MusicService? = null
+        private var asked = false
+
+        /**
+         * Android closes the app when a service it was asked to start is stopped before saying it is in the foreground
+         * (a film opened right after a song): one start at a time, and [hide] never stops one still on its way.
+         */
         fun show(context: Context) {
-            context.startForegroundService(Intent(context, MusicService::class.java))
+            running?.let { return it.present() }
+            if (asked) return
+            try {
+                context.startForegroundService(Intent(context, MusicService::class.java))
+                asked = true
+            } catch (_: IllegalStateException) {
+                // Refused from the background (Android 12): the music plays on without its notification.
+            }
+        }
+
+        fun hide() {
+            val s = running ?: return
+            running = null
+            s.stopSelf()
         }
     }
 }

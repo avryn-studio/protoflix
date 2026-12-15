@@ -532,7 +532,7 @@ func TestTrackJoins(t *testing.T) {
 		{StartMs: 5000, EndMs: 6000, Place: at},
 	}))
 	want := "WEBVTT\n\n00:00:01.000 --> 00:00:03.000 line:93.4%,end position:50.5%,center size:45.0% align:center\n" +
-		"<c.bg_black.band096>Tom &amp; &lt;Ana&gt;</c>\n\n"
+		"<c.bg_black.band104>Tom &amp; &lt;Ana&gt;</c>\n\n"
 	if got != want {
 		t.Fatalf("got\n%s", got)
 	}

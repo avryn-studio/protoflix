@@ -4,9 +4,47 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.4.2] — 2026-12-15
+
+The black band of the AI translations comes to the TV and the phone, and the TV app no longer closes when a film starts while music is starting. The Home button now stops playback, even between two episodes.
+
+Apps: TV 1.1.1, phone 1.1.2.
+
+### Added — 2026-12-15 (TV 1.1.1, phone 1.1.2)
+
+- **The black band comes to the TV and the phone**: the AI translation of text burned into the picture shows in place of the English, as on the web.
+
+### Added — 2026-12-15 (links between servers)
+
+- **“Links between servers” is also in the server's management**: its menu and its search. The page, to share with a friend's server, only opened from the account menu.
+
+### Fixed — 2026-12-15 (band of the translations)
+
+- **The English text no longer shows** just before or just after its translation: the band comes exactly on time, and also covers the outline of the letters (for translations made from this version on).
+
+### Fixed — 2026-12-15 (Home button)
+
+- **The next episode no longer starts in the background** when Home is pressed during the countdown at the end of an episode. The sound went on behind the TV's home screen, and the server wrongly believed that the TV did not show the picture. Back in the app, the countdown starts over. The same on the phone, and for a TV channel that is opening.
+
+### Fixed — 2026-12-15 (TV 1.1.1)
+
+- **The TV app no longer closes** when a film starts while music is starting, for instance from the Android TV home.
+
+### Fixed — 2026-12-15 (choosing a library's folder)
+
+- **A folder that holds many others can be chosen again**: the list scrolls, and the “Choose this folder” button stays on screen. It was pushed out of reach.
+
+### Fixed — 2026-12-15 (phone 1.1.2)
+
+- **The play button of a series featured on the home screen** opens the page of the series, as on the TV. It showed an error.
+
+### Changed — 2026-12-15 (TV 1.1.1, phone 1.1.2)
+
+- The apps' FFmpeg sound decoders are rebuilt with the current Android tools. The formats they play do not change.
+
 ### Fixed — 2026-12-15 (subtitle translation)
 
-- **The AI translation settings show in English** when the interface is in English. Part of them stayed in French.
+- **The AI translation settings show in English** when the interface is in English, error messages included. Part of them stayed in French.
 
 ## [1.4.1] — 2026-12-15
 

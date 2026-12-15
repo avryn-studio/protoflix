@@ -116,6 +116,7 @@ import dev.protoflix.core.playback.Band
 import dev.protoflix.core.playback.Cue
 import dev.protoflix.core.playback.audioDetail
 import dev.protoflix.core.playback.cueAt
+import dev.protoflix.core.playback.cueWait
 import dev.protoflix.core.playback.playedAudioName
 import dev.protoflix.core.playback.playedVideoName
 import dev.protoflix.core.surfaces.Placement
@@ -162,6 +163,9 @@ import kotlinx.coroutines.launch
  * surface: the interface hidden, this screen spends nothing but the subtitles' clock.
  */
 
+/** The app is not on screen: nothing may start to play. */
+internal val Lifecycle.away: Boolean get() = !currentState.isAtLeast(Lifecycle.State.STARTED)
+
 private enum class Panel { Tracks, Plan, Episodes, Together }
 
 @OptIn(UnstableApi::class)
@@ -196,16 +200,30 @@ fun PlayerScreen(args: Screen.Player) {
         )
     }
     LaunchedEffect(follower) { follower.run(this) }
+    // When the next episode starts by itself: set once when its card first shows, so the controls coming
+    // and going over the card never start the count again. Staying for the credits gives the end its own count.
+    var deadline by remember { mutableLongStateOf(0L) }
     DisposableEffect(controller) {
         view.keepScreenOn = true
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> controller.suspendPlayback()
-                Lifecycle.Event.ON_START -> controller.resumePlayback()
+                // The next episode prepared is let go too: its conversion would hold a place for nobody.
+                Lifecycle.Event.ON_STOP -> { controller.suspendPlayback(); controller.dropNext() }
+                Lifecycle.Event.ON_START -> {
+                    // The count to the next episode starts over: it did not run while the app was away.
+                    if (deadline > 0L) {
+                        deadline = System.currentTimeMillis() + NEXT_COUNTDOWN_S * 1000L
+                        controller.prepareNext()
+                    }
+                    controller.resumePlayback()
+                }
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
+        // Put up with the app already away, it never hears ON_STOP: the next episode played on behind the home screen
+        // (seen on the TV, 2026-12-15).
+        if (lifecycle.away) controller.suspendPlayback()
         onDispose {
             lifecycle.removeObserver(observer)
             view.keepScreenOn = false
@@ -255,10 +273,9 @@ fun PlayerScreen(args: Screen.Player) {
     val lifted = pictured && held && controller.started
     // Credits with an episode after them: the next one is offered over them, unless the viewer stays for them.
     var watchCredits by remember { mutableStateOf(false) }
-    // When the next episode starts by itself: set once when its card first shows, so the controls coming
-    // and going over the card never start the count again. Staying for the credits gives the end its own count.
-    var deadline by remember { mutableLongStateOf(0L) }
     val next = controller.nextEpisode
+    // Asked at the very moment, not at the last drawing: nothing is drawn while the app is away.
+    val due = { deadline > 0L && System.currentTimeMillis() >= deadline && !lifecycle.away }
     val goNext = { next?.let { n -> nav.replace(Screen.Player(n.id, args.parentId, fromStart = true, chained = true)) }; Unit }
     val offering = phase is PlaybackController.Phase.Playing && pictured && !controls && panel == null &&
         controller.marker?.kind == "credits" && next != null && !watchCredits
@@ -335,7 +352,7 @@ fun PlayerScreen(args: Screen.Player) {
                 is PlaybackController.Phase.Failed -> FailedLayer(errorText(phase.error), full = (phase.error as? ApiError)?.full == true) { nav.back() }
                 PlaybackController.Phase.Ended -> if (next != null) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
-                        NextCard(controller, next, store.autoplayNext, deadline, onNext = goNext, onStay = null)
+                        NextCard(controller, next, store.autoplayNext, deadline, due, onNext = goNext, onStay = null)
                     }
                 } else {
                     EndScreen(controller, onReplay = { controller.replay() }, onBack = { nav.back() })
@@ -345,7 +362,7 @@ fun PlayerScreen(args: Screen.Player) {
                     val offered = next?.takeIf { offering }
                     if (offered != null) {
                         Box(Modifier.align(Alignment.BottomEnd).padding(end = Tok.SafeX, bottom = 72.dp)) {
-                            NextCard(controller, offered, store.autoplayNext, deadline, onNext = goNext, onStay = { watchCredits = true; deadline = 0L; controller.dropNext() })
+                            NextCard(controller, offered, store.autoplayNext, deadline, due, onNext = goNext, onStay = { watchCredits = true; deadline = 0L; controller.dropNext() })
                         }
                     } else if (offerStart) {
                         StartOverAction(controller, controls, Modifier.align(Alignment.BottomEnd).padding(end = Tok.SafeX, bottom = if (controls) 240.dp else 72.dp))
@@ -772,8 +789,9 @@ private fun SubtitleLayer(c: PlaybackController, raised: Boolean) {
     var line by remember { mutableStateOf<Cue?>(null) }
     LaunchedEffect(cues) {
         while (true) {
-            line = cueAt(cues, c.playerClock())
-            delay(200)
+            val now = c.playerClock()
+            line = cueAt(cues, now)
+            delay(cueWait(cues, now))
         }
     }
     val cue = line ?: return
@@ -856,7 +874,7 @@ private const val NEXT_COUNTDOWN_S = 5
  * it can be declined to watch them; at the very end it is the only way on, besides Back.
  */
 @Composable
-private fun NextCard(c: PlaybackController, next: Item, autoplay: Boolean, deadline: Long, onNext: () -> Unit, onStay: (() -> Unit)?) {
+private fun NextCard(c: PlaybackController, next: Item, autoplay: Boolean, deadline: Long, due: () -> Boolean, onNext: () -> Unit, onStay: (() -> Unit)?) {
     val fx = LocalEffects.current
     val tone = LocalTone.current
     val focus = remember { FocusRequester() }
@@ -865,7 +883,7 @@ private fun NextCard(c: PlaybackController, next: Item, autoplay: Boolean, deadl
     LaunchedEffect(deadline, autoplay) {
         while (true) {
             now = System.currentTimeMillis()
-            if (autoplay && deadline > 0 && now >= deadline) { onNext(); break }
+            if (autoplay && due()) { onNext(); break }
             delay(250)
         }
     }

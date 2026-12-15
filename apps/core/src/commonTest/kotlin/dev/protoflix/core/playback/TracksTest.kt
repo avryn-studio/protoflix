@@ -85,6 +85,20 @@ class TracksTest {
         assertEquals(0.4f, band.width, 0.0001f)
         assertEquals(0.084f, band.height, 0.0001f)
         assertEquals(1f, band.room, 0.0001f)
+        // A little before the line it hides, and a little after.
+        assertEquals(1_920, cue.startMs)
+        assertEquals(4_580, cue.endMs)
+    }
+
+    @Test
+    fun theNextLookFallsOnTheLine() {
+        val cues = listOf(Cue(1_000, 2_000, "a"), Cue(2_000, 3_000, "b"))
+        assertEquals(200, cueWait(cues, 0))
+        assertEquals(50, cueWait(cues, 950))
+        assertEquals(100, cueWait(cues, 1_900))
+        assertEquals(20, cueWait(cues, 2_995))
+        assertEquals(200, cueWait(cues, 9_000))
+        assertEquals(200, cueWait(emptyList(), 0))
     }
 
     @Test

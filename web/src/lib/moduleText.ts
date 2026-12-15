@@ -20,7 +20,7 @@ export function noticeText(n: { code: string; detail?: string }): string {
 }
 
 /** A module, or a function of the server with a module's shape (ServerFeature). */
-export function translateModule<M extends Pick<Module, 'id' | 'name' | 'description' | 'settings'> & Partial<Pick<Module, 'capabilities'>>>(m: M): M {
+export function translateModule<M extends Pick<Module, 'id' | 'name' | 'description' | 'settings'> & Partial<Pick<Module, 'capabilities' | 'state_detail'>>>(m: M): M {
   const tx = t.server.moduleTexts[m.id]
   if (!tx) return m
   const caps = m.capabilities
@@ -28,6 +28,7 @@ export function translateModule<M extends Pick<Module, 'id' | 'name' | 'descript
     ...m,
     name: tx.name,
     description: tx.description,
+    ...(m.state_detail && tx.details?.[m.state_detail] ? { state_detail: tx.details[m.state_detail] } : {}),
     settings: m.settings.map((s) => {
       const f = tx.settings[s.key]
       if (!f) return s

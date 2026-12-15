@@ -207,6 +207,8 @@ fun LivePlayerScreen(args: Screen.LivePlayer) {
             try {
                 val watch = api.watchChannel(tuned)
                 releasing = false
+                // Home pressed while the channel was opening: coming back asks for it again.
+                if (lifecycle.away) break
                 player.setMediaItem(MediaItem.Builder().setUri(api.absolute(watch.playlist)).setMimeType(MimeTypes.APPLICATION_M3U8).build())
                 player.prepare()
                 player.playWhenReady = true

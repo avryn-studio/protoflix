@@ -113,6 +113,7 @@ fun ClipPlayerScreen(args: Screen.Clip) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.pause() }
         player.addListener(listener)
         lifecycle.addObserver(observer)
+        if (lifecycle.away) player.pause()
         onDispose {
             view.keepScreenOn = false
             lifecycle.removeObserver(observer)

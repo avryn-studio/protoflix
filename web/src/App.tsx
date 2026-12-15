@@ -94,6 +94,7 @@ const router = createBrowserRouter([
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.sessions) }, path: 'sessions', lazy: () => import('./features/admin/SessionsPage').then((m) => ({ Component: m.SessionsPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.jobs) }, path: 'taches', lazy: () => import('./features/admin/JobsPage').then((m) => ({ Component: m.JobsPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.users) }, path: 'utilisateurs', lazy: () => import('./features/admin/UsersPage').then((m) => ({ Component: m.UsersPage })) },
+                  { handle: { title: () => t.shell.nav.adminPage(t.account.links.title) }, path: 'liens', lazy: () => import('./features/links/LinksPage').then((m) => ({ Component: m.LinksPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.server) }, path: 'serveur/*', lazy: () => import('./features/admin/ServerPage').then((m) => ({ Component: m.ServerPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.modules) }, path: 'modules', lazy: () => import('./features/admin/ModulesPage').then((m) => ({ Component: m.ModulesPage })) },
                   { path: 'migration', lazy: () => import('./features/admin/MigrationPage') },

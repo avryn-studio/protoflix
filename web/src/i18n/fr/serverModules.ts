@@ -11,6 +11,8 @@ export type ModuleText = {
   settings: Record<string, { label: string; help?: string; choices?: Record<string, string> }>
   network?: Record<string, { host?: string; why: string }>
   storage?: string[]
+  /** What the server says is missing or wrong, by its own words (French). */
+  details?: Record<string, string>
 }
 
 /* Interface text of the modules' pages and the graph studio (admin console), apart from server.ts: a chunk of its own, fetched with it (dict.ts). French is the reference. */

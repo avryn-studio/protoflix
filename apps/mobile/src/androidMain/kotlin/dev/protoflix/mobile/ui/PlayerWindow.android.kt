@@ -104,6 +104,11 @@ actual fun PlayerWindow(playing: Boolean, aspect: Float?, onPip: (Boolean) -> Un
             }
         }
         activity.lifecycle.addObserver(lifecycle)
+        // Put up with the app already away, it never hears ON_STOP: the next episode would play behind the home screen.
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            away = true
+            background.value()
+        }
 
         onDispose {
             activity.lifecycle.removeObserver(lifecycle)

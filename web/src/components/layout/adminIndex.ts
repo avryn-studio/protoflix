@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, Blocks, Cpu, Database, FolderTree, HardDrive, Languages, LayoutDashboard, ListChecks, RefreshCcw, Server, Users } from 'lucide-react'
+import { Activity, AlertTriangle, Blocks, Cpu, Database, FolderTree, HardDrive, Languages, LayoutDashboard, Link2, ListChecks, RefreshCcw, Server, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { health, jobs, libraries, sessions } from '../../data/mock'
 import type { AdminSessionView } from '../../lib/adminSessions'
@@ -40,6 +40,7 @@ const sections: { key: SectionKey; to: string; icon: LucideIcon }[] = [
   { key: 'libraries', to: '/admin/bibliotheques', icon: FolderTree },
   { key: 'jobs', to: '/admin/taches', icon: ListChecks },
   { key: 'users', to: '/admin/utilisateurs', icon: Users },
+  { key: 'links', to: '/admin/liens', icon: Link2 },
   { key: 'server', to: '/admin/serveur', icon: Server },
   { key: 'guardian', to: '/admin/serveur/gardien', icon: HardDrive },
   { key: 'errors', to: '/admin/serveur/erreurs', icon: AlertTriangle },

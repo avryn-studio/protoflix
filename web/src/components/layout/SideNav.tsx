@@ -1,4 +1,4 @@
-import { Activity, Bell, Blocks, Users, Clapperboard, FolderTree, House, LayoutDashboard, ListChecks, Music, Radio, Search, Server, Settings, Tv, ArrowDownToLine, FolderLock, ScanSearch } from 'lucide-react'
+import { Activity, Bell, Blocks, Users, Clapperboard, FolderTree, House, LayoutDashboard, Link2, ListChecks, Music, Radio, Search, Server, Settings, Tv, ArrowDownToLine, FolderLock, ScanSearch } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -66,6 +66,7 @@ function adminItems(live: AdminSignals | null): Item[] {
     { to: '/admin/identifier', label: t.shell.nav.identify, icon: ScanSearch, count: s.toIdentify || undefined },
     { to: '/admin/taches', label: t.shell.nav.jobs, icon: ListChecks, count: s.failing || undefined, alert: s.failing > 0 },
     { to: '/admin/utilisateurs', label: t.shell.nav.users, icon: Users },
+    { to: '/admin/liens', label: t.shell.userMenu.links, icon: Link2 },
     { to: '/admin/serveur', label: t.shell.nav.server, icon: Server, dot: s.serverDown },
     { to: '/admin/modules', label: t.shell.nav.modules, icon: Blocks, dot: s.modulesSetup > 0 },
   ]

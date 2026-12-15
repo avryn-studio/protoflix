@@ -15,8 +15,8 @@ android {
         applicationId = "dev.protoflix.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.1.0"
+        versionCode = 23
+        versionName = "1.1.1"
         buildConfigField("String", "COMMIT", "\"${rootProject.extra["buildCommit"]}\"")
     }
 

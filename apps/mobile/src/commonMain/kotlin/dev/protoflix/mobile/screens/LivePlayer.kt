@@ -139,6 +139,7 @@ fun ChannelScreen(route: Route.Channel) {
     var zapped by remember { mutableStateOf(false) }
     var aspect by remember { mutableStateOf<Float?>(null) }
     var inPip by remember { mutableStateOf(false) }
+    var away by remember { mutableStateOf(false) }
 
     LaunchedEffect(tuned, reopen) {
         failed = null
@@ -152,6 +153,8 @@ fun ChannelScreen(route: Route.Channel) {
             try {
                 val watch = api.watchChannel(tuned)
                 releasing = false
+                // The app left while the channel was opening: coming back asks for it again.
+                if (away) break
                 player.loadLive(api.absolute(watch.playlist))
                 player.playWhenReady = true
                 break
@@ -212,8 +215,8 @@ fun ChannelScreen(route: Route.Channel) {
         aspect = aspect,
         onPip = { inPip = it },
         // Leaving the app stops the sound and the tuner; coming back asks for the channel again.
-        onBackground = { player.stop() },
-        onForeground = { if (failed == null) reopen++ },
+        onBackground = { away = true; player.stop() },
+        onForeground = { away = false; if (failed == null) reopen++ },
         landscape = turn,
     )
 

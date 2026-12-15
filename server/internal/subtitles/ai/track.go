@@ -11,9 +11,9 @@ const (
 	// the film showed through a cut.
 	joined = 800
 	// The band reaches past the letters it hides by this much of the picture, in
-	// hundredths: their outline, and what the search rounds.
+	// hundredths: their outline, softened by old encodes, and what the search rounds.
 	bandMarginX = 2.0
-	bandMarginY = 1.2
+	bandMarginY = 2.0
 	bandUnder   = 2.4 // the tail of a "y" has too few strokes to be found
 )
 

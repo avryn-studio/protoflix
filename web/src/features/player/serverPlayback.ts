@@ -138,6 +138,15 @@ function parseTime(t: string) {
 /** WebVTT escapes these in cue text (the server's converted SRT does); &amp; is decoded last. */
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', nbsp: ' ', lrm: '‎', rlm: '‏' }
 
+/** A band comes a little before the line it hides and leaves a little after (s): the line is never seen. */
+const BAND_MORE = 0.08
+
+/** Seconds until a band comes or goes, to draw it then and not at the next `timeupdate`. */
+export function bandWait(cues: Cue[], now: number): number | undefined {
+  const c = cues.find((x) => x.band && x.end > now)
+  return c && (c.start > now ? c.start : c.end) - now
+}
+
 export function parseVtt(body: string): Cue[] {
   const out: Cue[] = []
   for (const block of body.replace(/\r/g, '').split(/\n\n+/)) {
@@ -153,7 +162,8 @@ export function parseVtt(body: string): Cue[] {
       .trim()
     if (!text) continue
     const band = bandOf(b, raw)
-    out.push({ start: parseTime(a), end: parseTime(b.trim().split(/\s+/)[0]), text, ...(band && { band }) })
+    const more = band ? BAND_MORE : 0
+    out.push({ start: Math.max(parseTime(a) - more, 0), end: parseTime(b.trim().split(/\s+/)[0]) + more, text, ...(band && { band }) })
   }
   return out
 }

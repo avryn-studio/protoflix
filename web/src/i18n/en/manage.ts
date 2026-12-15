@@ -347,6 +347,7 @@ Or, on the sign-in page, “Forgot your password?”, then the code ${code}. It 
       tv: { title: 'Live TV', meta: 'Freebox, TNT tuner, IPTV playlist, guide' },
       freebox: { title: 'Freebox', meta: 'Free channels over multiposte, guide, recordings' },
       debrid: { title: 'Mega-Debrid', meta: 'Server account, torrents and file hosts' },
+      links: { title: 'Links between servers', meta: 'Friend, family, share, invite a server, protoflix.club meeting point' },
       translation: { title: 'Subtitle translation', meta: 'AI, Claude, OpenAI, Ollama, API key' },
       metadata: { title: 'Metadata sources', meta: 'TMDB, MusicBrainz, API key' },
       updates: { title: 'Updates', meta: 'New versions, automatic install, hours' },

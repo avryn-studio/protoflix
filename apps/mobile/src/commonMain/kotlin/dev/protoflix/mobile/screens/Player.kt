@@ -62,9 +62,11 @@ import androidx.compose.ui.unit.sp
 import dev.protoflix.core.api.PlaybackSession
 import dev.protoflix.core.api.Track
 import dev.protoflix.core.playback.Band
+import dev.protoflix.core.playback.Cue
 import dev.protoflix.core.playback.Playback
 import dev.protoflix.core.playback.audioDetail
 import dev.protoflix.core.playback.cueAt
+import dev.protoflix.core.playback.cueWait
 import dev.protoflix.core.playback.normLanguage
 import dev.protoflix.core.playback.trackVariant
 import dev.protoflix.core.api.ApiError
@@ -264,6 +266,8 @@ fun PlayerScreen(route: Route.Player) {
     val inCredits = creditsAt?.let { position >= it } == true
     val countdown = next != null && !stay && (phase is Playback.Phase.Ended || (inCredits && playing))
     var left by remember(route) { mutableStateOf(NEXT_IN_MS) }
+    // The app is away: the countdown waits, and starts over on the way back.
+    var away by remember { mutableStateOf(false) }
     val goNext = {
         next?.let { n ->
             goingNext.value = true
@@ -277,8 +281,9 @@ fun PlayerScreen(route: Route.Player) {
             return@LaunchedEffect
         }
         playback.prepareNext()
-        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        var start = kotlin.time.TimeSource.Monotonic.markNow()
         while (true) {
+            if (away) start = kotlin.time.TimeSource.Monotonic.markNow()
             left = (NEXT_IN_MS - start.elapsedNow().inWholeMilliseconds).coerceAtLeast(0)
             if (left == 0L) break
             delay(100)
@@ -302,8 +307,8 @@ fun PlayerScreen(route: Route.Player) {
             playing = playing,
             aspect = aspect,
             onPip = { inPip = it; if (it) sheet = null },
-            onBackground = { playback.suspendPlayback() },
-            onForeground = { playback.resumePlayback() },
+            onBackground = { away = true; playback.suspendPlayback() },
+            onForeground = { away = false; playback.resumePlayback() },
             landscape = turn,
         )
     }
@@ -561,9 +566,16 @@ internal fun SeekBar(position: Long, duration: Long, onSeek: (Long) -> Unit, onS
 private fun Subtitles(playback: Playback, modifier: Modifier, bands: Boolean = false) {
     val cues by playback.cues.collectAsState()
     if (cues.isEmpty()) return
-    val position by playback.position.collectAsState()
-    // The cues are written on the player's clock, read again with each tick of the position.
-    val cue = remember(position, cues) { cueAt(cues, playback.playerClock()) } ?: return
+    // The cues are written on the player's clock, read again when a line comes or goes.
+    var line by remember { mutableStateOf<Cue?>(null) }
+    LaunchedEffect(cues) {
+        while (true) {
+            val now = playback.playerClock()
+            line = cueAt(cues, now)
+            delay(cueWait(cues, now))
+        }
+    }
+    val cue = line ?: return
     val band = cue.band
     if ((band != null) != bands) return
     if (band != null) return BandLine(cue.text, band, modifier)

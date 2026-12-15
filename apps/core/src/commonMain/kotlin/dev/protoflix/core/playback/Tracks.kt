@@ -131,6 +131,9 @@ data class Band(val bottom: Float, val center: Float, val width: Float, val heig
     val room: Float get() = 2 * minOf(center, 1 - center)
 }
 
+/** A band comes a little before the line it hides and leaves a little after: the line is never seen. */
+private const val BAND_MORE_MS = 80L
+
 private val BAND = Regex("""^<c[^>]*\.band(\d{3})\b""")
 private val LINE = Regex("""\bline:([\d.]+)%""")
 private val POSITION = Regex("""\bposition:([\d.]+)%""")
@@ -171,13 +174,27 @@ fun parseVtt(body: String): List<Cue> {
             text.append(lines[i].replace(TAG, "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " "))
             i++
         }
-        if (start != null && end != null && text.isNotEmpty()) cues.add(Cue(start, end, text.toString(), band))
+        if (start != null && end != null && text.isNotEmpty()) {
+            val more = if (band != null) BAND_MORE_MS else 0
+            cues.add(Cue(maxOf(start - more, 0), end + more, text.toString(), band))
+        }
     }
     cues.sortBy { it.startMs }
     return cues
 }
 
 /** The line to show at a time, by bisection: this runs four times a second through the whole film. */
+/** How long to wait before asking [cueAt] again: until a line comes or goes, and never long, for a jump or a pause. */
+fun cueWait(cues: List<Cue>, ms: Long): Long {
+    var low = 0; var high = cues.size
+    while (low < high) { // the first line that ends after now
+        val mid = (low + high) ushr 1
+        if (cues[mid].endMs <= ms) low = mid + 1 else high = mid
+    }
+    val next = cues.getOrNull(low)?.let { if (it.startMs > ms) it.startMs else it.endMs } ?: return 200
+    return (next - ms).coerceIn(20, 200)
+}
+
 fun cueAt(cues: List<Cue>, ms: Long): Cue? {
     var low = 0; var high = cues.lastIndex
     while (low <= high) {

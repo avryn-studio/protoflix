@@ -3,7 +3,7 @@
  * Engine (a real file through a server session) or the demo's own clock.
  */
 import { ArrowLeft, Captions, Gauge, Info, ListVideo, Maximize, Minimize, RotateCcw, RotateCw, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useReducer, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Photo } from '../../components/Photo'
@@ -21,7 +21,7 @@ import { chaptersFor, cues, fmtTime, plan, qualities, serverChapters } from './p
 import type { Playing, QualityId } from './playback'
 import { Scrubber } from './Scrubber'
 import { usePageTitle } from '../../lib/title'
-import { planOf, serverQualities } from './serverPlayback'
+import { bandWait, planOf, serverQualities } from './serverPlayback'
 import type { Band, Engine, ServerQuality } from './serverPlayback'
 import type { Plan } from './playback'
 import type { ApiVersion } from '../../lib/library'
@@ -543,6 +543,16 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
   const clockNow = engine?.video.current?.currentTime ?? 0
   const realCue = engine ? engine.cues.find((c) => clockNow >= c.start && clockNow <= c.end) : undefined
   const band = subLabel && !intro ? realCue?.band : undefined
+  // `timeupdate` comes four times a second: the line a band hides would be seen until the next one.
+  const [, look] = useReducer((n: number) => n + 1, 0)
+  const wait = engine && subLabel ? bandWait(engine.cues, clockNow) : undefined
+  useEffect(() => {
+    if (wait === undefined || wait > 1) return
+    const v = engine?.video.current
+    if (!v || v.paused) return
+    const id = setTimeout(look, Math.max((wait / (v.playbackRate || 1)) * 1000, 10))
+    return () => clearTimeout(id)
+  }, [wait, engine])
   const cue = engine
     ? subLabel && !intro
       ? (realCue?.text ?? null)
