@@ -98,7 +98,10 @@ fun pickTracks(audio: List<Track>, subtitles: List<Track>, prefs: Preferences): 
 
     // Among tracks of one language, text before image: an image track must be burnt in, a cost.
     fun best(list: List<Track>) = list.firstOrNull { it.subtitle_format != "bitmap" } ?: list.firstOrNull()
+    // A file that does not say what is spoken: the translation of the lines written in its picture (ADR 0069), in a language of the account.
     val forced = best(subtitles.filter { it.forced && normLanguage(it.language) == spoken })
+        ?: (prefs.subtitle_languages + prefs.audio_languages).takeIf { spoken == null }
+            ?.firstNotNullOfOrNull { lang -> subtitles.firstOrNull { it.forced && it.translated && sameLanguage(it.language, lang) } }
 
     val sub = when (prefs.subtitle_mode) {
         "off" -> null
@@ -120,7 +123,26 @@ fun pickTracks(audio: List<Track>, subtitles: List<Track>, prefs: Preferences): 
 
 /* Subtitles: WebVTT read here, so an extraction still running can be fetched again without touching playback. */
 
-data class Cue(val startMs: Long, val endMs: Long, val text: String)
+data class Cue(val startMs: Long, val endMs: Long, val text: String, val band: Band? = null)
+
+/** A translation drawn on a black band over the line it stands for (ADR 0069): fractions of the film's picture, the bottom counted from below. */
+data class Band(val bottom: Float, val center: Float, val width: Float, val height: Float) {
+    /** The most it may take, so as to stay centred and inside the picture. */
+    val room: Float get() = 2 * minOf(center, 1 - center)
+}
+
+private val BAND = Regex("""^<c[^>]*\.band(\d{3})\b""")
+private val LINE = Regex("""\bline:([\d.]+)%""")
+private val POSITION = Regex("""\bposition:([\d.]+)%""")
+private val SIZE = Regex("""\bsize:([\d.]+)%""")
+
+/** Where a band goes: the cue's own settings, and its height (in thousandths) from the class of its text. */
+private fun bandOf(settings: String, text: String): Band? {
+    fun percent(r: Regex) = r.find(settings)?.groupValues?.get(1)?.toFloatOrNull()?.div(100)
+    val height = BAND.find(text)?.groupValues?.get(1)?.toFloat() ?: return null
+    val bottom = percent(LINE) ?: return null
+    return Band(1 - bottom, percent(POSITION) ?: 0.5f, percent(SIZE) ?: 0.6f, height / 1000)
+}
 
 private val TIME = Regex("""(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})""")
 private val TAG = Regex("""</?[^>]+>""")
@@ -143,12 +165,13 @@ fun parseVtt(body: String): List<Cue> {
         val end = parseTime(line.substring(arrow + 3))
         i++
         val text = StringBuilder()
+        val band = if (i < lines.size) bandOf(line, lines[i]) else null
         while (i < lines.size && lines[i].isNotBlank()) {
             if (text.isNotEmpty()) text.append('\n')
             text.append(lines[i].replace(TAG, "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " "))
             i++
         }
-        if (start != null && end != null && text.isNotEmpty()) cues.add(Cue(start, end, text.toString()))
+        if (start != null && end != null && text.isNotEmpty()) cues.add(Cue(start, end, text.toString(), band))
     }
     cues.sortBy { it.startMs }
     return cues

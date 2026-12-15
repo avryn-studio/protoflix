@@ -35,6 +35,9 @@ type AudioRule struct {
 	MaxChannels int
 	Containers  []string
 	Support     Support
+	// WholeFile is a sound played from a whole file, and refused in the pieces
+	// of a converted stream: MP3 in a browser (Media Source Extensions).
+	WholeFile bool
 }
 
 // Profile is a named, versioned family of clients.
@@ -90,7 +93,7 @@ var (
 		Video: []VideoRule{{Codec: "h264", Profiles: h264Profiles, MaxLevel: 41, MaxWidth: 1920, MaxHeight: 1080,
 			BitDepths: []int{8}, Containers: []string{"mp4"}, Support: ex}},
 		Audio: []AudioRule{{Codec: "aac", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
-			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex}},
+			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, WholeFile: true, Support: ex}},
 	}
 
 	webChromium = Profile{Name: "web-chromium", Version: 1,
@@ -102,7 +105,7 @@ var (
 		},
 		Audio: []AudioRule{
 			{Codec: "aac", MaxChannels: 6, Containers: []string{"mp4"}, Support: ex},
-			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, WholeFile: true, Support: ex},
 			{Codec: "opus", MaxChannels: 8, Containers: []string{"mp4", "webm"}, Support: ex},
 			{Codec: "vorbis", MaxChannels: 6, Containers: []string{"webm"}, Support: ex},
 			{Codec: "flac", MaxChannels: 8, Containers: []string{"mp4"}, Support: ex},
@@ -118,7 +121,7 @@ var (
 		},
 		Audio: []AudioRule{
 			{Codec: "aac", MaxChannels: 6, Containers: []string{"mp4"}, Support: ex},
-			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, WholeFile: true, Support: ex},
 			{Codec: "opus", MaxChannels: 8, Containers: []string{"mp4", "webm"}, Support: ex},
 			{Codec: "vorbis", MaxChannels: 6, Containers: []string{"webm"}, Support: ex},
 			{Codec: "flac", MaxChannels: 8, Containers: []string{"mp4"}, Support: ex},
@@ -134,7 +137,7 @@ var (
 		},
 		Audio: []AudioRule{
 			{Codec: "aac", MaxChannels: 6, Containers: []string{"mp4"}, Support: ex},
-			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, WholeFile: true, Support: ex},
 			{Codec: "ac3", MaxChannels: 6, Containers: []string{"mp4"}, Support: ex},
 			{Codec: "eac3", MaxChannels: 6, Containers: []string{"mp4"}, Support: ex},
 			{Codec: "flac", MaxChannels: 8, Containers: []string{"mp4"}, Support: ex},
@@ -233,7 +236,7 @@ var (
 		},
 		Audio: []AudioRule{
 			{Codec: "aac", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
-			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},
+			{Codec: "mp3", MaxChannels: 2, Containers: []string{"mp4"}, WholeFile: true, Support: ex},
 			{Codec: "opus", MaxChannels: 2, Containers: []string{"mp4", "webm"}, Support: ex},
 			{Codec: "vorbis", MaxChannels: 2, Containers: []string{"webm"}, Support: ex},
 			{Codec: "flac", MaxChannels: 2, Containers: []string{"mp4"}, Support: ex},

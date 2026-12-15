@@ -57,6 +57,9 @@ type Sidecar struct {
 	// Root is set for a subtitle saved by the server, outside the library: its
 	// folder, which RelPath is relative to.
 	Root string
+	// Translated: made by a language model from another track or from the picture
+	// (ADR 0069).
+	Translated bool
 }
 
 // FindSidecars lists the subtitle files of a media file: "<name>.srt",

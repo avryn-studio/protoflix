@@ -700,7 +700,7 @@ func Decide(in Input) Plan {
 	// Anything not delivered as is goes out in fMP4: a copied track must be
 	// playable in that container too.
 	if (transcode || !containerOK) && audioTrack != nil && audioTrack.Action == "copy" && audioRule != nil &&
-		!slices.Contains(audioRule.Containers, fmp4) {
+		(audioRule.WholeFile || !slices.Contains(audioRule.Containers, fmp4)) {
 		audioTrack.Action, transcode = "transcode", true
 		plan.Reasons = append(plan.Reasons, Reason{Code: "audio_codec_unsupported", Track: "audio",
 			Params: map[string]any{"codec": audioTrack.Codec, "container": fmp4}})

@@ -332,6 +332,8 @@ func keepUpManager(t *testing.T, e *paceEngine) *Manager {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// After Shutdown, before the folder goes: the fake runs' writers tick every 5 ms.
+	t.Cleanup(func() { time.Sleep(50 * time.Millisecond) })
 	t.Cleanup(m.Shutdown)
 	return m
 }

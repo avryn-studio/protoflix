@@ -23,7 +23,7 @@ func curateEnv(t *testing.T) (*env, *fakeTMDB, *catalog.Matcher) {
 	f := &fakeTMDB{calls: map[string]int{}, imageBytes: []byte("\xff\xd8jpeg")}
 	m := catalog.NewMatcher(e.store, nil)
 	providers := func(string) metadata.Provider { return f }
-	e.svc.SetReview(e.store, func(ctx context.Context, item id.ID, kind catalog.Kind, _, ext string) error {
+	e.svc.SetReview(e.store, func(ctx context.Context, item id.ID, kind catalog.Kind, _, ext string) (id.ID, error) {
 		return m.Apply(ctx, f, item, kind, ext)
 	})
 	e.svc.SetCuration(e.store, providers)
@@ -135,7 +135,7 @@ func TestChoosingImages(t *testing.T) {
 		t.Fatalf("same url: %s", urlOf(d.Artwork))
 	}
 	// Matching again leaves it.
-	if err := m.Apply(e.ctx, f, dune, catalog.Movie, "438631"); err != nil {
+	if _, err := m.Apply(e.ctx, f, dune, catalog.Movie, "438631"); err != nil {
 		t.Fatal(err)
 	}
 	if got := selected("poster"); !slices.Equal(got, []string{"/dune-alt.jpg"}) {

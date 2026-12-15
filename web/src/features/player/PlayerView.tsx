@@ -22,7 +22,7 @@ import type { Playing, QualityId } from './playback'
 import { Scrubber } from './Scrubber'
 import { usePageTitle } from '../../lib/title'
 import { planOf, serverQualities } from './serverPlayback'
-import type { Engine, ServerQuality } from './serverPlayback'
+import type { Band, Engine, ServerQuality } from './serverPlayback'
 import type { Plan } from './playback'
 import type { ApiVersion } from '../../lib/library'
 import styles from './Player.module.css'
@@ -74,6 +74,25 @@ type Seek = { dir: -1 | 1; seconds: number; k: number }
 /** Seconds before the next episode starts by itself. */
 const NEXT_IN = 5
 
+
+/** A translation over the line written in the picture: placed on the film's own picture, whatever the window's shape. */
+function BandCue({ text, band, video, size, lang }: { text: string; band: Band; video: HTMLVideoElement | null; size: string; lang: string }) {
+  const shape = video?.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9
+  return (
+    <div className={styles.bandBox}>
+      <div className={styles.bandPicture} style={{ '--shape': shape } as CSSProperties}>
+        <p
+          className={styles.band}
+          data-size={size}
+          lang={lang}
+          style={{ bottom: `${band.bottom}%`, left: `${band.center}%`, minWidth: `${band.width}%`, minHeight: `${band.height}%`, maxWidth: `${2 * Math.min(band.center, 100 - band.center)}%` }}
+        >
+          {text}
+        </p>
+      </div>
+    </div>
+  )
+}
 
 export function Player({ t, now, available, engine }: { t: TitleDetail; now: Playing; available?: number; engine?: ServerEngine }) {
   usePageTitle(now.subtitle ? `${now.title} · ${now.subtitle}` : now.title)
@@ -522,10 +541,11 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
   const lines = subLabel ? cues[cueLang(subLabel)] : []
   const cueIndex = Math.floor(position / 4)
   const clockNow = engine?.video.current?.currentTime ?? 0
-  const realCue = engine ? engine.cues.find((c) => clockNow >= c.start && clockNow <= c.end)?.text : undefined
+  const realCue = engine ? engine.cues.find((c) => clockNow >= c.start && clockNow <= c.end) : undefined
+  const band = subLabel && !intro ? realCue?.band : undefined
   const cue = engine
     ? subLabel && !intro
-      ? (realCue ?? null)
+      ? (realCue?.text ?? null)
       : null
     : subLabel && !intro && position % 4 < 3 && (!subLabel.includes('forcés') || cueIndex % 5 === 2) // i18n-ignore: the demo's track label
       ? lines[cueIndex % lines.length]
@@ -630,7 +650,8 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
         </div>
       )}
 
-      {cue && (
+      {cue && band && <BandCue text={cue} band={band} video={engine!.video.current} size={prefs.size} lang={cueLang(subLabel!)} key={realCue!.start} />}
+      {cue && !band && (
         <p className={styles.cue} data-size={prefs.size} data-bg={prefs.background || undefined} key={engine ? cue : cueIndex} lang={cueLang(subLabel!)}>
           {cue}
         </p>

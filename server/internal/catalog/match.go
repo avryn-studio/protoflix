@@ -62,6 +62,9 @@ type MatchStore interface {
 	// candidates of an item, sets its match state and checked time, and
 	// recomputes what is shown, in one transaction.
 	ApplyMatch(ctx context.Context, u MatchUpdate) error
+	// Reunite puts a film or a series into the one of its library that already has this
+	// provider id, if any, and returns the one to go on with.
+	Reunite(ctx context.Context, itemID id.ID, provider, externalID string, now time.Time) (id.ID, error)
 	// MatchFinished records that the seasons and episodes of a series came too.
 	MatchFinished(ctx context.Context, itemID id.ID) error
 	Children(ctx context.Context, parentID id.ID) ([]Item, error)
@@ -237,7 +240,8 @@ func (m *Matcher) matchOne(ctx context.Context, p metadata.Provider, it MatchIte
 				Candidates: cands[:n], Scores: scores[:n], Now: now})
 		}
 	}
-	return Auto, m.Apply(ctx, p, it.ID, it.Kind, extID)
+	_, err := m.Apply(ctx, p, it.ID, it.Kind, extID)
+	return Auto, err
 }
 
 // searchWithoutAWord searches again for a title that found nothing, leaving
@@ -284,16 +288,25 @@ func withAltTitles(ctx context.Context, p metadata.Provider, kind metadata.Kind,
 
 // Apply fetches the details of a provider id and stores them on the item
 // (and on the seasons and episodes of a series). Used by matching and by
-// an administrator choosing a candidate.
-func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, kind Kind, extID string) error {
+// an administrator choosing a candidate. It returns the item that has them:
+// another one if the library already had this work under another name.
+func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, kind Kind, extID string) (id.ID, error) {
 	src := "provider:" + p.Name()
 	now := m.now().UTC().Truncate(time.Millisecond)
 	d, err := p.Details(ctx, mkind(kind), extID)
 	if errors.Is(err, metadata.ErrNotFound) {
-		return m.store.ApplyMatch(ctx, MatchUpdate{ItemID: itemID, Source: src, State: Unmatched, Now: now})
+		return itemID, m.store.ApplyMatch(ctx, MatchUpdate{ItemID: itemID, Source: src, State: Unmatched, Now: now})
 	}
 	if err != nil {
-		return err
+		return itemID, err
+	}
+	kept, err := m.store.Reunite(ctx, itemID, p.Name(), d.ID, now)
+	if err != nil {
+		return itemID, err
+	}
+	if kept != itemID {
+		m.log.InfoContext(ctx, "catalog: work reunited with the one already there", slog.String("title", d.Title))
+		itemID = kept
 	}
 	ids := map[string]string{p.Name(): d.ID}
 	for k, v := range d.IDs {
@@ -307,14 +320,14 @@ func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, 
 		u.Artwork = append(u.Artwork, Artwork{Kind: im.Kind, Path: im.Path, Language: im.Language, Width: im.Width, Height: im.Height})
 	}
 	if err := m.store.ApplyMatch(ctx, u); err != nil {
-		return err
+		return itemID, err
 	}
 	if kind != Series {
-		return nil
+		return itemID, nil
 	}
 	seasons, err := m.store.Children(ctx, itemID)
 	if err != nil {
-		return err
+		return itemID, err
 	}
 	for _, s := range seasons {
 		if s.Index == nil {
@@ -325,7 +338,7 @@ func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, 
 			continue
 		}
 		if err != nil {
-			return err
+			return itemID, err
 		}
 		su := MatchUpdate{ItemID: s.ID, Source: src, Now: now,
 			Values: compact(V(FieldTitle, src, sd.Title), V(FieldSynopsis, src, sd.Overview))}
@@ -333,11 +346,11 @@ func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, 
 			su.Artwork = []Artwork{{Kind: "poster", Path: sd.Poster.Path}}
 		}
 		if err := m.store.ApplyMatch(ctx, su); err != nil {
-			return err
+			return itemID, err
 		}
 		eps, err := m.store.Children(ctx, s.ID)
 		if err != nil {
-			return err
+			return itemID, err
 		}
 		for _, e := range eps {
 			i := slices.IndexFunc(sd.Episodes, func(x metadata.Episode) bool { return e.Index != nil && x.Number == *e.Index })
@@ -351,11 +364,11 @@ func (m *Matcher) Apply(ctx context.Context, p metadata.Provider, itemID id.ID, 
 				eu.Artwork = []Artwork{{Kind: "still", Path: x.Still.Path}}
 			}
 			if err := m.store.ApplyMatch(ctx, eu); err != nil {
-				return err
+				return itemID, err
 			}
 		}
 	}
-	return m.store.MatchFinished(ctx, itemID)
+	return itemID, m.store.MatchFinished(ctx, itemID)
 }
 
 func compact(vs ...*Value) []Value {

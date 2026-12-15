@@ -304,6 +304,8 @@ data class Track(
     val default: Boolean = false,
     /** Fetched by a module and kept by the server, outside the library. */
     val saved: Boolean = false,
+    /** Made by a model (ADR 0069). */
+    val translated: Boolean = false,
 )
 
 @Serializable

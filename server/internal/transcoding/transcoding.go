@@ -281,6 +281,9 @@ type Source struct {
 type Hardware struct {
 	Name    string // "": none
 	Encoder string // for diagnostics
+	// SharedTurns: its conversions share one video engine in equal turns, so
+	// a viewer who waits is let first by those far ahead (favour.go).
+	SharedTurns bool
 	// ToneMap: HDR10 can be mapped to SDR.
 	ToneMap bool
 	// ToneMapNeedsMastering: only for a film that states its mastering

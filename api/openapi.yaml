@@ -2833,6 +2833,88 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '502': { $ref: '#/components/responses/Problem' }
+  /api/v1/items/{itemId}/subtitles/translations:
+    parameters: [ { $ref: '#/components/parameters/ItemId' } ]
+    get:
+      tags: [catalog]
+      summary: Ce qu'une IA peut traduire dans un film, un épisode, une saison ou une série, et où en est chaque traduction (admin)
+      description: |
+        Une ligne par film ou épisode lisible (ADR 0069). `sources` : le texte incrusté dans l'image (`burned`,
+        toujours proposé : seul le repérage dit s'il y en a) et les pistes de sous-titres.
+      responses:
+        '200':
+          description: Les titres et leurs traductions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubtitleTranslations' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [catalog]
+      summary: Repère les répliques à traduire, sans rien envoyer (admin)
+      description: |
+        Première étape, en tâche de fond sur le serveur : elle cède à la lecture. Rien ne part. Quand `job.status`
+        vaut `ready`, `job.estimate` dit ce que la traduction devrait coûter. Une saison repère chaque épisode.
+        Refait : remplace ce qui était préparé ; une piste déjà traduite reste en place jusqu'à la fin de la suivante.
+        409 `ai_off` (éteinte ou à régler), `ai_no_source`, `ai_running`, `ai_no_engine` (FFmpeg absent).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, language]
+              properties:
+                source: { type: string, enum: [burned, track] }
+                track_id: { type: string, description: 'Pour `track` : cette piste' }
+                from: { type: string, description: 'Pour `track`, à la place de `track_id` : une piste dans cette langue, dans chaque épisode' }
+                language: { type: string, description: 'Langue voulue, deux lettres', examples: [fr] }
+      responses:
+        '202':
+          description: Repérage en file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubtitleTranslations' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [catalog]
+      summary: Oublie ce qui est préparé ou en cours (admin)
+      description: Une piste déjà faite reste ; elle se retire comme les autres, par `DELETE …/subtitles/{trackId}`.
+      responses:
+        '204': { description: Oublié }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/items/{itemId}/subtitles/translations/start:
+    parameters: [ { $ref: '#/components/parameters/ItemId' } ]
+    post:
+      tags: [catalog]
+      summary: Accepte l'estimation et lance la traduction (admin)
+      description: |
+        L'accord de l'administrateur : à partir d'ici, des répliques partent vers le modèle. `destination` est
+        celle de `setup` au moment de l'estimation : si le fournisseur, l'adresse ou le modèle a changé, 409
+        `ai_changed`. Traduit tout ce qui est `ready` sous l'élément, et reprend ce qui avait échoué sans repayer
+        les lots déjà traduits. Inscrit au journal d'audit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination]
+              properties: { destination: { type: string } }
+      responses:
+        '202':
+          description: Traduction en file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubtitleTranslations' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /api/v1/items/{itemId}/subtitles/{trackId}:
     parameters:
       - $ref: '#/components/parameters/ItemId'
@@ -4013,6 +4095,89 @@ paths:
         '204': { description: Réglages effacés }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/subtitle-translation:
+    get:
+      tags: [admin]
+      summary: Réglages de la traduction des sous-titres par IA (admin)
+      description: |
+        Fonction du serveur `subtitles.ai`, éteinte tant que l'administrateur ne l'a pas activée (ADR 0069).
+        Les clés sont chiffrées et jamais renvoyées (`has_value`).
+      responses:
+        '200':
+          description: Réglages et destination
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubtitleTranslationSettings' }
+        '403': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [admin]
+      summary: Active, éteint ou règle la traduction par IA (admin)
+      description: |
+        Mêmes règles que pour un module. Après un changement, la clé, l'adresse et le modèle sont vérifiés par
+        une demande gratuite : un refus se lit dans `feature.state` et `feature.state_detail`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                settings: { type: object, additionalProperties: true, description: 'Clés de `feature.settings` ; `null` efface un réglage (et un secret)' }
+      responses:
+        '200':
+          description: Après le changement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubtitleTranslationSettings' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/subtitle-translation/trial:
+    post:
+      tags: [admin]
+      summary: Essaie le modèle sur une image fabriquée, jamais une image de vos films (admin)
+      description: |
+        Une phrase anglaise écrite sur fond uni, lue puis traduite. `read` vide : le modèle ne lit pas les images ;
+        il peut traduire une piste de texte, pas du texte incrusté. Codes d'échec : `ai_key_refused`,
+        `ai_model_unknown`, `ai_no_credit`, `ai_busy`, `ai_unreachable`, `ai_request_refused`, `ai_answer_unreadable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language]
+              properties: { language: { type: string, examples: [fr] } }
+      responses:
+        '200':
+          description: Ce que le modèle en a fait
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [read, text, duration_ms, usage]
+                properties:
+                  read: { type: string }
+                  text: { type: string }
+                  duration_ms: { type: integer }
+                  usage: { $ref: '#/components/schemas/AIUsage' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/subtitle-translation/purge:
+    post:
+      tags: [admin]
+      summary: Oublie les réglages de la traduction par IA, les clés comprises (admin, confirmation requise)
+      description: Les pistes déjà traduites restent. La fonction doit être éteinte (409 `module_enabled`).
+      parameters:
+        - { name: X-Confirm-Purge, in: header, required: true, schema: { type: string }, description: Doit valoir `subtitles.ai` }
+      responses:
+        '204': { description: Réglages effacés }
+        '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '428': { $ref: '#/components/responses/Problem' }
   /api/v1/remote/devices:
@@ -8053,6 +8218,7 @@ components:
         subtitle_format: { enum: [text, bitmap], description: Sous-titres uniquement }
         external: { type: boolean, description: Fichier de sous-titres séparé }
         saved: { type: boolean, description: "Sous-titres récupérés par un module et gardés par le serveur : ils se retirent par DELETE /items/{itemId}/subtitles/{trackId}" }
+        translated: { type: boolean, description: 'Traduite par une IA (ADR 0069)' }
         forced: { type: boolean }
         hearing_impaired: { type: boolean }
         default: { type: boolean }
@@ -9395,6 +9561,75 @@ components:
           properties:
             enabled: { type: boolean }
             audience: { $ref: '#/components/schemas/SurfaceAudience' }
+    AIUsage:
+      type: object
+      description: Jetons consommés, ou estimés
+      required: [input, output]
+      properties:
+        input: { type: integer, format: int64 }
+        output: { type: integer, format: int64 }
+    SubtitleTranslationSetup:
+      type: object
+      description: Où partiraient les répliques
+      required: [ready, provider, model, host, home, destination, price_date]
+      properties:
+        ready: { type: boolean, description: Activée, avec une clé et un modèle }
+        provider: { type: string, enum: [claude, openai, compatible] }
+        model: { type: string }
+        host: { type: string }
+        home: { type: boolean, description: "Le modèle tourne dans la maison : rien n'en sort" }
+        destination: { type: string, description: 'À renvoyer à `start`, avec l''accord' }
+        price_date: { type: string, format: date, description: Date du relevé des prix connus du serveur }
+    SubtitleTranslationSettings:
+      allOf:
+        - { $ref: '#/components/schemas/SubtitleTranslationSetup' }
+        - type: object
+          required: [feature]
+          properties: { feature: { $ref: '#/components/schemas/ServerFeature' } }
+    SubtitleTranslation:
+      type: object
+      required: [source, language, status, lines, done, estimate, used, updated_at]
+      properties:
+        source: { type: string, enum: [burned, text, picture] }
+        from: { type: string, description: 'Langue de la piste traduite, trois lettres' }
+        language: { type: string, description: 'Langue voulue, trois lettres' }
+        status: { type: string, enum: [preparing, ready, translating, done, failed] }
+        code: { type: string, description: 'Pourquoi c''est arrêté ou en attente : `ai_no_lines`, `ai_stopped`, `ai_changed`, `ai_off`, `ai_file_unreadable`, `ai_failed`, ou un code de l''essai' }
+        lines: { type: integer, description: Répliques repérées }
+        done: { type: integer, description: 'Répliques traitées, celles que le modèle a écartées comprises' }
+        unsolved: { type: integer, description: Répliques restées sans réponse }
+        estimate: { $ref: '#/components/schemas/AIUsage' }
+        used: { $ref: '#/components/schemas/AIUsage' }
+        estimate_usd: { type: number, description: 'Absent : prix inconnu du serveur. 0 : modèle de la maison' }
+        used_usd: { type: number }
+        updated_at: { type: string, format: date-time }
+    SubtitleSource:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [burned, text, picture] }
+        track_id: { type: string }
+        language: { type: string, description: Trois lettres }
+        label: { type: string }
+        forced: { type: boolean }
+    SubtitleTranslations:
+      type: object
+      required: [setup, items]
+      properties:
+        setup: { $ref: '#/components/schemas/SubtitleTranslationSetup' }
+        items:
+          type: array
+          items:
+            type: object
+            required: [item_id, title, sources, tracks]
+            properties:
+              item_id: { type: string }
+              title: { type: string }
+              season: { type: integer }
+              episode: { type: integer }
+              sources: { type: array, items: { $ref: '#/components/schemas/SubtitleSource' } }
+              tracks: { type: array, description: 'Pistes déjà faites par une IA ; `DELETE …/subtitles/{track_id}` en retire une', items: { $ref: '#/components/schemas/SubtitleSource' } }
+              job: { $ref: '#/components/schemas/SubtitleTranslation' }
     ServerFeature:
       type: object
       description: |

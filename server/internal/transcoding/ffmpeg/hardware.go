@@ -30,9 +30,12 @@ const (
 	gs101HEVCMaxBitrate = 6e6
 	// 4K H.264 from the MFC runs under real time (Pixel Server's notes).
 	gs101MaxHeight = 1080
-	// Measured with 4K HDR10: three hold 1.2× real time each, a fourth is refused
-	// by the block and the others fall behind.
-	gs101MaxEncodes = 3
+	// Four 4K films at once, three minutes each, none interrupted over six
+	// runs; the block decodes 104 to 121 4K pictures a second, and a fifth at
+	// 24 would need them all (engine/ffmpeg/README.md, 2026-12-13). As many
+	// playbacks in all: one stopped ahead needs its share again later.
+	gs101MaxEncodes   = 4
+	gs101MaxPlaybacks = 4
 	// Past a quarter per axis, scale_g2d falls back to software, frame by frame.
 	gs101MaxReduction = 4
 	// Largest picture the MFC decodes.
@@ -380,7 +383,7 @@ func (e Engine) gs101Hardware(ctx context.Context) transcoding.Hardware {
 	if err := gs101("format=nv12,scale_g2d=w=160:h=120:format=nv12"); err != nil {
 		return transcoding.Hardware{}
 	}
-	hw := transcoding.Hardware{Name: hardwareGS101, Encoder: encoderGS101, MaxHeight: gs101MaxHeight, MaxEncodes: gs101MaxEncodes, MaxReduction: gs101MaxReduction}
+	hw := transcoding.Hardware{Name: hardwareGS101, Encoder: encoderGS101, MaxHeight: gs101MaxHeight, MaxEncodes: gs101MaxEncodes, MaxPlaybacks: gs101MaxPlaybacks, SharedTurns: true, MaxReduction: gs101MaxReduction}
 	// The decoder, on a stream its own encoder just made.
 	dir, err := os.MkdirTemp("", "protoflix-hw")
 	if err != nil {

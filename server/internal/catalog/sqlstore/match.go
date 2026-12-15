@@ -68,7 +68,7 @@ func (s *Store) ApplyMatch(ctx context.Context, u catalog.MatchUpdate) error {
 			err := s.q.ReplaceExternalID(ctx, tx, dbgen.ReplaceExternalIDParams{ItemID: iid, LibraryID: item.LibraryID,
 				Provider: prov, ExternalID: ext})
 			if sqlitedb.IsUniqueViolation(err) {
-				continue // another item of the library has it: left for the admin to merge
+				continue // another item of the library has it: corrected by hand, or films of different lengths
 			}
 			if err != nil {
 				return wrap("external id", err)

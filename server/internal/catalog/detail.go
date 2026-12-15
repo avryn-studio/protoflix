@@ -89,7 +89,9 @@ type TrackSummary struct {
 	SubtitleFormat string `json:"subtitle_format,omitempty"`
 	External       bool   `json:"external"`
 	// Saved: fetched by the server, and removable from ProtoFlix.
-	Saved           bool `json:"saved,omitempty"`
+	Saved bool `json:"saved,omitempty"`
+	// Translated: made by a language model (ADR 0069).
+	Translated      bool `json:"translated,omitempty"`
 	Forced          bool `json:"forced"`
 	HearingImpaired bool `json:"hearing_impaired"`
 	Default         bool `json:"default"`
@@ -197,7 +199,8 @@ func (s *Service) Get(ctx context.Context, p identity.Principal, itemID id.ID) (
 			for _, sc := range s.savedOf(v.main.FileID) {
 				st := sc.Stream
 				vv.Subtitles = append(vv.Subtitles, TrackSummary{ID: TrackID(st), Kind: string(st.Kind), Language: st.Language, Label: st.Title,
-					Codec: st.Codec, SubtitleFormat: st.SubtitleFormat, External: true, Saved: true, HearingImpaired: st.HearingImpaired})
+					Codec: st.Codec, SubtitleFormat: st.SubtitleFormat, External: true, Saved: true, Translated: sc.Translated,
+					Forced: st.Forced, HearingImpaired: st.HearingImpaired})
 			}
 		}
 		e.Versions = append(e.Versions, vv)

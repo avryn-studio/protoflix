@@ -762,6 +762,53 @@
   text-shadow: none;
 }
 
+/* A translation on a black band, over the words written in the picture. */
+.bandBox {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+
+/* The film's own picture, between the black bars the window adds. */
+.bandPicture {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--shape));
+  aspect-ratio: var(--shape);
+  container-type: size;
+}
+
+.band {
+  position: absolute;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: max-content;
+  padding: 0.1em 0.5em;
+  font-size: max(0.75rem, 5.2cqh);
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+  white-space: pre-line;
+  color: var(--on-fill);
+  background: rgb(0 0 0);
+}
+
+.band[data-size='s'] {
+  font-size: max(0.7rem, 4.4cqh);
+}
+
+.band[data-size='l'] {
+  font-size: max(0.9rem, 6.6cqh);
+}
+
+.player[data-credits] .bandBox {
+  display: none;
+}
+
 /* ---------- Chrome ---------- */
 .top,
 .bottom {

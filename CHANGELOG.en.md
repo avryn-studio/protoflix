@@ -4,6 +4,36 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-15
+
+Subtitles are translated by AI, including text burned into the picture. Films and series held twice come together, old AVI files with MP3 sound play in the browser, and the Pixel 6 converts four films at once.
+
+The apps do not change: TV 1.1.0, phone 1.1.1.
+
+### Added — 2026-12-13 (AI subtitle translation)
+
+- **Subtitles can be translated by AI**, from the page of a movie or a series: a text track, a picture track, or English text burned into the picture. In that last case, the translation shows on a black band, in place of the English.
+- **The AI of your choice**: Claude, OpenAI, or an AI at home (Ollama, LM Studio, llama.cpp). The key is encrypted and never comes back out. A button tries the settings on a sample line.
+- **Nothing leaves without your yes**: the server first finds the lines without sending anything, then says how many there are, what would be sent, where, and the estimated cost. With an AI at home, nothing leaves the house.
+- **A movie, an episode or a whole season**, as a background task that gives way to playback. An interrupted translation resumes without paying again for what is done.
+- The track is named "Translated by AI", or "Traduit par IA" when it is in French. It is offered to everyone, on the site, the TV and the phone, and is removed like any other. The black band needs the next version of the apps; before it, the line shows without hiding the English.
+- Off by default. Set by an administrator in the console, on the Libraries page.
+
+### Fixed — 2026-12-13 (playing old AVI files)
+
+- **A film with MP3 sound plays in the browser when it has to be converted**, like many old AVI files. Before, the player answered that the browser could not read the stream.
+
+### Improved — 2026-12-13 (Pixel: viewers at once)
+
+- **Four films converted at the same time on the Pixel 6, instead of three.** A fifth is refused, without disturbing the others.
+- **Whoever starts a film or jumps in it goes before** those already well ahead, whose conversion waits a few seconds without their film stopping. Measured on a Pixel 6 Pro with four 4K films: a jump takes about 3 seconds, against 36 at worst without this priority.
+
+### Fixed — 2026-12-13 (duplicate entries)
+
+- **A season named otherwise joins its series**: a season whose files carry another name of the series ("Lost Les Disparus" next to "Lost") made a second entry. It now joins the one you have, with resume positions, history and list.
+- **A film held twice in a library is one entry**: two files of the same film under two names ("L'Odyssée" and "The Odyssey") become two versions of the same entry, to choose from at playback. Two films of too different lengths stay apart.
+- Entries already held twice come together on their own after the update. Those corrected by hand stay apart.
+
 ## [1.4.0] — 2026-12-13
 
 Playback comes before downloads, the torrent search is redone, each torrent goes through Mega-Debrid or BitTorrent as you choose, collections file themselves, and many playback and library defects are fixed.

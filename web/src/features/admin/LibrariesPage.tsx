@@ -22,6 +22,7 @@ import { errorText } from '../../api/errors'
 import { Switch } from '../../design/primitives/Switch'
 import { Skeleton } from '../../design/primitives/Skeleton'
 import { useOnServer } from '../../lib/library'
+import { SubtitleTranslationPanel } from './SubtitleTranslationPanel'
 import { useResource } from '../../api/store'
 import { FeaturePanel } from './FeaturePanel'
 import { metadataApi, metadataSourcesResource } from './serverFeatures'
@@ -590,6 +591,7 @@ export function LibrariesPage() {
       </div>
       )}
       <MetadataSources />
+      {onServer && <SubtitleTranslationPanel />}
       {adding && (
         <LibraryWizard
           kind={adding === true ? undefined : adding}

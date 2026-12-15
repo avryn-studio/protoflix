@@ -1756,6 +1756,17 @@
 
 .subsPick select {
   max-inline-size: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-1);
+}
+
+.subsForm .subsPick {
+  margin-block-end: 0;
 }
 
 .subsForm {

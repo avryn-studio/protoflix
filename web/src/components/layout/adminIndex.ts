@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, Blocks, Cpu, Database, FolderTree, HardDrive, LayoutDashboard, ListChecks, RefreshCcw, Server, Users } from 'lucide-react'
+import { Activity, AlertTriangle, Blocks, Cpu, Database, FolderTree, HardDrive, Languages, LayoutDashboard, ListChecks, RefreshCcw, Server, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { health, jobs, libraries, sessions } from '../../data/mock'
 import type { AdminSessionView } from '../../lib/adminSessions'
@@ -48,6 +48,7 @@ const sections: { key: SectionKey; to: string; icon: LucideIcon }[] = [
   { key: 'freebox', to: '/admin/modules?module=livetv.freebox', icon: Blocks },
   { key: 'debrid', to: '/admin/modules?module=debrid.megadebrid', icon: Blocks },
   { key: 'metadata', to: '/admin/bibliotheques#sources-metadonnees', icon: Database },
+  { key: 'translation', to: '/admin/bibliotheques#traduction-sous-titres', icon: Languages },
   { key: 'updates', to: '/admin/serveur#mises-a-jour', icon: RefreshCcw },
 ]
 

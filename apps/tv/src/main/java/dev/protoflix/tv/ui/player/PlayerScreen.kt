@@ -28,6 +28,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -78,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.media3.common.text.Cue as MediaCue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -109,6 +112,8 @@ import dev.protoflix.core.api.PlanReason
 import dev.protoflix.core.api.Previews
 import dev.protoflix.core.api.SubtitleResult
 import dev.protoflix.core.api.SubtitleSearch
+import dev.protoflix.core.playback.Band
+import dev.protoflix.core.playback.Cue
 import dev.protoflix.core.playback.audioDetail
 import dev.protoflix.core.playback.cueAt
 import dev.protoflix.core.playback.playedAudioName
@@ -764,14 +769,19 @@ private fun PreviewTile(p: Previews, at: Long, width: Dp) {
 private fun SubtitleLayer(c: PlaybackController, raised: Boolean) {
     val cues = c.cues
     if (cues.isEmpty()) return
-    var line by remember { mutableStateOf<String?>(null) }
+    var line by remember { mutableStateOf<Cue?>(null) }
     LaunchedEffect(cues) {
         while (true) {
-            line = cueAt(cues, c.playerClock())?.text
+            line = cueAt(cues, c.playerClock())
             delay(200)
         }
     }
-    val text = line ?: return
+    val cue = line ?: return
+    val text = cue.text
+    cue.band?.let { band ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BandLine(text, band, Modifier.aspectRatio(filmShape(c))) }
+        return
+    }
     Box(Modifier.fillMaxSize().padding(bottom = if (raised) 260.dp else 64.dp, start = 160.dp, end = 160.dp), contentAlignment = Alignment.BottomCenter) {
         T(
             text,
@@ -780,6 +790,27 @@ private fun SubtitleLayer(c: PlaybackController, raised: Boolean) {
                 shadow = Shadow(Color.Black, Offset(0f, 2f), 10f),
             ),
         )
+    }
+}
+
+/** A translation over the line written in the picture: on the film's own picture, its letters sized by it. */
+@Composable
+private fun BandLine(text: String, band: Band, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val wide = maxWidth
+        val high = maxHeight
+        val letters = with(LocalDensity.current) { maxOf(high * 0.052f, 11.dp).toSp() }
+        Box(
+            Modifier.align(Alignment.BottomStart).offset(x = wide * (band.center - band.room / 2)).padding(bottom = high * band.bottom).width(wide * band.room),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(
+                Modifier.widthIn(min = wide * minOf(band.width, band.room)).heightIn(min = high * band.height).background(Color.Black).padding(horizontal = high * 0.02f),
+                contentAlignment = Alignment.Center,
+            ) {
+                T(text, Type.Title.copy(fontSize = letters, lineHeight = letters * 1.25f, textAlign = TextAlign.Center), Color.White)
+            }
+        }
     }
 }
 
@@ -1273,15 +1304,20 @@ private fun EpisodesPanel(c: PlaybackController, onPick: (String) -> Unit) {
     }
 }
 
+/** The shape of the film's own picture: what is decoded, else what the file says. */
+@OptIn(UnstableApi::class)
+private fun filmShape(c: PlaybackController): Float =
+    videoShape(c.player.videoSize) ?: c.version?.video?.firstOrNull()?.let { shapeOf(it.width, it.height) } ?: (16f / 9f)
+
 /** Picture subtitles drawn where the player places them, on the film's own frame. */
 @OptIn(UnstableApi::class)
 @Composable
 private fun PictureSubtitleLayer(c: PlaybackController) {
     val cues = c.pictureCues
     if (cues.isEmpty()) return
-    val shape = videoShape(c.player.videoSize) ?: c.version?.video?.firstOrNull()?.let { shapeOf(it.width, it.height) } ?: (16f / 9f)
+    val shape = filmShape(c)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.aspectRatio(shape)) {
+        BoxWithConstraints(Modifier.aspectRatio(shape)) {
             val frameW = maxWidth
             val frameH = maxHeight
             cues.forEach { cue ->

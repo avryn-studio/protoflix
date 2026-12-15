@@ -34,7 +34,7 @@ import { mediaSrc } from '../../lib/media'
 import { pointerVars } from '../../lib/motion'
 import { Segmented } from '../admin/ui'
 // `t` is the title in these components: the dictionary goes by another name here.
-import { formatLeft, t as i18n, typesetTitle } from '../../i18n'
+import { formatLeft, loadConsoleText, t as i18n, typesetTitle } from '../../i18n'
 import { NotFoundPage } from '../misc/NotFoundPage'
 import { EpisodeSubtitleFinder, SubtitleFinder } from './Subtitles'
 import { Cast, ChapterMap, Chapters, Credits, Gallery, Progress, SagaCard, SameGenre, StickyBar, TechSheet } from './sections'
@@ -43,6 +43,8 @@ import { useSurfaces } from '../surfaces/surfaceList'
 
 const TitleActions = lazy(() => import('../surfaces/Placements').then((m) => ({ default: m.TitleActions })))
 const TitleSurfaces = lazy(() => import('../surfaces/Placements').then((m) => ({ default: m.TitleSurfaces })))
+// Administrators only: their texts come with the console's, kept out of the first load.
+const SubtitleTranslation = lazy(() => Promise.all([import('./SubtitleTranslation'), loadConsoleText()]).then(([m]) => ({ default: m.SubtitleTranslation })))
 import { heroArtStyle, heroCopyStyle } from '../../lib/sharedArt'
 import { PageLoading } from '../../design/primitives/PageLoading'
 import styles from './TitlePage.module.css'
@@ -441,6 +443,8 @@ function About({ t }: { t: TitleDetail }) {
 
 export function TitlePage() {
   const { id = '' } = useParams()
+  const session = useServerSession()
+  const admin = session.state === 'signed_in' && session.me.role === 'admin'
   // Demo ids resolve at once; server ids (itm_…) come from the catalogue API.
   const server = useServerTitle(id)
   const t = isServerId(id) ? (server.state === 'ok' ? server.title : undefined) : getTitle(id)
@@ -480,6 +484,11 @@ export function TitlePage() {
         <TechSheet t={t} />
         {real && !linked && !t.seasons && <SubtitleFinder t={t as ServerTitleDetail} />}
         {real && !linked && t.seasons && <EpisodeSubtitleFinder t={t as ServerTitleDetail} />}
+        {real && !linked && admin && (
+          <Suspense fallback={null}>
+            <SubtitleTranslation t={t as ServerTitleDetail} />
+          </Suspense>
+        )}
         <div className={styles.aboutRow}>
           <About t={t} />
           {t.credits.length > 0 && <Cast t={t} />}

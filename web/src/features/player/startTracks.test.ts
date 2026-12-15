@@ -45,4 +45,12 @@ describe('pickTracks', () => {
   it('goes down the list when the first language is missing', () => {
     expect(pickTracks(film, prefs({ subtitle_languages: ['de', 'en'] })).sub).toBe(1)
   })
+
+  it('shows the translation of burned-in lines when the file does not say what is spoken', () => {
+    const avi = { audio: [a('a1', 'und')], subtitles: [s('s1', 'eng', { forced: true }), s('s2', 'fre', { forced: true, translated: true })] }
+    expect(pickTracks(avi, prefs({ audio_languages: ['fr'], subtitle_languages: ['fr'] })).sub).toBe(1)
+    expect(pickTracks(avi, prefs({ audio_languages: ['fr'], subtitle_mode: 'forced_only' })).sub).toBe(1)
+    expect(pickTracks(avi, prefs({ audio_languages: ['fr'], subtitle_mode: 'off' })).sub).toBe(-1)
+    expect(pickTracks(avi, prefs({ subtitle_languages: ['de'] })).sub).toBe(-1)
+  })
 })

@@ -53,6 +53,7 @@ import (
 	"protoflix/server/internal/remote"
 	"protoflix/server/internal/screensaver"
 	"protoflix/server/internal/subtitles"
+	"protoflix/server/internal/subtitles/ai"
 	"protoflix/server/internal/surfaces"
 	"protoflix/server/internal/system"
 	"protoflix/server/internal/together"
@@ -141,6 +142,9 @@ type Options struct {
 	Downloads *downloads.Service
 	// Subtitles enables /api/v1/items/{id}/subtitles (ADR 0024, lot 8).
 	Subtitles *subtitles.Service
+	// Translations enables /api/v1/items/{id}/subtitles/translations and its settings
+	// (ADR 0069). It needs Modules.
+	Translations *ai.Service
 	// Migration enables /api/v1/admin/migration (ADR 0031).
 	Migration *migration.Service
 	// System enables /api/v1/admin/server.
@@ -258,6 +262,9 @@ func NewHandler(o Options) http.Handler {
 			if o.Catalog != nil && o.Catalog.MusicEnabled() {
 				(&ytmusicAPI{authAPI: auth, dl: o.Downloads, music: o.Catalog, play: o.Playback}).register(mux)
 			}
+		}
+		if o.Translations != nil && o.Modules != nil {
+			(&translationsAPI{authAPI: auth, svc: o.Translations, mods: o.Modules}).register(mux)
 		}
 		if o.Subtitles != nil {
 			(&subtitlesAPI{authAPI: auth, svc: o.Subtitles}).register(mux)

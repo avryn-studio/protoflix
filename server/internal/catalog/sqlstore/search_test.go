@@ -109,7 +109,7 @@ func TestManualCorrections(t *testing.T) {
 	}
 	f := &fakeTMDB{calls: map[string]int{}}
 	m := catalog.NewMatcher(e.store, nil)
-	if err := m.Apply(e.ctx, f, itemID, catalog.Movie, "438631"); err != nil { // the provider says "Dune"
+	if _, err := m.Apply(e.ctx, f, itemID, catalog.Movie, "438631"); err != nil { // the provider says "Dune"
 		t.Fatal(err)
 	}
 	d, _ = e.svc.Get(e.ctx, e.admin, itemID)

@@ -6665,6 +6665,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{itemId}/subtitles/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Ce qu'une IA peut traduire dans un film, un épisode, une saison ou une série, et où en est chaque traduction (admin)
+         * @description Une ligne par film ou épisode lisible (ADR 0069). `sources` : le texte incrusté dans l'image (`burned`,
+         *     toujours proposé : seul le repérage dit s'il y en a) et les pistes de sous-titres.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: components["parameters"]["ItemId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les titres et leurs traductions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubtitleTranslations"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        /**
+         * Repère les répliques à traduire, sans rien envoyer (admin)
+         * @description Première étape, en tâche de fond sur le serveur : elle cède à la lecture. Rien ne part. Quand `job.status`
+         *     vaut `ready`, `job.estimate` dit ce que la traduction devrait coûter. Une saison repère chaque épisode.
+         *     Refait : remplace ce qui était préparé ; une piste déjà traduite reste en place jusqu'à la fin de la suivante.
+         *     409 `ai_off` (éteinte ou à régler), `ai_no_source`, `ai_running`, `ai_no_engine` (FFmpeg absent).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: components["parameters"]["ItemId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        source: "burned" | "track";
+                        /** @description Pour `track` : cette piste */
+                        track_id?: string;
+                        /** @description Pour `track`, à la place de `track_id` : une piste dans cette langue, dans chaque épisode */
+                        from?: string;
+                        /**
+                         * @description Langue voulue, deux lettres
+                         * @example fr
+                         */
+                        language: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Repérage en file */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubtitleTranslations"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        /**
+         * Oublie ce qui est préparé ou en cours (admin)
+         * @description Une piste déjà faite reste ; elle se retire comme les autres, par `DELETE …/subtitles/{trackId}`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: components["parameters"]["ItemId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Oublié */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{itemId}/subtitles/translations/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accepte l'estimation et lance la traduction (admin)
+         * @description L'accord de l'administrateur : à partir d'ici, des répliques partent vers le modèle. `destination` est
+         *     celle de `setup` au moment de l'estimation : si le fournisseur, l'adresse ou le modèle a changé, 409
+         *     `ai_changed`. Traduit tout ce qui est `ready` sous l'élément, et reprend ce qui avait échoué sans repayer
+         *     les lots déjà traduits. Inscrit au journal d'audit.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: components["parameters"]["ItemId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        destination: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Traduction en file */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubtitleTranslations"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{itemId}/subtitles/{trackId}": {
         parameters: {
             query?: {
@@ -9413,6 +9588,183 @@ export interface paths {
                 };
                 403: components["responses"]["Problem"];
                 404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                428: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/subtitle-translation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Réglages de la traduction des sous-titres par IA (admin)
+         * @description Fonction du serveur `subtitles.ai`, éteinte tant que l'administrateur ne l'a pas activée (ADR 0069).
+         *     Les clés sont chiffrées et jamais renvoyées (`has_value`).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Réglages et destination */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubtitleTranslationSettings"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Active, éteint ou règle la traduction par IA (admin)
+         * @description Mêmes règles que pour un module. Après un changement, la clé, l'adresse et le modèle sont vérifiés par
+         *     une demande gratuite : un refus se lit dans `feature.state` et `feature.state_detail`.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        /** @description Clés de `feature.settings` ; `null` efface un réglage (et un secret) */
+                        settings?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Après le changement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubtitleTranslationSettings"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/admin/subtitle-translation/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Essaie le modèle sur une image fabriquée, jamais une image de vos films (admin)
+         * @description Une phrase anglaise écrite sur fond uni, lue puis traduite. `read` vide : le modèle ne lit pas les images ;
+         *     il peut traduire une piste de texte, pas du texte incrusté. Codes d'échec : `ai_key_refused`,
+         *     `ai_model_unknown`, `ai_no_credit`, `ai_busy`, `ai_unreachable`, `ai_request_refused`, `ai_answer_unreadable`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example fr */
+                        language: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Ce que le modèle en a fait */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            read: string;
+                            text: string;
+                            duration_ms: number;
+                            usage: components["schemas"]["AIUsage"];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                502: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/subtitle-translation/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oublie les réglages de la traduction par IA, les clés comprises (admin, confirmation requise)
+         * @description Les pistes déjà traduites restent. La fonction doit être éteinte (409 `module_enabled`).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Doit valoir `subtitles.ai` */
+                    "X-Confirm-Purge": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Réglages effacés */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
                 409: components["responses"]["Problem"];
                 428: components["responses"]["Problem"];
             };
@@ -17017,6 +17369,8 @@ export interface components {
             external?: boolean;
             /** @description Sous-titres récupérés par un module et gardés par le serveur : ils se retirent par DELETE /items/{itemId}/subtitles/{trackId} */
             saved?: boolean;
+            /** @description Traduite par une IA (ADR 0069) */
+            translated?: boolean;
             forced?: boolean;
             hearing_impaired?: boolean;
             default?: boolean;
@@ -18561,6 +18915,81 @@ export interface components {
                 enabled: boolean;
                 audience: components["schemas"]["SurfaceAudience"];
             };
+        };
+        /** @description Jetons consommés, ou estimés */
+        AIUsage: {
+            /** Format: int64 */
+            input: number;
+            /** Format: int64 */
+            output: number;
+        };
+        /** @description Où partiraient les répliques */
+        SubtitleTranslationSetup: {
+            /** @description Activée */
+            ready: boolean;
+            /** @enum {string} */
+            provider: "claude" | "openai" | "compatible";
+            model: string;
+            host: string;
+            /** @description Le modèle tourne dans la maison : rien n'en sort */
+            home: boolean;
+            /** @description À renvoyer à `start`, avec l'accord */
+            destination: string;
+            /**
+             * Format: date
+             * @description Date du relevé des prix connus du serveur
+             */
+            price_date: string;
+        };
+        SubtitleTranslationSettings: components["schemas"]["SubtitleTranslationSetup"] & {
+            feature: components["schemas"]["ServerFeature"];
+        };
+        SubtitleTranslation: {
+            /** @enum {string} */
+            source: "burned" | "text" | "picture";
+            /** @description Langue de la piste traduite, trois lettres */
+            from?: string;
+            /** @description Langue voulue, trois lettres */
+            language: string;
+            /** @enum {string} */
+            status: "preparing" | "ready" | "translating" | "done" | "failed";
+            /** @description Pourquoi c'est arrêté ou en attente : `ai_no_lines`, `ai_stopped`, `ai_changed`, `ai_off`, `ai_file_unreadable`, `ai_failed`, ou un code de l'essai */
+            code?: string;
+            /** @description Répliques repérées */
+            lines: number;
+            /** @description Répliques traitées, celles que le modèle a écartées comprises */
+            done: number;
+            /** @description Répliques restées sans réponse */
+            unsolved?: number;
+            estimate: components["schemas"]["AIUsage"];
+            used: components["schemas"]["AIUsage"];
+            /** @description Absent : prix inconnu du serveur. 0 : modèle de la maison */
+            estimate_usd?: number;
+            used_usd?: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SubtitleSource: {
+            /** @enum {string} */
+            kind: "burned" | "text" | "picture";
+            track_id?: string;
+            /** @description Trois lettres */
+            language?: string;
+            label?: string;
+            forced?: boolean;
+        };
+        SubtitleTranslations: {
+            setup: components["schemas"]["SubtitleTranslationSetup"];
+            items: {
+                item_id: string;
+                title: string;
+                season?: number;
+                episode?: number;
+                sources: components["schemas"]["SubtitleSource"][];
+                /** @description Pistes déjà faites par une IA ; `DELETE …/subtitles/{track_id}` en retire une */
+                tracks: components["schemas"]["SubtitleSource"][];
+                job?: components["schemas"]["SubtitleTranslation"];
+            }[];
         };
         /**
          * @description Fonction du serveur réglable par l'administrateur (mises à jour, sources de métadonnées) : mêmes

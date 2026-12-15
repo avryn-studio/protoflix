@@ -18,6 +18,7 @@ import (
 	"protoflix/server/internal/platform/buildinfo"
 	"protoflix/server/internal/platform/secretbox"
 	"protoflix/server/internal/sqlitedb"
+	"protoflix/server/internal/subtitles/ai"
 	"protoflix/server/internal/updates"
 	"protoflix/server/migrations"
 )
@@ -69,7 +70,8 @@ func TestServerFeatures(t *testing.T) {
 	}
 	src := &coreSource{}
 	up := updates.New(updates.Options{Dir: t.TempDir(), Version: "1.0.0"}) // no layout: not managed
-	mods := modules.NewService(modsqlstore.New(db), box, nil, src, &purgeModule{},
+	translations := ai.New(ai.Options{})
+	mods := modules.NewService(modsqlstore.New(db), box, nil, src, &purgeModule{}, &ai.Module{S: translations},
 		&updates.Module{S: up, DefaultURL: "https://updates.example.org/latest.json"})
 	if err := mods.Start(ctx); err != nil {
 		t.Fatal(err)
@@ -81,6 +83,7 @@ func TestServerFeatures(t *testing.T) {
 		Modules:         mods,
 		Updates:         up,
 		MetadataSources: []string{"metadata.test"},
+		Translations:    translations,
 		LocalNetworks:   []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("10.0.0.0/8")},
 		AllowedOrigins:  []string{"http://localhost:5173"},
 	})}
@@ -144,6 +147,23 @@ func TestServerFeatures(t *testing.T) {
 	decode(call("GET", "/api/v1/admin/metadata-sources", ""), 200, &srcs)
 	if s := srcs.Items[0].Settings[0]; s.HasValue == nil || *s.HasValue {
 		t.Fatalf("the key survived the purge: %+v", s)
+	}
+
+	// Subtitle translation: off at first, set up without ever giving its key back.
+	// It stays off here: switched on, it would ask the provider about the key.
+	const translation = "/api/v1/admin/subtitle-translation"
+	resp = call("PATCH", translation, `{"settings":{"claude_key":"s3cret"}}`)
+	raw, _ = io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || strings.Contains(string(raw), "s3cret") || !strings.Contains(string(raw), `"has_value":true`) ||
+		!strings.Contains(string(raw), `"ready":false`) || !strings.Contains(string(raw), `"model":"claude-opus-5-5"`) {
+		t.Fatalf("translation: %d %s", resp.StatusCode, raw)
+	}
+	decode(call("POST", translation+"/trial", `{"language":"fr"}`), 409, nil)
+	decode(call("POST", translation+"/purge", ""), 428, nil)
+	decode(call("POST", translation+"/purge", "", headerConfirmPurge, ai.ModuleID), 204, nil)
+	resp = call("GET", translation, "")
+	if raw, _ = io.ReadAll(resp.Body); strings.Contains(string(raw), `"has_value":true`) {
+		t.Fatalf("a key survived the purge: %s", raw)
 	}
 
 	// Updates: settings on their own route, the switch refused where the

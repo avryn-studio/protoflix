@@ -66,6 +66,28 @@ class TracksTest {
     }
 
     @Test
+    fun translatedLetteringShowsWhenTheSpokenLanguageIsUnknown() {
+        val a = listOf(audio("a1", "und", default = true))
+        val s = listOf(sub("s1", "eng", forced = true), sub("s2", "fre", forced = true).copy(translated = true))
+        val fr = Preferences(audio_languages = listOf("fr"), subtitle_languages = listOf("fr"))
+        assertEquals("s2", pickTracks(a, s, fr.copy(subtitle_mode = "always")).subtitle?.id)
+        assertEquals("s2", pickTracks(a, s, fr.copy(subtitle_mode = "forced_only")).subtitle?.id)
+        assertNull(pickTracks(a, s, fr.copy(subtitle_mode = "off")).subtitle)
+    }
+
+    @Test
+    fun aTranslationSaysWhereItsBandGoes() {
+        val cue = parseVtt("WEBVTT\n\n00:00:02.000 --> 00:00:04.500 line:94.2%,end position:50.0%,center size:40.0% align:center\n<c.bg_black.band084>Où vont-ils ?</c>\n").single()
+        assertEquals("Où vont-ils ?", cue.text)
+        val band = cue.band!!
+        assertEquals(0.058f, band.bottom, 0.0001f)
+        assertEquals(0.5f, band.center, 0.0001f)
+        assertEquals(0.4f, band.width, 0.0001f)
+        assertEquals(0.084f, band.height, 0.0001f)
+        assertEquals(1f, band.room, 0.0001f)
+    }
+
+    @Test
     fun vttIsReadAndFound() {
         val cues = parseVtt(
             """

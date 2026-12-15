@@ -41,8 +41,10 @@ import (
 	playbacksqlstore "protoflix/server/internal/playback/sqlstore"
 	"protoflix/server/internal/screensaver"
 	"protoflix/server/internal/subtitles"
+	"protoflix/server/internal/subtitles/ai"
 	"protoflix/server/internal/surfaces"
 	"protoflix/server/internal/together"
+	"protoflix/server/internal/transcoding/ffmpeg"
 	"protoflix/server/internal/updates"
 	"protoflix/server/internal/welcome"
 	welcomesqlstore "protoflix/server/internal/welcome/sqlstore"
@@ -79,6 +81,8 @@ type metadataParts struct {
 	downloads *downloads.Service
 	// subtitles keeps what the subtitle module fetched (ADR 0024, lot 8).
 	subtitles *subtitles.Service
+	// translations makes tracks with a model (ADR 0069), nil without libraries.
+	translations *ai.Service
 	// external are the modules that run as separate programs (ADR 0024).
 	external []*external.Module
 	// subjects are the modules' pseudonyms for accounts (ADR 0030).
@@ -141,8 +145,16 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 	if libs != nil && q != nil {
 		q.SetPrivacy(jobPrivacy(libs, m.downloads))
 		q.SetHeld(func(kind string) bool {
-			return (kind == jobPreviews || kind == jobMarkers || kind == jobAnalyse) && !pace.Heavy().Open()
+			return (kind == jobPreviews || kind == jobMarkers || kind == jobAnalyse || kind == jobSubtitleLines || kind == jobSubtitleTranslate) && !pace.Heavy().Open()
 		})
+	}
+	if libs != nil && q != nil {
+		o := ai.Options{Store: m.subtitles.Store, Queue: translationQueue{q}, Log: log.With(slog.String("component", "subtitles"))}
+		if cfg.FFmpegPath != "" {
+			o.Engine = ffmpeg.Engine{Path: cfg.FFmpegPath}
+		}
+		m.translations = ai.New(o)
+		mods = append(mods, &ai.Module{S: m.translations})
 	}
 	mods = append(mods, &livetv.FreeboxModule{S: tv}, &livetv.IPTVModule{S: tv})
 	if m.downloads != nil {
@@ -228,6 +240,16 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 	}
 	if err := q.EnsureRecurring(ctx, jobMatchAll, "Recherche des fiches TMDB", matchAllEvery); err != nil {
 		return nil, err
+	}
+	// Films and series split in two by the names of their files come together once, without waiting for the day's round.
+	if n, err := catDB.AskAgainSplit(ctx, time.Now().UTC()); err != nil {
+		log.WarnContext(ctx, "metadata: split works", slog.Any("error", err))
+	} else if n > 0 {
+		log.InfoContext(ctx, "metadata: split works asked for again", slog.Int("works", n))
+		if _, _, err := q.Enqueue(ctx, jobs.EnqueueRequest{Type: jobMatchAll,
+			Label: "Recherche des fiches TMDB", IdempotencyKey: "now", MaxAttempts: 3, Priority: 30}); err != nil {
+			log.WarnContext(ctx, "metadata: enqueue", slog.Any("error", err))
+		}
 	}
 	return m, nil
 }
@@ -390,10 +412,10 @@ func (m *metadataParts) sourceEnabled(ctx context.Context) bool {
 }
 
 // choose applies an administrator's choice.
-func (m *metadataParts) choose(ctx context.Context, itemID id.ID, kind catalog.Kind, provider, externalID string) error {
+func (m *metadataParts) choose(ctx context.Context, itemID id.ID, kind catalog.Kind, provider, externalID string) (id.ID, error) {
 	p := m.provider("provider:" + provider)
 	if p == nil {
-		return modules.ErrDisabled
+		return itemID, modules.ErrDisabled
 	}
 	return m.matcher.Apply(ctx, p, itemID, kind, externalID)
 }

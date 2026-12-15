@@ -267,6 +267,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			specs = append(specs, scanHandlers(libs, scan, queue, an != nil)...)
 			specs = append(specs, givingWay(pace, analysisHandlers(libs, an, anDB, queue, previews != nil))...)
 			specs = append(specs, givingWay(pace, previewHandlers(libs, catDB, previews))...)
+			specs = append(specs, givingWay(pace, translationHandlers(meta.translations))...)
 			specs = append(specs, guardianHandlers(guard)...)
 			specs = append(specs, loudnessHandlers(cfg.FFmpegPath, catDB, guard)...)
 			specs = append(specs, offlineHandlers(cfg, cdb.db)...)
@@ -427,6 +428,9 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	cat.SetCuration(catDB, meta.provider)
 	cat.SetSavedSubtitles(meta.subtitles.Store.Saved)
 	meta.subtitles.SetCatalog(cat)
+	if meta.translations != nil {
+		meta.translations.SetCatalog(cat)
+	}
 	go sweepSubtitles(ctx, meta.subtitles.Store, catDB, log)
 	plays := playbacksqlstore.New(cdb.db)
 	cat.SetProgress(func(ctx context.Context, accountID id.ID, items []id.ID) (map[id.ID]catalog.Progress, error) {
@@ -741,6 +745,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		Private:                  spaces,
 		Downloads:                meta.downloads,
 		Subtitles:                meta.subtitles,
+		Translations:             meta.translations,
 		Guardian:                 guard,
 		Welcome:                  meta.welcome,
 		Together:                 meta.together,

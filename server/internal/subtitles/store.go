@@ -21,8 +21,9 @@ import (
 	"protoflix/server/internal/platform/id"
 )
 
-// Saved subtitles: DATA_DIR/subtitles/<file id>/<n>.<lang>[.sdh].srt. The name says
-// all there is to know; nothing else is stored.
+// Saved subtitles: DATA_DIR/subtitles/<file id>/<n>.<lang>[.sdh].srt,
+// or <n>.<lang>.ai[.forced].vtt for one a model translated (ADR 0069). The name
+// says all there is to know; nothing else is stored.
 const (
 	maxPerFile = 32
 	// Stream numbers of saved tracks, past those of files beside a film.
@@ -30,7 +31,9 @@ const (
 	savedSpan = 90000
 )
 
-var savedName = regexp.MustCompile(`^([0-9]{1,4})\.([a-z]{3})(\.sdh)?\.(srt|vtt)$`)
+var savedName = regexp.MustCompile(`^([0-9]{1,4})\.([a-z]{3})(\.sdh)?(\.ai)?(\.forced)?\.(srt|vtt)$`)
+
+var languageCode = regexp.MustCompile(`^[a-z]{3}$`)
 
 // Store keeps saved subtitles. It is safe for concurrent use.
 type Store struct {
@@ -58,18 +61,29 @@ func (s *Store) Saved(fileID id.ID) []catalog.Sidecar {
 			continue
 		}
 		codec := "subrip"
-		if m[4] == "vtt" {
+		if m[6] == "vtt" {
 			codec = "webvtt"
 		}
 		st := ma.Stream{Kind: ma.Subtitle, Codec: codec, SubtitleFormat: "text", Language: m[2], Title: "OpenSubtitles",
-			HearingImpaired: m[3] != "", Index: index(e.Name(), used)}
-		out = append(out, catalog.Sidecar{Stream: st, RelPath: e.Name(), Root: dir})
+			HearingImpaired: m[3] != "", Forced: m[5] != "", Index: index(e.Name(), used)}
+		if m[4] != "" {
+			st.Title = translatedTitle(m[2])
+		}
+		out = append(out, catalog.Sidecar{Stream: st, RelPath: e.Name(), Root: dir, Translated: m[4] != ""})
 		if len(out) == maxPerFile {
 			break
 		}
 	}
 	slices.SortStableFunc(out, func(a, b catalog.Sidecar) int { return strings.Compare(a.Stream.Language, b.Stream.Language) })
 	return out
+}
+
+// translatedTitle names a track a model made, for who reads its language.
+func translatedTitle(language string) string {
+	if language == "fre" {
+		return "Traduit par IA"
+	}
+	return "Translated by AI"
 }
 
 func index(name string, used map[int]bool) int {
@@ -98,7 +112,7 @@ var (
 // origin names where it came from ("subtitles.opensubtitles:123"), kept beside it
 // so that the same result is not fetched twice: each fetch spends a download.
 func (s *Store) Save(fileID id.ID, language string, hearingImpaired bool, data []byte, origin string) (catalog.Sidecar, error) {
-	if !regexp.MustCompile(`^[a-z]{3}$`).MatchString(language) {
+	if !languageCode.MatchString(language) {
 		return catalog.Sidecar{}, errLanguage
 	}
 	if len(data) > MaxFile {
@@ -109,8 +123,51 @@ func (s *Store) Save(fileID id.ID, language string, hearingImpaired bool, data [
 	if !ok {
 		return catalog.Sidecar{}, errNotText
 	}
+	sdh := ""
+	if hearingImpaired {
+		sdh = ".sdh"
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.write(fileID, language+sdh+"."+ext, data, origin)
+}
+
+// SaveTranslated writes a track a model made, as WebVTT, in place of the one it
+// made before in this language. forced: it holds only the lines in another
+// language than the film's, which a player shows by itself.
+func (s *Store) SaveTranslated(fileID id.ID, language string, forced bool, data []byte) (catalog.Sidecar, error) {
+	if !languageCode.MatchString(language) {
+		return catalog.Sidecar{}, errLanguage
+	}
+	if len(data) > MaxFile {
+		return catalog.Sidecar{}, errTooLarge
+	}
+	if ext, ok := kind(data); !ok || ext != "vtt" {
+		return catalog.Sidecar{}, errNotText
+	}
+	rest := language + ".ai"
+	if forced {
+		rest += ".forced"
+	}
+	rest += ".vtt"
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, sc := range s.Saved(fileID) {
+		if _, r, _ := strings.Cut(sc.RelPath, "."); r == rest {
+			if err := os.Remove(filepath.Join(sc.Root, sc.RelPath)); err != nil {
+				return catalog.Sidecar{}, err
+			}
+		}
+	}
+	return s.write(fileID, rest, data, "")
+}
+
+// WorkDir is where a translation of a file's subtitles keeps what it has done;
+// it goes with the file's subtitles.
+func (s *Store) WorkDir(fileID id.ID) string { return filepath.Join(s.fileDir(fileID), ".ai") }
+
+// write gives data the next number, under the lock.
+func (s *Store) write(fileID id.ID, rest string, data []byte, origin string) (catalog.Sidecar, error) {
 	dir := s.fileDir(fileID)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return catalog.Sidecar{}, err
@@ -143,11 +200,7 @@ func (s *Store) Save(fileID id.ID, language string, hearingImpaired bool, data [
 	if count >= maxPerFile || next > 9999 {
 		return catalog.Sidecar{}, errFull
 	}
-	sdh := ""
-	if hearingImpaired {
-		sdh = ".sdh"
-	}
-	name := fmt.Sprintf("%d.%s%s.%s", next, language, sdh, ext)
+	name := fmt.Sprintf("%d.%s", next, rest)
 	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
 		return catalog.Sidecar{}, err

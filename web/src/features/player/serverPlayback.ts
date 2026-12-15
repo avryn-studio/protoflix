@@ -113,7 +113,22 @@ export function usePlanPreview(itemId?: string, versionId?: string) {
 
 /* ---------- WebVTT ---------- */
 
-export type Cue = { start: number; end: number; text: string }
+/** `band`: a translation drawn on a black band over the line it stands for (ADR 0069). In % of the film's picture. */
+export type Cue = { start: number; end: number; text: string; band?: Band }
+export type Band = { bottom: number; center: number; width: number; height: number }
+
+/** Where a band goes, from the cue's own settings and its class `bandNNN` (its height, in thousandths). */
+function bandOf(settings: string, text: string): Band | undefined {
+  const height = text.match(/^<c[^>]*\.band(\d{3})\b/)?.[1]
+  const bottom = settings.match(/\bline:([\d.]+)%/)?.[1]
+  if (!height || !bottom) return undefined
+  return {
+    bottom: 100 - Number(bottom),
+    center: Number(settings.match(/\bposition:([\d.]+)%/)?.[1] ?? 50),
+    width: Number(settings.match(/\bsize:([\d.]+)%/)?.[1] ?? 60),
+    height: Number(height) / 10,
+  }
+}
 
 function parseTime(t: string) {
   const p = t.trim().split(':').map(Number)
@@ -130,14 +145,15 @@ export function parseVtt(body: string): Cue[] {
     const i = lines.findIndex((l) => l.includes('-->'))
     if (i < 0) continue
     const [a, b] = lines[i].split('-->')
-    const text = lines
-      .slice(i + 1)
-      .join('\n')
+    const raw = lines.slice(i + 1).join('\n')
+    const text = raw
       .replace(/<[^>]+>/g, '')
       .replace(/&(lt|gt|nbsp|lrm|rlm);/g, (_, e: string) => ENTITIES[e])
       .replace(/&amp;/g, '&')
       .trim()
-    if (text) out.push({ start: parseTime(a), end: parseTime(b.trim().split(/\s+/)[0]), text })
+    if (!text) continue
+    const band = bandOf(b, raw)
+    out.push({ start: parseTime(a), end: parseTime(b.trim().split(/\s+/)[0]), text, ...(band && { band }) })
   }
   return out
 }

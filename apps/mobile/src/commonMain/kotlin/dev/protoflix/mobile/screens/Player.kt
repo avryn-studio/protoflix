@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -54,11 +55,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.protoflix.core.api.PlaybackSession
 import dev.protoflix.core.api.Track
+import dev.protoflix.core.playback.Band
 import dev.protoflix.core.playback.Playback
 import dev.protoflix.core.playback.audioDetail
 import dev.protoflix.core.playback.cueAt
@@ -345,6 +348,7 @@ fun PlayerScreen(route: Route.Player) {
         if (cast == null) {
             Box(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize()) {
                 VideoSurface(player, Modifier.fillMaxSize())
+                Subtitles(playback, Modifier.fillMaxSize(), bands = true)
             }
             Subtitles(playback, Modifier.align(Alignment.BottomCenter).padding(bottom = if (controls && !inPip) 96.dp else 24.dp))
         }
@@ -552,14 +556,17 @@ internal fun SeekBar(position: Long, duration: Long, onSeek: (Long) -> Unit, onS
     }
 }
 
-/** Text subtitles, read by the app and drawn over the picture. */
+/** Text subtitles, read by the app and drawn over the picture; `bands`: those that go over a line written in it, and only those. */
 @Composable
-private fun Subtitles(playback: Playback, modifier: Modifier) {
+private fun Subtitles(playback: Playback, modifier: Modifier, bands: Boolean = false) {
     val cues by playback.cues.collectAsState()
     if (cues.isEmpty()) return
     val position by playback.position.collectAsState()
     // The cues are written on the player's clock, read again with each tick of the position.
     val cue = remember(position, cues) { cueAt(cues, playback.playerClock()) } ?: return
+    val band = cue.band
+    if ((band != null) != bands) return
+    if (band != null) return BandLine(cue.text, band, modifier)
     T(
         cue.text,
         Type.Large.copy(fontSize = 19.sp, lineHeight = 25.sp, shadow = Shadow(Color.Black, blurRadius = 6f)),
@@ -567,6 +574,27 @@ private fun Subtitles(playback: Playback, modifier: Modifier) {
         modifier.widthIn(max = 640.dp).padding(horizontal = Tok.Sp6),
         align = TextAlign.Center,
     )
+}
+
+/** A translation over the line written in the picture: on the film's own picture, its letters sized by it. */
+@Composable
+private fun BandLine(text: String, band: Band, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val wide = maxWidth
+        val high = maxHeight
+        val letters = with(LocalDensity.current) { maxOf(high * 0.052f, 11.dp).toSp() }
+        Box(
+            Modifier.align(Alignment.BottomStart).offset(x = wide * (band.center - band.room / 2)).padding(bottom = high * band.bottom).width(wide * band.room),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(
+                Modifier.widthIn(min = wide * minOf(band.width, band.room)).heightIn(min = high * band.height).background(Color.Black).padding(horizontal = high * 0.02f),
+                contentAlignment = Alignment.Center,
+            ) {
+                T(text, Type.Large.copy(fontSize = letters, lineHeight = letters * 1.25f), Color.White, align = TextAlign.Center)
+            }
+        }
+    }
 }
 
 @Composable

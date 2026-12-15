@@ -58,3 +58,32 @@ func TestAVideoFileKeepsItsProfile(t *testing.T) {
 		t.Fatalf("a video in Ogg played directly: %+v", plan)
 	}
 }
+
+// A browser plays MP3 from an MP4 file, not from the pieces of a converted one:
+// the XviD + MP3 AVI of a whole season showed no picture at all in Chrome.
+func TestMP3LeavesAConvertedStreamForABrowser(t *testing.T) {
+	sound := ma.Stream{Index: 1, Kind: ma.Audio, Codec: "mp3", Channels: 2, SampleRate: 48000, Default: true}
+	decide := func(profile, container, video string) *Plan {
+		p := Decide(Input{Container: container, Client: ClientCaps{Profile: profile}, AllowExperimental: true, CanConvert: true, CanEncodeVideo: true,
+			Streams: []ma.Stream{{Index: 0, Kind: ma.Video, Codec: video, Profile: "High", Level: 40, Width: 608, Height: 336, BitDepth: 8}, sound}})
+		return &p
+	}
+	action := func(p *Plan) string {
+		for _, tr := range p.Tracks {
+			if tr.Kind == "audio" {
+				return tr.Action + " " + tr.OutCodec
+			}
+		}
+		return "none"
+	}
+	for _, profile := range []string{"web-chromium@1", "web-firefox@1", "web-safari@1", "chromecast@1", "conservative@1"} {
+		for _, c := range [][2]string{{"avi", "mpeg4"}, {"matroska", "h264"}} {
+			if got := action(decide(profile, c[0], c[1])); got != "transcode aac" {
+				t.Errorf("%s, %s in %s: sound %q, want AAC", profile, c[1], c[0], got)
+			}
+		}
+		if got := action(decide(profile, "mp4", "h264")); got != "copy " {
+			t.Errorf("%s, MP4 played whole: sound %q, want the file's own", profile, got)
+		}
+	}
+}

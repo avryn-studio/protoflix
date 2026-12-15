@@ -142,7 +142,7 @@ func TestMatchingWithProvider(t *testing.T) {
 	if len(cands) != 2 {
 		t.Fatalf("candidates: %+v", cands)
 	}
-	if err := m.Apply(e.ctx, f, review[0].ID, catalog.Movie, "2103"); err != nil {
+	if _, err := m.Apply(e.ctx, f, review[0].ID, catalog.Movie, "2103"); err != nil {
 		t.Fatal(err)
 	}
 	sol, _ := e.svc.Get(e.ctx, e.admin, review[0].ID)

@@ -33,6 +33,9 @@ export function startTracks(t: TitleDetail, p: Prefs) {
  * - subtitles, by mode: none; the forced track in the audio's language;
  *   or the first preferred language present, unless it is the audio's own
  *   (then only a forced track), SDH tracks first in hearing_impaired mode.
+ * When nothing else is chosen, a translation of the lines written in the
+ * picture (ADR 0069), in a language of the account: a file that does not say
+ * what is spoken would otherwise never start with it.
  * Among tracks of one language, text before image (an image track must be
  * burnt in, a cost the player asks for first). -1: no subtitles.
  */
@@ -54,7 +57,18 @@ export function pickTracks(v: { audio?: ApiTrack[]; subtitles?: ApiTrack[] } | u
   const forcedIn = (lang: string | null) => (lang ? best(indexed.filter((x) => x.t.forced && sameLanguage(x.t.language, lang))) : -1)
 
   if (p.subtitle_mode === 'off') return { audio: a, sub: -1 }
-  if (p.subtitle_mode === 'forced_only') return { audio: a, sub: forcedIn(spoken) }
+  const lettering = () => {
+    for (const lang of [...p.subtitle_languages, ...p.audio_languages]) {
+      const i = subs.findIndex((t) => t.forced && t.translated && sameLanguage(t.language, lang))
+      if (i >= 0) return i
+    }
+    return -1
+  }
+  const needed = () => {
+    const i = forcedIn(spoken)
+    return i >= 0 || spoken ? i : lettering()
+  }
+  if (p.subtitle_mode === 'forced_only') return { audio: a, sub: needed() }
 
   for (const lang of p.subtitle_languages) {
     if (spoken && sameLanguage(lang, spoken)) return { audio: a, sub: forcedIn(spoken) }
@@ -66,5 +80,5 @@ export function pickTracks(v: { audio?: ApiTrack[]; subtitles?: ApiTrack[] } | u
     return { audio: a, sub: pick }
   }
   // No preferred language here: still the forced lines of what is spoken, if any.
-  return { audio: a, sub: forcedIn(spoken) }
+  return { audio: a, sub: needed() }
 }

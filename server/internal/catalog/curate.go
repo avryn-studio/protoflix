@@ -225,7 +225,7 @@ func (s *Service) ResetArtwork(ctx context.Context, p identity.Principal, itemID
 		return Detail{}, err
 	}
 	if s.choose != nil {
-		if err := s.choose(ctx, itemID, it.Kind, prov.Name(), ext); err != nil {
+		if itemID, err = s.choose(ctx, itemID, it.Kind, prov.Name(), ext); err != nil {
 			return Detail{}, providerError(err)
 		}
 	}

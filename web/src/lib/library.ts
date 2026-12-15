@@ -59,6 +59,8 @@ export type ApiTrack = {
   channel_layout?: string
   subtitle_format?: 'text' | 'bitmap'
   external?: boolean
+  /** Made by a model (ADR 0069). */
+  translated?: boolean
   forced?: boolean
   hearing_impaired?: boolean
   default?: boolean
@@ -388,6 +390,8 @@ export type ServerTitle = {
   versions: ApiVersion[]
   /** Episode item ids, by "season-episode". */
   episodes: Record<string, string>
+  /** Season item ids, by number. */
+  seasons?: Record<number, string>
   /** Where this account stopped, in ms (0: from the start). */
   resumeMs: number
   /** Who made it and who plays in it, in the server's order. */
@@ -404,7 +408,7 @@ export type ServerTitle = {
 
 export type ServerTitleDetail = TitleDetail & { server: ServerTitle; versionFiles: { id: string; label: string; file: TitleDetail['file'] }[] }
 
-export function toTitleDetail(d: ApiItemDetail, seasons: { n: number; items: ApiItem[] }[] = []): ServerTitleDetail {
+export function toTitleDetail(d: ApiItemDetail, seasons: { n: number; id?: string; items: ApiItem[] }[] = []): ServerTitleDetail {
   const s = toSummary(d)
   const versions = d.editions?.[0]?.versions ?? []
   const episodes: Record<string, string> = {}
@@ -448,6 +452,7 @@ export function toTitleDetail(d: ApiItemDetail, seasons: { n: number; items: Api
     server: {
       versions,
       episodes,
+      seasons: Object.fromEntries(seasons.flatMap((s) => (s.id ? [[s.n, s.id]] : []))),
       resumeMs: d.progress && !d.progress.completed ? d.progress.position_ms : 0,
       people: d.credits ?? [],
       collection: d.collection ?? null,
@@ -521,10 +526,10 @@ export type TitleState = { state: 'loading' } | { state: 'missing'; reason: stri
 async function loadTitle(id: string) {
   const enc = encodeURIComponent
   const d = await api<ApiItemDetail>(`/api/v1/items/${enc(id)}`)
-  let seasons: { n: number; items: ApiItem[] }[] = []
+  let seasons: { n: number; id: string; items: ApiItem[] }[] = []
   if (d.kind === 'series') {
     const ss = (await api<Page>(`/api/v1/items/${enc(id)}/children`)).items
-    seasons = await Promise.all(ss.map(async (s) => ({ n: s.index_number ?? 0, items: (await api<Page>(`/api/v1/items/${enc(s.id)}/children`)).items })))
+    seasons = await Promise.all(ss.map(async (s) => ({ n: s.index_number ?? 0, id: s.id, items: (await api<Page>(`/api/v1/items/${enc(s.id)}/children`)).items })))
   }
   return toTitleDetail(d, seasons)
 }

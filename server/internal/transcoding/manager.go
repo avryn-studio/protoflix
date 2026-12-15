@@ -166,6 +166,11 @@ type entry struct {
 	pace   speedMeter
 	slow   bool
 	follow bool
+	// short: too little ahead of its player; held: its run held for one that
+	// is (favour.go); waits: its run waits, far ahead of its player (watch).
+	short bool
+	held  Run
+	waits bool
 }
 
 // Manager owns the runs and their directories, one per playback session.
@@ -221,6 +226,8 @@ type Manager struct {
 
 	mu       sync.Mutex
 	sessions map[id.ID]*entry
+	// favouring: the look at who waits is under way, under mu (favour.go).
+	favouring bool
 	// fullSpeed: by chain, the speed its conversions keep while it is
 	// full, under mu (release_pool.go).
 	fullSpeed map[string]float64
@@ -743,6 +750,7 @@ func (m *Manager) softwareSpec(spec Spec) (Spec, bool) {
 // launch starts a run and waits for its first segment.
 func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
 	spec = m.inRun(spec)
+	m.favour()
 	run, err := m.engine.Start(m.ctx, spec, e.dir)
 	if err != nil {
 		return err
@@ -756,7 +764,7 @@ func (m *Manager) launch(ctx context.Context, e *entry, spec Spec) error {
 		<-run.Done()
 		return ErrStopped
 	}
-	e.run, e.spec, e.base, e.runAt = run, spec, run.Offset(), time.Now()
+	e.run, e.spec, e.base, e.runAt, e.waits = run, spec, run.Offset(), time.Now(), false
 	playlist := PlaylistName
 	if spec.Part != nil && spec.Part.N > 0 {
 		// A part continuing a playlist begun elsewhere: its times follow
@@ -845,8 +853,10 @@ func (m *Manager) watch(e *entry, run Run) {
 		case <-t.C:
 		}
 		m.mu.Lock()
-		release := e.releasable
-		m.noteSpeedLocked(e, run)
+		release, held := e.releasable, e.heldBack(run)
+		if !held {
+			m.noteSpeedLocked(e, run)
+		}
 		m.mu.Unlock()
 		if release {
 			// All on the card: it works on, and far enough ahead gives its
@@ -855,22 +865,26 @@ func (m *Manager) watch(e *entry, run Run) {
 				m.park(e, run, "ahead")
 				return
 			}
-		} else if p, ok := run.(Pauser); ok {
+		} else if p, ok := run.(Pauser); ok && !held {
 			switch ahead := run.Offset() + run.Position() - m.playerAt(e, run, started); {
 			case !paused && ahead > pauseAhead:
 				p.Pause()
 				paused = true
+				m.setWaits(e, true)
 			case paused && ahead < resumeAhead:
 				p.Resume()
 				paused = false
+				m.setWaits(e, false)
 				since = time.Now()
 			}
 		}
-		m.notePace(e, run, paused)
-		if m.keepUpCheck(e, run, time.Now(), paused) {
+		// Held for another viewer, it makes nothing either: neither slow nor stuck.
+		still := paused || held
+		m.notePace(e, run, still)
+		if m.keepUpCheck(e, run, time.Now(), still) {
 			return // replaced by a part at a lower size, watched in turn
 		}
-		if p := run.Position(); paused || p != last {
+		if p := run.Position(); still || p != last {
 			last, since = p, time.Now()
 		} else if time.Since(since) > stall {
 			m.o.Logger.Warn("transcoding: no progress, stopping the run")
@@ -936,6 +950,12 @@ func (m *Manager) stallAfter(e *entry) time.Duration {
 		return max(m.o.StallAfter, followStallAfter)
 	}
 	return m.o.StallAfter
+}
+
+func (m *Manager) setWaits(e *entry, waits bool) {
+	m.mu.Lock()
+	e.waits = waits
+	m.mu.Unlock()
 }
 
 // playerAt estimates where the player is in the film.

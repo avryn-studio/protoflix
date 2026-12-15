@@ -48,8 +48,11 @@ type Options struct {
 	// private and loopback addresses. Never link-local ones (cloud metadata), and
 	// never the server's own ports (AddOwnPort).
 	LocalNetwork bool
-	Timeout      time.Duration // per request; default 15 s
-	MaxBody      int64         // response bytes; default 4 MiB
+	// OnlyLocal, with LocalNetwork, refuses the rest of the Internet: what is said
+	// to stay in the house does, whatever a name resolves to.
+	OnlyLocal bool
+	Timeout   time.Duration // per request; default 15 s
+	MaxBody   int64         // response bytes; default 4 MiB
 	// MinInterval spaces requests (politeness and provider limits).
 	MinInterval time.Duration
 	UserAgent   string
@@ -81,6 +84,7 @@ type Client struct {
 var (
 	ErrHostNotAllowed = errors.New("outbound: host not allowed")
 	ErrPrivateAddress = errors.New("outbound: private or local address refused")
+	ErrPublicAddress  = errors.New("outbound: address outside the local network refused")
 	ErrTooLarge       = errors.New("outbound: response too large")
 )
 
@@ -159,6 +163,9 @@ func (c *Client) control(_, address string, _ syscall.RawConn) error {
 	if c.o.LocalNetwork {
 		if localRefused(ap) {
 			return fmt.Errorf("%w: %s", ErrPrivateAddress, ap)
+		}
+		if c.o.OnlyLocal && !HomeAddress(ap.Addr()) {
+			return fmt.Errorf("%w: %s", ErrPublicAddress, ap)
 		}
 		return nil
 	}
@@ -281,6 +288,16 @@ func LocalRefused(ap netip.AddrPort) bool {
 		return false
 	}
 	return a.IsLoopback() || ownAddress(a)
+}
+
+// sharedRange holds the addresses of private overlays (Tailscale).
+var sharedRange = netip.MustParsePrefix("100.64.0.0/10")
+
+// HomeAddress says an address is this machine's, the local network's or a
+// private overlay's.
+func HomeAddress(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsLoopback() || a.IsPrivate() || sharedRange.Contains(a)
 }
 
 // ownAddress says an address is one of this machine's interfaces; true when they cannot be read.

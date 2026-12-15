@@ -806,3 +806,8 @@
   align-items: start;
   gap: 16px;
 }
+
+/* What the model made of the sample line. */
+.trial {
+  margin-top: 12px;
+}

@@ -74,6 +74,10 @@ func (s *matchLog) ApplyMatch(_ context.Context, u MatchUpdate) error {
 	s.updates = append(s.updates, u)
 	return nil
 }
+func (s *matchLog) Reunite(_ context.Context, itemID id.ID, _, _ string, _ time.Time) (id.ID, error) {
+	return itemID, nil
+}
+
 func (s *matchLog) MatchFinished(context.Context, id.ID) error      { return nil }
 func (s *matchLog) Children(context.Context, id.ID) ([]Item, error) { return nil, nil }
 func (s *matchLog) PurgeUnusedCredits(context.Context) error        { return nil }

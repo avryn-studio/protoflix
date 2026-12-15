@@ -4,6 +4,36 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.4.1] — 2026-12-15
+
+Les sous-titres se traduisent par IA, texte incrusté dans l'image compris. Les films et séries en double se réunissent, les vieux AVI au son MP3 se lisent dans le navigateur, et le Pixel 6 convertit quatre films à la fois.
+
+Les applications ne changent pas : TV 1.1.0, téléphone 1.1.1.
+
+### Ajouté — 2026-12-13 (traduction des sous-titres par IA)
+
+- **Les sous-titres se traduisent par IA**, depuis la fiche d'un film ou d'une série : une piste de texte, une piste en images, ou le texte anglais incrusté dans l'image. Dans ce dernier cas, le français s'affiche sur un bandeau noir, à la place de l'anglais.
+- **L'IA de votre choix** : Claude, OpenAI, ou une IA chez vous (Ollama, LM Studio, llama.cpp). La clé est chiffrée et ne ressort jamais. Un bouton essaie le réglage sur une phrase d'exemple.
+- **Rien ne part sans votre accord** : le serveur repère d'abord les répliques sans rien envoyer, puis dit combien il y en a, ce qui partirait, où, et le coût estimé. Avec une IA chez vous, rien ne quitte la maison.
+- **Un film, un épisode ou toute une saison**, en tâche de fond qui laisse la place à la lecture. Une traduction interrompue reprend sans repayer ce qui est fait.
+- La piste s'appelle « Traduit par IA ». Elle est proposée à tous, sur le site, la TV et le téléphone, et se retire comme les autres. Le bandeau noir demande la prochaine version des applications ; avant, la phrase s'affiche sans cacher l'anglais.
+- Éteint d'office. Se règle dans Gestion, page Bibliothèques, par un administrateur.
+
+### Corrigé — 2026-12-13 (lecture des anciens AVI)
+
+- **Un film au son MP3 se lit dans le navigateur quand il doit être converti**, comme beaucoup d'anciens AVI. Avant, le lecteur répondait « Le navigateur n'a pas pu lire ce flux ».
+
+### Amélioré — 2026-12-13 (Pixel : spectateurs à la fois)
+
+- **Quatre films convertis en même temps sur le Pixel 6, au lieu de trois.** Un cinquième est refusé, sans gêner les autres.
+- **Qui démarre un film ou avance dedans passe avant** ceux qui ont déjà de l'avance, dont la conversion attend quelques secondes sans que leur film s'arrête. Mesuré sur un Pixel 6 Pro, à quatre films 4K : avancer dans un film prend environ 3 secondes, contre 36 au pire sans cette priorité.
+
+### Corrigé — 2026-12-13 (fiches en double)
+
+- **Une saison nommée autrement rejoint sa série** : une saison dont les fichiers portent un autre nom de la série (« Lost Les Disparus » à côté de « Lost ») faisait une deuxième fiche. Elle rejoint maintenant celle qu'on a, avec les reprises de lecture, l'historique et la liste.
+- **Un film en double dans une bibliothèque ne fait plus qu'une fiche** : deux fichiers du même film sous deux noms (« L'Odyssée » et « The Odyssey ») deviennent deux versions de la même fiche, au choix à la lecture. Deux films de durées trop différentes restent à part.
+- Les fiches déjà en double se réunissent seules après la mise à jour. Celles corrigées à la main restent à part.
+
 ## [1.4.0] — 2026-12-13
 
 La lecture passe avant les téléchargements, la recherche de torrents est refaite, chaque torrent passe par Mega-Debrid ou BitTorrent au choix, les collections se rangent seules, et de nombreux défauts de lecture et de bibliothèque sont corrigés.

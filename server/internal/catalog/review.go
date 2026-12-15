@@ -26,7 +26,7 @@ type ReviewStore interface {
 }
 
 // Chooser applies a provider id chosen by an administrator.
-type Chooser func(ctx context.Context, itemID id.ID, kind Kind, provider, externalID string) error
+type Chooser func(ctx context.Context, itemID id.ID, kind Kind, provider, externalID string) (id.ID, error)
 
 // ReviewEntry is an ambiguous item with its candidates.
 type ReviewEntry struct {
@@ -94,7 +94,8 @@ func (s *Service) Choose(ctx context.Context, p identity.Principal, itemID id.ID
 	if s.choose == nil {
 		return Detail{}, &Error{"module_disabled", 403, "no metadata provider is enabled"}
 	}
-	if err := s.choose(ctx, itemID, it.Kind, provider, externalID); err != nil {
+	// The work it joined, if the library already had it under another name.
+	if itemID, err = s.choose(ctx, itemID, it.Kind, provider, externalID); err != nil {
 		return Detail{}, err
 	}
 	s.changed(ctx, itemID)

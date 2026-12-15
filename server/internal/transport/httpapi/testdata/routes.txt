@@ -19,6 +19,7 @@ account	DELETE /api/v1/downloads/{downloadId}
 account	DELETE /api/v1/federation/invites/{inviteId}
 account	DELETE /api/v1/federation/links/{linkId}
 account	DELETE /api/v1/invitations/{invitationId}
+admin	DELETE /api/v1/items/{itemId}/subtitles/translations
 account	DELETE /api/v1/items/{itemId}/subtitles/{trackId}
 account	DELETE /api/v1/jobs
 account	DELETE /api/v1/jobs/{jobId}
@@ -84,6 +85,7 @@ account	GET /api/v1/admin/sessions
 account	GET /api/v1/admin/sessions/history
 account	GET /api/v1/admin/sessions/history/settings
 account	GET /api/v1/admin/sessions/{sessionId}/events
+admin	GET /api/v1/admin/subtitle-translation
 admin	GET /api/v1/admin/surfaces
 account	GET /api/v1/admin/transcoding/placement
 account	GET /api/v1/admin/transcoding/policy
@@ -126,6 +128,7 @@ account	GET /api/v1/items/facets
 account	GET /api/v1/items/{itemId}
 account	GET /api/v1/items/{itemId}/children
 account	GET /api/v1/items/{itemId}/previews/{versionId}/{sheet}
+admin	GET /api/v1/items/{itemId}/subtitles/translations
 account	GET /api/v1/items/{itemId}/trailers/{trailerId}/file
 account	GET /api/v1/jobs
 account	GET /api/v1/jobs/{jobId}
@@ -215,6 +218,7 @@ account	PATCH /api/v1/accounts/{accountId}
 account	PATCH /api/v1/admin/items/{itemId}
 admin	PATCH /api/v1/admin/metadata-sources/{sourceId}
 admin	PATCH /api/v1/admin/modules/{moduleId}
+admin	PATCH /api/v1/admin/subtitle-translation
 admin	PATCH /api/v1/admin/surfaces/{moduleId}/{surface}
 admin	PATCH /api/v1/admin/updates
 account	PATCH /api/v1/downloads/{downloadId}
@@ -252,6 +256,8 @@ admin	POST /api/v1/admin/module-store/install
 admin	POST /api/v1/admin/module-store/sources
 admin	POST /api/v1/admin/modules/{moduleId}/purge
 admin	POST /api/v1/admin/modules/{moduleId}/rollback
+admin	POST /api/v1/admin/subtitle-translation/purge
+admin	POST /api/v1/admin/subtitle-translation/trial
 account	POST /api/v1/admin/transcoding/bench
 admin	POST /api/v1/admin/updates/apply
 admin	POST /api/v1/admin/updates/apps/{platform}/take
@@ -280,6 +286,8 @@ account	POST /api/v1/invitations
 public	POST /api/v1/invitations/by-code/{code}/accept
 account	POST /api/v1/items/{itemId}/subtitles
 account	POST /api/v1/items/{itemId}/subtitles/search
+admin	POST /api/v1/items/{itemId}/subtitles/translations
+admin	POST /api/v1/items/{itemId}/subtitles/translations/start
 account	POST /api/v1/jobs/{jobId}/cancel
 account	POST /api/v1/jobs/{jobId}/retry
 account	POST /api/v1/libraries

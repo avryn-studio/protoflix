@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"protoflix/server/internal/identity"
@@ -67,6 +68,7 @@ type SubtitleTarget struct {
 	SeriesTitle   string
 	Playable      Playable
 	VersionFileID id.ID
+	LibraryID     id.ID
 }
 
 // SubtitleTarget resolves an item for a subtitle search, with the same rights as
@@ -88,7 +90,7 @@ func (s *Service) SubtitleTarget(ctx context.Context, p identity.Principal, item
 	if _, shared := s.originsOf(ctx)[it.LibraryID]; shared {
 		return SubtitleTarget{}, errShared
 	}
-	t := SubtitleTarget{Kind: it.Kind, Title: it.Title, Year: it.Year, Playable: pl, VersionFileID: pl.FileID}
+	t := SubtitleTarget{Kind: it.Kind, Title: it.Title, Year: it.Year, Playable: pl, VersionFileID: pl.FileID, LibraryID: it.LibraryID}
 	if s.curate != nil {
 		if t.IDs, err = s.curate.ExternalIDs(ctx, it.ID); err != nil {
 			return SubtitleTarget{}, err
@@ -111,4 +113,37 @@ func (s *Service) SubtitleTarget(ctx context.Context, p identity.Principal, item
 		}
 	}
 	return t, nil
+}
+
+// SubtitleTargets resolves what an item holds: itself when it can be played, the
+// episodes of a season or a series. Those that cannot be read now are left out.
+func (s *Service) SubtitleTargets(ctx context.Context, p identity.Principal, itemID id.ID) ([]SubtitleTarget, error) {
+	it, _, err := s.visibleRoot(ctx, p, itemID)
+	if err != nil {
+		return nil, err
+	}
+	if it.Kind != Season && it.Kind != Series {
+		t, err := s.SubtitleTarget(ctx, p, itemID, nil)
+		if err != nil {
+			return nil, err
+		}
+		return []SubtitleTarget{t}, nil
+	}
+	kids, err := s.store.Children(ctx, it.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []SubtitleTarget
+	for _, k := range kids {
+		ts, err := s.SubtitleTargets(ctx, p, k.ID)
+		var said *Error
+		if errors.As(err, &said) {
+			continue // offline, missing, not analysed yet, shared
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ts...)
+	}
+	return out, nil
 }
