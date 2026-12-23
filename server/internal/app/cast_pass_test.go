@@ -283,7 +283,11 @@ func TestCastingOnSomeoneElsesTV(t *testing.T) {
 	if len(gs) != 1 {
 		t.Fatalf("grants: %+v", gs)
 	}
-	_, playing := tv.asLent(c.Pass, "POST", "/api/v1/playback/sessions", `{"item_id":"`+episodes[8]+`","quality":"original","capabilities":{"profile":"androidtv@1"}}`)
+	var playing string
+	waitFor(t, "the analysis of the episode", 60*time.Second, func() bool {
+		_, playing = tv.asLent(c.Pass, "POST", "/api/v1/playback/sessions", `{"item_id":"`+episodes[8]+`","quality":"original","capabilities":{"profile":"androidtv@1"}}`)
+		return !strings.Contains(playing, "analysis_pending")
+	})
 	if code := fetchMedia(t, alice.base, playing); code != 206 {
 		t.Errorf("before removing Marie: %d", code)
 	}
