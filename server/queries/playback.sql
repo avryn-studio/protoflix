@@ -8,12 +8,16 @@ SELECT * FROM playback_sessions WHERE id = ?;
 
 -- name: PlaybackFileOfSession :one
 -- What the media endpoint serves: the session's file, where it lives, and
--- whether it can be read now: also by this account, on this device.
+-- whether it can be read now: also by this account, on this device. A TV that
+-- plays a title lent by another account (ADR 0044) reads it while its own account
+-- is signed in there and still accepts that person.
 SELECT s.id, s.account_id, s.state, s.ended_at, s.last_activity_at, f.rel_path, f.size_bytes, f.mtime, f.presence,
        src.root_path, src.state AS source_state, a.state AS account_state,
        CAST(s.device_id IS NULL OR EXISTS (
            SELECT 1 FROM account_sessions x
-           WHERE x.account_id = s.account_id AND x.device_id = s.device_id AND x.state <> 'revoked') AS INTEGER) AS device_allowed
+           WHERE x.account_id = s.account_id AND x.device_id = s.device_id AND x.state <> 'revoked') OR EXISTS (
+           SELECT 1 FROM remote_grants g JOIN account_sessions o ON o.account_id = g.granted_by AND o.device_id = g.device_id
+           WHERE g.account_id = s.account_id AND g.device_id = s.device_id AND o.state <> 'revoked') AS INTEGER) AS device_allowed
 FROM playback_sessions s
 JOIN media_files f ON f.id = s.file_id
 JOIN library_sources src ON src.id = f.source_id

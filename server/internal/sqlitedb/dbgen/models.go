@@ -903,6 +903,34 @@ type PushTarget struct {
 	CreatedAt int64
 }
 
+type QualityFile struct {
+	FileID         []byte
+	FactsVersion   int64
+	FactsAt        int64
+	SamplesVersion int64
+	SamplesAt      sql.NullInt64
+	SamplesSize    int64
+	SamplesMtime   int64
+	ReadAskedAt    sql.NullInt64
+	ReadJob        string
+	ReadAt         sql.NullInt64
+	ReadSize       int64
+	ReadMtime      int64
+	ReadErrors     int64
+}
+
+type QualityFinding struct {
+	ID        []byte
+	FileID    []byte
+	Kind      string
+	Subject   string
+	Certainty string
+	Evidence  string
+	Signature string
+	FoundAt   int64
+	IgnoredAt sql.NullInt64
+}
+
 type RemoteGrant struct {
 	DeviceID  []byte
 	AccountID []byte

@@ -7,7 +7,7 @@ import { Dialog } from '../../design/primitives/Dialog'
 import { Capabilities, Field } from './ModuleParts'
 import { ModuleSetup } from './ModuleSetup'
 import styles from './ModuleFlow.module.css'
-import { genericSettings, lookOf, nextOf, setupOf } from './modulesMeta'
+import { elsewhereOf, genericSettings, lookOf, nextOf, setupOf } from './modulesMeta'
 import { errorText } from '../../api/errors'
 import { Button } from '../../design/primitives/Button'
 import { buttonClass } from '../../design/primitives/buttonClass'
@@ -36,6 +36,7 @@ export function ModuleFlow({ id, start, catalog, onClose }: { id: string; start:
   const fields = genericSettings(m)
   // A required setting still empty (an API key…): the module says so.
   const missing = m.state === 'needs_setup' && !setup
+  const elsewhere = elsewhereOf(m)
   const after: Step = setup ? 'setup' : fields.length ? 'settings' : 'done'
   const { icon: Icon, hue } = lookOf(m)
 
@@ -129,6 +130,7 @@ export function ModuleFlow({ id, start, catalog, onClose }: { id: string; start:
                 m={m}
                 source={catalog.source}
                 focus
+                onSet={(s) => catalog.update(m.id, s)}
                 onReady={() => {
                   catalog.reload()
                   setStep('done')
@@ -204,9 +206,15 @@ export function ModuleFlow({ id, start, catalog, onClose }: { id: string; start:
                   {tf.later}
                 </Button>
               )}
-              <Button variant="contrast" size="md" onClick={() => setStep('done')} disabled={missing}>
-                {t.common.continue} <ArrowRight size={16} aria-hidden="true" />
-              </Button>
+              {elsewhere ? (
+                <Link to={elsewhere.to} className={buttonClass('contrast', 'md')} viewTransition>
+                  {elsewhere.label} <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              ) : (
+                <Button variant="contrast" size="md" onClick={() => setStep('done')} disabled={missing}>
+                  {t.common.continue} <ArrowRight size={16} aria-hidden="true" />
+                </Button>
+              )}
             </>
           )}
           {step === 'done' && (

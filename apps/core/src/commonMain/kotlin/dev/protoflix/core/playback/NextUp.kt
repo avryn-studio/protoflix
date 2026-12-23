@@ -30,7 +30,9 @@ object NextUp {
     const val LEASE_MS = 30_000L
 
     /** What a player asks for: a prepared session is handed over only if it is exactly that. */
-    data class Wish(val itemId: String, val versionId: String?, val audioId: String?, val burnId: String?, val quality: String, val startMs: Long)
+    data class Wish(val itemId: String, val versionId: String?, val audioId: String?, val burnId: String?, val quality: String, val startMs: Long,
+        /** Played as the person who lent the title (ADR 0044): their session is not the TV's account's. */
+        val pass: String? = null)
 
     private class Slot(val api: Api, val itemId: String) {
         lateinit var job: Deferred<Pair<PlaybackSession, Wish>?>
@@ -44,9 +46,9 @@ object NextUp {
 
     /**
      * The automatic quality's limit learned during this sitting (ADR 0026): the next episode starts under it instead
-     * of measuring the link again. 0: none.
+     * of measuring the link again. Null: nothing learned; 0: no limit.
      */
-    var carriedLimit: Long = 0L
+    var carriedLimit: Long? = null
         internal set
 
     /** Opens [itemId]'s session with what [open] works out (its request and the wish it answers); kept if already there. */
@@ -54,9 +56,9 @@ object NextUp {
      * [prefetch]: also download its first seconds into memory (Prefetch), for a player that reads them (Media3Player's
      * MemoryFirst). A player that does not (the TV's own ExoPlayer) passes false: the memory would be spent for nothing.
      */
-    fun prepare(api: Api, itemId: String, limit: Long, prefetch: Boolean = true, open: suspend () -> Pair<SessionRequest, Wish>?) {
+    fun prepare(api: Api, itemId: String, limit: Long?, prefetch: Boolean = true, open: suspend () -> Pair<SessionRequest, Wish>?) {
         val known = slot
-        if (known != null && known.itemId == itemId && !known.dropped && !known.taken) {
+        if (known != null && known.itemId == itemId && known.api.pass == api.pass && !known.dropped && !known.taken) {
             renew(known)
             return
         }
@@ -142,7 +144,7 @@ object NextUp {
 
     private fun same(a: Wish, b: Wish) =
         a.itemId == b.itemId && a.versionId == b.versionId && a.audioId == b.audioId && a.burnId == b.burnId &&
-            a.quality == b.quality && abs(a.startMs - b.startMs) < 1000
+            a.quality == b.quality && a.pass == b.pass && abs(a.startMs - b.startMs) < 1000
 
     private fun close(api: Api, id: String) {
         scope.launch { runCatching { api.endSession(id) } }

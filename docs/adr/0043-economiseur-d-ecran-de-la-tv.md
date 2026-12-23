@@ -81,7 +81,22 @@ La scène est **typée**, pas faite des blocs génériques de l'ADR 0030. Un éc
 - **Sobriété** :
   - les images sont décodées à la taille de l'écran, avec une seule animation à la fois sur le fond ;
   - sur une TV peu puissante, le zoom s'arrête et seul le fondu reste ;
-  - toute touche quitte l'économiseur.
+  - toute touche quitte l'économiseur, sauf celles de la musique (pause, lecture, suivant, précédent) quand un morceau est en cours : elles agissent sur la musique et l'économiseur reste (2026-12-22, `MusicKeys`).
+
+## Un second écran : le feu de cheminée (2026-12-22)
+
+La personne choisit entre « Images et horloge », qui reste le choix de départ, et « Feu de cheminée ». Le choix est propre à la TV (`Store.saver`). Le délai et l'activation du module valent pour les deux ; sans le module, seul un feu choisi démarre, après cinq minutes.
+
+- **Technique** : les flammes sont une simulation de gaz en 3D calculée une fois sur un PC et gardée en vidéo H.264 muette, dont la fin se fond dans le début. La TV la décode avec son circuit vidéo, et un rendu OpenGL ES 3 éclaire l'âtre image par image d'après cette vidéo.
+- **Lumière** : l'éclairage de l'âtre est calculé une fois pour sept sources (le pied et le haut des flammes, à gauche, au milieu et à droite, et les braises). La TV les dose à chaque image d'après la vidéo : une flamme qui monte éclaire le haut des briques et déplace les ombres. Les chenets et le bois charbonné ont leurs reflets.
+- **Feu de Noël** (2026-12-23) : un troisième choix. Le même feu et la même vidéo, avec un âtre calculé à part : guirlande de sapin, petites lampes qui scintillent, boules et cadeaux. Il se choisit à la main, aucune date ne l'impose.
+- **Écarté** : une simulation 2D calculée sur la TV (pas assez réaliste, et lourde pour une puce modeste), une simulation 3D en direct (hors de portée d'une TV), AGSL (Android 13 au moins), une vidéo du commerce (droits, boucle visible, aucun lien entre la lumière et le texte).
+- **Droits** : l'âtre et les flammes sont calculés par `apps/tools/hearth`. Rien ne vient d'ailleurs.
+- **Sans son** : un crépitement a été essayé, le propriétaire n'en veut pas.
+- **Repli** : une image fixe quand OpenGL ES 3, le décodeur ou la vidéo manquent, et quand les animations sont coupées dans le système.
+- **Charge** : le rendu descend de 1920×1080 à 1600×900, puis à 1280×720, tant qu'il ne tient pas 28 images par seconde. La TV retient cette taille jusqu'à la version suivante de l'application.
+- **Régularité** : chaque image du film est affichée à son heure (`eglPresentationTimeANDROID`), et le film est joué au rythme exact de l'écran (59,94 Hz sur la TV de référence). Avant cela, 39 % des images duraient trop ou trop peu, pour une moyenne juste de 30 par seconde.
+- **Protection de l'écran** : le cadrage dérive lentement, l'heure se déplace et change de côté chaque heure, et la nuit est plus sombre.
 
 ## Autres connecteurs possibles, à choisir
 

@@ -67,16 +67,16 @@ La page **Tâches** montre tout ce que le serveur fait en fond : scans, analyses
 
 ## Les sources de métadonnées
 
-Sans source de métadonnées, ProtoFlix identifie déjà vos titres sans réseau, à partir des noms de fichiers, des dossiers et des fichiers NFO. Les sources ajoutent ce que vos fichiers ne disent pas : résumés, genres, affiches, pochettes. Elles sont en bas de la page **Bibliothèques**, section **Sources de métadonnées**, et chacune reste éteinte tant que vous ne l'activez pas.
+Sans source de métadonnées, ProtoFlix identifie déjà vos titres sans réseau, à partir des noms de fichiers, des dossiers et des fichiers NFO. Les sources ajoutent ce que vos fichiers ne disent pas : résumés, genres, affiches, pochettes. TMDB est intégré ; MusicBrainz s'allume en bas de la page **Bibliothèques**, section **Sources de métadonnées**.
 
-- **TMDB (films et séries)** demande votre propre clé, gratuite, à créer sur le site de TMDB. Collez-la dans **Clé API TMDB**, choisissez la **Langue des fiches**, puis activez la source. Les NFO restent prioritaires. Avec **Bandes-annonces YouTube**, rien n'est chargé depuis YouTube tant qu'un spectateur ne l'a pas accepté.
+- **TMDB (films et séries)** est intégré à ProtoFlix : il n'y a rien à régler et aucune clé à fournir. Les fiches sont dans la langue du serveur. Les NFO restent prioritaires. Une bande-annonce n'est chargée depuis YouTube que si le spectateur l'a accepté. Son panneau n'apparaît dans la section que s'il est éteint, ou s'il a un problème. Seule une version compilée depuis les sources, qui n'a pas de clé, demande la vôtre.
 - **MusicBrainz (musique)** est gratuit et sans clé. Il complète les albums dont les fichiers ne disent pas tout (une pochette, une année), au plus un album par seconde.
 
-Ce qui sort du serveur : seulement des informations sur les œuvres (titre, année, identifiants), jamais sur les comptes ni sur ce qu'ils regardent. La musique de « Ma bibliothèque » n'est jamais envoyée à MusicBrainz. Chaque source liste les adresses qu'elle contacte sous **Ce qu’elle contacte quand elle est active** : `api.themoviedb.org` et `image.tmdb.org` pour TMDB, `musicbrainz.org` et `coverartarchive.org` pour MusicBrainz. Les images sont gardées en cache sur le serveur.
+Ce qui sort du serveur : seulement des informations sur les œuvres (titre, année, identifiants), jamais sur les comptes ni sur ce qu'ils regardent. La musique de « Ma bibliothèque » n'est jamais envoyée à MusicBrainz. Le serveur contacte `api.themoviedb.org` et `image.tmdb.org` pour TMDB, `musicbrainz.org` et `coverartarchive.org` pour MusicBrainz. Les images sont gardées en cache sur le serveur. Les fiches et les images de TMDB sont redemandées tous les cinq mois ; ce que vous avez corrigé ne change pas.
 
-**Oublier les réglages…** efface les réglages d'une source, clé comprise (désactivez-la d'abord). Les fiches et les images déjà obtenues restent.
+**Oublier les réglages…** efface les réglages d'une source (désactivez-la d'abord). Les fiches et les images déjà obtenues restent.
 
-![La section Sources de métadonnées avec TMDB et MusicBrainz](../captures/bibliotheques-sources-metadonnees.webp "Les sources de métadonnées")
+![La section Sources de métadonnées avec MusicBrainz](../captures/bibliotheques-sources-metadonnees.webp "Les sources de métadonnées")
 
 ## Corriger un titre mal reconnu
 

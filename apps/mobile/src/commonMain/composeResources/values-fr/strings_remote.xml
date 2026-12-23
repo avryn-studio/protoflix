@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Envoyer sur une TV et la piloter (ADR 0044). -->
 <resources>
-    <string name="cast_to">Lire sur la TV</string>
+    <string name="cast_to">Lire sur…</string>
     <string name="cast_title">Lire sur…</string>
-    <string name="cast_none">Aucune TV trouvée. Ouvrez ProtoFlix sur la TV, ou activez « Piloter depuis le téléphone » dans ses réglages. Un Chromecast ou une TV avec Google Cast apparaît ici quand il est sur le même réseau.</string>
     <string name="cast_ask">Demande l’accord de la TV</string>
     <string name="cast_waiting">En attente de l’accord sur %1$s…</string>
     <string name="cast_refused">La TV a refusé.</string>
@@ -21,7 +20,6 @@
     <string name="remote_next">Suivant</string>
     <string name="remote_previous">Précédent</string>
     <string name="remote_stop">Arrêter</string>
-    <string name="remote_keys">Naviguer</string>
     <string name="remote_ok">OK</string>
     <string name="remote_home">Accueil</string>
     <string name="remote_up">Haut</string>
@@ -37,4 +35,58 @@
     <string name="cast_this_phone_line">Reprendre le film ici, où il en est</string>
     <string name="cast_failed_detail">La TV n’a pas pu lire ce que le serveur envoie.</string>
     <string name="cast_playing_on">Lecture sur %1$s</string>
+    <string name="cast_off">Éteinte ou déconnectée : allumez-la</string>
+    <string name="cast_off_hint">Cette TV est éteinte ou déconnectée. Allumez-la, puis réessayez.</string>
+    <string name="cast_nobody">Personne n’a répondu sur la TV. Renvoyez le titre, puis répondez « Accepter » avec sa télécommande.</string>
+    <string name="cast_age">Ce titre dépasse la limite d’âge du profil de cette TV.</string>
+    <string name="cast_old">Mettez à jour ProtoFlix sur cette TV pour lire avec votre profil.</string>
+    <string name="cast_silent">La TV ne répond pas.</string>
+    <string name="cast_again">Réessayer</string>
+    <string name="cast_as_me_line">Ma reprise et mon historique ; la TV garde son profil</string>
+    <string name="cast_open_first">Ouvrez d’abord ProtoFlix sur la TV</string>
+    <string name="cast_now">Lit %1$s</string>
+    <string name="cast_will_open">Prête : ProtoFlix va s’ouvrir</string>
+    <string name="cast_ready">Prête</string>
+    <string name="cast_on_profile">%1$s · profil de %2$s</string>
+    <string name="cast_sending">Envoi à %1$s…</string>
+    <string name="cast_starting">Reçu, la lecture démarre…</string>
+    <string name="cast_put_away">Fermer</string>
+    <string name="remote_choose">Votre TV</string>
+    <string name="remote_keyboard">Clavier</string>
+    <string name="remote_type_clear">Effacer</string>
+    <string name="remote_type_search">Rechercher sur la TV</string>
+    <string name="remote_power">Allumer ou éteindre la TV</string>
+    <string name="remote_unpaired">La TV n’est plus associée : associez-la de nouveau pour piloter toutes ses apps.</string>
+    <string name="remote_no_service">La télécommande de la TV ne répond pas. Vérifiez que la TV est allumée, puis réessayez.</string>
+    <string name="remote_asleep">TV en veille</string>
+    <string name="remote_asleep_line">La TV est en veille.</string>
+    <string name="remote_wake">Allumer la TV</string>
+    <string name="remote_off_power">ProtoFlix ne répond pas sur cette TV. Si elle est éteinte, allumez-la avec le bouton en haut à droite.</string>
+    <string name="remote_play_pause">Lecture / pause</string>
+    <string name="remote_unpair">Ne plus piloter toute la TV</string>
+    <string name="remote_pair_title">Piloter toute la TV</string>
+    <string name="remote_pair_line">Un code à taper, une seule fois : la télécommande marche ensuite dans toutes les applications de la TV.</string>
+    <string name="remote_pair_code">Tapez le code affiché sur la TV.</string>
+    <string name="remote_pair_start">Associer la TV</string>
+    <string name="remote_pair_wrong">Ce n’est pas le bon code. Recommencez : la TV en affichera un nouveau.</string>
+    <string name="remote_pair_over">Le code n’est plus valable. Recommencez : la TV en affichera un nouveau.</string>
+    <string name="remote_type_any">Écrire dans le champ ouvert sur la TV</string>
+    <string name="remote_no_field">Aucun champ de texte ouvert sur la TV. Ouvrez une recherche avec les flèches, puis touchez « Clavier ». Certaines apps ont leur propre clavier : il se pilote aux flèches.</string>
+    <string name="remote_type_in">Rechercher dans %1$s</string>
+    <string name="remote_open_app">Ouvrir ProtoFlix</string>
+    <string name="remote_other_app">ProtoFlix n’est pas à l’écran de la TV.</string>
+    <string name="remote_none_title">Aucune TV trouvée</string>
+    <string name="remote_none_1">Allumez la TV.</string>
+    <string name="remote_none_2">Ouvrez-y ProtoFlix, connecté à ce serveur.</string>
+    <string name="remote_none_3">Dans ses réglages, vérifiez que « Piloter depuis le téléphone » est allumé.</string>
+    <string name="remote_none_server">Votre serveur ne répond pas. La télécommande passe par lui.</string>
+    <string name="remote_searching">Recherche de vos TV…</string>
+    <string name="remote_gone">Cette TV n’est plus dans la liste.</string>
+    <string name="remote_ask_line">Cette TV est connectée à un autre compte. Quelqu’un devant elle doit accepter, une seule fois.</string>
+    <string name="remote_ask">Demander l’accès</string>
+    <string name="remote_tracks">Audio et sous-titres</string>
+    <string name="remote_change">Changer de TV</string>
+    <string name="remote_later">Plus tard</string>
+    <string name="cast_other_tv">Autre TV</string>
+    <string name="cast_own">Avec mon profil</string>
 </resources>

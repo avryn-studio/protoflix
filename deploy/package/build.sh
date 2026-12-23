@@ -21,9 +21,6 @@ VERSION=${1:?usage: build.sh <version> [arch...]}
 shift
 ARCHES=${*:-amd64 arm64}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-GO_IMAGE=golang:1.27
-NODE_IMAGE=node:24-bookworm-slim
-DEB_IMAGE=debian:13-slim
 
 host() { # a path Docker on Windows understands
 	if pwd -W >/dev/null 2>&1; then (cd "$1" && pwd -W); else (cd "$1" && pwd); fi
@@ -34,6 +31,18 @@ rm -rf "$WORK"
 mkdir -p "$WORK/src" "$ROOT/dist"
 git -C "$(host "$ROOT")" archive HEAD | tar -x -C "$WORK/src"
 COMMIT=$(git -C "$(host "$ROOT")" rev-parse --short HEAD)
+# From here on, everything comes from that commit, the packages' scripts and units included; only the
+# caches, the key and the apps come from this machine.
+DEPLOY=$WORK/src/deploy
+# The images that build are those the Dockerfile pins, by digest (deploy/docker/base-images.sh).
+GO_IMAGE=$(sh "$DEPLOY/docker/base-images.sh" ref golang)
+NODE_IMAGE=$(sh "$DEPLOY/docker/base-images.sh" ref node)
+DEB_IMAGE=$(sh "$DEPLOY/docker/base-images.sh" ref debian:13)
+
+# Before anything long: our FFmpeg has every filter the server asks for.
+echo "==> filtres de FFmpeg"
+docker run --rm -v "$(host "$WORK/src"):/src:ro" -v protoflix-gomod:/go/pkg/mod -w /src/server "$GO_IMAGE" \
+	go test -count=1 -run '^TestEngineFilters$' ./internal/transcoding/ffmpeg
 
 echo "==> interface web"
 docker run --rm -v "$(host "$WORK/src"):/src" -v protoflix-npm:/root/.npm -w /src/web "$NODE_IMAGE" \
@@ -55,7 +64,7 @@ carries_decoders() {
 # key, is refused before it reaches the package.
 signed_by_project() { # <platform> <apk>
 	_apk="$(host "$(dirname "$2")")/$(basename "$2")" # absolute, before leaving this folder
-	(cd "$ROOT/server" && go run ./cmd/protoflix-release apk-check -platform "$1" -apk "$_apk") || exit 1
+	(cd "$WORK/src/server" && go run ./cmd/protoflix-release apk-check -platform "$1" -apk "$_apk") || exit 1
 }
 if [ -n "${PROTOFLIX_TV_APK_DIR:-}" ]; then
 	echo "==> application Android TV"
@@ -72,12 +81,16 @@ if [ -n "${PROTOFLIX_MOBILE_APK_DIR:-}" ]; then
 	cp "$PROTOFLIX_MOBILE_APK_DIR/output-metadata.json" "$CLIENTS/android-mobile.json"
 fi
 
+# The project's TMDB key (ADR 0074), empty when this machine has none.
+TMDB_KEY=$(sh "$DEPLOY/package/tmdb-key.sh")
+[ -n "$TMDB_KEY" ] || echo "note: no TMDB key, these packages will ask the administrator for one" >&2
+
 SOURCES=$WORK/ffmpeg-sources
 mkdir -p "$SOURCES"
 cp -r "$WORK/src/engine/ffmpeg" "$SOURCES/engine-ffmpeg"
 for ARCH in $ARCHES; do
 	# ProtoFlix's own FFmpeg, carried by both packages (ADR 0041); cached.
-	sh "$ROOT/deploy/package/ffmpeg.sh" "$WORK/src" "$ARCH" "$WORK/ffmpeg-$ARCH"
+	PROTOFLIX_FFMPEG_CACHE="$ROOT/dist/.ffmpeg-cache" sh "$DEPLOY/package/ffmpeg.sh" "$WORK/src" "$ARCH" "$WORK/ffmpeg-$ARCH"
 	cp -r "$WORK/ffmpeg-$ARCH/sources/." "$SOURCES/"
 	cp "$WORK/ffmpeg-$ARCH/ffmpeg/BUNDLED.txt" "$SOURCES/BUNDLED-$ARCH.txt"
 
@@ -87,7 +100,7 @@ for ARCH in $ARCHES; do
 	for P in protoflix protoflix-engine; do
 	docker run --rm -v "$(host "$WORK/src"):/src" -v protoflix-gomod:/go/pkg/mod -w /src/server \
 		-e CGO_ENABLED=0 -e GOOS=linux -e GOARCH="$ARCH" "$GO_IMAGE" \
-		go build -trimpath -ldflags "-s -w -X protoflix/server/internal/platform/buildinfo.Version=$VERSION -X protoflix/server/internal/platform/buildinfo.UpdateKeys=${PROTOFLIX_UPDATE_KEYS:-} -X protoflix/server/internal/platform/buildinfo.UpdateURL=${PROTOFLIX_UPDATE_URL:-} -X protoflix/server/internal/platform/buildinfo.UpdateAllowLocal=${PROTOFLIX_UPDATE_ALLOW_LOCAL:-} -X protoflix/server/internal/platform/buildinfo.Commit=$COMMIT" \
+		go build -trimpath -ldflags "-s -w -X protoflix/server/internal/platform/buildinfo.Version=$VERSION -X protoflix/server/internal/platform/buildinfo.UpdateKeys=${PROTOFLIX_UPDATE_KEYS:-} -X protoflix/server/internal/platform/buildinfo.UpdateURL=${PROTOFLIX_UPDATE_URL:-} -X protoflix/server/internal/platform/buildinfo.UpdateAllowLocal=${PROTOFLIX_UPDATE_ALLOW_LOCAL:-} -X protoflix/server/internal/platform/buildinfo.Commit=$COMMIT -X protoflix/server/internal/platform/buildinfo.TMDBKey=$TMDB_KEY" \
 		-o "/src/out/$ARCH/$P" "./cmd/$P"
 	done
 
@@ -98,15 +111,15 @@ for ARCH in $ARCHES; do
 	cp "$WORK/src/out/$ARCH/protoflix" "$WORK/src/out/$ARCH/protoflix-engine" "$PKG/usr/bin/"
 	cp -r "$WORK/src/web/dist" "$PKG/usr/share/protoflix/web"
 	cp -r "$CLIENTS" "$PKG/usr/share/protoflix/clients"
-	sed 's#^ExecStart=.*#ExecStart=/usr/bin/protoflix serve#' "$ROOT/deploy/systemd/protoflix.service" >"$PKG/lib/systemd/system/protoflix.service"
-	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$ROOT/deploy/systemd/protoflix-update.service" >"$PKG/lib/systemd/system/protoflix-update.service"
-	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$ROOT/deploy/systemd/protoflix-update-recover.service" >"$PKG/lib/systemd/system/protoflix-update-recover.service"
-	cp "$ROOT/deploy/systemd/protoflix-update.path" "$PKG/lib/systemd/system/"
+	sed 's#^ExecStart=.*#ExecStart=/usr/bin/protoflix serve#' "$DEPLOY/systemd/protoflix.service" >"$PKG/lib/systemd/system/protoflix.service"
+	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$DEPLOY/systemd/protoflix-update.service" >"$PKG/lib/systemd/system/protoflix-update.service"
+	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$DEPLOY/systemd/protoflix-update-recover.service" >"$PKG/lib/systemd/system/protoflix-update-recover.service"
+	cp "$DEPLOY/systemd/protoflix-update.path" "$PKG/lib/systemd/system/"
 	# The remote worker (ADR 0020): installed, enabled by its administrator only.
-	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$ROOT/deploy/systemd/protoflix-worker.service" >"$PKG/lib/systemd/system/protoflix-worker.service"
-	cp "$ROOT/deploy/package/protoflix.env" "$PKG/etc/protoflix/protoflix.env"
-	cp "$ROOT/deploy/package/worker.env" "$PKG/etc/protoflix/worker.env"
-	cp "$ROOT/deploy/package/postinst" "$ROOT/deploy/package/prerm" "$ROOT/deploy/package/postrm" "$PKG/DEBIAN/"
+	sed 's#/usr/local/bin/protoflix#/usr/bin/protoflix#' "$DEPLOY/systemd/protoflix-worker.service" >"$PKG/lib/systemd/system/protoflix-worker.service"
+	cp "$DEPLOY/package/protoflix.env" "$PKG/etc/protoflix/protoflix.env"
+	cp "$DEPLOY/package/worker.env" "$PKG/etc/protoflix/worker.env"
+	cp "$DEPLOY/package/postinst" "$DEPLOY/package/prerm" "$DEPLOY/package/postrm" "$PKG/DEBIAN/"
 	printf '%s
 ' /etc/protoflix/protoflix.env /etc/protoflix/worker.env >"$PKG/DEBIAN/conffiles"
 	SIZE=$(du -sk "$PKG" | cut -f1)
@@ -139,7 +152,7 @@ EOF
 	cp -r "$WORK/src/web/dist" "$TAR/web"
 	cp -r "$CLIENTS" "$TAR/clients"
 	cp -r "$WORK/ffmpeg-$ARCH/ffmpeg" "$TAR/ffmpeg"
-	cp "$ROOT/deploy/systemd/protoflix.service" "$ROOT/deploy/systemd/protoflix-update.service" "$ROOT/deploy/systemd/protoflix-update-recover.service" "$ROOT/deploy/systemd/protoflix-update.path" "$ROOT/deploy/systemd/protoflix-worker.service" "$ROOT/deploy/package/protoflix.env" "$ROOT/deploy/package/worker.env" "$ROOT/deploy/package/install.sh" "$TAR/"
+	cp "$DEPLOY/systemd/protoflix.service" "$DEPLOY/systemd/protoflix-update.service" "$DEPLOY/systemd/protoflix-update-recover.service" "$DEPLOY/systemd/protoflix-update.path" "$DEPLOY/systemd/protoflix-worker.service" "$DEPLOY/package/protoflix.env" "$DEPLOY/package/worker.env" "$DEPLOY/package/install.sh" "$TAR/"
 	docker run --rm -v "$(host "$WORK"):/work" "$DEB_IMAGE" sh -c "cd /work && chmod 755 protoflix-$VERSION-linux-$ARCH/protoflix protoflix-$VERSION-linux-$ARCH/protoflix-engine protoflix-$VERSION-linux-$ARCH/install.sh protoflix-$VERSION-linux-$ARCH/ffmpeg/bin/* && tar --owner=0 --group=0 -czf protoflix-$VERSION-linux-$ARCH.tar.gz protoflix-$VERSION-linux-$ARCH"
 	mv "$WORK/protoflix-$VERSION-linux-$ARCH.tar.gz" "$ROOT/dist/"
 done

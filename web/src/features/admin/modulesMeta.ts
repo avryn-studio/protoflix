@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Cpu, Database, Globe, HardDrive, HeartHandshake, Music, Package, Plug, Radio, Router, Stethoscope, Users, Zap } from 'lucide-react'
+import { ArrowDownToLine, Cpu, Database, Globe, Hand, HardDrive, HeartHandshake, Languages, Music, Package, Plug, Radio, Router, ScanSearch, Stethoscope, Users, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { t } from '../../i18n'
@@ -14,9 +14,13 @@ const look: Record<string, { icon: LucideIcon; hue: string }> = {
   'livetv.freebox': { icon: Router, hue: 'var(--hue-freebox)' },
   'livetv.iptv': { icon: Radio, hue: 'var(--hue-iptv)' },
   music: { icon: Music, hue: 'var(--hue-music)' },
+  'library.quality': { icon: ScanSearch, hue: 'var(--hue-system)' },
   'playback.doctor': { icon: Stethoscope, hue: 'var(--hue-system)' },
   'playback.together': { icon: Users, hue: 'var(--hue-personal)' },
+  'subtitles.ai': { icon: Languages, hue: 'var(--hue-tmdb)' },
+  'books.translate': { icon: Languages, hue: 'var(--hue-books)' },
   welcome: { icon: HeartHandshake, hue: 'var(--hue-personal)' },
+  requests: { icon: Hand, hue: 'var(--hue-personal)' },
 }
 
 /** A module on offer: its own mark when it is one ProtoFlix knows, else its category's. */
@@ -78,6 +82,10 @@ const setupKeys: Record<string, string[]> = {
   'livetv.freebox': [],
   // Its playlists are its set-up: added, refreshed and removed from its detail.
   'livetv.iptv': [],
+  // Keys and address are the subtitles', shown with its own choice of provider and model.
+  'books.translate': ['provider', 'claude_model', 'other_model'],
+  // Its provider decides which settings are shown.
+  'subtitles.ai': ['provider', 'claude_key', 'claude_model', 'openai_key', 'openai_model', 'other_url', 'other_model', 'other_key'],
 }
 
 export function setupOf(id: string): SetupInfo | undefined {
@@ -90,9 +98,13 @@ const nextTo: Record<string, string> = {
   downloads: '/telechargements',
   'debrid.megadebrid': '/telechargements',
   'livetv.freebox': '/tv',
+  'library.quality': '/admin/serveur/qualite',
   'playback.doctor': '/admin/sessions',
   'playback.together': '/ensemble',
+  'subtitles.ai': '/films',
+  'books.translate': '/livres',
   welcome: '/admin/utilisateurs',
+  requests: '/admin/demandes',
 }
 
 /** What to do once a module is ready. */
@@ -100,6 +112,14 @@ export function nextOf(id: string): { text: string; to?: string; label?: string 
   const text = t.server.modules.next[id]
   return text ? { ...text, to: nextTo[id] } : undefined
 }
+
+/** Where a module's missing piece is set up, when that is not in its own settings: « Demandes » needs a source of films. */
+export const elsewhereOf = (m: Module) =>
+  // i18n-ignore: a module's id, an address
+  m.id === 'requests' && m.state === 'needs_setup' ? { to: `/admin/bibliotheques#${SOURCES_ANCHOR}`, label: t.server.modules.setUpTmdb } : undefined
+
+/** The metadata sources, in the page of the libraries. */
+export const SOURCES_ANCHOR = 'sources-metadonnees' // i18n-ignore: anchor
 
 /** Generic settings shown for a module (those its own screen covers are left out). */
 export const genericSettings = (m: Module) => m.settings.filter((s) => !setupOf(m.id)?.keys.includes(s.key))

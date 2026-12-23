@@ -15,6 +15,10 @@
     <string name="server_continue">Continuer</string>
 
     <string name="sign_in_title">Connexion</string>
+    <string name="plain_http_title">Continuer sans chiffrement ?</string>
+    <string name="plain_http_detail">Votre serveur ne répond pas à %1$s. Un appareil de ce réseau répond à sa place, à %2$s, mais sans chiffrement : une personne malveillante sur ce réseau pourrait alors utiliser votre session. N’acceptez que si vous êtes chez vous. Rien n’a été envoyé.</string>
+    <string name="plain_http_refuse">Ne pas changer d’adresse</string>
+    <string name="plain_http_agree">Je suis chez moi, continuer</string>
     <string name="server_changed_title">Ce n’est plus le même serveur</string>
     <string name="server_changed_lead">À l’adresse %1$s répond un autre serveur que celui de votre première connexion. Rien ne lui a été envoyé, ni votre session ni votre mot de passe. S’il a été réinstallé, reconnectez-vous. Sinon, vérifiez le réseau.</string>
     <string name="server_changed_retry">Réessayer</string>
@@ -426,6 +430,7 @@
     <string name="dl_error_no_source">Le débrideur ne trouve personne qui partage ce torrent.</string>
     <string name="dl_error_host_busy">Le débrideur n’a eu aucun serveur libre pour cet hébergeur pendant une journée.</string>
     <string name="dl_paused">En pause</string>
+    <string name="dl_extracting">Extraction de l’archive</string>
     <string name="dl_importing">Import</string>
     <string name="dl_completed">Terminé</string>
     <string name="dl_failed">Échec</string>
@@ -447,6 +452,8 @@
     <string name="dl_error_debrid">Le service de débridage n’est pas prêt : voyez-le sur le site.</string>
     <string name="dl_error_link">Ce lien ne mène pas à un fichier.</string>
     <string name="dl_error_not_media">Ce n’est ni un film, ni un épisode, ni de la musique.</string>
+    <string name="dl_error_destination">L’administrateur n’a ouvert aucune bibliothèque à ces téléchargements.</string>
+    <string name="dl_error_tmdb">Cet ID TMDB n’est pas valable : un numéro, ou un lien vers themoviedb.org.</string>
     <string name="role_admin_short">Admin</string>
     <string name="admin_invite_lead">Ce lien sert une fois, et expire s’il n’est pas utilisé.</string>
     <string name="offline_title">Sur l’appareil</string>
@@ -564,6 +571,8 @@
     <string name="admin_account_delete">Supprimer le compte</string>
     <string name="admin_account_delete_detail">%1$s sera supprimé pour de bon : ses lectures s’arrêtent, ses sessions se ferment, son historique, ses listes et ses fichiers privés sont effacés. Pour tout garder, désactivez-le plutôt sur le site.</string>
     <string name="admin_account_deleted">%1$s est supprimé.</string>
+    <string name="admin_invite_admin">Inviter un administrateur</string>
+    <string name="admin_password_lead">Cette personne pourra tout régler sur ce serveur. Entrez votre mot de passe pour confirmer.</string>
     <string name="admin_reset_create">Créer un code pour un mot de passe oublié</string>
     <string name="admin_reset_done">Code pour %1$s</string>
     <string name="admin_reset_lead">À transmettre comme vous voulez. Il sert une fois, pendant 24 heures ; un redémarrage du serveur l’annule. Un nouveau code remplace celui-ci.</string>
@@ -640,8 +649,59 @@
     <string name="mylib_photos">Photos</string>
     <string name="mylib_undated">Sans date</string>
     <string name="mylib_empty_title">Rien ici pour l’instant</string>
-    <string name="mylib_empty_text">Envoyez vos vidéos et vos photos depuis le site : elles apparaissent ici, pour vous seul.</string>
+    <string name="mylib_empty_text">Envoyez vos vidéos et vos photos depuis le site, ou activez la sauvegarde des photos de ce téléphone : elles apparaissent ici, pour vous seul.</string>
     <string name="mylib_count">%1$d / %2$d</string>
+    <string name="photos_title">Sauvegarde des photos</string>
+    <string name="photos_lead">Les nouvelles photos de ce téléphone se copient toutes seules dans votre espace privé, sur le serveur. Vous seul les voyez, et rien n’est jamais supprimé du téléphone.</string>
+    <string name="photos_row_on">Activée · %1$s</string>
+    <string name="photos_row_off">Désactivée</string>
+    <string name="photos_no_space">Votre compte n’a pas encore d’espace privé. L’administrateur du serveur lui en donne un dans Comptes, à Espace alloué.</string>
+    <string name="photos_choose">Choisir les albums</string>
+    <string name="photos_choose_why">Android demande si ProtoFlix peut voir vos photos. Seuls les albums que vous choisissez ensuite sont copiés.</string>
+    <string name="photos_denied">ProtoFlix ne peut pas voir les photos de ce téléphone. Autorisez-le dans les réglages du téléphone, à la rubrique Autorisations.</string>
+    <string name="photos_open_settings">Ouvrir les réglages</string>
+    <string name="photos_some">Android ne montre à ProtoFlix que les photos que vous avez choisies : les prochaines ne seront pas copiées. Autorisez-les toutes dans les réglages du téléphone, à la rubrique Autorisations.</string>
+    <string name="photos_albums">Albums à copier</string>
+    <string name="photos_albums_none">Ce téléphone n’a pas encore de photos.</string>
+    <string name="photos_album_unnamed">Stockage</string>
+    <string name="photos_wifi">Wi-Fi seulement</string>
+    <string name="photos_wifi_lead">Jamais avec les données mobiles</string>
+    <string name="photos_older">Aussi les photos déjà sur le téléphone</string>
+    <string name="photos_older_lead">Sinon, seulement celles prises à partir de maintenant</string>
+    <string name="photos_older_lead_on">Sinon, seulement celles prises depuis l’activation</string>
+    <string name="photos_start">Activer la sauvegarde</string>
+    <string name="photos_stop">Désactiver la sauvegarde</string>
+    <string name="photos_stop_detail">Les nouvelles photos ne sont plus copiées. Celles déjà copiées restent dans votre espace privé.</string>
+    <string name="photos_now">Copier maintenant</string>
+    <string name="photos_running">Copie en cours : photo %1$d sur %2$d</string>
+    <string name="photos_looking">Recherche de nouvelles photos</string>
+    <string name="photos_up_to_date">À jour</string>
+    <string name="photos_wait_wifi">En attente du Wi-Fi</string>
+    <string name="photos_wait_next">La prochaine copie démarre toute seule</string>
+    <string name="photos_last">Dernière vérification %1$s</string>
+    <string name="photos_space">Espace privé : %1$s sur %2$s</string>
+    <string name="photos_stop_quota">Votre espace privé est plein. Faites de la place, ou demandez-en plus à l’administrateur : la copie reprend toute seule.</string>
+    <string name="photos_stop_disk">Le disque du serveur est plein. La copie reprend dès qu’il y a de la place.</string>
+    <string name="photos_stop_network">Le serveur est injoignable. La copie reprend toute seule.</string>
+    <string name="photos_stop_server">Le serveur n’a pas pu prendre la photo. La copie réessaie toute seule.</string>
+    <string name="photos_stop_signed_out">Le serveur ne reconnaît plus ce téléphone. Reconnectez-vous pour continuer.</string>
+    <string name="photos_no_album">Choisissez au moins un album.</string>
+    <plurals name="photos_saved">
+        <item quantity="one">%1$d photo de ce téléphone dans votre espace privé</item>
+        <item quantity="other">%1$d photos de ce téléphone dans votre espace privé</item>
+    </plurals>
+    <plurals name="photos_refused">
+        <item quantity="one">%1$d photo refusée par le serveur : %2$s</item>
+        <item quantity="other">%1$d photos refusées par le serveur : %2$s</item>
+    </plurals>
+    <plurals name="photos_unsupported">
+        <item quantity="one">%1$d photo d’un format que le serveur ne prend pas (RAW…)</item>
+        <item quantity="other">%1$d photos d’un format que le serveur ne prend pas (RAW…)</item>
+    </plurals>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
     <string-array name="months">
         <item>janvier</item><item>février</item><item>mars</item><item>avril</item><item>mai</item><item>juin</item>
         <item>juillet</item><item>août</item><item>septembre</item><item>octobre</item><item>novembre</item><item>décembre</item>
@@ -650,7 +710,7 @@
         <item>lundi</item><item>mardi</item><item>mercredi</item><item>jeudi</item><item>vendredi</item><item>samedi</item><item>dimanche</item>
     </string-array>
     <string name="title_my_list">Ma liste</string>
-    <string name="title_on_tv">Sur la TV</string>
+    <string name="title_on_tv">Lire sur…</string>
     <string name="title_restart">Au début</string>
     <string name="live_featured">À l’antenne</string>
     <string name="arrival_card">En téléchargement</string>
@@ -794,4 +854,5 @@
     <string name="music_mix_play">Écouter le mix du jour %1$d, autour de %2$s</string>
     <string name="music_mix_failed">Ce mix n’a pas pu démarrer.</string>
     <string name="lyrics_source">Paroles : %1$s</string>
+    <string name="about_tmdb">Les affiches, les résumés et les distributions peuvent venir de TMDB.</string>
 </resources>

@@ -597,6 +597,10 @@ type fakeRunner struct {
 	lowered [2]int // what Info says "never pause" lowered the picture to
 	// fellBack: the card failed, the processor took over.
 	fellBack bool
+	// detecting: the server has just started and still looks for its cards;
+	// asking what it found then would wait for it.
+	detecting bool
+	asked     int
 }
 
 func (f *fakeRunner) Start(_ context.Context, sid id.ID, spec transcoding.Spec) error {
@@ -622,8 +626,9 @@ func (f *fakeRunner) File(sid id.ID, name string) (string, bool) {
 	return filepath.Join(f.dir, name), true
 }
 func (f *fakeRunner) CanEncodeVideo() bool { return true }
+func (f *fakeRunner) Detected() bool       { return !f.detecting }
 
-func (f *fakeRunner) Hardware() transcoding.Hardware { return f.hw }
+func (f *fakeRunner) Hardware() transcoding.Hardware { f.asked++; return f.hw }
 func (f *fakeRunner) Wake()                          { f.wakes++ }
 func (f *fakeRunner) Active() []id.ID {
 	var out []id.ID
@@ -805,5 +810,62 @@ func TestSessionSaysCardOrProcessor(t *testing.T) {
 				t.Fatalf("the machine's hardware in %s", b)
 			}
 		})
+	}
+}
+
+// Right after a start, the server still looks for its cards (up to some 40 s
+// on some machines): what converts no picture plays at once, the rest waits.
+func TestPlaysWithoutWaitingForTheCards(t *testing.T) {
+	e := newEnv(t)
+	e.withRunner()
+	e.runner.detecting = true
+	if v := e.start(e.alice, playback.Request{ItemID: e.itemID}); v.Mode != playback.DirectPlay || e.runner.asked != 0 {
+		t.Fatalf("direct play: %s, hardware asked %d times", v.Mode, e.runner.asked)
+	}
+	if v := e.start(e.alice, playback.Request{ItemID: e.mkvID}); v.Mode != playback.Remux || e.runner.asked != 0 {
+		t.Fatalf("remux: %s, hardware asked %d times", v.Mode, e.runner.asked)
+	}
+	// A smaller picture is a conversion: with what, only the detection says.
+	if v := e.start(e.alice, playback.Request{ItemID: e.mkvID, Quality: "480p"}); v.Mode != playback.Transcode || e.runner.asked == 0 {
+		t.Fatalf("conversion: %s, hardware asked %d times", v.Mode, e.runner.asked)
+	}
+}
+
+// The whole way round, as an app up to 1.4.2 goes it: told to play without a
+// limit, it declares its old measure again. The session has none, and the
+// advice is given once (a TV reloaded every minute, 2026-12-21).
+func TestALiftedLimitStaysLifted(t *testing.T) {
+	e := newEnv(t)
+	e.withRunner()
+	ask := playback.Request{ItemID: e.itemID, Quality: "auto"}
+	ask.Client.MaxBitrate = 16e5
+	lifted := false
+	for range 2 { // under the limit, then once it is lifted
+		v := e.start(e.alice, ask)
+		sid, _ := id.Decode(id.Session, v.ID)
+		if want := map[bool]playback.Mode{false: playback.Transcode, true: playback.DirectPlay}[lifted]; v.Mode != want {
+			t.Fatalf("lifted %v: %s", lifted, v.Mode)
+		}
+		for seq := range 12 {
+			e.clk.t = e.clk.t.Add(10 * time.Second)
+			buffer := int64(40_000)
+			r, err := e.svc.ProgressAdvice(e.ctx, e.alice, sid, playback.ProgressEvent{PositionMs: int64(seq) * 1000, State: "playing", Seq: int64(seq), ClientEventAt: e.clk.t, ThroughputBps: 100e9, BufferMs: &buffer})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Adapt != nil {
+				if lifted {
+					t.Fatalf("advised again: %+v", r.Adapt)
+				}
+				if r.Adapt.MaxBitrateBps != 0 {
+					t.Fatalf("not lifted: %+v", r.Adapt)
+				}
+				lifted = true
+				break
+			}
+		}
+	}
+	if !lifted {
+		t.Fatal("never advised")
 	}
 }

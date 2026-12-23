@@ -8,6 +8,7 @@ import { toast } from '../../design/primitives/toast'
 import { t } from '../../i18n'
 import { federation, withLevel } from '../../lib/federation'
 import type { Grant, Level, Link } from '../../lib/federation'
+import { useMe } from '../../lib/serverSession'
 import styles from './Links.module.css'
 
 type Row = { link: Link; grants: Grant[] }
@@ -22,6 +23,7 @@ export function ShareTitle({ itemId }: { itemId: string }) {
   const lv = t.account.links.share.levels
   const [links, setLinks] = useState<Link[] | null>(null)
   const [open, setOpen] = useState(false)
+  const isAdmin = useMe()?.role === 'admin'
   const [rows, setRows] = useState<Row[]>([])
   useEffect(() => {
     let live = true
@@ -91,9 +93,11 @@ export function ShareTitle({ itemId }: { itemId: string }) {
             {rows.some((r) => r.grants.some((g) => g.target_id === itemId && g.level === 'copy')) && (
               <p className={styles.warning}>{t.account.links.share.copyWarning}</p>
             )}
-            <p>
-              <RouterLink to="/liens">{tx.manage}</RouterLink>
-            </p>
+            {isAdmin && (
+              <p>
+                <RouterLink to="/admin/serveur/liens">{tx.manage}</RouterLink>
+              </p>
+            )}
           </div>
         </Dialog>
       )}

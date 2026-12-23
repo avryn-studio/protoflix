@@ -39,7 +39,7 @@ erDiagram
 
 | Table | Colonnes clés | Notes |
 |---|---|---|
-| `libraries` | `name`, `kind` ∈ {movies, series, music, personal, private}, `owner_account_id` NULL sauf `private`, `settings` JSON versionné | CHECK : `kind = 'private'` ⇔ propriétaire non nul |
+| `libraries` | `name`, `kind` ∈ {movies, series, music, books, personal, private}, `owner_account_id` NULL sauf `private`, `settings` JSON versionné | CHECK : `kind = 'private'` ⇔ propriétaire non nul |
 | `library_sources` | `library_id`, `root_path` (admin seulement), `state` ∈ {online, unavailable, permission_denied, io_error}, `state_since`, `last_seen_online_at`, `last_full_scan_at`, `confirm_window` | Mêmes états que `SourceState` côté web |
 | `scan_runs` | `library_id`, `source_id`, `kind` (full, incremental, targeted), `phase`, compteurs, `started_at`, `finished_at`, `error` | Alimente la progression de scan affichée |
 
@@ -84,6 +84,9 @@ erDiagram
 | `playback_progress` | (`account_id`, `item_id`) PK, `position_ms`, `duration_ms`, `completed`, `last_version_id`, `updated_at`, `client_event_at` | Mise à jour idempotente : on ignore un événement plus ancien que `client_event_at` |
 | `watch_history` | `account_id`, `item_id`, `watched_at`, `completed` | Supprimable par l'utilisateur ; rétention configurable |
 | `account_lists` | `account_id`, `item_id`, `added_at` | « Ma liste », privée |
+| `title_requests` | `id`, `kind`, `tmdb_id`, `season`, `title`, `year`, `state`, `reason`, … | « Demandes » (ADR 0071) : une œuvre demandée, une seule demande ouverte par œuvre et saison |
+| `title_request_askers` | `id`, `request_id`, `account_id`, `note`, `asked_at`, `arrived_at` NULL | Qui la fait, et depuis quand ce compte peut ouvrir le titre ; part avec le compte |
+| `account_advice` | `from_account`, `to_account`, `item_id` UNIQUE, `note`, `sends`, `sent_at`, `dismissed_at` NULL | « Conseillé par un proche ». Les droits du destinataire se vérifient à la lecture ; il part avec l’un des deux comptes ou avec le titre |
 | `account_preferences` | `account_id` PK, langues audio et sous-titres préférées, mode des sous-titres, qualité, `version` | Privée |
 
 ## 5. Jobs, téléchargements, configuration
@@ -104,3 +107,5 @@ erDiagram
 - Table `workers` (identité, jeton haché, capacités annoncées, dernière activité) quand les workers distants seront implémentés (ADR 0020).
 - Chiffrer au repos les URL de téléchargement, qui peuvent contenir des jetons ? Proposé : oui, avec la clé du serveur.
 - Musique : albums et pistes dans `media_items`, artistes à côté (ADR 0025). Listes de lecture et fournisseurs de métadonnées à venir.
+- Livres (ADR 0073) : `books`, `book_authors`, `book_files` (liés à `media_files`), `book_covers`, `book_progress` et `book_bookmarks` par compte ; rien dans `media_items`.
+- Traductions des livres (ADR 0076) : `book_translations` (état, estimation, consommation, termes), `book_translation_passages` (passages déjà traduits, effacés une fois le livre fini), `book_page_texts` (pages scannées, telles que le modèle les a lues ; du fichier, elles servent à toutes les langues), `book_translation_progress` et `book_translation_bookmarks` (place et marque-pages posés dans une traduction)

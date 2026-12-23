@@ -1,0 +1,677 @@
+/* Gestion › Serveur: the map of the server. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-6);
+  margin-bottom: var(--sp-6);
+}
+
+.head > header {
+  margin-bottom: 0;
+}
+
+.verdict {
+  --sign: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.verdict svg {
+  flex: none;
+  color: var(--sign);
+}
+
+.verdictText {
+  composes: fade from '../../../design/motion.module.css';
+}
+
+.verdict[data-tone='ok'],
+.machine[data-tone='ok'] {
+  --sign: var(--success);
+}
+
+.verdict[data-tone='info'],
+.machine[data-tone='info'] {
+  --sign: var(--info);
+}
+
+.verdict[data-tone='warn'],
+.machine[data-tone='warn'] {
+  --sign: var(--warning);
+}
+
+.verdict[data-tone='danger'],
+.machine[data-tone='danger'] {
+  --sign: var(--danger);
+}
+
+/* ---------- What asks for a decision ---------- */
+.todo {
+  margin-bottom: var(--sp-8);
+}
+
+.todo h2 {
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.todo ul {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.todoItem {
+  composes: rise from '../../../design/motion.module.css';
+}
+
+.todo li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.todoRow {
+  --sign: var(--info);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: 64px;
+  padding: var(--sp-3) var(--sp-5);
+  text-decoration: none;
+  color: var(--text);
+  transition: background-color var(--dur-fast);
+}
+
+.todoRow[data-tone='warn'] {
+  --sign: var(--warning);
+}
+
+.todoRow[data-tone='danger'] {
+  --sign: var(--danger);
+}
+
+.todoRow:hover {
+  background: rgb(255 255 255 / 0.035);
+}
+
+.todoRow:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: -2px;
+  border-radius: var(--r-xl);
+}
+
+.todoRow > svg:first-child {
+  flex: none;
+  color: var(--sign);
+}
+
+.todoText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.todoText b {
+  font-weight: 600;
+}
+
+.todoText span {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.todoGo {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.todoRow:hover .todoGo {
+  transform: translateX(3px);
+  color: var(--text);
+}
+
+/* ---------- The map ---------- */
+.map {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 364px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(56px, 6.4vw, 160px);
+  max-width: 1560px;
+  margin-inline: auto;
+  padding-top: var(--sp-2);
+}
+
+.side ul {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side[data-side='out'] ul {
+  gap: var(--sp-6);
+}
+
+.sideName {
+  margin-bottom: var(--sp-4);
+  padding-inline: var(--sp-4);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.node {
+  --sign: var(--text-muted);
+  position: relative;
+  composes: rise from '../../../design/motion.module.css';
+}
+
+.node[data-tone='ok'] {
+  --sign: var(--success);
+}
+
+.node[data-tone='busy'],
+.node[data-tone='info'] {
+  --sign: var(--info);
+}
+
+.node[data-tone='warn'] {
+  --sign: var(--warning);
+}
+
+.node[data-tone='danger'] {
+  --sign: var(--danger);
+}
+
+.node a {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: 68px;
+  padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  text-decoration: none;
+  color: var(--text);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition:
+    background-color var(--dur-fast),
+    box-shadow var(--dur-fast);
+}
+
+.node a:hover {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.node a:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}
+
+.nodeIcon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-lg);
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+  transition: color var(--dur-fast);
+}
+
+.node a:hover .nodeIcon {
+  color: var(--text);
+}
+
+.node[data-tone='quiet'] .nodeIcon {
+  color: var(--text-muted);
+  background: rgb(255 255 255 / 0.03);
+}
+
+.nodeText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.nodeText b {
+  font-weight: 600;
+}
+
+.nodeState {
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  color: var(--text-muted);
+  composes: fade from '../../../design/motion.module.css';
+}
+
+.node:is([data-tone='warn'], [data-tone='danger'], [data-tone='busy']) .nodeState {
+  color: color-mix(in oklab, var(--sign) 82%, white);
+}
+
+.peers {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.nodeGo {
+  display: none;
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* Where the cable plugs into the node. */
+.plug {
+  position: absolute;
+  top: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sign);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+
+.node[data-tone='quiet'] .plug,
+.node[data-tone='unknown'] .plug {
+  background: var(--bg);
+  box-shadow:
+    inset 0 0 0 2px var(--text-dim),
+    0 0 0 4px var(--bg);
+}
+
+.side[data-side='in'] .plug {
+  right: -5px;
+}
+
+.side[data-side='out'] .plug {
+  left: -5px;
+}
+
+.side[data-side='out'] .node a {
+  padding-left: var(--sp-5);
+}
+
+/* ---------- The machine ---------- */
+.machine {
+  --sign: var(--text-dim);
+  position: relative;
+  composes: pop from '../../../design/motion.module.css';
+}
+
+.machine::before {
+  content: '';
+  position: absolute;
+  inset: -70px -110px 40px;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--sign) 13%, transparent), transparent);
+  transition: background var(--dur-slow);
+}
+
+.chassis {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: var(--sp-8) var(--sp-8) var(--sp-6);
+  border-radius: 26px;
+  text-align: center;
+  background: linear-gradient(180deg, var(--surface-hover), var(--surface-1) 62%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 0 0 1px var(--border),
+    0 34px 60px -34px rgb(0 0 0 / 0.95);
+}
+
+.mark {
+  width: 30px;
+  height: 30px;
+  margin-bottom: var(--sp-4);
+  color: var(--accent);
+}
+
+.name {
+  max-width: 100%;
+  font-size: var(--fs-xl);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.version {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.uptime {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.light {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sign);
+  transition: background-color var(--dur-slow);
+}
+
+.halo {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  composes: ping from '../../../design/motion.module.css';
+}
+
+/* The grille along the foot of the case. */
+.vents {
+  justify-self: stretch;
+  height: 14px;
+  margin-top: var(--sp-6);
+  border-radius: var(--r-sm);
+  background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.42) 0 3px, transparent 3px 9px);
+}
+
+.ports {
+  position: absolute;
+  top: 26px;
+  bottom: 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+}
+
+.ports[data-side='in'] {
+  left: -4px;
+}
+
+.ports[data-side='out'] {
+  right: -4px;
+}
+
+.ports i {
+  --sign: var(--text-dim);
+  width: 8px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--sign);
+  box-shadow: 0 0 0 3px var(--surface-1);
+  transition: background-color var(--dur-slow);
+  animation: light-up var(--dur) ease backwards;
+  animation-delay: calc(620ms + var(--i) * 60ms);
+}
+
+.ports i[data-tone='ok'] {
+  --sign: var(--success);
+}
+
+.ports i[data-tone='busy'],
+.ports i[data-tone='info'] {
+  --sign: var(--info);
+}
+
+.ports i[data-tone='warn'] {
+  --sign: var(--warning);
+}
+
+.ports i[data-tone='danger'] {
+  --sign: var(--danger);
+}
+
+@keyframes light-up {
+  from {
+    background: var(--surface-3);
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4) var(--sp-6);
+  margin: var(--sp-6) var(--sp-4) 0;
+}
+
+.facts dt {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.rename {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  margin: var(--sp-3) var(--sp-1) 0;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  text-decoration: none;
+  color: var(--text-secondary);
+  transition:
+    color var(--dur-fast),
+    background-color var(--dur-fast);
+}
+
+.rename span {
+  display: grid;
+}
+
+.rename:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.05);
+}
+
+.rename:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}
+
+/* ---------- The cables ---------- */
+.cables {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cables g {
+  --wire: rgb(255 255 255 / 0.2);
+}
+
+.cables g[data-tone='warn'] {
+  --wire: color-mix(in oklab, var(--warning) 75%, transparent);
+}
+
+.cables g[data-tone='danger'] {
+  --wire: color-mix(in oklab, var(--danger) 80%, transparent);
+}
+
+.cables g[data-tone='quiet'],
+.cables g[data-tone='unknown'] {
+  --wire: rgb(255 255 255 / 0.16);
+}
+
+.cables g[data-on] {
+  --wire: var(--text);
+}
+
+.cables path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.cable {
+  stroke: var(--wire);
+  stroke-dasharray: 1;
+  transition: stroke var(--dur);
+  animation: plug-in 720ms var(--ease-cine) backwards;
+  animation-delay: calc(180ms + var(--i) * 60ms);
+}
+
+.cables g[data-tone='quiet'] .cable,
+.cables g[data-tone='unknown'] .cable {
+  stroke-dasharray: 2 8;
+  animation-name: appear;
+}
+
+@keyframes plug-in {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Something is being done there: it runs along the cable. */
+.flow {
+  stroke: var(--info);
+  stroke-dasharray: 10 26;
+  animation: run 1.1s linear infinite;
+}
+
+@keyframes run {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+/* Coming back to the map: it is there, nothing is replayed. */
+.map[data-still] :is(.node, .machine, .cable, .ports i) {
+  animation: none;
+}
+
+/* ---------- Narrower: the machine first, then its two lists ---------- */
+@media (max-width: 1160px) {
+  .map {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--sp-8) var(--sp-8);
+  }
+
+  .machine {
+    grid-column: 1 / -1;
+    order: -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--sp-8);
+  }
+
+  .chassis {
+    grid-row: 1 / 3;
+  }
+
+  .rename {
+    justify-self: start;
+  }
+
+  .ports,
+  .cables {
+    display: none;
+  }
+
+  .side ul,
+  .side[data-side='out'] ul {
+    gap: var(--sp-2);
+  }
+
+  .sideName {
+    padding-inline: 0;
+  }
+
+  .nodeGo {
+    display: block;
+  }
+
+  .node a,
+  .side[data-side='out'] .node a {
+    padding-inline: var(--sp-4);
+  }
+
+  /* The plug becomes the light on the icon's corner. */
+  .side[data-side] .plug {
+    top: calc(50% - 22px);
+    right: auto;
+    left: 48px;
+    box-shadow: 0 0 0 3px var(--surface-1);
+  }
+
+  .node[data-tone='quiet'] .plug,
+  .node[data-tone='unknown'] .plug {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .machine {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chassis {
+    grid-row: auto;
+    padding: var(--sp-6);
+  }
+
+  .machine::before {
+    inset: -40px -16px 40px;
+  }
+
+  .todoRow {
+    padding-inline: var(--sp-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cable,
+  .flow,
+  .ports i {
+    animation: none;
+  }
+}

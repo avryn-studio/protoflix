@@ -121,7 +121,8 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
   })
   const position = engine ? engine.position : demo.position
   const setPosition = (v: number | ((x: number) => number)) => {
-    const n = typeof v === 'function' ? v(position) : v
+    // From where the film is going: several presses may come before the page is drawn again.
+    const n = typeof v === 'function' ? v(engine?.heading() ?? position) : v
     if (!Number.isFinite(n)) return
     if (engine) engine.seek(n)
     else demo.seek(n)

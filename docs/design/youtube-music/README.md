@@ -283,6 +283,16 @@ yt-dlp 2026.12.06 et yt-dlp-ejs 0.9.0 sont sortis depuis 2026.11.23. Les version
 - **Clients avec compte** : pas changés. yt-dlp passe à `tv_downgraded` surtout pour éviter les jetons PO du client `web` ; le module, lui, se connecte par code TV et lit avec `tv_samsung`. À revoir seulement si les titres du compte se mettent à échouer.
 - **Essais** : `TestSolverRuns` (hors ligne, le solveur se charge) et `TestSolverLive` (`YTM_SOLVE_LIVE=<id de vidéo>` : sans compte, résout les défis du lecteur du jour et lit les 4 premiers Ko du son). Le 2026-12-10 : lecteur `98ec7f09`, STS 20794, itag 251, résolu en 11,5 s, réponse 206. Non essayé avec le compte Premium (scellé sur le Pixel).
 
+### Relevé du 2026-12-22 (yt-dlp 2026.12.12)
+
+Rien à reporter, le module ne change pas. `yt-dlp-ejs` et les versions des clients sont les mêmes. Les trois commits :
+
+- **#18223** : messages de débogage du lecteur, sans effet ici.
+- **#18247** : choix de la variante du lecteur. Il corrige les variantes à STS de 8 chiffres (`tcl`), dont une exception pour le lecteur `75013312`. Le module lit la variante `phone`, à 5 chiffres.
+- **#18251** : directs (HLS). Le module ne lit pas de direct.
+
+`TestSolverLive`, sur le PC (i5-12450H, occupé à 100 % par d'autres travaux) : lecteur `e03ac44d`, STS 20802, itag 251, 136 kb/s, résolu en 29,5 s, son lu. Le temps n'est pas comparable aux 11,5 s du 2026-12-10. Non essayé avec le compte Premium.
+
 ## Idées de la V2 : étude du 2026-12-10
 
 Ce que demande chaque idée de la feuille de route V2, d'après le code du module (`server/modules/ytmusic`) et du lecteur (`server/internal/musicplayer`). Rien n'est encore fait : toutes touchent le module, donc une publication sur le dépôt officiel, et plusieurs un essai réel contre YouTube. Les deux attendent l'accord du propriétaire.

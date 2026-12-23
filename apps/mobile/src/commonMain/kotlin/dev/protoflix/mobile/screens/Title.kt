@@ -329,7 +329,7 @@ private fun Meta(d: Detail, center: Boolean) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Tok.Sp2, if (center) Alignment.CenterHorizontally else Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(Tok.Sp2),
-        ) { d.badges.forEach { Badge(it) } }
+        ) { dev.protoflix.core.badgeLabels(d.badges).forEach { Badge(it) } }
     }
 }
 
@@ -383,9 +383,9 @@ private fun Actions(d: Detail, wide: Boolean) {
         if (resuming) Action(Icons.RotateCcw, stringResource(Res.string.title_restart), { nav.open(Route.Player(d.id, null, fromStart = true)) }, enabled = available)
         CopyFromLinkAction(d) // shared by another ProtoFlix, and allowed: onto this server
         if (film && session.account?.mayKeep == true) KeepAction(KeptTitle(d.id, d.title, d.kind, image = d.backdrop?.url, durationMs = d.duration_ms ?: 0, originalBytes = d.version?.technical?.size_bytes ?: 0), available && arrival == null)
-        // On a TV (ADR 0044): its account's resume point; this one's when the TV is another account's.
-        if (film && available && Cast.any) {
-            Action(RemoteIcons.Cast, stringResource(Res.string.title_on_tv), { Cast.pick(RemoteCommand.play(d.id), p?.takeIf { !it.completed }?.position_ms) })
+        // On a TV (ADR 0044), from the resume point of the account signed in there; a series' is beside its episode.
+        if (film && available) {
+            Action(RemoteIcons.Cast, stringResource(Res.string.title_on_tv), { Cast.pick(RemoteCommand.play(d.id)) })
         }
     }
     if (wide) {
@@ -458,6 +458,8 @@ private fun SeriesPlay(seriesId: String) {
         { nav.open(Route.Player(e.id, seriesId, fromStart = false)) }, Modifier.fillMaxWidth(),
         kind = ButtonKind.Contrast, icon = Icons.Play,
     )
+    Spacer(Modifier.height(Tok.Sp3))
+    dev.protoflix.mobile.remote.CastButton({ RemoteCommand.play(e.id, seriesId).copy(up_next = true) }, Modifier.fillMaxWidth())
 }
 
 /** "Télécharger", round: where the copy stands, and a touch on one asked offers to remove it. */
@@ -485,7 +487,7 @@ private fun KeepAction(t: KeptTitle, enabled: Boolean) {
 /** A technical mark: 4K in the house's gold (DESIGN.md), the others as quiet outlined tags. */
 @Composable
 private fun Badge(text: String) {
-    val gold = text.contains("4K", ignoreCase = true)
+    val gold = text == dev.protoflix.core.BADGE_4K
     T(
         text, Type.Tiny, if (gold) Tok.Bg else Color.White.copy(alpha = 0.85f),
         Modifier

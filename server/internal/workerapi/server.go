@@ -399,8 +399,9 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request, c caller) {
 		writeErr(w, http.StatusInsufficientStorage, "no_space")
 		return
 	}
-	path := s.uploadPath(j)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	// Each upload in a file of its own: a worker that lost the job and still sends must not write into
+	// what the one that has it now sends.
+	f, err := os.CreateTemp(s.o.Dir, j.ID.String()+".*.tmp")
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal")
 		return
@@ -409,9 +410,17 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request, c caller) {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	path := f.Name()
+	defer os.Remove(path) // gone once renamed
 	if err != nil || n != r.ContentLength {
-		_ = os.Remove(path)
 		writeErr(w, http.StatusBadRequest, "short_body")
+		return
+	}
+	if j, ok = s.held(w, r, c); !ok {
+		return
+	}
+	if err := os.Rename(path, s.uploadPath(j)); err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int64{"size_bytes": n})

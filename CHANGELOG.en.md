@@ -4,6 +4,155 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-23
+
+Books in ProtoFlix, with a real reader; posters and summaries with no key to create; requests, quality checks and off-site backup; the phone as a remote for the whole TV; music redone on the TV, and a fireplace. And many playback and security fixes.
+
+Apps: TV 1.2.0, phone 1.2.0.
+
+### Added — 2026-12-23
+
+- **Music on the TV, redone for the remote**: the player at last shows its keys, with play and pause under your finger as it opens. Left and right on the song's line move within it, and the songs to come are pictured under the keys: OK plays one. Lyrics show beside the cover, hiding nothing.
+- **Hold OK on an album or a song** for a short menu: shuffle play, play next, add to the queue, radio, go to the artist. The remote's play key starts an album straight away.
+- **The Music page has four sections**: for you, albums, artists and playlists, with a search of the music alone. Your liked songs play in one press.
+- **What plays stays within reach**: its cover sits at the bottom of the left menu on every page, and an open album shows the song playing.
+- **Translate a book with AI**: a module, off at first, translates an EPUB or the text of a PDF with Claude, OpenAI or an AI at home. An administrator starts it from the book's page, after seeing the volume, the estimated cost and where the text goes. An EPUB keeps its chapters, formatting, pictures, links and notes; a PDF becomes an EPUB book, without its layout. Work that was stopped resumes without paying again for what is done. The original never changes, and the reader goes from one to the other. A scanned PDF can be translated too, if you choose: the AI looks at the picture of each page, leaves out stamps and handwritten notes, and can also just transcribe the text without translating it. The translated or transcribed book can be saved as a PDF from its page.
+- Phone: the remote opens at any time, from every main page, even when nothing plays. It fits on one screen, with a large
+  ring of arrows that repeat while held. With no TV, it says what to do.
+- Phone: an album or a playlist can be sent to the TV with **Play on…**.
+- Remote: the volume also works when ProtoFlix is closed on a paired TV.
+
+### Fixed — 2026-12-23 (remote and casting)
+
+- Sending a title to the TV no longer leaves the page. The bar at the bottom shows the sending, and a failure offers to
+  try again or to choose another TV.
+- Phone: choosing a TV during a film pauses it instead of closing it. Cancelling starts it again.
+- Remote: a TV that is asleep is shown as such, with a button to turn it on.
+- Remote: keys leave in order, and nothing moves any more once the finger is lifted.
+- TV: the music playing sends its cover to the phone, and **Next** is no longer missing there.
+
+### Added — 2026-12-22
+
+- **Posters and summaries with nothing to set**: TMDB is built in and on from the start, with no key to create. Details are in the server's language. The key setting and the TMDB step of the first steps are gone: a key, a language or a trailer choice kept from before is no longer used. A TMDB you had turned off stays off, and is turned back on in Libraries.
+- **TMDB's details and posters renew themselves** every five months. What you corrected by hand does not change. TMDB's logo and notice are on the site, the phone and the TV.
+- **A title you wanted says when it arrives**: when a film kept in your wishes enters a library you can see, the phone and the site's bell tell you, and lead to its page.
+- **The site's bell shows the server's real notifications**, and what is new.
+- **Libraries show their own titles**: posters of films and series, album covers, pictures of videos.
+- **Books in ProtoFlix**: a separate library for books, with its covers, authors and series, and an EPUB reader in the browser (text size, themes, contents, search, bookmarks). Reading resumes where you left it, from one device to another. Books locked by their seller are recognized, but do not open. PDFs are shelved with the others; their reader is not there yet.
+- **A book reader to your taste**: the page follows the finger and goes from one chapter to the next without a break. Six page colors, including a black night and one that follows the device, brightness and a warm light; on a phone, a finger slid along the left edge sets the brightness. The time left in the chapter and in the book is shown, worked out from your reading pace, which never leaves the device.
+- **Highlight and annotate your books**: four colors, a note if you like, all gathered in the contents and copied in one go. The book's own notes and pictures open over the page. Your highlights follow you from one device to another, and only you see them.
+- **Listen to a book** with a voice of the device: the sentence being read lights up, the page follows, and it can stop by itself for falling asleep. The text is sent to no service.
+- **Read another way**: a ruler lights three lines and fades the rest, the text can scroll by itself at your pace, both edges can turn the page forward for one-handed reading, and letters can be spaced out.
+- **See before going**: while sliding along the book, the first words found there are shown. The book moves only once you let go, and a button takes you back to where you were.
+- **This week's reading time** on the Books page, with a daily goal if you want one. Only you see it.
+- **A fireside screen saver, on the TV**: chosen in Settings › Display, next to the pictures and clock, which stay the starting choice. The flames light the hearth, and the time is read by their glow. When music plays, its title shows in small under the hearth. The fire itself is silent.
+- **A Christmas fireside, the TV's third screen saver**: the same hearth with a fir garland, small lights that glimmer, glass balls and two parcels. It is chosen in the same place, whenever you like.
+
+### Changed — 2026-12-22
+
+- **The Server page has been redesigned**: the state of the machine at a glance, what needs your attention first, and every setting in its place, found by search.
+- **Links between servers are now managed in the Server page**, by administrators, and are no longer in the account menu. Links already made keep working.
+- **The Account page has been redesigned**: a header lit in your profile color, a contents list that shows how each setting stands, one section at a time, and proper navigation on phones.
+- **AI subtitle translation is a module**: turned on and set in Modules, no longer at the bottom of the Libraries page. Your settings are kept.
+
+### Fixed — 2026-12-22
+
+- **A longer notice no longer spills out of its frame** on a phone screen.
+- **Skipping forward several times in a row in a converted film** no longer wrongly shows "An administrator stopped this playback" or "The conversion failed on the server" on the site: one restart at a time, and the film resumes at the last place asked for, even paused. On the phone and the TV, a jump on a slow server no longer goes back to the place before.
+- **Remote playback no longer reloads every minute**: in automatic quality, the TV and the phone could climb in quality and drop back to the lowest, over and over, though the connection was good enough. Apps already installed are fixed too, as soon as the server is up to date.
+- On the phone, a film's page says “4K UHD”, “Dolby Vision” and “Dolby Atmos” instead of their codes.
+- **The TV's music page opens on what plays**: the song stays at the top with previous, pause and next buttons, and the page opens with the pause button selected. You had to go back up the page, then open the player.
+- **The remote's pause key stops the music anywhere on the TV**: in the app, on the TV's own home, and over the screen saver, which stays up. It only worked on the music player's own screen. The next and previous keys too.
+- **Music has its place on the site's home page**, next to films, series and TV, with your albums' covers. It was missing, even with a music library.
+- **Quality climbs back at once** when the connection is well above what is needed, instead of one step a minute.
+- When the quality changes, the place kept is no longer wrong for a moment.
+- The "ProtoFlix ran into an error" window no longer opens for a request that was simply given up, such as leaving a page before it has loaded.
+- **Missing posters on a Windows server**: when two pages asked for the same poster at the same moment, one of them could get an error. Both now get it.
+- **The first playback after a start no longer waits for the graphics cards to be examined** when the film plays as it is or its picture is not converted.
+- **Nvidia cards**: the examination at startup is much shorter, and no longer leaves out HDR conversion or subtitles drawn by the card for want of time.
+- “My library” no longer shows 0 B when the data folder has moved.
+- A page opened at the very moment something changes on the server now updates properly.
+- In French, a colon, a question mark or a quotation mark no longer ends up alone at the start of a line.
+- **A wish is announced only once the film can be played**, no longer while its file is still arriving.
+- **The wish list and the requests open quickly** on a large library: with 50,000 films and 400 entries, they took over 30 seconds.
+- **A recurring task you cancel comes back at its next time**: it used to come back only when the server restarted.
+- **The server stops at once**, even if a page of the website is still open.
+- **Quality control no longer marks a file as checked** when the program that reads it could not start.
+- Volumes of one series that share a title stay separate books, and large book libraries are sorted much faster.
+- **The list of libraries and the filters open at once** on a very large library, except the first time after a change.
+- **One person's failed sign-ins no longer lock out the whole home**: devices already known to other accounts carry on, and a TV can still ask for a code.
+- **A Windows server stopped abruptly no longer leaves conversions behind**: they kept their files open to the end of the film.
+- **The loudness of songs without a ReplayGain tag is measured at last**: the FFmpeg we ship had lacked what it takes since 1.2.0, and each song was noted as unreadable. They are measured again, by themselves, after the update.
+- **Book reader**: “coeur” finds “cœur”, older books show their real letters, and a book that does not open says so and offers to try again.
+
+### Security — 2026-12-22
+
+- **A booby-trapped book or archive no longer stops the server**: the memory a PDF or an EPUB can take is limited, and a false ZIP archive ends its own extraction, nothing else.
+- **Changing your password also cancels access still waiting**: approved pairing codes, sign-in links and reset codes already given. An administrator who loses that role also loses the invitations and codes they had created.
+- **Turning off your own double authentication always asks for the password**, even from an administrator.
+- **Links between servers are created and set only by an administrator**: the server checks it itself, whatever the application.
+- In shared playback, a title's name is no longer given to an account that may not see it.
+- **Phone: Android's download manager no longer receives access to the account**, only an address that opens this file and nothing else, and that stops working once signed out.
+- **Your session no longer leaves an HTTPS address without your agreement**: when your server stops answering at its secure address and is announced without encryption on the network, the phone and the TV ask you before going there. Accept at home, not on a public Wi-Fi. The secure address is taken up again by itself as soon as it answers.
+- Phone: titles kept offline stay listed when the server changes address.
+- Phone: the music stops when you sign out.
+- Phone: “Send the TV app” gives an address that opens on the TV without signing in, for one day.
+- **Inviting or appointing an administrator, or creating a reset code for one, asks for your password again.**
+- **The pairing page says which device is asking** to sign in to your account, and whether it is away from home.
+- An account with an age limit no longer sees the films missing from a saga.
+- **protoflix.club account**: you choose your password when you open the link received by email. Changing your address also asks for the two-factor code, and changing your password offers to revoke your API tokens.
+
+### Added — 2026-12-22 (requests)
+
+- **Request a film or series that is missing**: the new Requests module, off by default, is turned on in Management, Modules. Look for the title, choose a season if you like, and add a note. The request goes from “Waiting” to “Accepted” or “Refused”, then to “Arrived”. On the website, the TV and the phone. It needs a source of films and series, such as TMDB.
+- **The administrator is notified and answers** in Management, Requests. Two people who want the same title share one request, without knowing it. Accepting downloads nothing: a button opens the download search on the title, if that module is on.
+- **Whoever asked is notified when the title arrives**, wherever the file comes from, and only if they are allowed to see it. An account with an age limit does not find titles above it, and nothing from a private space is revealed.
+- The website's bell shows the notifications about requests and arrivals.
+
+### Added — 2026-12-22 (quality control)
+
+- **A “Quality control” module reports files that are not what they claim, or that will play badly**: files that cannot be read, stop before the end or are damaged, soundtracks shifted against each other, 4K without 4K detail, a language that is missing or contradicted by the track's title, an incoherent default track, a forced subtitle not marked as such, real duplicates (two editions, or a 4K and a 1080p, are not). In Management, Server, Quality control. Off by default, to be turned on in the modules.
+- **It only reads**: no file is changed, moved or deleted. Each finding says what was seen, the measure that shows it and what you can do, and keeps what is certain apart from what is only a suspicion. An ignored finding does not come back while the file stays the same.
+- The check looks at short excerpts and gives way to playback; reading a file whole is asked for file by file. Private spaces are not examined.
+
+### Added — 2026-12-21 (recommended by someone close)
+
+- **Recommend a title to someone close**: from a film's or series' page, send it to another account on the server, with a note if you like. It appears at the top of their home, with the person's name and note, and can be set aside. A title the account isn't allowed to see is never shown to it, and the sender isn't told. On the website for now.
+
+### Added — 2026-12-21 (off-site backup)
+
+- **The server backs itself up, encrypted, away from the machine** (Management, Server, Off-site backup): to a plugged-in disk, a mounted share or S3-compatible storage, every day or every week. The database, the keys, the modules and their data are included; films, series, music, photos and private files are not. The page shows the last success and how many copies are kept, and a failure that lasts warns the administrator.
+- **A recovery key that only you keep**: it is created in the browser and the server does not store it. Without it the backups cannot be read, and nobody can recover it.
+- **Restoring on a new machine**: `protoflix backup fetch` gets the copy back from S3 storage, `protoflix backup restore` checks all of it before putting the files in place, and keeps the old ones.
+
+### Added — 2026-12-21 (notifications elsewhere)
+
+- **The server can notify you on Discord, Telegram, ntfy or through a signed webhook**, which Home Assistant can read. In Management, Server, Notifications elsewhere, choose what each destination receives and send a test. Nothing from a private space is sent.
+
+### Added — 2026-12-21 (Android phone)
+
+- **Photo backup**: new photos from the albums you choose are copied to your private space by themselves. Off by default and on Wi-Fi only unless you change it, it resumes after a cut, never sends the same photo twice, and deletes nothing from the phone.
+
+### Fixed — 2026-12-21
+
+- Phone: when an answer to “Film or series?” is refused, the app says why.
+- Phone: in the downloads, an archive being extracted no longer shows as “Failed”, and the speed is no longer eight times too low.
+- Server: an upload cut by a lost network is no longer logged as a server error.
+
+### Added — 2026-12-17 (folder rights)
+
+- **ProtoFlix says as soon as the folder is chosen when it can't write there**, when creating a library or adding a folder, and gives the command to copy to open it (or the setting to change with Docker). The folder stays usable for watching. Opening to downloads a library where nothing could be filed is refused, with the same explanation.
+
+### Fixed — 2026-12-17 (films not recognised)
+
+- **A file name that carries a web page's code is read properly**: “L&#039;inspecteur Harry” becomes “L'inspecteur Harry” and finds its card. A download is also filed under the right name.
+- **“, the movie” no longer gets in the way**: “La Quatrieme Dimension (1983)” finds “La Quatrième Dimension, le film”.
+- Films already in a library and left without a card are searched again once, after the update.
+
+### Fixed — 2026-12-17 (downloads)
+
+- **A download no longer runs to its end only to fail when filed**: the folder's rights are checked before it starts. A folder that belongs to another account now gives the right message at once, without eight tries. Once the folder is open, “Resume” files a file already received without downloading it again.
+
 ## [1.4.2] — 2026-12-15
 
 The black band of the AI translations comes to the TV and the phone, and the TV app no longer closes when a film starts while music is starting. The Home button now stops playback, even between two episodes.
@@ -75,6 +224,26 @@ The apps do not change: TV 1.1.0, phone 1.1.1.
 - **A season named otherwise joins its series**: a season whose files carry another name of the series ("Lost Les Disparus" next to "Lost") made a second entry. It now joins the one you have, with resume positions, history and list.
 - **A film held twice in a library is one entry**: two files of the same film under two names ("L'Odyssée" and "The Odyssey") become two versions of the same entry, to choose from at playback. Two films of too different lengths stay apart.
 - Entries already held twice come together on their own after the update. Those corrected by hand stay apart.
+
+### Added — 2026-12-13 (casting to the TV)
+
+- **"Play on…" is always there**, for series too. Each TV has one line with its state: ready, what it plays, to open or to turn on.
+- **Casting as two**: a title sent by someone else counts for the TV's profile, which resumes where they stopped. "With my profile" counts it for them, without changing the TV's profile.
+- **"Add a person"** in the TV's settings.
+- **Every press gets an answer**: a vibration, "Sending…", then "The TV is not responding" with "Try again".
+- **The remote stays at hand**: a bar for as long as the TV is driven, and a notification on Android.
+- **The remote opens at any time**, without casting, from the phone's home page.
+- **It controls the whole TV**: home screen, Netflix, YouTube, power. The TV is paired once, with a code it shows (Android TV and Google TV).
+- **A paired TV plays even with ProtoFlix closed there**: the server opens the app, then starts the title.
+- **The phone's keyboard types on the TV**, in text fields and in the searches of ProtoFlix and YouTube. Apps that draw their own keyboard are controlled with the arrows.
+
+### Fixed — 2026-12-13 (casting to the TV)
+
+- **A series sent by someone else** goes on where the TV's profile is, not the phone's.
+- **A press is no longer lost or run twice** when the TV's connection to the server drops for a moment.
+- **A TV set to the wrong time obeys**: it judged commands too old by its own clock.
+- **The TV comes back to the list faster** after a break or a server restart, also when the server changed address.
+- **The phone says when the TV could not play a title**, and no longer opens an empty remote after a failed send. "Pause" pressed twice stays paused.
 
 ## [1.4.0] — 2026-12-13
 

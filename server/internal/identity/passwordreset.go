@@ -138,8 +138,10 @@ func ownerResetsOwner(ctx context.Context, st Store, p Principal, target Account
 }
 
 // CreatePasswordReset gives an administrator a code for a member who forgot their password. A new code
-// replaces the account's last one. The account must be active: a disabled one is enabled first.
-func (s *Service) CreatePasswordReset(ctx context.Context, p Principal, target id.ID) (PasswordReset, error) {
+// replaces the account's last one. The account must be active: a disabled one is enabled first. For an
+// administrator's account, their own included, it asks for the caller's password: the code opens the server's
+// administration, and a session left open must not be enough (audit 2026-12).
+func (s *Service) CreatePasswordReset(ctx context.Context, p Principal, target id.ID, password string) (PasswordReset, error) {
 	if err := requireAdmin(p); err != nil {
 		return PasswordReset{}, err
 	}
@@ -152,6 +154,11 @@ func (s *Service) CreatePasswordReset(ctx context.Context, p Principal, target i
 	}
 	if err := ownerResetsOwner(ctx, s.store, p, acc); err != nil {
 		return PasswordReset{}, err
+	}
+	if acc.Role == RoleAdmin {
+		if err := s.confirmOwnPassword(ctx, p, password); err != nil {
+			return PasswordReset{}, err
+		}
 	}
 	now := s.clock()
 	code := NewResetCode()

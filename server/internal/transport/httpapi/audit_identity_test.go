@@ -125,7 +125,7 @@ func TestOnlyTheOwnerActsOnAnotherAdministrator(t *testing.T) {
 	e := newJobsEnv(t)
 	owner, second, ownerID, secondID := e.tokens()
 	ownerPath, secondPath := "/api/v1/accounts/"+id.Encode(id.Account, ownerID), "/api/v1/accounts/"+id.Encode(id.Account, secondID)
-	expect(t, e.do(req{method: "PATCH", path: secondPath, body: `{"role":"admin"}`, header: owner}), http.StatusOK, "")
+	expect(t, e.do(req{method: "PATCH", path: secondPath, body: `{"role":"admin","password":"correct horse battery"}`, header: owner}), http.StatusOK, "")
 
 	expect(t, e.do(req{method: "POST", path: ownerPath + "/password-resets", header: second}), http.StatusForbidden, "forbidden")
 	expect(t, e.do(req{method: "PATCH", path: ownerPath, body: `{"role":"adult"}`, header: second}), http.StatusForbidden, "forbidden")
@@ -157,7 +157,7 @@ func TestOnlyTheOwnerActsOnAnotherAdministrator(t *testing.T) {
 	}
 
 	// The owner still can, and a second administrator still manages itself.
-	expect(t, e.do(req{method: "POST", path: secondPath + "/password-resets", header: owner}), http.StatusCreated, "")
+	expect(t, e.do(req{method: "POST", path: secondPath + "/password-resets", header: owner, body: `{"password":"correct horse battery"}`}), http.StatusCreated, "")
 	expect(t, e.do(req{method: "GET", path: "/api/v1/accounts", header: second}), http.StatusOK, "")
 }
 
@@ -241,7 +241,8 @@ func TestDoubleAuthentication(t *testing.T) {
 	expect(t, answer(challenge(), rec.Codes[0]), http.StatusUnauthorized, "second_factor_invalid")
 
 	// An administrator's reset code changes the password but still asks for the code.
-	w = e.do(req{method: "POST", path: "/api/v1/accounts/" + id.Encode(id.Account, adminID) + "/password-resets", header: admin})
+	w = e.do(req{method: "POST", path: "/api/v1/accounts/" + id.Encode(id.Account, adminID) + "/password-resets", header: admin,
+		body: `{"password":"correct horse battery"}`})
 	expect(t, w, http.StatusCreated, "")
 	var reset struct {
 		Code string `json:"code"`

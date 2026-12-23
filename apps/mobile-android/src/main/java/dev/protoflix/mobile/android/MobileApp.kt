@@ -135,6 +135,9 @@ class MobileApp : Application(), SingletonImageLoader.Factory {
     var activity: WeakReference<Activity> = WeakReference(null)
     val session: Session by lazy { Session(platform) }
 
+    /** The backup of the phone's photos: one for the app, its job and its screen share it. */
+    val photos: AndroidPhotoBackups by lazy { AndroidPhotoBackups(this) }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         // Images need the session's token: only those of the session's own server get it, never another host.
         val images = authed
@@ -195,12 +198,18 @@ private class AndroidPlatform(
     // Installed by the Play Store, the app is the store's to update: no offer from the server (ADR 0063).
     override val installer: AppInstaller? = if (InstallSource.byStore(context)) null else AndroidInstaller(context)
 
+    override val photos get() = (context as MobileApp).photos
+
     override val music: MusicPlayer by lazy { AndroidMusic(context, media) { caps.declare(PROFILE, emptySet()) } }
 
     override fun capabilities(withoutCodecs: Set<String>): Capabilities = caps.declare(PROFILE, withoutCodecs)
 
+    override fun castNotice(n: dev.protoflix.mobile.remote.CastNotice?) = CastNotification.show(context, n)
+
     override fun signedOut() {
+        CastNotification.show(context, null)
         NotificationCheck.cancel(context)
+        (context as MobileApp).photos.stop()
         Push.forget(context)
         // The home screen's « Reprendre » no longer shows the account's titles.
         ResumeWidget.update(context)

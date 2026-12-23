@@ -102,3 +102,41 @@ func (s *Store) DeviceName(ctx context.Context, device id.ID) (string, error) {
 	}
 	return name, err
 }
+
+// KnownTVs lists the TVs an account is signed in on, then those where another account accepted it, seen since a date.
+func (s *Store) KnownTVs(ctx context.Context, account id.ID, since time.Time) ([]remote.KnownTV, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT d.id, d.name, a.display_name, 1, d.last_seen_at FROM devices d
+		JOIN account_sessions s ON s.device_id = d.id AND s.state = 'active' AND s.account_id = ?1
+		JOIN accounts a ON a.id = s.account_id
+		WHERE d.revoked_at IS NULL AND d.client = 'androidtv' AND d.last_seen_at >= ?2
+		UNION ALL
+		SELECT d.id, d.name, a.display_name, 0, d.last_seen_at FROM devices d
+		JOIN remote_grants g ON g.device_id = d.id AND g.account_id = ?1
+		JOIN accounts a ON a.id = g.granted_by
+		WHERE d.revoked_at IS NULL AND d.client = 'androidtv' AND d.last_seen_at >= ?2
+		ORDER BY 4 DESC, 2`, account.Bytes(), since.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []remote.KnownTV
+	seen := map[id.ID]bool{}
+	for rows.Next() {
+		var b []byte
+		var k remote.KnownTV
+		var at int64
+		if err := rows.Scan(&b, &k.Name, &k.AccountName, &k.SameAccount, &at); err != nil {
+			return nil, err
+		}
+		if k.Device, err = id.FromBytes(b); err != nil {
+			return nil, err
+		}
+		if seen[k.Device] {
+			continue
+		}
+		seen[k.Device] = true
+		k.SeenAt = time.UnixMilli(at).UTC()
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}

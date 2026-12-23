@@ -1,4 +1,4 @@
-import { Check, Clapperboard, Copy, EyeOff, FolderLock, Gauge, Globe, KeyRound, Lock, Mail, Music, Power, Share2, Shield, ShieldCheck, Trash2, Tv, UserPlus, Video, X } from 'lucide-react'
+import { BookOpen, Check, Clapperboard, Copy, EyeOff, FolderLock, Gauge, Globe, KeyRound, Lock, Mail, Music, Power, Share2, Shield, ShieldCheck, Trash2, Tv, UserPlus, Video, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -14,10 +14,11 @@ import { PageHeader, Segmented } from './ui'
 import { Switch } from '../../design/primitives/Switch'
 import { formatBitrate, formatRelative, t } from '../../i18n'
 import { InviteShare } from '../welcome/InviteShare'
+import { PasswordAsk } from './PasswordAsk'
 import { PasswordResetCode } from './PasswordResetCode'
 import { isHomeAddress, onPublic, useWelcome, useWelcomeChecks, welcomeText } from '../welcome/welcome'
 
-const libIcon: Record<string, LucideIcon> = { movies: Clapperboard, series: Tv, music: Music, personal: Video }
+const libIcon: Record<string, LucideIcon> = { movies: Clapperboard, series: Tv, music: Music, books: BookOpen, personal: Video }
 
 /** Remote qualities: the resolutions as they are, the original said in words (read at render). */
 const qualityLabel = (): Record<Member['remoteQuality'], string> => ({
@@ -57,6 +58,7 @@ function Block({ icon: Icon, title, hint, children }: { icon: LucideIcon; title:
 function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admins: number; server: AdminAccounts | null; locked: boolean }) {
   const [confirm, setConfirm] = useState(false)
   const [confirmFactor, setConfirmFactor] = useState(false)
+  const [promoting, setPromoting] = useState(false)
   const set = (patch: Partial<Member>) => (server ? server.update(m.id, patch) : updateMember(m.id, patch))
   const lastAdmin = m.role === 'admin' && admins <= 1
   // Who is watching what comes from the demo; the server never tells the admin.
@@ -65,7 +67,7 @@ function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admi
   const tu = t.manage.users
   const reset = server && m.id !== me.id && !m.disabled && !(locked && m.owner) && (
     <Block icon={KeyRound} title={tu.reset} hint={tu.resetHint}>
-      <PasswordResetCode key={m.id} accountId={m.id} name={m.name} />
+      <PasswordResetCode key={m.id} accountId={m.id} name={m.name} admin={m.role === 'admin'} />
     </Block>
   )
 
@@ -101,12 +103,17 @@ function Detail({ m, me, admins, server, locked }: { m: Member; me: Member; admi
           value={m.role}
           onChange={(r: Role) => {
             if (lastAdmin && r !== 'admin') return
+            if (server && r === 'admin' && m.role !== 'admin') return setPromoting(true)
+            setPromoting(false)
             set({ role: r, ...(r === 'child' ? { maxRating: '10' as Rating, remote: false } : {}) })
           }}
           options={(['admin', 'adult', 'child'] as Role[]).map((r) => ({ id: r, label: roleLabel[r] }))}
         />
       </header>
       {locked ? <p className={styles.note}>{tu.ownerOnly}</p> : lastAdmin && <p className={styles.note}>{tu.lastAdmin}</p>}
+      {server && promoting && m.role !== 'admin' && (
+        <PasswordAsk why={tu.promoteAsk(m.name)} action={tu.promote} onCancel={() => setPromoting(false)} run={(password) => server.promote(m.id, password).then(() => setPromoting(false))} />
+      )}
 
       <Block icon={Clapperboard} title={tu.libraries} hint={tu.librariesHint}>
         <div className={styles.libs}>
@@ -502,7 +509,7 @@ export function UsersPage() {
           </section>
         </div>
 
-        {selected && <Detail m={selected} me={me} admins={admins} server={server} locked={!!server && lockedFor(selected, me.id, members)} />}
+        {selected && <Detail key={selected.id} m={selected} me={me} admins={admins} server={server} locked={!!server && lockedFor(selected, me.id, members)} />}
       </div>
     </>
   )

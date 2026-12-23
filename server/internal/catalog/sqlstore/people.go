@@ -163,7 +163,7 @@ VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, collectionID.Bytes(), p.ID, b
 func (s *Store) SagaParts(ctx context.Context, collectionID id.ID, q catalog.Query) ([]catalog.SagaPart, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `SELECT cp.external_id, cp.title, cp.year, cp.poster_path,
   (SELECT i.id FROM external_ids x JOIN media_items i ON i.id = x.item_id AND i.parent_id IS NULL AND i.kind = 'movie'
-   WHERE x.provider = col.provider AND x.external_id = cp.external_id AND `+visibleWork+`
+   WHERE x.library_id IN (SELECT unhex(value) FROM json_each(@libs)) AND x.provider = col.provider AND x.external_id = cp.external_id AND `+visibleWork+`
    ORDER BY i.id IN (SELECT unhex(value) FROM json_each(@hidden)), i.id LIMIT 1)
 FROM collection_parts cp JOIN (SELECT id, CASE WHEN source LIKE 'provider:%' THEN substr(source, 10) ELSE source END AS provider
   FROM collections) col ON col.id = cp.collection_id

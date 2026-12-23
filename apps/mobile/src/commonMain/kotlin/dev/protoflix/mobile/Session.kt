@@ -7,6 +7,7 @@ import dev.protoflix.core.api.Account
 import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.DeviceInfo
 import dev.protoflix.core.api.LoginResponse
+import dev.protoflix.core.api.isHttps
 import dev.protoflix.core.api.originOf
 import dev.protoflix.core.api.unregisterPush
 import dev.protoflix.core.offline.Shelf
@@ -70,7 +71,7 @@ class Session(private val platform: Platform) {
     /** The app is on screen: what it polls for itself (copies moving) waits while it is not. */
     var foreground by mutableStateOf(true)
 
-    /** A page a notification asks to open: "server" or "downloads". */
+    /** A page a notification asks to open: "server", "downloads" or "photos". */
     var opening by mutableStateOf<String?>(null)
 
     /** A link or a magnet shared to the app from another one, waiting for the downloads page. */
@@ -110,7 +111,9 @@ class Session(private val platform: Platform) {
         // Another server: the key pinned for the one before means nothing for it (audit V1, 6.6).
         if (originOf(url) != server?.let { originOf(it) }) platform.settings[ServerPin.KEY] = null
         platform.settings[SERVER] = url
+        platform.settings[SECURE] = null
         server = url
+        askAgain()
     }
 
     /**
@@ -122,6 +125,7 @@ class Session(private val platform: Platform) {
     /** Tries the saved address again: the next request checks the server anew. */
     fun recheck() {
         changed = false
+        askAgain()
     }
 
     /**
@@ -131,15 +135,36 @@ class Session(private val platform: Platform) {
     fun trustAnew() {
         signOut() // the server at the address is not told: [changed] still holds
         platform.settings[ServerPin.KEY] = null
+        platform.settings[SECURE] = null
         changed = false
+        askAgain()
     }
+
+    /** The HTTPS address the person left, with their agreement, for a plain HTTP one: gone back to once it answers. */
+    val secure: String? get() = platform.settings[SECURE]
+
+    /**
+     * The plain HTTP address where the pinned server's proof was given, waiting for the person's answer; null when
+     * nothing is asked. The proof does not tell the server from a device relaying to it (audit of December 2026, D1).
+     */
+    var offered by mutableStateOf<String?>(null)
+        private set
+
+    /** The person said no: not asked again before another network, another try or another start. */
+    private var refused = false
 
     /**
      * The pinned server answered, proof checked, at a new address on the local network (its announcement carries its
-     * fingerprint): the session, the device's secret and the pin follow it there.
+     * fingerprint): the session, the device's secret and the pin follow it there. Not from a server known over HTTPS to
+     * a plain HTTP address, unless the person [agreed]: it is then [offered], nothing moves, and this is false.
      */
-    fun moved(to: String) {
-        val from = server ?: return
+    fun moved(to: String, agreed: Boolean = false): Boolean {
+        val from = server ?: return false
+        val https = from.takeIf(::isHttps) ?: secure
+        if (https != null && !isHttps(to) && !agreed) {
+            if (!refused) offered = to
+            return false
+        }
         val was = secretKey(from)
         val now = secretKey(to)
         if (was != null && now != null && was != now) {
@@ -148,7 +173,36 @@ class Session(private val platform: Platform) {
         }
         ServerPin.read(platform.settings, from)?.let { ServerPin.write(platform.settings, to, it) }
         platform.settings[SERVER] = to
+        platform.settings[SECURE] = https.takeIf { !isHttps(to) }
         server = to
+        background.launch { runCatching { shelf.follow(from, to) } }
+        offered = null
+        return true
+    }
+
+    /** The person agrees to the [offered] address. The server proves itself there again before anything is sent. */
+    fun agreeToMove() {
+        val to = offered ?: return
+        moved(to, agreed = true)
+        changed = false
+        retried++
+    }
+
+    /** The person keeps the HTTPS address. */
+    fun refuseToMove() {
+        offered = null
+        refused = true
+    }
+
+    /** The question no longer stands: the server answers at its address again. */
+    fun stopAsking() {
+        offered = null
+    }
+
+    /** Another network, or another try: a question asked before says nothing of this one. */
+    fun askAgain() {
+        offered = null
+        refused = false
     }
 
     fun signedIn(r: LoginResponse) {
@@ -162,6 +216,8 @@ class Session(private val platform: Platform) {
 
     /** The server refused the token (401): it already forgot it. The phone signs in again. */
     fun signedOut() {
+        // The music goes on in the background, with the system's controls: it ends with the account.
+        platform.music?.stop()
         platform.settings[TOKEN] = null
         platform.settings[ACCOUNT_ID] = null
         token = null
@@ -198,13 +254,16 @@ class Session(private val platform: Platform) {
         signOut()
         if (dropCopies && s != null) background.launch { runCatching { shelf.drop(s) } }
         platform.settings[SERVER] = null
+        platform.settings[SECURE] = null
         platform.settings[ServerPin.KEY] = null
         server = null
         changed = false
+        askAgain()
     }
 
     private companion object {
         const val SERVER = "server"
+        const val SECURE = "secure_server"
         const val TOKEN = "token"
         const val DEVICE_SECRET = "device_secret"
         const val ACCOUNT_ID = "account_id"

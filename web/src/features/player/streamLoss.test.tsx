@@ -34,6 +34,10 @@ const { FakeHls } = vi.hoisted(() => {
     destroy() {
       this.destroyed = true
     }
+    stopped = 0
+    stopLoad() {
+      this.stopped++
+    }
     fatal() {
       this.on_.error('error', { fatal: true })
     }
@@ -225,6 +229,93 @@ it('a jump on a session that ended opens another one there', async () => {
   act(() => engine.seek(900))
   await pass(1)
   expect(opened[1].start_position_ms).toBe(900_000)
+  expect(engine.error).toBeNull()
+})
+
+it('several jumps in a row restart the conversion one at a time, and end at the last place', async () => {
+  await playingAt(10)
+  const before = globalThis.fetch
+  const asks: number[] = []
+  const answers: ((r: Response) => void)[] = []
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH') return before(url, init)
+    asks.push(JSON.parse(String(init.body)).position_ms)
+    return new Promise<Response>((r) => answers.push(r))
+  })
+  const made = FakeHls.made.length
+  for (const at of [900, 910, 920, 930]) act(() => engine.seek(at))
+  await pass(1)
+  expect(asks).toEqual([900_000])
+  expect(engine.seekingTo).toBe(930)
+  answers[0](json(session(1, { timeline_offset_ms: 900_000 })))
+  await pass(1)
+  expect(asks).toEqual([900_000, 930_000]) // neither 910 nor 920
+  expect(FakeHls.made).toHaveLength(made) // the first answer is not played: the viewer is no longer going there
+  answers[1](json(session(1, { timeline_offset_ms: 930_000 })))
+  await pass(1)
+  expect(engine.position).toBe(930)
+  await fire('playing')
+  expect(engine.seekingTo).toBeNull()
+  expect(engine.error).toBeNull()
+  // And the next jump is asked for as usual.
+  act(() => engine.seek(2_000))
+  await pass(1)
+  expect(asks[2]).toBe(2_000_000)
+})
+
+it('keeps counting from where the viewer is going while the server restarts, even paused', async () => {
+  await playingAt(100)
+  act(() => engine.pause())
+  const before = globalThis.fetch
+  const asks: number[] = []
+  const answers: ((r: Response) => void)[] = []
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH') return before(url, init)
+    asks.push(JSON.parse(String(init.body)).position_ms)
+    return new Promise<Response>((r) => answers.push(r))
+  })
+  const back = () => act(() => engine.seek(Math.max(0, engine.heading() - 10)))
+  back()
+  back()
+  // The stream before tells its place again, and that it is ready: neither counts any more.
+  await fire('timeupdate')
+  await fire('canplay')
+  expect(engine.seekingTo).toBe(80)
+  for (let i = 0; i < 12; i++) back()
+  expect(engine.heading()).toBe(0)
+  answers[0](json(session(1, { timeline_offset_ms: 90_000 })))
+  await pass(1)
+  expect(asks).toEqual([90_000, 0])
+  answers[1](json(session(1)))
+  await pass(1)
+  video.time = 0
+  await fire('canplay')
+  expect(engine.seekingTo).toBeNull()
+  video.time = 4
+  await fire('timeupdate')
+  expect(engine.position).toBe(4) // the new stream's own time counts again
+})
+
+it('does not take the stream before for broken while the server is slow to restart elsewhere', async () => {
+  await playingAt(10)
+  const before = globalThis.fetch
+  let answer: (r: Response) => void = () => {}
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (init?.method === 'PATCH' ? new Promise<Response>((r) => (answer = r)) : before(url, init)))
+  const first = last()
+  act(() => engine.seek(900))
+  expect(first.stopped).toBe(1)
+  for (let i = 0; i < 6; i++) {
+    act(() => first.fatal())
+    await pass(2_000)
+  }
+  expect(asked).toBe(0)
+  expect(engine.error).toBeNull()
+  answer(json(session(1, { timeline_offset_ms: 900_000 })))
+  await pass(1)
+  expect(first.destroyed).toBe(true)
+  expect(last()).not.toBe(first)
+  expect(last().startedAt).toBe(0)
+  expect(engine.position).toBe(900)
   expect(engine.error).toBeNull()
 })
 

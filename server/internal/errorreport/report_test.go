@@ -169,6 +169,34 @@ func TestServiceAsksOncePerErrorAndRemembers(t *testing.T) {
 	}
 }
 
+func TestARequestGivenUpAsksNothing(t *testing.T) {
+	rec := logging.NewRecent(0, 0)
+	published := make(chan struct{}, 10)
+	s := New(Options{Recent: rec, Version: "1", Every: time.Nanosecond, Publish: func() { published <- struct{}{} }})
+	log := logging.New(&bytes.Buffer{}, slog.LevelInfo, rec)
+	fail := func(err error) { log.Error("request failed", slog.Any("error", err)) } // one call site: one group
+
+	fail(context.Canceled)
+	select {
+	case <-published:
+		t.Fatal("a notice for a request given up")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if p := s.Pending(); len(p) != 0 {
+		t.Fatalf("pending: %+v", p)
+	}
+
+	fail(ffErr{})
+	select {
+	case <-published:
+	case <-time.After(time.Second):
+		t.Fatal("no notice for a real error after a request given up")
+	}
+	if p := s.Pending(); len(p) != 1 || p[0].Count != 2 {
+		t.Fatalf("pending: %+v", p)
+	}
+}
+
 func waitFor(t *testing.T, ok func() bool) {
 	t.Helper()
 	for i := 0; i < 200 && !ok(); i++ {

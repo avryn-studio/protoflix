@@ -42,8 +42,10 @@ var (
 	ErrDiskFull = &Error{"resources_exhausted", 503, "not enough free space for temporary segments"}
 	ErrStart    = &Error{"transcode_failed", 502, "the media conversion could not start"}
 	// ErrStopped: the session was stopped or replaced (a seek, another start)
-	// while its conversion was starting; the newer one serves the player.
-	ErrStopped = &Error{"session_stopped", 409, "the session was stopped while its conversion started"}
+	// while its conversion was starting; the newer one serves the player. Its
+	// code is not an administrator's stop's (playback.ErrStopped): five jumps
+	// in a row on the web said « an administrator stopped it » (2026-12-22).
+	ErrStopped = &Error{"conversion_replaced", 409, "another start or a stop replaced this conversion while it started"}
 )
 
 // Options configure a Manager.
@@ -395,10 +397,14 @@ type startOpts struct {
 }
 
 func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o startOpts) error {
-	select {
-	case <-m.ready:
-	case <-ctx.Done():
-		return ctx.Err()
+	// A picture sent as it is needs no card: right after a start of the
+	// server, it does not wait for the detection.
+	if spec.Encode != nil || spec.Chain != "" {
+		select {
+		case <-m.ready:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	// A viewer first: the bench's step under way stops (bench.go).
 	m.stopBench()
@@ -414,7 +420,9 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 		}
 		m.mu.Unlock()
 	}
+	m.mu.Lock()
 	hw := m.hardware
+	m.mu.Unlock()
 	var placed *chainRun
 	if spec.Chain != "" {
 		// Placed (ADR 0061): this chain or nothing.
@@ -680,6 +688,11 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 		e.shown = true
 		m.mu.Unlock()
 	}()
+	if err != nil && m.replaced(sessionID, e) {
+		// Stopped for a newer start, or its folder already gone: nothing is
+		// wrong with the card, and nothing else is to be tried.
+		err = ErrStopped
+	}
 	if err != nil && spec.Encode != nil && spec.Encode.QSV && ctx.Err() == nil && !errors.Is(err, ErrUnreadable) && !errors.Is(err, ErrStopped) {
 		// QSV first gives way to VAAPI's encoder on the same card, the chain
 		// otherwise unchanged: the processor is the last resort.
@@ -715,10 +728,7 @@ func (m *Manager) start(ctx context.Context, sessionID id.ID, spec Spec, o start
 // such file or directory", seen once on the laptop), or would be left running
 // with nobody to stop it.
 func (m *Manager) relaunch(ctx context.Context, sessionID id.ID, e *entry, spec Spec) error {
-	m.mu.Lock()
-	gone := m.sessions[sessionID] != e || e.closed
-	m.mu.Unlock()
-	if gone {
+	if m.replaced(sessionID, e) {
 		return ErrStopped
 	}
 	_ = os.RemoveAll(e.dir)
@@ -726,6 +736,13 @@ func (m *Manager) relaunch(ctx context.Context, sessionID id.ID, e *entry, spec 
 		return fmt.Errorf("transcoding: %w", err)
 	}
 	return m.launch(ctx, e, spec)
+}
+
+// replaced: the session was stopped, or a newer start took e's place.
+func (m *Manager) replaced(sessionID id.ID, e *entry) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sessions[sessionID] != e || e.closed
 }
 
 // softwareSpec is the same conversion without the hardware chain, if the
@@ -1126,6 +1143,17 @@ func (m *Manager) File(sessionID id.ID, name string) (string, bool) {
 		return "", false
 	}
 	return p, true
+}
+
+// Detected says whether the detection is over: before, Hardware and
+// CanEncodeVideo wait for it.
+func (m *Manager) Detected() bool {
+	select {
+	case <-m.ready:
+		return true
+	default:
+		return false
+	}
 }
 
 // Hardware reports the hardware chain found at startup, once found: in the

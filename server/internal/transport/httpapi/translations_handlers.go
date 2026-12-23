@@ -43,7 +43,7 @@ func (a *translationsAPI) admin(h func(http.ResponseWriter, *http.Request, ident
 
 // writeSetup answers with the set-up in force and the settings.
 func (a *translationsAPI) writeSetup(w http.ResponseWriter, r *http.Request) {
-	f, err := a.mods.Feature(r.Context(), ai.ModuleID)
+	v, err := a.mods.Get(r.Context(), ai.ModuleID)
 	if err != nil {
 		a.writeError(w, r, err)
 		return
@@ -51,7 +51,7 @@ func (a *translationsAPI) writeSetup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		ai.Setup
 		Feature modules.Feature `json:"feature"`
-	}{a.svc.Setup(), f})
+	}{a.svc.Setup(), v.Feature()})
 }
 
 func (a *translationsAPI) handleSetup(w http.ResponseWriter, r *http.Request, _ identity.Principal) {

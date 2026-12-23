@@ -32,6 +32,7 @@ var (
 	ErrSecondFactorInvalid  = &Error{Code: "second_factor_invalid", Message: "this code is wrong or already used"}
 	ErrSecondFactorExpired  = &Error{Code: "second_factor_expired", Message: "too long or too many tries: sign in with the password again"}
 	ErrSecondFactorOn       = &Error{Code: "second_factor_enabled", Message: "double authentication is already on: turn it off first"}
+	ErrSecondFactorOwn      = &Error{Code: "forbidden", Message: "turn your own double authentication off from your account page, with your password"}
 	ErrSecondFactorOff      = &Error{Code: "second_factor_not_enabled", Message: "double authentication is not on for this account"}
 )
 
@@ -107,10 +108,6 @@ func (s *Service) newChallenge(acc Account, dev DeviceInfo, now time.Time) error
 // CompleteSecondFactor trades a challenge and a code (from the app, or a recovery code) for the session.
 // Five wrong codes end the challenge; wrong codes also count against the address and the account.
 func (s *Service) CompleteSecondFactor(ctx context.Context, token, code, deviceSecret string, meta RequestMeta) (SessionGrant, error) {
-	// The address first: forged challenges are guesses too.
-	if wait := s.throttle.Allow(ipKey(meta)); wait > 0 {
-		return SessionGrant{}, rateLimited(wait)
-	}
 	now := s.clock()
 	b := &s.challenges
 	b.mu.Lock()
@@ -123,13 +120,21 @@ func (s *Service) CompleteSecondFactor(ctx context.Context, token, code, deviceS
 	}
 	if c == nil {
 		b.mu.Unlock()
+		// Forged challenges are guesses too.
+		if wait := s.throttle.Allow(ipKey(meta)); wait > 0 {
+			return SessionGrant{}, rateLimited(wait)
+		}
 		s.fail(ctx, "second_factor", ipKey(meta))
 		return SessionGrant{}, ErrSecondFactorExpired
 	}
 	account, changed, dev := c.account, c.changed, c.device
 	b.mu.Unlock()
 
-	keys := []string{ipKey(meta), "2fa:" + account.String()}
+	place, _, err := s.placeKey(ctx, deviceSecret, account, meta)
+	if err != nil {
+		return SessionGrant{}, err
+	}
+	keys := []string{place, "2fa:" + account.String()}
 	wait, release := s.throttle.Begin(keys...)
 	if wait > 0 {
 		return SessionGrant{}, rateLimited(wait)
@@ -211,6 +216,14 @@ func (s *Service) dropChallenge(hash string) {
 	s.challenges.mu.Lock()
 	delete(s.challenges.byHash, hash)
 	s.challenges.mu.Unlock()
+}
+
+// confirmOwnPassword is checkOwnPassword for a request older clients send without a password: they are told so.
+func (s *Service) confirmOwnPassword(ctx context.Context, p Principal, password string) error {
+	if password == "" && !p.QuickUnlocked {
+		return ErrPasswordAgain
+	}
+	return s.checkOwnPassword(ctx, p, password)
 }
 
 // checkOwnPassword is the password asked before changing one's double authentication.
@@ -366,6 +379,10 @@ func (s *Service) DisableSecondFactorOf(ctx context.Context, p Principal, target
 	if err := requireAdmin(p); err != nil {
 		return err
 	}
+	if target == p.AccountID {
+		// Their own asks for the password, or a stolen session would do without it.
+		return ErrSecondFactorOwn
+	}
 	acc, err := s.store.GetAccount(ctx, target)
 	if err != nil {
 		return err
@@ -383,7 +400,7 @@ func (s *Service) removeSecondFactor(ctx context.Context, p Principal, target id
 		if errors.Is(err, ErrNotFound) || (err == nil && !f.Enabled) {
 			return ErrSecondFactorOff
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, secretbox.ErrUnreadable) { // unreadable: all the more to remove
 			return err
 		}
 		if err := st.DeleteSecondFactor(ctx, target); err != nil {
@@ -393,7 +410,12 @@ func (s *Service) removeSecondFactor(ctx context.Context, p Principal, target id
 	})
 }
 
-// HasSecondFactor says whether an account asks for a code (for /me and the accounts list).
+// HasSecondFactor says whether an account asks for a code (for /me and the accounts list). One that
+// cannot be read counts: it holds the sign-in back, and the page that can turn it off must open.
 func (s *Service) HasSecondFactor(ctx context.Context, account id.ID) (bool, error) {
-	return s.secondFactorOn(ctx, account)
+	on, err := s.secondFactorOn(ctx, account)
+	if errors.Is(err, ErrSecondFactorUnreadable) {
+		return true, nil
+	}
+	return on, err
 }

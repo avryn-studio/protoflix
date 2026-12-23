@@ -56,8 +56,11 @@ var (
 	// ErrQuickCodeExpired keeps the code clients already know: the password, then a new quick code.
 	ErrQuickCodeExpired = &Error{Code: "quick_code_locked", Message: "the password was not entered on this device for 90 days: use it, then set a new quick code"}
 	ErrPasswordFirst    = &Error{Code: "forbidden", Message: "enter your password first: a session opened by quick code cannot do this"}
-	ErrDeviceUnknown    = &Error{Code: "device_unknown", Message: "unknown device"}
-	ErrRateLimited      = &Error{Code: "rate_limited", Message: "too many attempts, try again later"}
+	// ErrPasswordAgain: what lets somebody else administer the server, or the caller choose another
+	// password, asks for the password: a session left open would do it otherwise (audit 2026-12).
+	ErrPasswordAgain = &Error{Code: "password_required", Message: "enter your password to confirm; if this app does not ask for it, update it or use the web page"}
+	ErrDeviceUnknown = &Error{Code: "device_unknown", Message: "unknown device"}
+	ErrRateLimited   = &Error{Code: "rate_limited", Message: "too many attempts, try again later"}
 )
 
 func rateLimited(after time.Duration) error {

@@ -56,6 +56,7 @@ func workerCmd(args []string, stderr io.Writer) int {
 		return exitUsage
 	}
 	log := logging.NewWith(stderr, logging.Options{Format: cfg.LogFormat, Level: logging.NewLevel(cfg.LogLevel)})
+	endWithServer(log)
 	w, err := workerSettings(os.Getenv, cfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "worker: %v\n", err)
@@ -144,7 +145,7 @@ func workerCmd(args []string, stderr io.Writer) int {
 	// worker offers its first chain to the coordinator, unless told not to.
 	busy := runner.Busy
 	if cfg.FFmpegPath != "" && strings.TrimSpace(os.Getenv("PROTOFLIX_WORKER_PLAYBACK")) != "0" {
-		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath},
+		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath, CacheDir: w.dir},
 			transcoding.Options{Dir: filepath.Join(w.dir, "playback"), KeepPlaces: true, Logger: log.With(slog.String("component", "transcoding"))})
 		if err != nil {
 			fmt.Fprintf(stderr, "worker: %v\n", err)

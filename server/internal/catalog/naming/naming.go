@@ -13,6 +13,7 @@
 package naming
 
 import (
+	"html"
 	"net/url"
 	"path"
 	"regexp"
@@ -129,9 +130,23 @@ var (
 	lettersRun = regexp.MustCompile(`\b[A-Z](?: [A-Z]){2,}\b`)
 )
 
+// entity is a character written as a web page does, with its semicolon: without
+// one, « Black&not » would lose letters.
+var entity = regexp.MustCompile(`&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,10});`)
+
+// Unescape undoes what a web page did to a name it gave to a file:
+// "L&#039;inspecteur Harry" is "L'inspecteur Harry" (seen on 2026-12-17).
+func Unescape(name string) string {
+	if !strings.Contains(name, "&") {
+		return name
+	}
+	return entity.ReplaceAllStringFunc(name, html.UnescapeString)
+}
+
 // clean undoes what a download did to a name: encoded like an address, a site's
 // name around it.
 func clean(name string) string {
+	name = Unescape(name)
 	if encoded.MatchString(name) || (strings.Contains(name, "+") && !strings.Contains(name, " ")) {
 		if u, err := url.QueryUnescape(name); err == nil {
 			name = u

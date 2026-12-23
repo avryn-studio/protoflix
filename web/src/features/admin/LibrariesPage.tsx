@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, Clapperboard, Database, Disc3, FolderPlus, HardDrive, Music, RefreshCw, Settings2, Trash2, Tv, Video } from 'lucide-react'
+import { ArrowRight, BookOpen, Check, Clapperboard, Database, Disc3, FolderPlus, HardDrive, Music, RefreshCw, Settings2, Trash2, Tv, Video } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -7,13 +7,17 @@ import { Button } from '../../design/primitives/Button'
 import { buttonClass } from '../../design/primitives/buttonClass'
 import type { Library } from '../../data/types'
 import { librariesApi, scanAbort, useServerLibraries } from '../../lib/serverAdmin'
-import type { ApiJob, ApiLibrary } from '../../lib/serverAdmin'
+import type { ApiJob, ApiLibrary, PathTest } from '../../lib/serverAdmin'
+import { ApiError } from '../../lib/api'
+import { WriteNotice } from './FolderPicker'
+import { TmdbCredit } from '../../components/ui/TmdbCredit'
 import { Blank } from '../../components/Blank'
 import { mediaSrc } from '../../lib/media'
 import { jobLabel } from '../../lib/jobLabel'
 import { libraryArt } from '../../data/mock'
 import { AddFolder, LibraryWizard } from './LibraryWizard'
 import type { KindId } from './LibraryWizard'
+import { SOURCES_ANCHOR } from './modulesMeta'
 import styles from './LibrariesPage.module.css'
 import { formatBytes, formatNumber, formatRelative, formatTime, t } from '../../i18n'
 import { useLiveLibraries } from './live'
@@ -22,11 +26,12 @@ import { errorText } from '../../api/errors'
 import { Switch } from '../../design/primitives/Switch'
 import { Skeleton } from '../../design/primitives/Skeleton'
 import { useOnServer } from '../../lib/library'
-import { SubtitleTranslationPanel } from './SubtitleTranslationPanel'
 import { useResource } from '../../api/store'
 import { FeaturePanel } from './FeaturePanel'
 import { metadataApi, metadataSourcesResource } from './serverFeatures'
+import type { ServerFeature } from './serverFeatures'
 import { filesystemLabel } from './filesystem'
+import { libraryCoversResource } from './libraryCovers'
 
 /** Each kind's look; its label is read at render (t.manage.libraries.kinds). */
 const kind: Record<Library['kind'], { icon: LucideIcon }> = {
@@ -37,6 +42,7 @@ const kind: Record<Library['kind'], { icon: LucideIcon }> = {
     icon: Tv,
   },
   music: { icon: Music },
+  books: { icon: BookOpen },
   personal: { icon: Video },
 }
 
@@ -112,6 +118,7 @@ function Manage({ live, onChange }: { live: LiveInfo; onChange: () => void }) {
   const [confirmSource, setConfirmSource] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [error, setError] = useState('')
+  const [closed, setClosed] = useState<PathTest | null>(null)
   const sources = l.admin?.sources ?? []
   const tl = t.manage.libraries
 
@@ -122,6 +129,19 @@ function Manage({ live, onChange }: { live: LiveInfo; onChange: () => void }) {
         onChange()
       })
       .catch((e) => setError(errorText(e, 'libraries')))
+
+  // A folder the server may not write to is refused: how to open it, in place.
+  const accept = (on: boolean) => {
+    setClosed(null)
+    librariesApi.acceptDownloads(l.id, on).then(onChange, (e) => {
+      const path = sources.find((s) => s.state === 'online')?.path
+      if (!(e instanceof ApiError && e.code === 'library_read_only') || !path) return setError(errorText(e, 'libraries'))
+      librariesApi.testPath(path).then(
+        (test) => (test.write_problem ? setClosed(test) : setError(errorText(e, 'libraries'))),
+        () => setError(errorText(e, 'libraries')),
+      )
+    })
+  }
 
   return (
     <div className={styles.manage}>
@@ -138,15 +158,19 @@ function Manage({ live, onChange }: { live: LiveInfo; onChange: () => void }) {
         </Button>
       </form>
 
-      <label className={styles.accepts}>
-        <span>
-          <b>{tl.acceptsTitle}</b>
-          <small>{tl.acceptsText}</small>
-        </span>
-        <Switch checked={!!l.accepts_downloads} onChange={(on) => run(librariesApi.acceptDownloads(l.id, on))} />
-      </label>
+      {/* Downloads bring films, series and music: never a book. */}
+      {l.kind !== 'books' && (
+        <label className={styles.accepts}>
+          <span>
+            <b>{tl.acceptsTitle}</b>
+            <small>{tl.acceptsText}</small>
+          </span>
+          <Switch checked={!!l.accepts_downloads} onChange={accept} />
+        </label>
+      )}
+      {closed && <WriteNotice test={closed} />}
 
-      {l.kind !== 'music' && (
+      {l.kind !== 'music' && l.kind !== 'books' && (
         <label className={styles.accepts}>
           <span>
             <b>{tl.previewsTitle}</b>
@@ -238,15 +262,39 @@ function Manage({ live, onChange }: { live: LiveInfo; onChange: () => void }) {
 /** The scan's phases; labels in t.manage.libraries.phases. */
 const phases = ['discovery', 'analysis', 'metadata'] as const
 
+/** The posters, covers or stills of its own titles, side by side; one that does not load gives its place up. */
+function Covers({ api, icon }: { api: ApiLibrary; icon: LucideIcon }) {
+  const { data } = useResource(libraryCoversResource, api.id, api.kind)
+  const [gone, setGone] = useState<string[]>([])
+  const urls = data?.urls.filter((u) => !gone.includes(u)) ?? []
+  // Nothing to show yet, or no picture at all: a plain band with its kind.
+  if (!data || urls.length === 0) return <Blank icon={icon} loading={!data} />
+  return (
+    <div className={styles.covers} data-shape={data.shape} aria-hidden="true">
+      {urls.map((u, i) => (
+        <img
+          key={u}
+          {...mediaSrc(u, data.shape === 'still' ? 'still' : 'poster')}
+          sizes={data.shape === 'still' ? '260px' : '150px'}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          style={{ '--n': i } as CSSProperties}
+          onError={() => setGone((g) => [...g, u])}
+        />
+      ))}
+    </div>
+  )
+}
+
 /** The library's own artwork as a strip across the top of its card. */
-function Banner({ lib, real }: { lib: Library; real?: boolean }) {
+function Banner({ lib, real }: { lib: Library; real?: ApiLibrary }) {
   const k = { ...kind[lib.kind], art: libraryArt[lib.kind] }
   const Icon = k.icon
   return (
     <div className={styles.banner} data-type={real ? 'drawn' : (k.art?.type ?? 'none')}>
       {real ? (
-        // A real library: a plain band with its kind, never demo posters or a drawn scene standing in for its titles.
-        <Blank icon={Icon} />
+        <Covers api={real} icon={Icon} />
       ) : k.art ? (
         <div className={styles.strip} aria-hidden="true">
           {k.art.names.map((n, i) => (
@@ -311,7 +359,7 @@ function LibraryCard({ lib, order, live, onChange }: { lib: Library; order: numb
 
   return (
     <article className={styles.card} style={{ '--i': order } as CSSProperties}>
-      <Banner lib={lib} real={!!live} />
+      <Banner lib={lib} real={live?.api} />
 
       <div className={styles.body}>
         <dl className={styles.stats}>
@@ -485,10 +533,14 @@ const firstKinds: { id: KindId; icon: LucideIcon; hue: string }[] = [
   { id: 'movies', icon: Clapperboard, hue: '#ff5a5f' },
   { id: 'series', icon: Tv, hue: '#7c8cff' },
   { id: 'music', icon: Music, hue: '#d66bc4' },
+  { id: 'books', icon: BookOpen, hue: 'var(--hue-books)' },
   { id: 'personal', icon: Video, hue: '#2fca7d' },
 ]
 
-/** The metadata sources: TMDB for films and series, MusicBrainz for music. Absent from a server without them. */
+/**
+ * The metadata sources: MusicBrainz for music, and TMDB only where it has something to say. Built in (ADR 0074), it has
+ * nothing to set: its panel shows when it is off (turned off before) or in trouble, or on a build without the project's key.
+ */
 function MetadataSources() {
   const snap = useResource(metadataSourcesResource)
   const tf = t.server.features
@@ -506,16 +558,18 @@ function MetadataSources() {
         <p>{tf.metadataHint}</p>
       </header>
       <div className={styles.sourcesGrid}>
-        {snap.data.map((f) => {
+        {snap.data.filter((f) => !quietTmdb(f)).map((f) => {
           const look = sourceLook[f.id] ?? { icon: Database, hue: 'var(--hue-tmdb)' }
           return <FeaturePanel key={f.id} f={f} icon={look.icon} hue={look.hue} onChange={(c) => metadataApi.set(f.id, c)} onPurge={() => metadataApi.purge(f.id)} />
         })}
       </div>
+      {snap.data.some((f) => f.id === tmdbSource) && <TmdbCredit />}
     </section>
   )
 }
 
-const SOURCES_ANCHOR = 'sources-metadonnees' // i18n-ignore: anchor
+const tmdbSource = 'metadata.tmdb' // i18n-ignore: source id
+const quietTmdb = (f: ServerFeature) => f.id === tmdbSource && f.settings.length === 0 && f.state === 'enabled'
 // i18n-ignore: source ids
 const sourceLook: Record<string, { icon: LucideIcon; hue: string }> = { 'metadata.tmdb': { icon: Clapperboard, hue: 'var(--hue-tmdb)' }, 'metadata.musicbrainz': { icon: Disc3, hue: 'var(--hue-musicbrainz)' } }
 
@@ -591,7 +645,6 @@ export function LibrariesPage() {
       </div>
       )}
       <MetadataSources />
-      {onServer && <SubtitleTranslationPanel />}
       {adding && (
         <LibraryWizard
           kind={adding === true ? undefined : adding}

@@ -135,18 +135,20 @@ func (s *Service) audit(ctx context.Context, tx *sql.Tx, who *Who, action, targe
 
 // ----- signing up -----
 
+// verifyData goes with a sign-up's link. Links made before 2026-12-22 also hold a
+// password's hash, which is ignored.
 type verifyData struct {
-	Name         string `json:"name"`
-	PasswordHash string `json:"password_hash"`
+	Name string `json:"name"`
 }
 
 // SignUp opens an account, to be verified by a link. The answer is the same
 // whether the address has an account or not: the address learns it by mail.
 //
-// The password and name go with the link, and are set when it is followed: who
-// signs up first with somebody else's address gets nothing, since only the
-// address's holder follows a link.
-func (s *Service) SignUp(ctx context.Context, email, password, name, ip string) error {
+// No password is taken here: it is chosen once the link is open (Verify). Anybody
+// can sign up again with an address still waiting, and every link reaches its
+// holder: a password typed here would be a stranger's as easily as theirs, and
+// following the wrong link would give the account away (audit 2026-12, D2).
+func (s *Service) SignUp(ctx context.Context, email, name, ip string) error {
 	if s.o.SignupClosed {
 		return Refuse(403, "signup_closed", "Les inscriptions ouvrent bientôt : pour l'instant, les comptes sont réservés à l'équipe.")
 	}
@@ -157,21 +159,14 @@ func (s *Service) SignUp(ctx context.Context, email, password, name, ip string) 
 	if name, err = cleanName(name, 80); err != nil {
 		return err
 	}
-	if err := checkPassword(password, email, name); err != nil {
-		return err
-	}
 	now := s.o.Now()
-	if !s.lim.take("signup:"+ip, now, 24*time.Hour, maxSignupsPerIPDay) {
+	if !s.lim.take("signup:"+ipKey(ip), now, 24*time.Hour, maxSignupsPerIPDay) {
 		return Refuse(429, "rate_limited", "Trop d'inscriptions depuis cette adresse aujourd'hui.")
 	}
 	if !s.lim.take("link:"+email, now, time.Hour, maxLinksPerHour) {
 		return Refuse(429, "rate_limited", "Trop de messages demandés pour cette adresse : réessayez dans une heure.")
 	}
-	h, err := s.hasher.Hash(ctx, password)
-	if err != nil {
-		return err
-	}
-	data, _ := json.Marshal(verifyData{Name: name, PasswordHash: h})
+	data, _ := json.Marshal(verifyData{Name: name})
 	t := randomToken()
 	exists := false
 	err = s.db.WithTx(ctx, func(tx *sql.Tx) error {
@@ -185,8 +180,9 @@ func (s *Service) SignUp(ctx context.Context, email, password, name, ip string) 
 		}
 		id := newID("acc_")
 		if a == nil {
+			// s.dummy: the hash of a secret nobody keeps, until the link sets a real one.
 			if _, err := tx.ExecContext(ctx, `INSERT INTO accounts (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
-				id, email, name, h, ms(now)); err != nil {
+				id, email, name, s.dummy, ms(now)); err != nil {
 				return err
 			}
 		} else {
@@ -204,18 +200,18 @@ func (s *Service) SignUp(ctx context.Context, email, password, name, ip string) 
 			s.Link("/compte/"), signature))
 		return nil
 	}
-	s.Mail(email, "Confirmez votre adresse pour ProtoFlix", fmt.Sprintf("Bonjour %s,\n\nPour ouvrir votre compte sur protoflix.club, confirmez votre adresse en suivant ce lien dans les 24 heures :\n\n%s\n\nSans cette confirmation, la demande est oubliée au bout d'un jour.\nSi vous n'avez rien demandé, ignorez ce message : rien ne se passera.\n%s",
+	s.Mail(email, "Confirmez votre adresse pour ProtoFlix", fmt.Sprintf("Bonjour %s,\n\nPour ouvrir votre compte sur protoflix.club, confirmez votre adresse et choisissez votre mot de passe en suivant ce lien dans les 24 heures :\n\n%s\n\nSans cette confirmation, la demande est oubliée au bout d'un jour.\nSi vous n'avez rien demandé, ignorez ce message : rien ne se passera.\n%s",
 		name, s.Link("/compte/?verifier="+t), signature))
 	return nil
 }
 
-// takeLink uses a link once. kinds are those accepted.
-func (s *Service) takeLink(ctx context.Context, tx *sql.Tx, token string, kinds ...string) (accountID, kind, data string, err error) {
+// readLink reads a link without using it. kinds are those accepted.
+func (s *Service) readLink(ctx context.Context, q querier, token string, kinds ...string) (accountID, kind, data string, err error) {
 	if token == "" || len(token) > 200 {
 		return "", "", "", errLink
 	}
 	var expires int64
-	err = tx.QueryRowContext(ctx, `SELECT account_id, kind, data, expires_at FROM links WHERE hash = ?`, hash(token)).Scan(&accountID, &kind, &data, &expires)
+	err = q.QueryRowContext(ctx, `SELECT account_id, kind, data, expires_at FROM links WHERE hash = ?`, hash(token)).Scan(&accountID, &kind, &data, &expires)
 	if err == sql.ErrNoRows {
 		return "", "", "", errLink
 	}
@@ -225,6 +221,14 @@ func (s *Service) takeLink(ctx context.Context, tx *sql.Tx, token string, kinds 
 	if !slices.Contains(kinds, kind) || !s.o.Now().Before(fromMS(expires)) {
 		return "", "", "", errLink
 	}
+	return accountID, kind, data, nil
+}
+
+// takeLink uses a link once. kinds are those accepted.
+func (s *Service) takeLink(ctx context.Context, tx *sql.Tx, token string, kinds ...string) (accountID, kind, data string, err error) {
+	if accountID, kind, data, err = s.readLink(ctx, tx, token, kinds...); err != nil {
+		return "", "", "", err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM links WHERE hash = ?`, hash(token)); err != nil {
 		return "", "", "", err
 	}
@@ -233,26 +237,55 @@ func (s *Service) takeLink(ctx context.Context, tx *sql.Tx, token string, kinds 
 
 // Verify follows a link that confirms an address: a new account's, or the new
 // address of an account.
-func (s *Service) Verify(ctx context.Context, token string) (*Account, error) {
-	var out *Account
-	err := s.db.WithTx(ctx, func(tx *sql.Tx) error {
-		id, kind, data, err := s.takeLink(ctx, tx, token, "verify", "email")
+//
+// A new account's password is chosen here, by who opened the link. Without one the
+// refusal is "password_required"; neither it nor a refused password costs the link.
+func (s *Service) Verify(ctx context.Context, token, password string) (*Account, error) {
+	id, kind, data, err := s.readLink(ctx, s.db.Reader(), token, "verify", "email")
+	if err != nil {
+		return nil, err
+	}
+	var d verifyData
+	h := ""
+	if kind == "verify" {
+		if err := json.Unmarshal([]byte(data), &d); err != nil {
+			return nil, errLink
+		}
+		if password == "" {
+			return nil, Refuse(400, "password_required", "Choisissez le mot de passe de votre compte.")
+		}
+		a, err := accountByID(ctx, s.db.Reader(), id)
 		if err != nil {
+			return nil, err
+		}
+		if err := checkPassword(password, a.Email, d.Name); err != nil {
+			return nil, err
+		}
+		if h, err = s.hasher.Hash(ctx, password); err != nil {
+			return nil, err
+		}
+	}
+	var out *Account
+	before := "" // the address an account leaves
+	err = s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		// Used only now: of two requests with the same link, one wins.
+		if _, _, _, err := s.takeLink(ctx, tx, token, kind); err != nil {
 			return err
 		}
 		switch kind {
 		case "verify":
-			var d verifyData
-			if err := json.Unmarshal([]byte(data), &d); err != nil {
-				return errLink
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET email_verified = 1, name = ?, password_hash = ? WHERE id = ?`, d.Name, d.PasswordHash, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET email_verified = 1, name = ?, password_hash = ? WHERE id = ?`, d.Name, h, id); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM links WHERE account_id = ? AND kind = 'verify'`, id); err != nil {
 				return err
 			}
 		case "email":
+			old, err := accountByID(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			before = old.Email
 			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET email = ?, email_verified = 1 WHERE id = ?`, data, id); err != nil {
 				if sqlitedb.IsUniqueViolation(err) {
 					return Refuse(409, "taken", "Cette adresse a déjà un compte.")
@@ -260,9 +293,13 @@ func (s *Service) Verify(ctx context.Context, token string) (*Account, error) {
 				return err
 			}
 		}
+		var err error
 		out, err = accountByID(ctx, tx, id)
 		return err
 	})
+	if err == nil && before != "" {
+		s.Mail(before, "L'adresse de votre compte ProtoFlix a changé", fmt.Sprintf("Bonjour %s,\n\nVotre compte protoflix.club utilise maintenant une autre adresse : celle-ci n'y donne plus accès.\n\nSi ce n'est pas vous, écrivez tout de suite à l'équipe.\n%s", out.Name, signature))
+	}
 	return out, err
 }
 
@@ -419,7 +456,7 @@ func (s *Service) checkTOTP(ctx context.Context, a *Account, code string, recove
 		})
 		if used {
 			left, _ := s.count(ctx, `SELECT count(*) FROM recovery_codes WHERE account_id = ?`, a.ID)
-			s.Mail(a.Email, "Un code de secours a servi", fmt.Sprintf("Bonjour %s,\n\nUn code de secours vient de servir à vous connecter à protoflix.club. Il vous en reste %d.\n\nSi ce n'est pas vous, changez votre mot de passe et écrivez à l'équipe.\n%s", a.Name, left, signature))
+			s.Mail(a.Email, "Un code de secours a servi", fmt.Sprintf("Bonjour %s,\n\nUn code de secours vient de servir pour votre compte protoflix.club. Il vous en reste %d.\n\nSi ce n'est pas vous, changez votre mot de passe et écrivez à l'équipe.\n%s", a.Name, left, signature))
 		}
 		return used, err
 	}
@@ -557,7 +594,7 @@ func (s *Service) Reset(ctx context.Context, token, password string) error {
 			}
 		}
 		// Personal tokens end too: a reset takes an account back (audit V1, 9.1).
-		for _, q := range []string{`DELETE FROM sessions WHERE account_id = ?`, `DELETE FROM challenges WHERE account_id = ?`, `DELETE FROM links WHERE account_id = ? AND kind IN ('reset', 'signin')`, `DELETE FROM api_tokens WHERE account_id = ?`} {
+		for _, q := range []string{`DELETE FROM sessions WHERE account_id = ?`, `DELETE FROM challenges WHERE account_id = ?`, `DELETE FROM links WHERE account_id = ? AND kind IN ('reset', 'signin', 'email')`, `DELETE FROM api_tokens WHERE account_id = ?`} {
 			if _, err := tx.ExecContext(ctx, q, a.ID); err != nil {
 				return err
 			}
@@ -597,6 +634,23 @@ func (s *Service) checkOwnPassword(ctx context.Context, a *Account, password str
 	return Refuse(403, "password", "Ce mot de passe n'est pas le bon.")
 }
 
+// checkOwnCode takes a code of a signed-in account, or a recovery code, after its
+// password: a wrong one is counted as a failure.
+func (s *Service) checkOwnCode(ctx context.Context, a *Account, code string) error {
+	if !s.lim.takeAll(s.o.Now(), failureWindow, limit{"own:" + a.ID, maxFailuresPerAccount}) {
+		return errRateLimited
+	}
+	ok, err := s.checkTOTP(ctx, a, code, true)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return Refuse(400, "code", "Ce code n'est pas le bon.")
+	}
+	s.lim.forgive("own:" + a.ID)
+	return nil
+}
+
 // ----- the account itself -----
 
 // Rename changes the name shown.
@@ -612,8 +666,10 @@ func (s *Service) Rename(ctx context.Context, who *Who, name string) error {
 	})
 }
 
-// ChangePassword changes the password, and ends the other sessions.
-func (s *Service) ChangePassword(ctx context.Context, who *Who, current, password string) error {
+// ChangePassword changes the password, and ends the other sessions. revokeTokens
+// ends the personal tokens too: whoever had the old password may have made one, but
+// a routine change need not stop the programs that use them, so the account chooses.
+func (s *Service) ChangePassword(ctx context.Context, who *Who, current, password string, revokeTokens bool) error {
 	a := who.Account
 	if err := s.checkOwnPassword(ctx, a, current); err != nil {
 		return err
@@ -633,20 +689,42 @@ func (s *Service) ChangePassword(ctx context.Context, who *Who, current, passwor
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET password_hash = ? WHERE id = ?`, h, a.ID); err != nil {
 			return err
 		}
+		// What was asked with the old password ends with it: a change of address above all, whose link
+		// would give the account to whoever asked for it (audit 2026-12).
+		if _, err := tx.ExecContext(ctx, `DELETE FROM links WHERE account_id = ? AND kind IN ('reset', 'signin', 'email')`, a.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM challenges WHERE account_id = ?`, a.ID); err != nil {
+			return err
+		}
+		if revokeTokens {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE account_id = ?`, a.ID); err != nil {
+				return err
+			}
+		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND id != ?`, a.ID, keep)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	s.Mail(a.Email, "Votre mot de passe ProtoFlix a changé", fmt.Sprintf("Bonjour %s,\n\nVotre mot de passe vient de changer, et vos autres sessions sont fermées.\n\nSi ce n'est pas vous, demandez tout de suite un nouveau mot de passe et écrivez à l'équipe.\n%s", a.Name, signature))
+	tokens := ""
+	if left, err := s.count(ctx, `SELECT count(*) FROM api_tokens WHERE account_id = ? AND expires_at > ?`, a.ID, ms(s.o.Now())); err == nil && left > 0 {
+		tokens = " Vos jetons d'API restent valables : révoquez dans « Mon compte » ceux que vous ne reconnaissez pas."
+	} else if revokeTokens {
+		tokens = " Vos jetons d'API ne servent plus."
+	}
+	s.Mail(a.Email, "Votre mot de passe ProtoFlix a changé", fmt.Sprintf("Bonjour %s,\n\nVotre mot de passe vient de changer, et vos autres sessions sont fermées.%s\n\nSi ce n'est pas vous, demandez tout de suite un nouveau mot de passe et écrivez à l'équipe.\n%s", a.Name, tokens, signature))
 	return nil
 }
 
 // ChangeEmail sends a link to the new address; the address changes when it is
 // followed. An address that already has an account gets nothing, and the answer
 // is the same.
-func (s *Service) ChangeEmail(ctx context.Context, who *Who, email, password string) error {
+//
+// With TOTP on, a code is asked too: the address receives the links to sign in and
+// to reset the password (audit 2026-12, D3).
+func (s *Service) ChangeEmail(ctx context.Context, who *Who, email, password, code string) error {
 	a := who.Account
 	if err := s.checkOwnPassword(ctx, a, password); err != nil {
 		return err
@@ -657,6 +735,14 @@ func (s *Service) ChangeEmail(ctx context.Context, who *Who, email, password str
 	}
 	if email == a.Email {
 		return Refuse(400, "email", "C'est déjà votre adresse.")
+	}
+	if a.TOTP {
+		if strings.TrimSpace(code) == "" {
+			return Refuse(400, "code", "Donnez aussi le code de votre application d'authentification.")
+		}
+		if err := s.checkOwnCode(ctx, a, code); err != nil {
+			return err
+		}
 	}
 	now := s.o.Now()
 	if !s.lim.take("link:"+email, now, time.Hour, maxLinksPerHour) {
@@ -835,13 +921,8 @@ func (s *Service) DisableTOTP(ctx context.Context, who *Who, password, code stri
 	if err := s.checkOwnPassword(ctx, a, password); err != nil {
 		return err
 	}
-	ok, err := s.checkTOTP(ctx, a, code, true)
-	if err != nil {
+	if err := s.checkOwnCode(ctx, a, code); err != nil {
 		return err
-	}
-	if !ok {
-		s.lim.add("own:"+a.ID, s.o.Now())
-		return Refuse(400, "code", "Ce code n'est pas le bon.")
 	}
 	if err := s.clearTOTP(ctx, nil, a.ID); err != nil {
 		return err

@@ -59,6 +59,22 @@ suspend fun Api.removeOffline(id: String) {
     call("DELETE", "/api/v1/me/offline/${esc(id)}", null, reader = String.serializer())
 }
 
+/** An address that opens one file without the session's token, for a while (audit 2026-12, D5). */
+@Serializable
+data class FileTicket(val url: String)
+
+/** The address of a ready copy's file for the system's download manager; null from a server older than these. */
+suspend fun Api.offlineTicketUrl(id: String): String? = ticketUrl("/api/v1/me/offline/${esc(id)}/ticket")
+
+/** The TV app's address, for a browser that is not signed in; null from a server older than these. */
+suspend fun Api.tvAppTicketUrl(): String? = ticketUrl("/api/v1/clients/android-tv/ticket")
+
+private suspend fun Api.ticketUrl(path: String): String? = try {
+    call("POST", path, null, FileTicket.serializer())?.let { absolute(it.url) }
+} catch (e: ApiError) {
+    if (e.status == 404 || e.status == 405) null else throw e
+}
+
 /** The address of a ready copy's file; it asks for the session's token. */
 fun Api.offlineFileUrl(id: String): String = absolute("/api/v1/me/offline/${esc(id)}/file")
 

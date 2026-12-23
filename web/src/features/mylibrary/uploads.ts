@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { invalidate, resource } from '../../api/store'
 import { api, ApiError, csrfToken } from '../../lib/api'
+import { bookCountResource } from '../../lib/books'
+import type { ApiBook } from '../../lib/books'
 import { musicAlbumsResource, musicCountResource } from '../../lib/music'
 import type { ApiAlbum } from '../../lib/music'
 import { t } from '../../i18n'
@@ -60,6 +62,13 @@ export const privateVideosResource = resource<[string], PrivateVideo[]>({
   events: { 'catalog.changed': 'signal' },
 })
 
+export const privateBooksResource = resource<[string], ApiBook[]>({
+  name: 'me.library.books',
+  fetch: ([lib], signal) => api<Page<ApiBook>>(`/api/v1/books?library_id=${encodeURIComponent(lib)}&sort=added&limit=200`, { signal }).then((p) => p.items), // i18n-ignore: API path
+  fresh: 15_000,
+  events: { 'catalog.changed': 'signal' },
+})
+
 export const privateAlbumsResource = resource<[string], ApiAlbum[]>({
   name: 'me.library.albums',
   fetch: ([lib], signal) => api<Page<ApiAlbum>>(`/api/v1/music/albums?library_id=${encodeURIComponent(lib)}&sort=recent&limit=200`, { signal }).then((p) => p.items), // i18n-ignore: API path
@@ -109,6 +118,8 @@ export function refreshSpace() {
   invalidate(privatePhotosResource)
   invalidate(privateVideosResource)
   invalidate(privateAlbumsResource)
+  invalidate(privateBooksResource)
+  invalidate(bookCountResource)
   invalidate(musicAlbumsResource)
   invalidate(musicCountResource)
 }

@@ -624,8 +624,17 @@ func (q *Queue) Cancel(ctx context.Context, jobID id.ID) (Job, error) {
 	now := q.clock()
 	err := q.db.WithTx(ctx, func(tx *sql.Tx) error {
 		n, err := q.q.CancelPendingJob(ctx, tx, dbgen.CancelPendingJobParams{Now: nms(now), ID: jobID.Bytes()})
-		if err != nil || n == 1 {
+		if err != nil {
 			return err
+		}
+		if n == 1 {
+			// This time is skipped, not those after: a recurring job cancelled while it waited would
+			// otherwise not come back before a restart (audit 2026-12).
+			row, err := q.q.GetJob(ctx, tx, jobID.Bytes())
+			if err != nil || !row.IdempotencyKey.Valid || row.IdempotencyKey.String != recurringKey {
+				return err
+			}
+			return q.scheduleNext(ctx, tx, row.Type, now)
 		}
 		n, err = q.q.RequestJobCancel(ctx, tx, dbgen.RequestJobCancelParams{Now: ms(now), ID: jobID.Bytes()})
 		if err != nil || n == 1 {

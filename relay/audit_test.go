@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -105,5 +106,69 @@ func TestOldHandlesCountFromTheStart(t *testing.T) {
 	}
 	if store.Len() != 1 {
 		t.Fatal("a handle kept before was dropped for its age")
+	}
+}
+
+// Many registrations at once share the writing of the table, and each is in the file when it is answered
+// (audit 2026-12).
+func TestARushSharesTheWriting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "handles.json")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.saving.Lock() // a slow disk: everybody comes meanwhile
+	const n = 50
+	done := make(chan error, n)
+	for i := range n {
+		go func() {
+			_, err := store.Register("fcm", fmt.Sprintf("token-of-a-phone-%04d", i), time.Now())
+			done <- err
+		}()
+	}
+	for store.Len() < n { // neither the readers nor the other writers wait for the disk
+		time.Sleep(time.Millisecond)
+	}
+	store.saving.Unlock()
+	for range n {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if store.writes != 1 {
+		t.Errorf("the table was written %d times", store.writes)
+	}
+	again, err := OpenStore(path)
+	if err != nil || again.Len() != n {
+		t.Fatalf("%v, %d handles in the file", err, again.Len())
+	}
+}
+
+// Whoever fills the memory against replays with handles of their own does not silence the phones already
+// there, and what is refused is not remembered (audit 2026-12).
+func TestTheReplayMemoryIsNotForNewcomersAlone(t *testing.T) {
+	e := newEnv(t)
+	e.r.maxSeen = 4
+	old := e.register("token-of-a-phone-0301")
+	e.r.store.handles[old].Created = time.Now().Add(-48 * time.Hour)
+	fresh := e.register("token-of-a-phone-0302")
+	mine, theirs := newInstall(t), newInstall(t)
+	at := func(i int) time.Time { return time.Now().Add(-time.Duration(i) * time.Second) }
+	for i := range 2 {
+		if code := e.send(theirs, fresh, payload, at(i)); code != http.StatusNoContent {
+			t.Fatalf("send %d: %d", i, code)
+		}
+	}
+	if code := e.send(theirs, fresh, payload, at(3)); code != http.StatusUnauthorized {
+		t.Fatalf("a newcomer takes more than its share: %d", code)
+	}
+	if code := e.send(theirs, old+"x", payload, at(4)); code != http.StatusGone || len(e.r.seen) != 2 {
+		t.Fatalf("%d, and %d signatures remembered", code, len(e.r.seen))
+	}
+	if code := e.send(mine, old, payload, at(5)); code != http.StatusNoContent {
+		t.Fatalf("a phone already there is refused: %d", code)
+	}
+	if code := e.send(mine, old, payload, at(5)); code != http.StatusUnauthorized {
+		t.Fatalf("a replay goes through: %d", code)
 	}
 }

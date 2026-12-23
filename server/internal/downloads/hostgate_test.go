@@ -224,6 +224,9 @@ func TestARefusedFirstRequestWaitsForTheOtherDownload(t *testing.T) {
 	}
 	g.done()
 	g.leave()
+	if g.active != 1 { // this test's own, from gateOf
+		t.Fatalf("%d downloads still counted once theirs is over", g.active-1)
+	}
 	asked.Store(0)
 	if d, _ := e.fetch(base+"/Other.mkv", 1); d.ErrCode != "link_dead" {
 		t.Fatalf("alone, a refusal is the link's: %+v", d)

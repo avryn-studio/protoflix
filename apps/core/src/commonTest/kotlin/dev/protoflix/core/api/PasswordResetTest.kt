@@ -36,6 +36,21 @@ class PasswordResetTest {
         }
     }
 
+    /** The caller's password goes only once the server asked for it: an older server refuses the field. */
+    @Test
+    fun theAdministratorsPasswordGoesOnlyWhenAsked() = runTest {
+        val server = Server("""{"code":"K7QM2XPA9RTV","expires_at":"2026-12-11T10:00:00Z","path":""}""")
+        val api = Api("http://srv", { null }, { null }, server, "mobile")
+        api.createPasswordReset("acc_1")
+        api.createPasswordReset("acc_1", "secret phrase")
+        assertEquals(listOf(null, """{"password":"secret phrase"}"""), server.asked.map { it.third })
+        val invites = Server("""{"id":"inv_1","role":"admin"}""")
+        val other = Api("http://srv", { null }, { null }, invites, "mobile")
+        runCatching { other.invite("admin") }
+        runCatching { other.invite("admin", "secret phrase") }
+        assertEquals(listOf("""{"role":"admin"}""", """{"role":"admin","password":"secret phrase"}"""), invites.asked.map { it.third })
+    }
+
     /** The code goes out as the server reads it, and the account it opens comes back. */
     @Test
     fun lookupSendsTheCleanCode() = runTest {

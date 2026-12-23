@@ -10,6 +10,10 @@ func TestCorpusOfRealFilmNames(t *testing.T) {
 		want Movie
 	}{
 		{"Inception.2010.1080p.BluRay.x264-SPARKS.mkv", Movie{Title: "Inception", Year: 2010}},
+		{"L&#039;inspecteur Harry (1971).mkv", Movie{Title: "L'inspecteur Harry", Year: 1971}},
+		{"L&#039;inspecteur.Harry.1971.MULTi.1080p.mkv", Movie{Title: "L'inspecteur Harry", Year: 1971}},
+		{"Fast &amp; Furious (2009).mkv", Movie{Title: "Fast & Furious", Year: 2009}},
+		{"Thelma & Louise (1991).mkv", Movie{Title: "Thelma & Louise", Year: 1991}},
 		{"The.Matrix.1999.MULTi.VFF.2160p.HDR.x265-Wawacity.press.mkv", Movie{Title: "The Matrix", Year: 1999}},
 		{"[www.Cpasbien.com] Intouchables.2011.FRENCH.720p.BluRay.x264.mkv", Movie{Title: "Intouchables", Year: 2011}},
 		{"Le.Fabuleux.Destin.d.Amelie.Poulain.2001.TRUEFRENCH.1080p.mkv", Movie{Title: "Le Fabuleux Destin d Amelie Poulain", Year: 2001}},

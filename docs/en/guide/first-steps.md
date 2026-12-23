@@ -32,15 +32,14 @@ The email address is used to sign in: no message is ever sent to it. A password 
 
 Once signed in, the home page shows a line "… more steps to get the most out of ProtoFlix". **See the first steps** opens the list in **Server admin**, on the **Overview**.
 
-![First steps list on the admin overview, account created and library still to add](../../captures/premiers-pas-liste.webp "The first steps list")
+![First steps list on the admin overview, watching on the TV or phone still to do](../../captures/premiers-pas-liste.webp "The first steps list")
 
-It has five steps:
+It has four steps:
 
 1. **Administrator account created**: already done.
 2. **Add your movies and shows**.
-3. **Show posters and summaries** (optional): connect TMDB.
-4. **Watch on the TV or a phone** (optional).
-5. **Invite your household** (optional).
+3. **Watch on the TV or a phone** (optional).
+4. **Invite your household** (optional).
 
 Each step ticks itself once the server sees it done: there is nothing to tick by hand. An optional step can be set aside with **Not now**, and comes back with **Bring back**. The cross hides the list. These choices are kept by this browser. The list goes away once everything is done or set aside.
 
@@ -48,9 +47,9 @@ Each step ticks itself once the server sees it done: there is nothing to tick by
 
 In the list, **Add a library** opens the **Libraries** page. Point to the folders that hold your movies and series: ProtoFlix recognizes and sorts them, and never changes your files.
 
-The details (kinds of libraries, folders, scans, TMDB) are in the [libraries guide](library.md).
+The details (kinds of libraries, folders, scans) are in the [libraries guide](library.md).
 
-Without TMDB, ProtoFlix uses the pictures in your folders, or draws its own. TMDB is a free online service that provides posters, summaries and genres; it needs your own key. The **Set up TMDB** step leads to the right place.
+Posters, summaries and genres come by themselves from TMDB, a free online service: there is nothing to set.
 
 ## Watching a first film
 

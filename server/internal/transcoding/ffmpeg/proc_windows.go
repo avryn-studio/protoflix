@@ -8,6 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// setProcessOptions: nothing for each engine, the server's job stops them all
+// with it (mediaexec.EndWithServer).
 func setProcessOptions(*exec.Cmd) {}
 
 func holdProcess(*exec.Cmd) {}

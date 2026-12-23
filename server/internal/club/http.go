@@ -371,12 +371,13 @@ func (h *Handler) services(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) signUp(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Email, Password, Name string }
+	// Pages from before 2026-12-22 also send a password: it is not read.
+	var in struct{ Email, Name string }
 	if err := Decode(r, &in); err != nil {
 		h.Fail(w, err)
 		return
 	}
-	if err := h.S.SignUp(r.Context(), in.Email, in.Password, in.Name, h.ClientIP(r)); err != nil {
+	if err := h.S.SignUp(r.Context(), in.Email, in.Name, h.ClientIP(r)); err != nil {
 		h.Fail(w, err)
 		return
 	}
@@ -384,12 +385,12 @@ func (h *Handler) signUp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Token string }
+	var in struct{ Token, Password string }
 	if err := Decode(r, &in); err != nil {
 		h.Fail(w, err)
 		return
 	}
-	a, err := h.S.Verify(r.Context(), in.Token)
+	a, err := h.S.Verify(r.Context(), in.Token, in.Password)
 	if err != nil {
 		h.Fail(w, err)
 		return
@@ -504,12 +505,15 @@ func (h *Handler) rename(w http.ResponseWriter, r *http.Request, who *Who) {
 }
 
 func (h *Handler) password(w http.ResponseWriter, r *http.Request, who *Who) {
-	var in struct{ Current, Password string }
+	var in struct {
+		Current, Password string
+		RevokeTokens      bool `json:"revoke_tokens"`
+	}
 	if err := Decode(r, &in); err != nil {
 		h.Fail(w, err)
 		return
 	}
-	if err := h.S.ChangePassword(r.Context(), who, in.Current, in.Password); err != nil {
+	if err := h.S.ChangePassword(r.Context(), who, in.Current, in.Password, in.RevokeTokens); err != nil {
 		h.Fail(w, err)
 		return
 	}
@@ -517,12 +521,12 @@ func (h *Handler) password(w http.ResponseWriter, r *http.Request, who *Who) {
 }
 
 func (h *Handler) email(w http.ResponseWriter, r *http.Request, who *Who) {
-	var in struct{ Email, Password string }
+	var in struct{ Email, Password, Code string }
 	if err := Decode(r, &in); err != nil {
 		h.Fail(w, err)
 		return
 	}
-	if err := h.S.ChangeEmail(r.Context(), who, in.Email, in.Password); err != nil {
+	if err := h.S.ChangeEmail(r.Context(), who, in.Email, in.Password, in.Code); err != nil {
 		h.Fail(w, err)
 		return
 	}

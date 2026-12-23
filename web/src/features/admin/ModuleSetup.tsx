@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { Module } from '../../lib/catalog'
 import { useMegaDebrid } from '../../lib/downloads'
 import styles from './ModuleSetup.module.css'
+import { BookTranslationSetup } from './BookTranslationSetup'
 import { Playlists } from './Playlists'
+import { SubtitleTranslationSetup } from './SubtitleTranslationSetup'
 import { TvSources } from './TvSources'
 import { Switch } from '../../design/primitives/Switch'
 import { t } from '../../i18n'
@@ -13,10 +15,12 @@ import { t } from '../../i18n'
  * shown in the activation flow, then in the module's panel. onReady fires
  * once the module has what it needs (account linked, box paired).
  */
-export function ModuleSetup({ m, source, onReady, focus }: { m: Module; source: 'server' | 'demo'; onReady?: () => void; focus?: boolean }) {
+export function ModuleSetup({ m, source, onSet, onReady, focus }: { m: Module; source: 'server' | 'demo'; onSet: (settings: Record<string, unknown>) => Promise<unknown>; onReady?: () => void; focus?: boolean }) {
   if (m.id === 'debrid.megadebrid') return <MegaDebridAccount source={source} onReady={onReady} focus={focus} /> // i18n-ignore: module id
   if (m.id === 'livetv.freebox') return <TvSources only="freebox" onLinked={onReady} inModule /> // i18n-ignore: module id
   if (m.id === 'livetv.iptv') return <Playlists /> // i18n-ignore: module id
+  if (m.id === 'books.translate') return <BookTranslationSetup m={m} onSet={onSet} onReady={onReady} /> // i18n-ignore: module id
+  if (m.id === 'subtitles.ai') return <SubtitleTranslationSetup onReady={onReady} /> // i18n-ignore: module id
   return null
 }
 

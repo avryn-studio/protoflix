@@ -5,7 +5,8 @@ import { at, mutate, useResource } from '../../api/store'
 import { Segmented } from '../../design/primitives/Segmented'
 import { toast } from '../../design/primitives/toast'
 import { t } from '../../i18n'
-import styles from './LiveServerPage.module.css'
+import { Row } from './server/parts'
+import styles from './server/parts.module.css'
 import { refreshTranscoding } from './transcodeRefresh'
 
 const choices = [5, 10, 15, 20] as const
@@ -39,23 +40,22 @@ export function ReleaseAheadSetting() {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="release-ahead">
-      <header className={styles.sectionHead}>
-        <h2 id="release-ahead">{tk.title}</h2>
-        <p>{tk.hint}</p>
-      </header>
+    <Row
+      title={tk.title}
+      hint={tk.hint}
+      error={error}
+      below={
+        <p className={styles.effect} aria-live="polite">
+          <span key={minutes} className={styles.effectText}>{tk.text(minutes)}</span>
+        </p>
+      }
+    >
       <Segmented<Choice>
         label={tk.label}
         value={value}
         onChange={choose}
         options={choices.map((n) => ({ id: String(n) as Choice, label: tk.minutes(n) }))}
       />
-      <p className={styles.wait}>{tk.text(minutes)}</p>
-      {error && (
-        <p className={styles.wait} role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    </Row>
   )
 }

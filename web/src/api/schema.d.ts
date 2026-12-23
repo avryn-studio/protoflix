@@ -215,6 +215,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clients/android-tv/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Une adresse de l'application TV à ouvrir sans être connecté, sur la TV elle-même — implémenté
+         * @description Valable un jour, tant que la session qui l'a demandée est ouverte.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description L'adresse */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileTicket"];
+                    };
+                };
+                401: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/android-tv/{ticket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        /** Le fichier de l'application TV, par son adresse à usage limité, avec Range — implémenté */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ticket: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le paquet */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.android.package-archive": unknown;
+                    };
+                };
+                /** @description Une partie du paquet */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clients/android-mobile": {
         parameters: {
             query?: never;
@@ -343,6 +433,1374 @@ export interface paths {
                 429: components["responses"]["Problem"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Livres visibles par le compte (ADR 0073)
+         * @description Les livres des bibliothèques du genre `books`. Ceux de l'espace privé du compte ne sont listés que si
+         *     `library_id` le demande. Sous une limite d'âge, un livre sans âge connu est absent.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    library_id?: components["schemas"]["Id"];
+                    sort?: "title" | "added" | "author" | "series";
+                    /** @description `key` d'un auteur */
+                    author?: string;
+                    /** @description `key` d'une série */
+                    series?: string;
+                    state?: "reading" | "finished" | "unread";
+                    /** @description Mots du titre, d'un auteur, de la série, ou ISBN */
+                    q?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Une page de livres */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["BookSummary"][];
+                            next_cursor: string | null;
+                            total: number;
+                        };
+                    };
+                };
+                400: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Livres commencés et non finis, le dernier lu d'abord */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les livres en cours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["BookSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Auteurs des livres visibles */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    library_id?: components["schemas"]["Id"];
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["BookGroups"];
+                400: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Séries des livres visibles */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    library_id?: components["schemas"]["Id"];
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["BookGroups"];
+                400: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/frames/epub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page isolée où un EPUB est montré
+         * @description À charger dans un cadre `sandbox="allow-scripts"`. Sa politique lui donne une origine à elle, sans réseau ni
+         *     session : l'interface va chercher les chapitres et les lui passe par messages. La même pour tous.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description La page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/frames/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page isolée où un PDF est dessiné */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description La page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Fiche d'un livre */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Book"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Supprime du disque un livre de son propre espace, sans retour possible */
+        delete: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-Confirm-Delete": "item";
+                };
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Supprimé */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                428: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Corrige une fiche (administrateur, ou propriétaire de l'espace privé)
+         * @description Un champ corrigé ne suit plus le fichier, jusqu'à ce que `reset` le lui rende.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BookEdit"];
+                };
+            };
+            responses: {
+                200: components["responses"]["Book"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** La couverture, réduite et réencodée par le serveur */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Image JPEG */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": string;
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        /** Remplace la couverture */
+        put: {
+            parameters: {
+                query?: {
+                    /** @description `page` : la première page d'un PDF dessinée par le navigateur, jamais à la place d'une autre couverture */
+                    source?: "manual" | "page";
+                };
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "image/*": string;
+                };
+            };
+            responses: {
+                200: components["responses"]["Book"];
+                403: components["responses"]["Problem"];
+                413: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        /** Revient à la couverture du fichier */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Book"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Temps de lecture du compte, jour par jour sur un an, et son objectif */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description D'un seul livre */
+                    book_id?: components["schemas"]["Id"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les jours où il a lu */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookTime"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Fixe l'objectif de lecture, en minutes par jour */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description 0 : plus d'objectif */
+                        minutes: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Retenu */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ajoute du temps de lecture à un jour du lecteur */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description AAAA-MM-JJ */
+                        day: string;
+                        seconds: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Ajouté */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Retient où le compte en est, sur tous ses appareils */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BookPlace"] & {
+                        /** @default false */
+                        finished?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Retenu */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookProgress"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        /** Oublie où le compte en est */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Oublié */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Marque-pages du compte, dans l'ordre du livre */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ses marque-pages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["BookBookmark"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        /** Pose un marque-page */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BookPlace"] & {
+                        label?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Posé */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookBookmark"];
+                    };
+                };
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/bookmarks/{bookmarkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retire un marque-page */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    bookmarkId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retiré */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Passages surlignés et notes du compte, dans l'ordre du livre */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ses notes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["BookNote"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        /** Surligne un passage, avec une note ou non */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BookPlace"] & {
+                        /** @description Du passage, en unités UTF-16 */
+                        length: number;
+                        color: components["schemas"]["BookNoteColor"];
+                        quote: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Surligné */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookNote"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/notes/{noteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+                noteId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retire un surlignage et sa note */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    noteId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retiré */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change la couleur d'un surlignage ou sa note */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    noteId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        color?: components["schemas"]["BookNoteColor"];
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changé */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookNote"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Traductions d'un livre par une IA (ADR 0076)
+         * @description Une traduction finie est un fichier de plus du livre (`files`, `problem: translation`), au format EPUB, ouvert par les mêmes
+         *     routes et sous les mêmes droits. Un administrateur voit aussi celles qui sont en cours, leur `detail` et `setup`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les traductions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookTranslations"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        /**
+         * Compte le texte à traduire et estime le coût, sans rien envoyer (admin)
+         * @description Refait après un arrêt ou un échec : garde ce qui est déjà traduit, l'estimation ne porte que sur le reste. Si le fichier a
+         *     changé, repart du début. 409 `ai_off`, `ai_running`, `ai_done`, `ai_other_reading` (déjà commencée avec l'autre façon de
+         *     lire : à supprimer d'abord) ; 422 `ai_no_text`, `pdf_scanned` (pages en images : voir `pictures`), `pdf_no_scan`,
+         *     `pdf_pictures` (images d'un format non lu), `pdf_password`, `pdf_no_letters`, `pdf_direction`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        file_id: components["schemas"]["Id"];
+                        /**
+                         * @description Langue voulue, trois lettres ; `und` avec `pictures` : le texte transcrit, sans traduction
+                         * @example fre
+                         */
+                        language: string;
+                        /**
+                         * @description PDF scanné : l'IA regarde l'image de chaque page au lieu de prendre le texte du fichier
+                         * @default false
+                         */
+                        pictures?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Les traductions, celle-ci à l'état `ready` */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookTranslations"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/translations/{translationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+                translationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Supprime une traduction, finie ou non, et les marque-pages posés dedans (admin)
+         * @description Le fichier d'origine n'est jamais touché.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    translationId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Supprimée */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/translations/{translationId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+                translationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accepte l'estimation et lance la traduction (admin)
+         * @description L'accord de l'administrateur : à partir d'ici, le texte du livre part vers le modèle. `destination` est celle de `setup` au
+         *     moment de l'estimation : si le fournisseur, l'adresse ou le modèle a changé, 409 `ai_changed`. Tâche `books.translate`, qui
+         *     cède à la lecture ; elle s'arrête d'elle-même au double de l'estimation (`ai_over_estimate`). Inscrit au journal d'audit.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    translationId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        destination: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Traduction en file */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookTranslations"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/translations/{translationId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: components["schemas"]["Id"];
+                translationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Arrête une traduction (admin)
+         * @description La demande déjà partie est attendue et gardée. `POST …/translations` puis `…/start` la reprennent où elle en était.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    translationId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les traductions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookTranslations"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le fichier tel quel, par plages (`Range`) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    fileId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le fichier entier */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Une plage */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/files/{fileId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ce qu'il faut au lecteur avant la première page */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    fileId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chapitres et sommaire */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            format: components["schemas"]["BookFormat"];
+                            /** @description Pages d'un PDF (0 si inconnu) */
+                            pages: number;
+                            /** @description Longueur du texte de chaque chapitre, en unités UTF-16 */
+                            lengths: number[];
+                            toc: components["schemas"]["BookTocEntry"][];
+                            rtl: boolean;
+                            /** @description Pages mises en page par l'éditeur */
+                            fixed: boolean;
+                            /** @description Le PDF peut demander son mot de passe */
+                            password: boolean;
+                        };
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/files/{fileId}/chapters/{chapter}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un chapitre d'EPUB, nettoyé par le serveur
+         * @description Seulement des éléments et attributs connus : ni script, ni formulaire, ni adresse. `data-res` est le numéro d'une
+         *     image, `data-chapter` et `data-anchor` un endroit du livre (l'identifiant visé porte le préfixe `b-`),
+         *     `data-external` une adresse à confirmer. Dans les styles, `url("pf-res:N")` est la ressource N.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    fileId: components["schemas"]["Id"];
+                    chapter: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le chapitre */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            html: string;
+                            styles: string[];
+                            resources: number[];
+                            body_class?: string;
+                            language?: string;
+                            /** @enum {unknown} */
+                            direction?: "ltr" | "rtl";
+                            width?: number;
+                            height?: number;
+                            length: number;
+                        };
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/files/{fileId}/resources/{resource}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Une image ou une police d'un EPUB */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    fileId: components["schemas"]["Id"];
+                    resource: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ses octets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{bookId}/files/{fileId}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cherche un texte dans un EPUB, sans tenir compte des accents ni des majuscules */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                };
+                header?: never;
+                path: {
+                    bookId: components["schemas"]["Id"];
+                    fileId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Au plus 200 passages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            hits: {
+                                chapter: number;
+                                offset: number;
+                                length: number;
+                                before: string;
+                                match: string;
+                                after: string;
+                            }[];
+                            more: boolean;
+                        };
+                    };
+                };
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2765,6 +4223,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/pairings/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quel appareil montre ce code, avant de lui donner le compte — implémenté
+         * @description Le code n'est pas consommé. `device_name` est le nom que l'appareil se donne ; `remote` vaut vrai s'il demande depuis l'extérieur du réseau local. Les codes erronés comptent comme pour POST /me/pairings.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        code: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description L'appareil qui attend */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            device_name: string;
+                            remote: boolean;
+                        };
+                    };
+                };
+                404: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/sign-in-links": {
         parameters: {
             query?: never;
@@ -3076,7 +4584,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Crée une invitation à usage unique (admin) */
+        /**
+         * Crée une invitation à usage unique (admin)
+         * @description Inviter un administrateur demande `password`, le mot de passe de l'appelant : 403 `password_required` s'il manque, 401 `invalid_credentials` s'il est faux.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3099,6 +4610,8 @@ export interface paths {
                         "application/json": components["schemas"]["Invitation"];
                     };
                 };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
             };
         };
         delete?: never;
@@ -4266,6 +5779,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/offline/{copyId}/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                copyId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Une adresse qui n'ouvre que le fichier de cette copie, pour le gestionnaire de téléchargements — implémenté
+         * @description Valable sept jours, tant que la session qui l'a demandée est ouverte. Les droits sont vérifiés à nouveau à l'ouverture.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    copyId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description L'adresse */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileTicket"];
+                    };
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/offline/{copyId}/{ticket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                copyId: string;
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        /** Le fichier d'une copie, par son adresse à usage limité, avec Range — implémenté */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    copyId: string;
+                    ticket: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Fichier complet */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": unknown;
+                    };
+                };
+                /** @description Plage partielle */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -4620,6 +6232,455 @@ export interface paths {
                 404: components["responses"]["Problem"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les titres que des proches me conseillent — implémenté
+         * @description « Conseillé par un proche » : les films et séries que d'autres comptes de ce serveur conseillent à celui-ci,
+         *     le plus récent d'abord, 20 au plus, sans ceux qu'il a écartés ni ceux de plus de 180 jours. Relus sous ses
+         *     droits du moment : un titre que ses bibliothèques ou sa limite d'âge lui cachent n'y est pas, et rien ne le dit.
+         *     L'événement `advice.changed` invite à relire.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les conseils */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Advice"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Conseille un film ou une série à un autre compte — implémenté
+         * @description Le même conseil (mêmes comptes, même titre) ne s'empile pas : le mot et la date sont remplacés, et le
+         *     destinataire n'est pas averti une seconde fois. Un conseil écarté le reste. La réponse est la même que le
+         *     destinataire voie ce titre ou non, et qu'il ait écarté le conseil ou non. 30 envois par 24 heures au plus,
+         *     renvois compris (`429 rate_limited`). `404` : titre que l'appelant ne voit pas, ou compte absent, désactivé
+         *     ou le sien. `422` : un épisode, une saison, un album ou un titre de l'espace privé, ou un mot trop long.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        item_id: components["schemas"]["Id"];
+                        to: components["schemas"]["Id"];
+                        /** @description Un mot facultatif */
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Envoyé */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/advice/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * À qui je peux conseiller un titre — implémenté
+         * @description Les autres comptes actifs de ce serveur, par leur nom affiché et leur couleur seulement. Rien n'indique ce que chacun peut voir.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Liste vide si ce titre ne se conseille pas (espace privé, épisode, album) */
+                    item_id?: components["schemas"]["Id"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les comptes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AdvicePerson"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/advice/{adviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` d'un conseil de `GET /me/advice` */
+                adviceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Écarte un conseil reçu (idempotent) — implémenté */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `id` d'un conseil de `GET /me/advice` */
+                    adviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Écarté */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les titres que j'ai demandés (ADR 0071) — implémenté
+         * @description Module « Demandes », la plus récente d'abord. Sans ce que la limite d'âge du compte cache maintenant. Rien ne dit
+         *     si d'autres comptes demandent le même titre. L'événement `requests.changed` invite à relire. `403
+         *     module_disabled` quand le module est éteint, comme pour toutes les routes des demandes.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Mes demandes, et combien attendent une réponse */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TitleRequest"][];
+                            waiting: number;
+                            /** @description `null` : pas de limite (administrateur) */
+                            waiting_max: number | null;
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        /**
+         * Demande un film, une série ou une saison absents du serveur — implémenté
+         * @description Un titre déjà demandé par quelqu'un rejoint la même demande. Demander deux fois ne change rien. La demande d'un
+         *     administrateur est acceptée d'office. `409` : `request_already_here` (déjà là, et ce compte peut l'ouvrir),
+         *     `request_limit_reached` (trop de demandes en attente), `request_refused` (refusé à ce compte il y a moins de 30
+         *     jours), `metadata_source_off` (pas de source de films et de séries). `429 rate_limited` : 30 demandes par 24
+         *     heures au plus. `404` : titre inconnu, ou au-dessus de la limite d'âge du compte.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example series-1399 */
+                        title_id: string;
+                        /** @description Une saison précise (0 : les épisodes spéciaux) ; absent : le film, ou la série entière */
+                        season?: number | null;
+                        /** @description Un mot pour l'administrateur, lu par lui seul */
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description La demande */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleRequest"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+                502: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/requests/{askId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` d'une demande de `GET /me/requests` */
+                askId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retire ma demande, ou l'enlève de ma liste une fois finie — implémenté */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `id` d'une demande de `GET /me/requests` */
+                    askId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retirée */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/requests/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cherche un titre à demander — implémenté
+         * @description Films et séries chez la source du serveur (TMDB), 24 au plus. Une année à la fin est comprise (« Dune 2021 »).
+         *     Un compte limité en âge ne voit que les titres dont l'âge est connu et permis, 10 au plus. 30 recherches par
+         *     minute et par compte.
+         */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les titres trouvés */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["RequestTitle"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+                502: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/requests/titles/{titleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` d'un titre trouvé (« series-1399 ») */
+                titleId: string;
+            };
+            cookie?: never;
+        };
+        /** Un titre à demander, avec ses saisons — implémenté */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `id` d'un titre trouvé (« series-1399 ») */
+                    titleId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le titre */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequestTitleDetail"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+                502: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/requests/titles/{titleId}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                titleId: string;
+            };
+            cookie?: never;
+        };
+        /** L'affiche d'un titre à demander ou demandé — implémenté */
+        get: {
+            parameters: {
+                query?: {
+                    w?: 360 | 720 | 1440 | 2880;
+                };
+                header?: never;
+                path: {
+                    titleId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Image */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": unknown;
+                        "image/png": unknown;
+                        "image/webp": unknown;
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+                502: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4990,7 +7051,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rôle ou état d'un compte (admin) */
+        /**
+         * Rôle ou état d'un compte (admin)
+         * @description Passer un compte administrateur demande `password`, le mot de passe de l'appelant : 403 `password_required` s'il manque, 401 `invalid_credentials` s'il est faux.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -5006,6 +7070,8 @@ export interface paths {
                         role?: components["schemas"]["Role"];
                         /** @enum {unknown} */
                         state?: "active" | "disabled";
+                        /** @description Le mot de passe de l'appelant, exigé pour passer un compte administrateur */
+                        password?: string;
                     };
                 };
             };
@@ -5017,6 +7083,8 @@ export interface paths {
                     };
                     content?: never;
                 };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
                 409: components["responses"]["Problem"];
             };
         };
@@ -5035,7 +7103,7 @@ export interface paths {
         put?: never;
         /**
          * Code d'un nouveau mot de passe pour un membre qui a oublié le sien (admin, ADR 0056)
-         * @description Sert une fois, 24 h. Un nouveau code remplace le précédent du compte. Gardé en base : un redémarrage ne l'annule pas. 403 si le compte est désactivé, ou si c'est celui du propriétaire et que l'appelant ne l'est pas (un administrateur en donne à un autre). L'administrateur le transmet comme il veut ; `path` est la page du web qui l'ouvre, le code après `#` pour qu'aucun journal ne le garde.
+         * @description Sert une fois, 24 h. Un nouveau code remplace le précédent du compte. Gardé en base : un redémarrage ne l'annule pas. 403 si le compte est désactivé, ou si c'est celui du propriétaire et que l'appelant ne l'est pas (un administrateur en donne à un autre). L'administrateur le transmet comme il veut ; `path` est la page du web qui l'ouvre, le code après `#` pour qu'aucun journal ne le garde. Pour le compte d'un administrateur, le sien compris, `password` est le mot de passe de l'appelant : 403 `password_required` s'il manque, 401 `invalid_credentials` s'il est faux.
          */
         post: {
             parameters: {
@@ -5046,7 +7114,13 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        password?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description Code créé — il n'est renvoyé qu'ici */
                 201: {
@@ -5358,6 +7432,17 @@ export interface paths {
                              * @example network (cifs)
                              */
                             filesystem?: string | null;
+                            /**
+                             * @description Pourquoi le serveur ne pourrait pas y ranger de téléchargement : `read_only` (monté en lecture seule pour lui) ou `denied` (droits du dossier). Ne refuse pas le dossier : regarder suffit de pouvoir lire. Toujours null sous Windows, qui ne le dit pas sans écrire
+                             * @enum {string|null}
+                             */
+                            write_problem?: "read_only" | "denied" | null;
+                            /** @description Le serveur est dans un conteneur : la correction se fait sur l'hôte */
+                            write_docker?: boolean;
+                            /** @description Le compte à qui ouvrir le dossier (un numéro dans un conteneur) */
+                            write_account?: string;
+                            /** @description La ligne de commande qui ouvre le dossier, quand elle peut être donnée */
+                            write_fix?: string;
                         };
                     };
                 };
@@ -6326,6 +8411,308 @@ export interface paths {
                 404: components["responses"]["Problem"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les titres demandés, et par qui (ADR 0071) — implémenté
+         * @description Celles qui attendent une réponse d'abord, puis la plus récente, 500 au plus. Une demande finie reste 180 jours.
+         *     `can_open` d'un demandeur : il peut ouvrir le titre maintenant. Un titre là (`item_id`) que son demandeur ne peut
+         *     pas ouvrir n'est pas arrivé pour lui. Ce qui est dans un espace privé n'y paraît jamais.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les demandes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AdminTitleRequest"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Accepte ou refuse une demande — implémenté
+         * @description Les demandeurs sont prévenus. Accepter ne télécharge rien. La réponse peut changer tant que le titre n'est pas
+         *     arrivé. `409` : `request_closed` (arrivé), `request_open_elsewhere` (une autre demande de ce titre est ouverte).
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    requestId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "accepted" | "refused";
+                        /** @description Un mot aux demandeurs, avec un refus seulement */
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description La demande */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTitleRequest"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/admin/notification-destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Où les notifications partent aussi, hors de ProtoFlix (ADR 0034) — implémenté
+         * @description Discord, Telegram, ntfy et webhook signé. Ni l'adresse ni les jetons ne sont rendus. `events` liste les
+         *     sortes de notifications qui peuvent être choisies.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Destinations, de la plus ancienne à la plus récente */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            destinations: components["schemas"]["NotificationDestination"][];
+                            events: string[];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        /**
+         * Ajoute une destination — implémenté
+         * @description `kind`, `name`, `events` et ce que le service demande : `url` (discord, ntfy, webhook), `token` (telegram ;
+         *     facultatif pour ntfy), `chat` (telegram). `http` n'est accepté qu'avec `local_network`. Le `secret` qui signe
+         *     un webhook n'est montré qu'ici. Refus : `destination_*_invalid`, `destination_url_needs_https`,
+         *     `destination_local_refused` (422), `destination_limit` (409). Inscrit au journal d'audit.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NotificationDestinationInput"];
+                };
+            };
+            responses: {
+                /** @description Destination ajoutée */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationDestinationAnswer"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notification-destinations/{destinationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destinationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retire une destination — implémenté */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    destinationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retirée */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Change une destination — implémenté
+         * @description Ce qui n'est pas donné reste. Un jeton ntfy ne suit pas l'adresse vers un autre serveur : il faut le redonner.
+         *     Une nouvelle adresse, ou `enabled` remis à vrai, redonne sa chance à une destination mise de côté.
+         *     `renew_secret` donne un nouveau `secret` au webhook. `destination_changed` (409) : changée entre-temps.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    destinationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NotificationDestinationInput"];
+                };
+            };
+            responses: {
+                /** @description Destination changée */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationDestinationAnswer"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/admin/notification-destinations/{destinationId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destinationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Envoie un essai, une seule fois — implémenté
+         * @description Un essai arrivé remet en service une destination mise de côté. Un refus du service est un résultat (200), pas une erreur.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    destinationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le résultat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sent: boolean;
+                            error: components["schemas"]["NotificationDestinationError"];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8590,7 +10977,8 @@ export interface paths {
          *     événements d'exploitation. Reprise : en-tête `Last-Event-ID` (envoyé automatiquement par
          *     EventSource) ou paramètre `last_event_id` à la première connexion. `event: resync` indique que des
          *     événements ont été perdus : recharger les vues. Le flux est fermé au bout de 15 minutes et le
-         *     client se reconnecte (réauthentification), sans perte grâce à `Last-Event-ID`.
+         *     client se reconnecte (réauthentification), sans perte grâce à `Last-Event-ID`. À l'ouverture,
+         *     une ligne `id:` sans événement donne la position du flux, pour qui n'a encore rien reçu.
          *
          *     `sessions.updated` (admins) porte l'`AdminPlaybackSession`, la même vue que `GET /admin/sessions` : au
          *     démarrage, à chaque changement d'état, et toutes les 10 s environ pendant la lecture pour la position.
@@ -8617,12 +11005,19 @@ export interface paths {
          *
          *     `together.state` (ADR 0064) : `TogetherReply`, à chaque appareil membre d'un salon, chacun avec son
          *     propre `you`, à chaque changement du salon.
+         *
+         *     `notifications.changed` : sans donnée, à qui l'apprend. Une notification est arrivée, relire `GET /me/notifications`.
+         *     `advice.changed` : sans donnée, au seul compte concerné. Ses conseils ont changé, relire `GET /me/advice`.
+         *
+         *     `requests.changed` : sans donnée, aux administrateurs et aux comptes concernés. Relire les demandes (ADR 0071).
          */
         get: {
             parameters: {
                 query?: {
                     topics?: string;
                     last_event_id?: string;
+                    /** @description À la première connexion : depuis combien de millisecondes le client a lu ses données. `event: resync` si un événement des sujets demandés a été publié depuis (10 min au plus) */
+                    missed_ms?: number;
                 };
                 header?: {
                     "Last-Event-ID"?: string;
@@ -9456,7 +11851,8 @@ export interface paths {
         /**
          * Sources de métadonnées, TMDB et MusicBrainz (admin) — implémenté
          * @description Fonctions du serveur, pas des modules du catalogue : chacune se règle ici, avec les garanties d'un
-         *     module. Désactivée tant que l'administrateur ne l'a pas activée, hôtes contactés listés dans
+         *     module. Éteinte tant que l'administrateur ne l'a pas activée, sauf TMDB dans une version officielle, qui
+         *     porte la clé du projet et n'a aucun réglage (`settings` vide, ADR 0074) ; hôtes contactés listés dans
          *     `capabilities.network`, secrets chiffrés et jamais renvoyés (`has_value`). Identifiants :
          *     `metadata.tmdb`, `metadata.musicbrainz`.
          */
@@ -9607,7 +12003,7 @@ export interface paths {
         };
         /**
          * Réglages de la traduction des sous-titres par IA (admin)
-         * @description Fonction du serveur `subtitles.ai`, éteinte tant que l'administrateur ne l'a pas activée (ADR 0069).
+         * @description Module `subtitles.ai` du catalogue, éteint tant que l'administrateur ne l'a pas activé (ADR 0069) ; il s'active aussi par `PATCH /admin/modules/subtitles.ai`.
          *     Les clés sont chiffrées et jamais renvoyées (`has_value`).
          */
         get: {
@@ -9743,7 +12139,7 @@ export interface paths {
         put?: never;
         /**
          * Oublie les réglages de la traduction par IA, les clés comprises (admin, confirmation requise)
-         * @description Les pistes déjà traduites restent. La fonction doit être éteinte (409 `module_enabled`).
+         * @description Les pistes déjà traduites restent. Le module doit être éteint (409 `module_enabled`).
          */
         post: {
             parameters: {
@@ -9788,11 +12184,15 @@ export interface paths {
          *     `allowed` : le compte connecté sur la TV est celui qui demande (`same_account`), ou la TV l'a accepté.
          *     `state` n'est donné qu'aux comptes autorisés ; sa forme est celle que la TV publie (`RemoteState`).
          *     `can_launch` : la TV peut ouvrir ProtoFlix d'elle-même ; sinon, l'application doit y être ouverte.
+         *     `as_me` : la TV sait lire un titre avec le compte de celui qui demande (`as` de `RemoteCommand`).
          *     Changements en direct : `remote.state` sur `GET /events`.
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description `true` : ajoute, à la fin, les TV du compte ou qui l'ont accepté, vues depuis moins de 60 jours mais pas joignables (`offline`) */
+                    known?: boolean;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -9887,6 +12287,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote/devices/current/refusals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** La TV ajoute une personne, ceux qu'elle vient de refuser peuvent redemander — implémenté */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Plus aucun refus en cours sur cette TV */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/remote/devices/current/grants": {
         parameters: {
             query?: never;
@@ -9967,6 +12402,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote/devices/{deviceId}/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Donner le code affiché par la TV — implémenté
+         * @description Un seul essai par code, par le compte qui l'a demandé. Faux, il faut en demander un autre.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example A1B2C3 */
+                        code: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Associée ; `remote.state` l'annonce aux téléphones */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `device_unreachable` */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `tv_pairing_over` : plus de code affiché */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `tv_pairing_code` : ce n'est pas le code */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `tv_service_unreachable` */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Associer la TV, pour la piloter en entier (ADR 0044) — implémenté
+         * @description La TV affiche un code de six caractères pendant deux minutes. Pour le compte de la TV ou un compte qu'elle a
+         *     accepté. Seulement si `system` de la TV vaut `available`. L'association sert ensuite à tous ces comptes.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description La TV affiche le code */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `device_unreachable` : TV absente, ou compte sans accord */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `rate_limited` */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `tv_service_unreachable` : le service de la TV ne répond pas au serveur */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Ne plus piloter que ProtoFlix — implémenté
+         * @description Pour le compte connecté sur la TV. Le serveur oublie sa clé.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Oubliée */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `device_unreachable` */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/remote/devices/{deviceId}/commands": {
         parameters: {
             query?: never;
@@ -9986,6 +12572,22 @@ export interface paths {
          *     seconde au plus par compte. Un accord appartient au compte connecté sur la TV quand il a été donné : un
          *     autre compte qui se connecte sur la même TV n'hérite d'aucun accord. Après un « Refuser », le même compte
          *     ne peut plus demander cette TV pendant une heure (`403 refused`) (audit V1, 6.5).
+         *
+         *     **Avec quel compte lire** (`play` envoyé à la TV d'un autre compte) : celui de la TV, reprise et historique
+         *     compris ; avec `as: me`, celui qui envoie, sans que la TV change de compte. La commande porte alors un
+         *     laissez-passer (`pass`) que la TV joint à ses requêtes, en-tête `X-Cast-Pass`. Il n'ouvre que la lecture de
+         *     cette œuvre (le film, ou la série et ses épisodes), sur cette TV, 12 h au plus, et cesse dès que l'accord
+         *     est retiré (`403 pass_ended`). Un titre que le compte de la TV ne voit pas, mais que l'envoyeur voit, part
+         *     aussi avec un laissez-passer. La limite d'âge du compte de la TV s'applique toujours.
+         *
+         *     **Toute la TV** (`system: true`, pour `key`, `text` et `listen`) : le serveur parle lui-même au service de
+         *     télécommande de la TV, associée une fois. `sent` veut alors dire prise par ce service, et `last_command` n'en
+         *     dit rien. Erreurs propres : `409 tv_not_paired`, `409 tv_no_text_field`, `502 tv_service_unreachable`.
+         *
+         *     **ProtoFlix fermé** sur une TV associée : pour une lecture, `home` ou une recherche, le serveur ouvre l'app
+         *     avant d'envoyer la commande. La réponse peut alors prendre jusqu'à 12 s.
+         *
+         *     `sent` veut dire relayée, pas reçue : la TV le dit dans `state.last_command`, l'`id` de cette réponse.
          */
         post: {
             parameters: {
@@ -10017,7 +12619,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Problem"];
-                /** @description `refused` : cette TV a refusé ce compte il y a moins d'une heure */
+                /** @description `refused` : la TV a refusé il y a moins d'une heure ; `not_for_this_tv` : au-dessus de la limite d'âge du compte de la TV, ou titre que l'envoyeur ne voit pas */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -10028,6 +12630,15 @@ export interface paths {
                 };
                 /** @description `device_unreachable` : ProtoFlix ne tourne pas sur cette TV, ou elle est éteinte */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `tv_too_old` : `as: me` vers une TV qui ne sait pas le faire */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13555,6 +16166,632 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * État du contrôle qualité de la bibliothèque (admin)
+         * @description Fichiers contrôlés, constats par sorte, passe en cours et lectures complètes demandées. Rien d'un espace privé n'y
+         *     paraît : ces fichiers ne sont pas examinés. Événement `quality.updated` (administrateurs seuls), sans contenu, quand il
+         *     change. Module éteint : 403 `module_disabled`, comme toutes les routes de ce groupe.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description État */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QualityOverview"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quality/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lance une passe du contrôle qualité maintenant (admin)
+         * @description Seuls les fichiers nouveaux ou changés sont examinés, par extraits. Elle s'efface devant les lectures.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tâche mise en file */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            job_id: components["schemas"]["Id"];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quality/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Constats du contrôle qualité (admin), les plus graves d'abord, 500 au plus */
+        get: {
+            parameters: {
+                query?: {
+                    kind?: components["schemas"]["QualityKind"];
+                    /** @description Les constats ignorés au lieu des ouverts */
+                    ignored?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Liste */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["QualityFinding"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quality/findings/{findingId}/ignored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Ignore un constat (admin)
+         * @description Il ne revient pas tant que le fichier garde sa taille et sa date.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    findingId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ignoré */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        /** Reprend un constat ignoré (admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    findingId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Repris */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quality/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cherche un fichier à lire en entier, par titre ou par chemin (admin), 20 au plus */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Liste */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["QualityFile"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quality/files/{fileId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lit un fichier en entier, du début à la fin (admin)
+         * @description Décode toutes les images et tous les sons, sans rien écrire. Longue tâche, qui s'annule dans les tâches. 503 `unavailable` sans FFmpeg.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    fileId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tâche mise en file */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            job_id: components["schemas"]["Id"];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * État des sauvegardes chiffrées (admin) — clé, horaire, destinations, dernière réussite
+         * @description Ni la clé de récupération ni la clé secrète d'un stockage n'y sont jamais. Événement `backup.updated` quand il change.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description État */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupState"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change l'horaire des sauvegardes (admin) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BackupSchedule"];
+                };
+            };
+            responses: {
+                /** @description État après le changement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupState"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pose la clé de récupération (admin, mot de passe demandé)
+         * @description L'interface tire la clé (160 bits), la montre et la fait garder. Le serveur en garde la clé publique seule et
+         *     l'oublie : il sait fermer une sauvegarde, pas l'ouvrir. **Clé perdue, sauvegardes illisibles.** Une nouvelle
+         *     clé vaut pour les sauvegardes à venir ; les copies déjà faites s'ouvrent encore avec l'ancienne.
+         *     `400 backup_bad_key` : la clé est mal recopiée.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description `PFR1-` puis neuf groupes de quatre caractères */
+                        recovery_key: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description État après le changement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupState"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup/key/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dit si une clé saisie ouvre les sauvegardes faites désormais (admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        recovery_key: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Résultat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            matches: boolean;
+                        };
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup/destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ajoute une destination, après un essai d'écriture (admin, mot de passe demandé)
+         * @description `422 backup_<raison>` quand l'essai échoue, avec les raisons de `BackupReason`. `409 backup_destination_exists`
+         *     pour une destination déjà là. HTTPS exigé, sauf vers une adresse du réseau local.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BackupDestinationInput"];
+                };
+            };
+            responses: {
+                /** @description État après le changement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupState"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup/destinations/{destinationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destinationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change une destination (admin, mot de passe demandé)
+         * @description Sans `secret_access_key`, la clé gardée reste, sauf si l'adresse ou la clé d'accès change.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    destinationId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BackupDestinationInput"];
+                };
+            };
+            responses: {
+                /** @description État après le changement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupState"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        /** Oublie une destination ; les copies qui y sont restent (admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    destinationId: components["schemas"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description État après le changement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupState"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sauvegarde maintenant vers toutes les destinations (admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tâche demandée */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            job_id: components["schemas"]["Id"];
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/migration/preview": {
         parameters: {
             query?: never;
@@ -14824,6 +18061,7 @@ export interface paths {
                     content?: never;
                 };
                 404: components["responses"]["Problem"];
+                408: components["responses"]["Problem"];
                 409: components["responses"]["Problem"];
                 413: components["responses"]["Problem"];
                 422: components["responses"]["Problem"];
@@ -15887,12 +19125,213 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        BookFormat: "epub" | "pdf";
+        BookSummary: {
+            id: components["schemas"]["Id"];
+            library_id: components["schemas"]["Id"];
+            title: string;
+            authors: {
+                name: string;
+                key: string;
+            }[];
+            series: {
+                name: string;
+                key: string;
+                index: number | null;
+            } | null;
+            year: number | null;
+            language: string;
+            cover_url: string | null;
+            /** @description Formats lisibles ; aucun si le livre est protégé ou illisible */
+            formats: components["schemas"]["BookFormat"][];
+            progress: components["schemas"]["BookProgress"] | null;
+            /** Format: date-time */
+            added_at: string;
+        };
+        Book: components["schemas"]["BookSummary"] & {
+            publisher: string;
+            /** @description AAAA, AAAA-MM ou AAAA-MM-JJ */
+            published: string;
+            isbn: string;
+            synopsis: string;
+            subjects: string[];
+            /** @description all, 10, 12, 16 ou 18 ; null : inconnu */
+            age_rating: string | null;
+            files: components["schemas"]["BookFile"][];
+            can_edit: boolean;
+            /** @description De l'espace privé du compte */
+            own: boolean;
+            /** @description Champs corrigés à la main */
+            corrected: string[];
+            /** @description manual, page ou file */
+            cover_source: string | null;
+        };
+        BookFile: {
+            id: components["schemas"]["Id"];
+            format: components["schemas"]["BookFormat"];
+            /** @enum {string} */
+            state: "ready" | "protected" | "unreadable";
+            /** @description protégé : adobe, apple, lcp ou unknown ; illisible : invalid ou too_large ; password : le PDF peut demander un mot de passe ; translation : une traduction par IA (ADR 0076) */
+            problem: string;
+            size_bytes: number;
+            pages: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Chemin dans la bibliothèque */
+            path?: string;
+        };
+        BookTranslations: {
+            setup?: components["schemas"]["AISetup"];
+            items: components["schemas"]["BookTranslation"][];
+        };
+        BookTranslation: {
+            /** @description Aussi celui du fichier à lire, une fois finie */
+            id: components["schemas"]["Id"];
+            /** @description Le fichier d'origine */
+            file_id: components["schemas"]["Id"];
+            /** @description Trois lettres ; `und` : transcrit, sans traduction */
+            language: string;
+            /** @enum {string} */
+            status: "ready" | "translating" | "stopped" | "failed" | "done";
+            /** @description Administrateurs seulement */
+            detail?: {
+                /** @description Pourquoi c'est arrêté : `ai_changed`, `ai_off`, `ai_over_estimate`, `ai_book_gone`, `ai_book_changed`, `ai_failed`, ou un code du fournisseur */
+                code?: string;
+                passages: number;
+                translated: number;
+                /** @description Passages laissés dans la langue d'origine, et pages laissées en image, faute de réponse */
+                kept: number;
+                /** @description Caractères du livre, supposés tant que les pages ne sont pas lues */
+                letters: number;
+                /** @description L'IA regarde les pages du PDF */
+                pictures: boolean;
+                /** @description Pages à regarder */
+                pages?: number;
+                pages_read?: number;
+                /** @description Le texte vient d'un PDF scanné, où une machine l'avait mis : il peut être abîmé */
+                scan?: boolean;
+                host?: string;
+                model?: string;
+                /** @description Pour ce qui reste */
+                estimate: components["schemas"]["AIUsage"];
+                /** @description Absent : prix inconnu du serveur */
+                estimate_usd?: number;
+                used: components["schemas"]["AIUsage"];
+                used_usd?: number;
+                /** Format: date-time */
+                updated_at: string;
+            };
+        };
+        /** @description Où partirait un texte */
+        AISetup: {
+            /** @description Module activé, avec une clé et un modèle */
+            ready: boolean;
+            /** @enum {string} */
+            provider: "claude" | "openai" | "compatible";
+            model: string;
+            host: string;
+            /** @description Le modèle tourne dans la maison : rien n'en sort */
+            home: boolean;
+            /** @description À renvoyer à `start`, avec l'accord */
+            destination: string;
+            /** Format: date */
+            price_date: string;
+        };
+        BookPlace: {
+            file_id?: components["schemas"]["Id"] | null;
+            /** @description Chapitre d'un EPUB ou page d'un PDF */
+            place: number;
+            /** @description Dans le texte du chapitre, en unités UTF-16 */
+            offset?: number;
+            percent: number;
+        };
+        BookProgress: {
+            file_id: components["schemas"]["Id"] | null;
+            place: number;
+            offset: number;
+            percent: number;
+            finished: boolean;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        BookBookmark: {
+            id: components["schemas"]["Id"];
+            file_id: components["schemas"]["Id"] | null;
+            place: number;
+            offset: number;
+            percent: number;
+            label: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        BookTime: {
+            days: {
+                /** @description AAAA-MM-JJ */
+                day: string;
+                seconds: number;
+            }[];
+            /** @description Livres finis depuis le 1er janvier */
+            finished: number;
+            /** @description Minutes par jour ; 0 : aucun objectif */
+            goal: number;
+        };
+        /** @enum {string} */
+        BookNoteColor: "yellow" | "green" | "blue" | "pink";
+        BookNote: {
+            id: components["schemas"]["Id"];
+            file_id: components["schemas"]["Id"] | null;
+            place: number;
+            offset: number;
+            length: number;
+            percent: number;
+            color: components["schemas"]["BookNoteColor"];
+            quote: string;
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        BookTocEntry: {
+            title: string;
+            /** @description -1 : ne mène nulle part */
+            chapter: number;
+            offset: number;
+            children?: components["schemas"]["BookTocEntry"][];
+        };
+        BookGroup: {
+            key: string;
+            name: string;
+            /** @description Premier auteur d'une série */
+            author?: string;
+            books: number;
+            finished: number;
+            /** @description Ses premiers livres, quatre au plus, pour les couvertures */
+            book_ids: components["schemas"]["Id"][];
+        };
+        BookEdit: {
+            title?: string;
+            authors?: string[];
+            series?: string;
+            series_index?: number;
+            language?: string;
+            publisher?: string;
+            published?: string;
+            isbn?: string;
+            synopsis?: string;
+            subjects?: string[];
+            /** @enum {unknown} */
+            age_rating?: "all" | "10" | "12" | "16" | "18" | "unknown";
+            reset?: ("title" | "authors" | "series" | "language" | "publisher" | "published" | "isbn" | "synopsis" | "subjects")[];
+        };
         /** @description Le problème d'une connexion refusée. Avec `code` = `second_factor_required` (ADR 0060), il porte le défi à renvoyer avec le code de l'application d'authentification. */
         SecondFactorChallenge: components["schemas"]["Problem"] & {
             challenge?: string;
             /** Format: date-time */
             expires_at?: string;
         };
+        /** @description Une TV, telle qu'un téléphone la voit. */
         RemoteTarget: {
             device_id: string;
             /** @description Le nom de la TV */
@@ -15902,6 +19341,23 @@ export interface components {
             same_account: boolean;
             allowed: boolean;
             can_launch: boolean;
+            /** @description Elle peut lire avec le compte de celui qui demande (`as: me`) ; absent : non */
+            as_me?: boolean;
+            /** @description La TV est à un autre compte, et le serveur connaît `up_next` de `RemoteCommand` ; absent : non */
+            up_next?: boolean;
+            /** @description Elle prend ce qu'un téléphone écrit (commande `text`) ; absent : non */
+            keyboard?: boolean;
+            /**
+             * @description Piloter toute la TV, pas seulement ProtoFlix : `paired`, possible avec `system` de `RemoteCommand` ; `available`, après une association ; absent : non. Donné aussi pour une TV `offline`, qui s'allume avec la touche `power`
+             * @enum {string}
+             */
+            system?: "paired" | "available";
+            /** @description Dans l'app au premier plan sur la TV, un champ attend du texte : `text` avec `system` y écrit. Connu tant que la liaison est ouverte (`listen`) */
+            system_typing?: boolean;
+            /** @description Pas de champ ouvert, mais `text` avec `system` et `submit` ouvre la recherche de cette app (son nom, par exemple YouTube) */
+            system_search?: string;
+            /** @description Connue mais pas joignable, seulement avec `known=true` */
+            offline?: boolean;
             state?: components["schemas"]["RemoteState"];
             /** Format: date-time */
             seen_at: string;
@@ -15933,6 +19389,27 @@ export interface components {
             can_previous?: boolean;
             /** @description Qui a piloté en dernier (compte · appareil) */
             controller?: string;
+            /** @description L'`id` de la dernière commande reçue ; absent d'une TV plus ancienne */
+            last_command?: string;
+            /** @description Cette TV sait lire avec un laissez-passer ; lu par le serveur */
+            passes?: boolean;
+            /** @description ProtoFlix est à l'écran de la TV ; absent d'une TV plus ancienne */
+            front?: boolean;
+            /** @description La TV est en veille, écran éteint ; absent d'une TV plus ancienne */
+            asleep?: boolean;
+            /** @description L'adresse IPv4 de la TV à la maison, si elle a le service de télécommande de Google ; lue par le serveur, une adresse publique est ignorée */
+            address?: string;
+            /** @description Son flux d'événements est ouvert ; lu par le serveur */
+            hears?: boolean;
+            /** @description Cette TV prend la commande `text` ; lu par le serveur, comme `passes` */
+            keyboard?: boolean;
+            /** @description Le champ de texte ouvert sur la TV ; absent s'il n'y en a pas. Jamais un champ secret. */
+            typing?: {
+                /** @description Change avec le champ */
+                id?: number;
+                label?: string;
+                text?: string;
+            };
             /** @description La dernière commande a échoué (titre invisible pour ce compte…) */
             error?: string;
         };
@@ -15944,9 +19421,16 @@ export interface components {
         /** @description Seuls les champs du type sont lus. */
         RemoteCommand: {
             /** @enum {string} */
-            type: "play" | "play_channel" | "play_music" | "pause" | "resume" | "toggle" | "stop" | "seek" | "next" | "previous" | "audio" | "subtitles" | "volume" | "key";
+            type: "play" | "play_channel" | "play_music" | "pause" | "resume" | "toggle" | "stop" | "seek" | "next" | "previous" | "audio" | "subtitles" | "volume" | "key" | "text" | "listen";
             /** @description play */
             item_id?: string;
+            /**
+             * @description play : avec le compte de la TV (par défaut) ou celui de l'envoyeur ; seulement si `as_me`
+             * @enum {string}
+             */
+            as?: "tv" | "me";
+            /** @description play : une série, sans épisode choisi. Le serveur envoie l'épisode où en est le compte de la TV ; `item_id`, celui de l'envoyeur, si elle a tout vu. Seulement si `up_next` de la TV */
+            up_next?: boolean;
             /** @description play : la série d'un épisode (épisode suivant) */
             parent_id?: string;
             /** @description play_channel */
@@ -15975,10 +19459,16 @@ export interface components {
              */
             step?: "up" | "down" | "mute" | "unmute";
             /**
-             * @description navigation dans ProtoFlix
+             * @description navigation dans ProtoFlix ; avec `system`, dans toute la TV. `power`, `play_pause`, `enter`, `volume_up`, `volume_down` et `mute` : avec `system` seulement
              * @enum {string}
              */
-            key?: "up" | "down" | "left" | "right" | "ok" | "back" | "home" | "menu";
+            key?: "up" | "down" | "left" | "right" | "ok" | "back" | "home" | "menu" | "power" | "play_pause" | "enter" | "volume_up" | "volume_down" | "mute";
+            /** @description text : tout le contenu du champ ouvert sur la TV (`typing`), sur une ligne ; sans champ ouvert et avec `submit`, une recherche. Jamais gardé ni écrit dans les journaux. Seulement si `keyboard` de la TV */
+            text?: string;
+            /** @description text : Entrée */
+            submit?: boolean;
+            /** @description key, text, listen : à la TV elle-même, quelle que soit l'app au premier plan. Seulement si `system` de la TV vaut `paired`. `text` redonne à chaque fois tout ce qui a été écrit, le serveur n'envoie que la différence ; après une touche, on repart de vide. `listen` n'envoie rien : il garde la liaison ouverte 3 min et fait connaître `system_typing` */
+            system?: boolean;
         };
         MigrationRequest: {
             /** @enum {string} */
@@ -16118,7 +19608,7 @@ export interface components {
          * @description Codes stables ; la liste ne fait que s'allonger.
          * @enum {unknown}
          */
-        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "session_expired" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "rate_limited" | "internal" | "unavailable" | "invitation_expired" | "sign_in_link_expired" | "sign_in_link_used" | "password_reset_invalid" | "invalid_credentials" | "session_locked" | "setup_done" | "email_taken" | "device_unknown" | "csrf_rejected" | "quick_code_locked" | "quick_code_not_allowed" | "remote_access_denied" | "https_required" | "age_restricted" | "last_admin" | "media_unavailable" | "storage_offline" | "file_unreadable" | "no_compatible_profile" | "transcoder_unavailable" | "resources_exhausted" | "unsupported_track" | "playback_session_expired" | "session_interrupted" | "session_limit_reached" | "quota_exceeded" | "module_disabled" | "debrid_not_configured" | "debrid_auth_failed" | "debrid_unavailable" | "debrid_source_rejected" | "torrents_disabled" | "confirmation_required" | "module_dependency" | "module_enabled" | "tv_tuner_busy" | "tv_stream_failed" | "tv_stream_no_data" | "tv_playlist_unavailable" | "tv_unavailable" | "tv_guide_unavailable" | "freebox_unreachable" | "freebox_not_paired" | "freebox_pairing_pending" | "freebox_pairing_denied" | "freebox_apps_denied" | "freebox_insufficient_rights" | "freebox_token_unreadable" | "migration_running" | "source_unauthorized" | "source_forbidden" | "source_unreachable" | "source_unexpected" | "source_is_jellyfin" | "source_is_emby" | "source_not_plex" | "source_not_supported";
+        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "session_expired" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "rate_limited" | "internal" | "unavailable" | "invitation_expired" | "sign_in_link_expired" | "sign_in_link_used" | "password_reset_invalid" | "invalid_credentials" | "session_locked" | "setup_done" | "email_taken" | "device_unknown" | "csrf_rejected" | "quick_code_locked" | "quick_code_not_allowed" | "remote_access_denied" | "https_required" | "age_restricted" | "last_admin" | "media_unavailable" | "storage_offline" | "file_unreadable" | "no_compatible_profile" | "transcoder_unavailable" | "resources_exhausted" | "unsupported_track" | "playback_session_expired" | "session_interrupted" | "session_limit_reached" | "quota_exceeded" | "module_disabled" | "metadata_source_off" | "request_already_here" | "request_limit_reached" | "request_refused" | "request_closed" | "request_open_elsewhere" | "debrid_not_configured" | "debrid_auth_failed" | "debrid_unavailable" | "debrid_source_rejected" | "torrents_disabled" | "confirmation_required" | "module_dependency" | "module_enabled" | "tv_tuner_busy" | "tv_stream_failed" | "tv_stream_no_data" | "tv_playlist_unavailable" | "tv_unavailable" | "tv_guide_unavailable" | "freebox_unreachable" | "freebox_not_paired" | "freebox_pairing_pending" | "freebox_pairing_denied" | "freebox_apps_denied" | "freebox_insufficient_rights" | "freebox_token_unreadable" | "migration_running" | "source_unauthorized" | "source_forbidden" | "source_unreachable" | "source_unexpected" | "source_is_jellyfin" | "source_is_emby" | "source_not_plex" | "source_not_supported";
         FreeboxStatus: {
             /** @enum {unknown} */
             state: "absent" | "detected" | "pending" | "linked" | "denied";
@@ -16667,8 +20157,10 @@ export interface components {
             id: components["schemas"]["Id"];
             /**
              * @description `guardian.alert` (`kind`, `severity` : warning ou critical), `job.failed` (`label`),
-             *     `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`),
-             *     `errors.repeated` (`component`, `message`, `count` : fois dans la dernière heure, `others` : autres erreurs qui se répètent en même temps, `group` : le groupe dans les erreurs récentes ; ADR 0053).
+             *     `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`), `advice.received` (`from` : le nom de qui conseille ; jamais le titre), `wish.arrived` (`name` : le titre voulu, `item` : l'identifiant de l'œuvre arrivée),
+             *     `request.new` (`from`, `title`), `request.accepted` et `request.refused` (`title`), `title.arrived` (`title`, `item` : la fiche) ; toutes avec `year` et `season` s'il y en a (ADR 0071),
+             *     `errors.repeated` (`component`, `message`, `count` : fois dans la dernière heure, `others` : autres erreurs qui se répètent en même temps, `group` : le groupe dans les erreurs récentes ; ADR 0053),
+             *     `destination.set_aside` (`name`, `service`, `reason` : une destination hors de ProtoFlix mise de côté).
              *     Des sortes peuvent s'ajouter.
              * @example guardian.alert
              */
@@ -16678,6 +20170,178 @@ export interface components {
             };
             /** Format: date-time */
             at: string;
+        };
+        /** @description Un titre conseillé par un autre compte du serveur. */
+        Advice: {
+            id: components["schemas"]["Id"];
+            item: components["schemas"]["ItemSummary"];
+            from: components["schemas"]["AdvicePerson"];
+            /** @description Le mot qui l'accompagne ; vide s'il n'y en a pas */
+            note: string;
+            /** Format: date-time */
+            sent_at: string;
+        };
+        AdvicePerson: {
+            id: components["schemas"]["Id"];
+            display_name: string;
+            color: components["schemas"]["AccountColor"];
+        };
+        /**
+         * @description En attente, acceptée, refusée, ou arrivée (le compte peut ouvrir le titre).
+         * @enum {string}
+         */
+        TitleRequestState: "pending" | "accepted" | "refused" | "arrived";
+        /** @description Un titre demandé, tel que le voit le compte qui le demande (ADR 0071). */
+        TitleRequest: {
+            id: components["schemas"]["Id"];
+            /** @example movie-603 */
+            title_id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            title: string;
+            year: number | null;
+            /** @description `null` : le film, ou la série entière */
+            season: number | null;
+            poster_url: string | null;
+            state: components["schemas"]["TitleRequestState"];
+            /** @description Le mot du refus ; vide sinon */
+            reason: string;
+            /** @description Le mot du demandeur */
+            note: string;
+            /** Format: date-time */
+            asked_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+            /** Format: date-time */
+            arrived_at: string | null;
+            /** @description La fiche, quand ce compte peut l'ouvrir */
+            item_id: string | null;
+        };
+        TitleRequestAsker: {
+            account_id: components["schemas"]["Id"];
+            display_name: string;
+            color: components["schemas"]["AccountColor"];
+            note: string;
+            /** Format: date-time */
+            asked_at: string;
+            /** Format: date-time */
+            arrived_at: string | null;
+            /** @description Ce compte peut ouvrir le titre maintenant */
+            can_open: boolean;
+        };
+        /** @description Un titre demandé, avec ses demandeurs, pour les administrateurs. */
+        AdminTitleRequest: {
+            id: components["schemas"]["Id"];
+            /** @example movie-603 */
+            title_id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            title: string;
+            year: number | null;
+            /** @description `null` : le film, ou la série entière */
+            season: number | null;
+            poster_url: string | null;
+            state: components["schemas"]["TitleRequestState"];
+            /** @description Le mot du refus ; vide sinon */
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+            /** Format: date-time */
+            arrived_at: string | null;
+            /** @description La fiche, quand le titre est déjà sur le serveur */
+            item_id: string | null;
+            askers: components["schemas"]["TitleRequestAsker"][];
+        };
+        /** @description Un film ou une série trouvé chez la source, à demander. */
+        RequestTitle: {
+            /** @example movie-603 */
+            id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            title: string;
+            year: number | null;
+            overview: string;
+            poster_url: string | null;
+            /** @description Déjà là, et ce compte peut l'ouvrir */
+            item_id: string | null;
+            /** @description Ce que ce compte en demande déjà */
+            asked: {
+                id: components["schemas"]["Id"];
+                season: number | null;
+                state: components["schemas"]["TitleRequestState"];
+            }[];
+        };
+        RequestTitleDetail: components["schemas"]["RequestTitle"] & {
+            /** @description Vide pour un film, ou quand la source ne les donne pas */
+            seasons: {
+                /** @description 0 : les épisodes spéciaux */
+                number: number;
+                title: string;
+                year: number | null;
+                episodes: number;
+                /** @description Ce compte peut en ouvrir au moins un épisode */
+                here: boolean;
+            }[];
+        };
+        /**
+         * @description Pourquoi un message n'est pas arrivé ; vide sinon. `private_address` : adresse du réseau de la maison sans
+         *     `local_network` (ou réservée) ; `public_address` : adresse d'Internet avec `local_network` ; `redirected` :
+         *     une redirection n'est jamais suivie ; `secret_unreadable` : clé du serveur changée, adresse à redonner.
+         * @enum {string}
+         */
+        NotificationDestinationError: "" | "unauthorized" | "address_unknown" | "refused" | "redirected" | "private_address" | "public_address" | "certificate" | "timeout" | "unreachable" | "rate_limited" | "service_error" | "secret_unreadable";
+        /** @description Une destination hors de ProtoFlix (ADR 0034), sans son adresse ni ses jetons. */
+        NotificationDestination: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "discord" | "telegram" | "ntfy" | "webhook";
+            name: string;
+            events: string[];
+            /** @description Sur le réseau de la maison */
+            local_network: boolean;
+            enabled: boolean;
+            has_token: boolean;
+            /**
+             * @description `set_aside` : mise de côté après le dernier essai, plus rien n'y part
+             * @enum {string}
+             */
+            state: "ok" | "set_aside";
+            error: components["schemas"]["NotificationDestinationError"];
+            /** Format: date-time */
+            error_at: string | null;
+            /** Format: date-time */
+            last_sent_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        NotificationDestinationInput: {
+            /**
+             * @description À l'ajout ; ne change plus ensuite
+             * @enum {string}
+             */
+            kind?: "discord" | "telegram" | "ntfy" | "webhook";
+            name?: string;
+            events?: string[];
+            local_network?: boolean;
+            enabled?: boolean;
+            url?: string;
+            token?: string;
+            /** @description Telegram : numéro de la conversation, ou `@canal` */
+            chat?: string;
+            renew_secret?: boolean;
+        };
+        NotificationDestinationAnswer: {
+            destination: components["schemas"]["NotificationDestination"];
+            /** @description Le secret qui signe un webhook */
+            secret?: string;
+        };
+        FileTicket: {
+            /** @description Chemin sur ce serveur */
+            url: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         /** @description Une copie gardée sur un appareil (plan mobile, étape 7). */
         OfflineCopy: {
@@ -16719,6 +20383,8 @@ export interface components {
             role: components["schemas"]["Role"];
             policy?: components["schemas"]["AccountPolicy"];
             note?: string;
+            /** @description Le mot de passe de l'appelant, exigé pour inviter un administrateur */
+            password?: string;
         };
         AccountPolicy: {
             all_libraries?: boolean;
@@ -16821,7 +20487,7 @@ export interface components {
             id?: components["schemas"]["Id"];
             name?: string;
             /** @enum {unknown} */
-            kind?: "movies" | "series" | "music" | "personal" | "private";
+            kind?: "movies" | "series" | "music" | "books" | "personal" | "private";
             /** @description Œuvres que ce compte peut ouvrir (limite d'âge comprise) ; une série compte pour une */
             item_count?: number;
             /** @description Destination possible pour les comptes autorisés à télécharger. Un administrateur peut choisir toute bibliothèque ; un autre compte reçoit `403 destination_not_allowed` ailleurs. */
@@ -16867,7 +20533,7 @@ export interface components {
         LibraryCreate: {
             name: string;
             /** @enum {unknown} */
-            kind: "movies" | "series" | "music" | "personal";
+            kind: "movies" | "series" | "music" | "books" | "personal";
             paths: string[];
         };
         /**
@@ -17173,7 +20839,8 @@ export interface components {
             item_count: number;
             /**
              * @description GET /collections/{id} : toutes les œuvres de la saga selon la source de métadonnées, dans
-             *     l'ordre de sortie, présentes ici ou non ; absent tant qu'elle ne les a pas données.
+             *     l'ordre de sortie, présentes ici ou non ; absent tant qu'elle ne les a pas données. Un compte
+             *     limité en âge ne reçoit que les œuvres qu'il peut voir : une œuvre absente n'a pas d'âge connu.
              *     `item_id` : l'œuvre détenue et visible, nul pour une œuvre absente.
              */
             parts?: {
@@ -18198,6 +21865,199 @@ export interface components {
                     label?: string;
                 }[];
             }[];
+        };
+        /**
+         * @description Raison d'un échec, à dire dans la langue de la personne.
+         * @enum {string}
+         */
+        BackupReason: "folder_missing" | "folder_invalid" | "folder_not_mounted" | "folder_denied" | "folder_read_only" | "destination_full" | "s3_invalid" | "s3_unreachable" | "s3_denied" | "s3_no_bucket" | "s3_refused" | "verify_failed" | "server_disk_full" | "archive_failed" | "secret_unreadable" | "write_failed";
+        BackupSchedule: {
+            enabled: boolean;
+            /** @enum {integer} */
+            every_days: 1 | 7;
+            /** @description Heure de la machine */
+            hour: number;
+        };
+        BackupS3: {
+            /** @description Adresse du stockage */
+            endpoint: string;
+            /** @description `us-east-1` quand elle est vide */
+            region: string;
+            bucket: string;
+            /** @description Dossier dans le bucket */
+            prefix?: string;
+            access_key_id: string;
+        };
+        BackupDestinationInput: {
+            /** @enum {string} */
+            kind: "folder" | "s3";
+            /** @description Dossier du serveur, pour `folder` */
+            path?: string;
+            s3?: components["schemas"]["BackupS3"];
+            /** @description Jamais rendue */
+            secret_access_key?: string;
+            /**
+             * @description Copies gardées
+             * @default 7
+             */
+            keep: number;
+            /** @description Mot de passe de l'administrateur */
+            password: string;
+        };
+        BackupDestination: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "folder" | "s3";
+            label: string;
+            path?: string;
+            s3?: components["schemas"]["BackupS3"];
+            keep: number;
+            /** Format: date-time */
+            last_attempt_at: string | null;
+            /** Format: date-time */
+            last_success_at: string | null;
+            last_size_bytes: number;
+            copies: number;
+            /** @description Fichiers illisibles */
+            skipped_files: number;
+            /** @description Échecs de suite */
+            failures: number;
+            last_error?: components["schemas"]["BackupReason"];
+            /** Format: date-time */
+            next_at: string | null;
+        };
+        /** @description Sauvegardes chiffrées (ADR 0070). Les médias n'y sont pas. */
+        BackupState: {
+            /** @description `null` : pas encore de clé, rien n'est sauvegardé */
+            key: {
+                /** @description Nom de la clé */
+                id: string;
+                /** Format: date-time */
+                created_at: string;
+            } | null;
+            schedule: components["schemas"]["BackupSchedule"];
+            /** Format: date-time */
+            next_at: string | null;
+            running: boolean;
+            destinations: components["schemas"]["BackupDestination"][];
+        };
+        /** @enum {unknown} */
+        QualityKind: "unreadable" | "truncated" | "damaged" | "audio_offset" | "definition" | "track_language" | "default_track" | "duplicate";
+        /** @description État du contrôle qualité (ADR 0072). */
+        QualityOverview: {
+            /** @description Fichiers à contrôler */
+            files: number;
+            /** @description Fichiers déjà contrôlés et inchangés depuis */
+            checked: number;
+            /** Format: date-time */
+            last_checked_at?: string;
+            /** @description `false` sans FFmpeg : seules les étiquettes et les doublons sont contrôlés */
+            can_read: boolean;
+            pass: {
+                running: boolean;
+                /** @description Fichier examiné maintenant */
+                file?: string;
+                /** Format: date-time */
+                started_at?: string;
+            };
+            kinds: {
+                kind: components["schemas"]["QualityKind"];
+                open: number;
+                ignored: number;
+            }[];
+            /** @description Lectures complètes en cours ou en attente */
+            reads: components["schemas"]["QualityFile"][];
+            open: number;
+            ignored: number;
+        };
+        QualityFile: {
+            id: components["schemas"]["Id"];
+            library_id: components["schemas"]["Id"];
+            library: string;
+            /** @description Chemin dans la source */
+            path: string;
+            size_bytes: number;
+            title?: string;
+            year?: number;
+            season?: number;
+            episode?: number;
+            item_id?: components["schemas"]["Id"];
+            /** Format: date-time */
+            checked_at?: string;
+            /** @description Sa lecture complète est demandée */
+            read_asked: boolean;
+            /** @description De 0 à 1, pendant la lecture complète */
+            read_progress?: number;
+            read_job_id?: components["schemas"]["Id"];
+            /**
+             * Format: date-time
+             * @description Dernière lecture complète de ce même fichier
+             */
+            read_at?: string;
+            /** @description Erreurs entendues pendant cette lecture */
+            read_errors: number;
+        };
+        QualityTrack: {
+            index: number;
+            /** @enum {unknown} */
+            kind: "video" | "audio" | "subtitle";
+            /** @description Rang parmi les pistes de sa sorte */
+            number: number;
+            language?: string;
+            title?: string;
+        };
+        /** @description Ce qui a été mesuré. Chaque sorte de constat remplit ses champs. */
+        QualityEvidence: {
+            /** @enum {unknown} */
+            reason?: "no_language" | "contradicts_title" | "several_defaults" | "commentary_default" | "forced_not_marked" | "identical_files" | "same_version";
+            /** @description Première plainte de FFmpeg */
+            message?: string;
+            errors?: number;
+            /** @description Le fichier a été lu en entier, et non par extraits */
+            whole?: boolean;
+            /** @description Extraits ou images examinés */
+            checked?: number;
+            bad?: number;
+            at_ms?: number[];
+            /** @description Durée annoncée */
+            declared_ms?: number;
+            /** @description Fin réelle ; absente : rien dans les dernières secondes */
+            end_ms?: number;
+            /** @description Détails fins au-dessus du bruit, par image ; 3,5 dB au moins pour du vrai 4K */
+            contrast_db?: number[];
+            width?: number;
+            height?: number;
+            track?: components["schemas"]["QualityTrack"];
+            other_track?: components["schemas"]["QualityTrack"];
+            /** @description Retard de `track` sur `other_track` dans chaque extrait */
+            offset_ms?: number[];
+            /** @description Langue que nomme le titre de la piste */
+            named_language?: string;
+            files?: {
+                file_id: components["schemas"]["Id"];
+                library: string;
+                path: string;
+                size_bytes: number;
+                width?: number;
+                height?: number;
+                codec?: string;
+                duration_ms?: number;
+            }[];
+        };
+        QualityFinding: {
+            id: components["schemas"]["Id"];
+            kind: components["schemas"]["QualityKind"];
+            /**
+             * @description Mesuré, ou soupçonné
+             * @enum {unknown}
+             */
+            certainty: "certain" | "suspected";
+            evidence: components["schemas"]["QualityEvidence"];
+            file: components["schemas"]["QualityFile"];
+            /** Format: date-time */
+            found_at: string;
+            /** Format: date-time */
+            ignored_at?: string;
         };
         /** @description État du gardien de la bibliothèque (ADR 0032). */
         GuardianOverview: {
@@ -19265,6 +23125,28 @@ export interface components {
         };
     };
     responses: {
+        /** @description La fiche */
+        Book: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Book"];
+            };
+        };
+        /** @description Une page */
+        BookGroups: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    items: components["schemas"]["BookGroup"][];
+                    next_cursor: string | null;
+                    total: number;
+                };
+            };
+        };
         /** @description Erreur structurée */
         Problem: {
             headers: {

@@ -13,11 +13,12 @@ import type { Page, Route } from '@playwright/test'
 test.describe.configure({ mode: 'serial' })
 
 test('une installation lancée à la main le dit, et le module reste indisponible', async ({ page }) => {
-  await page.goto('/admin/serveur')
+  await page.goto('/admin/serveur/mises-a-jour')
   await expect(page.getByRole('heading', { name: 'Mises à jour gérées hors de ProtoFlix' })).toBeVisible()
   await expect(page.getByText(/Mettez-le à jour comme vous l’avez installé/)).toBeVisible()
-  // No badge beside the version: there is nothing this server could do about it.
-  await expect(page.getByRole('link', { name: /disponible|À jour/ })).toHaveCount(0)
+  // On the server's map too, and nothing to settle: there is nothing this server could do about it.
+  await page.goto('/admin/serveur')
+  await expect(page.getByRole('link', { name: /^Mises à jour/ })).toContainText('Gérées hors de ProtoFlix')
 
   // A function of the server, not a module: the catalogue does not list it.
   await page.goto('/admin/modules')
@@ -115,9 +116,12 @@ test('une nouvelle version s’installe en un clic, et la page revient dans la n
   await page.goto('/admin')
   await expect(page.getByText('ProtoFlix 1.3.0 est disponible').first()).toBeVisible()
 
+  // And on the server's map; the address the updates had before they got a page still leads to them.
   await page.goto('/admin/serveur')
-  await expect(page.getByRole('link', { name: '1.3.0 disponible' })).toBeVisible()
-  const panel = page.locator('#mises-a-jour')
+  await expect(page.getByRole('link', { name: /^Mises à jour/ })).toContainText('1.3.0')
+  await page.goto('/admin/serveur#mises-a-jour')
+  await expect(page).toHaveURL(/\/admin\/serveur\/mises-a-jour$/)
+  const panel = page.getByRole('region', { name: 'Mises à jour' })
   await expect(panel.getByRole('heading', { name: 'ProtoFlix 1.3.0 est disponible' })).toBeVisible()
   await expect(panel.getByText('48 Mo')).toBeVisible()
   await expect(panel.getByRole('listitem').filter({ hasText: 'Les bandes-annonces sur les fiches' })).toBeVisible()
@@ -154,13 +158,12 @@ test('une nouvelle version s’installe en un clic, et la page revient dans la n
   await page.waitForEvent('load', { timeout: 15_000 })
   await expect(panel.getByRole('heading', { name: 'ProtoFlix est à jour' })).toBeVisible()
   await expect(panel.getByText(/Passé de 1\.2\.0 à 1\.3\.0/)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'À jour' })).toBeVisible()
 })
 
 test('pendant une lecture, l’installation attend, ou coupe après confirmation', async ({ page }) => {
   const server = play(page, { state: 'waiting_for_playback', latest: release })
-  await page.goto('/admin/serveur')
-  const panel = page.locator('#mises-a-jour')
+  await page.goto('/admin/serveur/mises-a-jour')
+  const panel = page.getByRole('region', { name: 'Mises à jour' })
   await expect(panel.getByRole('heading', { name: 'ProtoFlix 1.3.0 est prête à installer' })).toBeVisible()
   await expect(panel.getByText(/attend la fin/)).toBeVisible()
 
@@ -178,7 +181,7 @@ test('pendant une lecture, l’installation attend, ou coupe après confirmation
 
 test('une version qui ne démarre pas est retirée, et la page le dit', async ({ page }) => {
   const server = play(page, { state: 'applying', latest: release })
-  await page.goto('/admin/serveur')
+  await page.goto('/admin/serveur/mises-a-jour')
   const screen = page.getByRole('dialog', { name: 'Installation de ProtoFlix 1.3.0' })
   await expect(screen).toBeVisible()
 
@@ -198,14 +201,14 @@ test('une version qui ne démarre pas est retirée, et la page le dit', async ({
   await expect(back.getByText('protoflix did not answer as 1.3.0 within 5m0s')).toBeVisible()
   await back.getByRole('button', { name: 'Fermer' }).click()
 
-  const panel = page.locator('#mises-a-jour')
+  const panel = page.getByRole('region', { name: 'Mises à jour' })
   await expect(panel.getByText(/L’installation de 1\.3\.0 a échoué/)).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Réessayer' })).toBeVisible()
 })
 
 test('coupées, elles disent ce qu’elles contacteront, se rallument en un clic et se règlent sur place', async ({ page }) => {
   const s = play(page, { enabled: false, last_check: null })
-  await page.goto('/admin/serveur')
+  await page.goto('/admin/serveur/mises-a-jour')
   await expect(page.getByRole('heading', { name: 'Recherche des mises à jour coupée' })).toBeVisible()
   await expect(page.getByText('Contacte updates.klarvi.fr')).toBeVisible()
   await page.getByRole('button', { name: 'Chercher les mises à jour' }).click()

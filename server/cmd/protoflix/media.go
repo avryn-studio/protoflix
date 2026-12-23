@@ -9,6 +9,13 @@ import (
 	"protoflix/server/internal/platform/mediaexec"
 )
 
+// endWithServer ties the engines to this process: none is left if it is killed.
+func endWithServer(log *slog.Logger) {
+	if err := mediaexec.EndWithServer(); err != nil {
+		log.Warn("media engines may outlive a server killed at once", slog.Any("error", err))
+	}
+}
+
 // confineMedia confines FFmpeg and ffprobe (ADR 0028), and says plainly when
 // this machine cannot do all of it.
 func confineMedia(cfg config.Config, log *slog.Logger) {

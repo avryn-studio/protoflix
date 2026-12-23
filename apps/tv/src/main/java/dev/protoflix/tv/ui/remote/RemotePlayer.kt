@@ -39,7 +39,10 @@ fun RemotePlayer(controller: PlaybackController, args: Screen.Player) {
         snapshotFlow {
             listOf(controller.isPlaying, controller.phase, controller.detail?.id, controller.audioTrack?.id,
                 controller.subtitleTrack?.id, controller.nextEpisode?.id, controller.session?.id)
-        }.collect { RemoteHub.changed() }
+        }.collect {
+            // A title this TV's account does not see, or cannot play: the phone that sent it says so.
+            if (controller.phase is PlaybackController.Phase.Failed) RemoteHub.failed("cannot_play") else RemoteHub.changed()
+        }
     }
 }
 
@@ -108,12 +111,12 @@ private class PlayerRemote(
             }
             "next" -> {
                 val n = c.nextEpisode ?: return false
-                nav.replace(Screen.Player(n.id, args.parentId, fromStart = true, chained = true))
+                nav.replace(Screen.Player(n.id, args.parentId, fromStart = true, chained = true, pass = args.pass))
             }
             "previous" -> {
                 // Within the first seconds, the episode before; later, back to this one's start, as a player does.
                 val p = previous()
-                if (c.filmPosition() < 10_000 && p != null) nav.replace(Screen.Player(p, args.parentId, fromStart = true))
+                if (c.filmPosition() < 10_000 && p != null) nav.replace(Screen.Player(p, args.parentId, fromStart = true, pass = args.pass))
                 else c.seekTo(0)
             }
             "stop" -> nav.back()

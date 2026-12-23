@@ -55,6 +55,28 @@ export const myListResource = resource<[], ApiItem[]>({
   events: { 'catalog.changed': 'signal' },
 })
 
+/** Another account of this server, as everyone sees it (AdvicePerson). */
+export type AdvicePerson = { id: string; display_name: string; color: string }
+
+/** A title someone of this server advises (Advice). */
+export type ApiAdvice = { id: string; item: ApiItem; from: AdvicePerson; note: string; sent_at: string }
+
+/** What others advise this account, the latest first; only what it may see. */
+export const adviceResource = resource<[], ApiAdvice[]>({
+  name: 'me.advice',
+  fetch: async (_, signal) => (await api<{ items: ApiAdvice[] }>('/api/v1/me/advice', { signal })).items,
+  fresh: 30_000,
+  events: { 'advice.changed': 'signal', 'catalog.changed': 'signal' },
+})
+
+/** Whom a title can be advised to: nobody for one of the private space, or alone on the server. */
+export const advicePeopleResource = resource<[string], AdvicePerson[]>({
+  name: 'me.advice.people',
+  // i18n-ignore: API path
+  fetch: async ([itemId], signal) => (await api<{ items: AdvicePerson[] }>(`/api/v1/me/advice/people?item_id=${encodeURIComponent(itemId)}`, { signal })).items,
+  fresh: 5 * 60_000,
+})
+
 /** What to watch next, the most recent activity first (series episodes included). */
 export const continueResource = resource<[], ApiResume[]>({
   name: 'me.continue',

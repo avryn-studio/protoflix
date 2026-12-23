@@ -42,9 +42,9 @@ class ShelfTest {
 
     private class Disk : Keeper {
         val fetches = mutableMapOf<Long, Fetch>()
-        val asked = mutableListOf<Triple<String, String, String>>()
+        val asked = mutableListOf<Triple<String, String?, String>>()
         val deleted = mutableListOf<String>()
-        override fun fetch(url: String, token: String, name: String, title: String): Long {
+        override fun fetch(url: String, token: String?, name: String, title: String): Long {
             asked += Triple(url, token, name)
             val id = asked.size.toLong()
             fetches[id] = Fetch.Running(0, 0)
@@ -61,6 +61,37 @@ class ShelfTest {
 
     private fun copy(state: String, container: String = "mp4", progress: String = "null") =
         """{"id":"off_1","item_id":"it_1","mode":"converted","quality":"high","state":"$state","progress":$progress,"size_bytes":900,"container":"$container"}"""
+
+    @Test
+    fun theDownloadManagerNeverHoldsTheSession() = runTest {
+        val server = Server()
+        val disk = Disk()
+        val shelf = Shelf({ null }, { }, disk) { 1_000 }
+        val api = Api("http://srv", { "tok" }, { null }, server, "mobile")
+        server.routes["POST /api/v1/me/offline"] = 200 to copy("ready")
+        server.routes["GET /api/v1/me/offline/off_1"] = 200 to copy("ready")
+        server.routes["POST /api/v1/me/offline/off_1/ticket"] = 201 to """{"url":"/api/v1/files/offline/off_1/abc","expires_at":"2026-12-29T00:00:00Z"}"""
+        shelf.keep(api, "tok", "acc", title, "high", caps)
+        assertEquals(Triple("http://srv/api/v1/files/offline/off_1/abc", null, "off_1.mp4"), disk.asked.single())
+    }
+
+    @Test
+    fun theCopiesFollowTheServerToItsNewAddress() = runTest {
+        val server = Server()
+        val disk = Disk()
+        val shelf = Shelf({ null }, { }, disk) { 1_000 }
+        server.routes["POST /api/v1/me/offline"] = 200 to copy("ready")
+        server.routes["GET /api/v1/me/offline/off_1"] = 200 to copy("ready")
+        val api = Api("http://srv", { "tok" }, { null }, server, "mobile")
+        assertEquals(Kept.FETCHING, shelf.keep(api, "tok", "acc", title, "high", caps).state)
+
+        shelf.follow("http://srv", "http://new")
+        assertTrue(shelf.of("http://srv", "acc").isEmpty())
+        assertEquals(Kept.PREPARING, shelf.of("http://new", "acc").single().state)
+        assertTrue(disk.fetches.isEmpty(), "the fetch from the old address goes on")
+        shelf.dropOthers("http://new", "acc")
+        assertEquals(1, shelf.of("http://new", "acc").size)
+    }
 
     @Test
     fun aConversionIsFetchedOnceReadyThenKept() = runTest {

@@ -22,9 +22,11 @@ const (
 	stallsToDown    = 2
 	lowBufferMs     = 10_000
 	highBufferMs    = 20_000
-	downMargin      = 1.1 // measured below 110 % of the rate, with little buffer: too slow
-	downTarget      = 0.7 // the new rate leaves 30 % of the link free
-	upMargin        = 1.8 // the next step must fit nearly twice
+	downMargin      = 1.1         // measured below 110 % of the rate, with little buffer: too slow
+	downTarget      = 0.7         // the new rate leaves 30 % of the link free
+	upMargin        = 1.8         // the next step must fit nearly twice
+	upStraight      = 4.0         // a step this far under the link is passed over: one change instead of several
+	adviceFollowed  = time.Minute // a session asked this soon after an advice answers it
 	upStable        = 30 * time.Second
 	upHoldBase      = 60 * time.Second
 	upHoldMax       = 16 * time.Minute
@@ -110,6 +112,17 @@ func (a *adaptor) started(k adaptKey, now time.Time) *AdaptNote {
 	return note
 }
 
+// lifted: this device was just told to play without any limit. Whatever limit
+// its next session declares is an older measure of the link, which the rate it
+// had while playing contradicts: apps up to 1.4.2 sent it again, and climbed
+// the same steps for ten minutes (a TV, 2026-12-21).
+func (a *adaptor) lifted(k adaptKey, now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.state[k]
+	return st != nil && st.pending != nil && st.pending.Direction == "up" && st.pending.ToBps == 0 && now.Sub(st.lastChange) < adviceFollowed
+}
+
 // observe decides on a heartbeat. current is the rate now being sent;
 // ceiling the file's own (0 when unknown); limit: the session's, 0 when none
 // or when it holds nothing (limitHolds): then no higher one is advised.
@@ -165,6 +178,18 @@ func (a *adaptor) observe(k adaptKey, now time.Time, current, ceiling, limit int
 	need := to
 	if unlimited {
 		need = ceiling
+	}
+	// A link far above: straight to the highest step it carries that easily.
+	for !unlimited && to > 0 && float64(o.ThroughputBps) >= float64(to)*upStraight {
+		next, free := rungAbove(to, ceiling)
+		rate := next
+		if free {
+			rate = ceiling
+		}
+		if rate == 0 || float64(o.ThroughputBps) < float64(rate)*upStraight {
+			break
+		}
+		to, unlimited, need = next, free, rate
 	}
 	if need == 0 || float64(o.ThroughputBps) < float64(need)*upMargin {
 		st.goodSince = time.Time{}

@@ -186,10 +186,11 @@ fun SearchFieldView(s: Block.Search) {
         if (query.isEmpty() || query.length >= s.minLength) scope?.setParam(s.param, query)
     }
     var focused by remember { mutableStateOf(false) }
+    dev.protoflix.tv.remote.PhoneTyping.Offer(s.placeholder.orEmpty(), query, active = focused) { query = it.take(200) }
     Box(
         Modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { focused = it.hasFocus }
             .focusRing({ focused }, 12.dp)
             .clip(Tok.RMd)
             .background(Tok.Surface2)

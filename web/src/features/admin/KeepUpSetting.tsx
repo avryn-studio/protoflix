@@ -5,7 +5,8 @@ import { at, mutate, useResource } from '../../api/store'
 import { Segmented } from '../../design/primitives/Segmented'
 import { toast } from '../../design/primitives/toast'
 import { t } from '../../i18n'
-import styles from './LiveServerPage.module.css'
+import { Row } from './server/parts'
+import styles from './server/parts.module.css'
 
 /**
  * What a conversion that cannot keep up does (« Jamais de pause »): the planned
@@ -29,11 +30,16 @@ export function KeepUpSetting() {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="keep-up">
-      <header className={styles.sectionHead}>
-        <h2 id="keep-up">{tk.title}</h2>
-        <p>{tk.hint}</p>
-      </header>
+    <Row
+      title={tk.title}
+      hint={tk.hint}
+      error={error}
+      below={
+        <p className={styles.effect} aria-live="polite">
+          <span key={value} className={styles.effectText}>{value === 'never_pause' ? tk.neverPauseText : tk.bestText}</span>
+        </p>
+      }
+    >
       <Segmented<WhenTooSlow>
         label={tk.label}
         value={value}
@@ -43,12 +49,6 @@ export function KeepUpSetting() {
           { id: 'never_pause', label: tk.neverPause },
         ]}
       />
-      <p className={styles.wait}>{value === 'never_pause' ? tk.neverPauseText : tk.bestText}</p>
-      {error && (
-        <p className={styles.wait} role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    </Row>
   )
 }

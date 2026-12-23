@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { AlertTriangle, Blocks, Database, HardDrive, PackageCheck, RotateCcw, ScanSearch, Sparkles } from 'lucide-react'
+import { AlertTriangle, BellOff, Blocks, Database, HardDrive, PackageCheck, RotateCcw, ScanSearch, Sparkles } from 'lucide-react'
 import { jobsByStateResource, optional, serverInfoResource } from '../../api/resources/admin'
 import { useEffect } from 'react'
 import { useResource } from '../../api/store'
@@ -19,6 +19,8 @@ import { stillFailing } from './jobRuns'
 import { phaseOf, UPDATES_ANCHOR_ROUTE, useUpdates } from './updates'
 import { metadataSourcesResource } from './serverFeatures'
 import type { UpdateStatus } from './updates'
+import { destinationsResource, reasonText } from './notificationDestinations'
+import type { Destination } from './notificationDestinations'
 
 /*
  * The overview (Gestion › Vue d'ensemble), whatever answers: one shape that
@@ -178,6 +180,13 @@ export function moduleUpdateAttention(o: StoreOverview): Attention[] {
   return [{ id: 'module-updates', icon: PackageCheck, tone: 'info', title: ts.dashTitle(ups.length, ups[0].name), detail: ts.dashDetail, action: { label: t.server.overview.see, to } }]
 }
 
+/** The places notifications no longer reach: nothing would say it otherwise, since saying it was their job. */
+export function destinationAttention(list: Destination[]): Attention[] {
+  return list
+    .filter((d) => d.enabled && d.state === 'set_aside')
+    .map((d) => ({ id: `destination-${d.id}`, icon: BellOff, tone: 'warn', title: t.server.outside.attention(d.name), detail: reasonText(d.error), action: { label: t.server.overview.see, to: '/admin/serveur/notifications' } })) // i18n-ignore: route
+}
+
 const FAILED_STATES = 'failed,dead_letter' // i18n-ignore: job states
 
 /** What the server reports, and only that. */
@@ -195,6 +204,7 @@ export function useServerOverview(): Overview {
     if (checkOn && known) void checkIfStale(known)
   }, [checkOn, known])
   const sourcesSnap = useResource(metadataSourcesResource)
+  const destinations = useResource(destinationsResource).data?.destinations
   // Every failure kept (not only the recent ones), less those a later success made up for: the jobs page counts the same.
   const failedJobs = useResource(jobsByStateResource, FAILED_STATES).data?.items
   const sessions = useAdminSessions()
@@ -220,6 +230,7 @@ export function useServerOverview(): Overview {
 
   if (updates.state === 'ok') attention.unshift(...updateAttention(updates.data))
   if (known) attention.push(...moduleUpdateAttention(known))
+  attention.push(...destinationAttention(destinations ?? []))
   // A metadata source that is on and cannot work: the posters and records stop coming.
   for (const f of sourcesSnap.data ?? []) {
     if (f.state !== 'error' && f.state !== 'needs_setup') continue

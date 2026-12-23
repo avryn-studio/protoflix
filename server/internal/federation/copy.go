@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path"
@@ -19,6 +20,7 @@ import (
 	"unicode"
 
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/platform/guard"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/storage"
 )
@@ -87,7 +89,7 @@ func (s *Service) CopyTitle(ctx context.Context, p identity.Principal, itemID, l
 		return Copy{}, ErrInvalid("nothing to copy")
 	}
 	for _, f := range man.Files {
-		if _, err := cleanDest(f.Path); err != nil || f.Size < 0 {
+		if _, err := cleanDest(f.Path); err != nil || f.Size < 0 || f.Size > math.MaxInt64-c.BytesTotal {
 			return Copy{}, ErrPeerRefused
 		}
 		c.BytesTotal += f.Size
@@ -104,7 +106,7 @@ func (s *Service) CopyTitle(ctx context.Context, p identity.Principal, itemID, l
 		return Copy{}, err
 	}
 	s.audit(ctx, p, "federation.copy_started", map[string]any{"link": id.Encode(id.Link, l.ID), "item": id.Encode(id.Item, itemID)})
-	go s.runCopy(l, c, man, root)
+	go guard.Do(s.log, "federation copy", func() { s.runCopy(l, c, man, root) })
 	return c, nil
 }
 
@@ -152,7 +154,9 @@ func (s *Service) runCopy(l Link, c Copy, man CopyManifest, root string) {
 	c.State = "running"
 	_ = s.store.UpdateCopy(ctx, c)
 	staging := filepath.Join(root, ".protoflix", "federation", hex.EncodeToString(c.ID.Bytes()))
+	ended := false
 	fail := func(err error) {
+		ended = true
 		// A copy asked again starts a new one: what this one brought would stay on the disk (audit V1, 6.7).
 		_ = os.RemoveAll(staging)
 		c.State, c.Error, c.UpdatedAt = "failed", clip(err.Error(), 200, "error"), s.now()
@@ -169,6 +173,11 @@ func (s *Service) runCopy(l Link, c Copy, man CopyManifest, root string) {
 			s.o.CopyDone(ctx, c, c.Error)
 		}
 	}
+	defer func() {
+		if !ended { // it broke: said failed, not running for ever
+			fail(errors.New("internal"))
+		}
+	}()
 	if err := os.MkdirAll(staging, 0o750); err != nil {
 		fail(err)
 		return
@@ -213,6 +222,7 @@ func (s *Service) runCopy(l Link, c Copy, man CopyManifest, root string) {
 		}
 	}
 	os.RemoveAll(staging)
+	ended = true
 	c.State, c.UpdatedAt = "done", s.now()
 	_ = s.store.UpdateCopy(ctx, c)
 	if s.o.Scan != nil {
@@ -225,7 +235,7 @@ func (s *Service) runCopy(l Link, c Copy, man CopyManifest, root string) {
 	for _, f := range man.Files {
 		paths = append(paths, path.Join(folderName(man.Title, man.Year), f.Path))
 	}
-	go s.carryProgress(c, paths)
+	go guard.Do(s.log, "federation copy: progress", func() { s.carryProgress(c, paths) })
 	if s.o.CopyDone != nil {
 		s.o.CopyDone(ctx, c, "")
 	}

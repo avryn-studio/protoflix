@@ -19,7 +19,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 host() { if pwd -W >/dev/null 2>&1; then (cd "$1" && pwd -W); else (cd "$1" && pwd); fi; }
 
 KEY=$(cd "$SRC/engine/ffmpeg" && find . -type f ! -path './bench/*' ! -path './fuzz/*' ! -name watch.sh ! -name '*.md' | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16)
-CACHE=$ROOT/dist/.ffmpeg-cache
+CACHE=${PROTOFLIX_FFMPEG_CACHE:-$ROOT/dist/.ffmpeg-cache}
+IMAGE=$(sh "$SRC/deploy/docker/base-images.sh" ref debian:12) # by digest, as the Dockerfile
 mkdir -p "$CACHE/download" "$OUT"
 LIBS="libx265-dev libzimg-dev libva-dev libdrm-dev libmp3lame-dev libvorbis-dev libssl-dev zlib1g-dev libass-dev"
 PLATFORM=$ARCH
@@ -42,7 +43,7 @@ esac
 if [ ! -f "$CACHE/$KEY-$ARCH.tar" ]; then
 	echo "==> FFmpeg $ARCH (Debian 12, quelques minutes)"
 	docker run --rm --platform "linux/$PLATFORM" --cpus=6 --cpu-shares=128 -e CROSS="$CROSS" \
-		-v "$(host "$SRC/engine/ffmpeg"):/ffmpeg:ro" -v "$(host "$CACHE"):/cache" -v "$(host "$CACHE/download"):/download" debian:12-slim sh -c "
+		-v "$(host "$SRC/engine/ffmpeg"):/ffmpeg:ro" -v "$(host "$CACHE"):/cache" -v "$(host "$CACHE/download"):/download" "$IMAGE" sh -c "
 		set -e
 		$MULTIARCH
 		apt-get update -qq && apt-get install -y -qq --no-install-recommends \

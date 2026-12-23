@@ -1,6 +1,7 @@
 package dev.protoflix.tv.ui.screens
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -532,6 +533,25 @@ private fun AccountFace(account: DeviceAccount?, default: Boolean, onClick: () -
 }
 
 /**
+ * The server known over HTTPS does not answer there, and its proof came from a plain HTTP address of this network
+ * (audit of December 2026, D1). At home it is the server; elsewhere it may be someone relaying to it: the viewer says.
+ */
+@Composable
+fun PlainHttpScreen() {
+    val session = LocalSession.current
+    val guard = LocalContext.current.app.guard
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    BackHandler { session.refuseToMove() }
+    SignInFrame(stringResource(R.string.plain_http_title), stringResource(R.string.plain_http_detail, session.server.orEmpty(), session.offered.orEmpty())) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Button(stringResource(R.string.plain_http_refuse), Modifier.focusRequester(first), kind = ButtonKind.Contrast) { session.refuseToMove() }
+            Button(stringResource(R.string.plain_http_agree)) { guard.agreeToMove() }
+        }
+    }
+}
+
+/**
  * Another key answers at the remembered address (audit V1, 6.6): the TV sent it nothing, neither its session nor a
  * password. Trying again, signing in again (the server was reinstalled: its new key is pinned), or forgetting it.
  */
@@ -543,7 +563,7 @@ fun ServerChangedScreen() {
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     SignInFrame(stringResource(R.string.server_changed_title), stringResource(R.string.server_changed_detail, session.server?.substringAfter("://").orEmpty())) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Button(stringResource(R.string.server_changed_retry), Modifier.focusRequester(first), kind = ButtonKind.Contrast) { guard.recheck(force = true) }
+            Button(stringResource(R.string.server_changed_retry), Modifier.focusRequester(first), kind = ButtonKind.Contrast) { guard.retry() }
             Button(stringResource(R.string.server_changed_sign_in)) { guard.acceptNewServer() }
             Button(stringResource(R.string.login_change_server)) { session.forgetServer() }
         }

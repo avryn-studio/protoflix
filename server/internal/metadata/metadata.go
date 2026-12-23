@@ -91,6 +91,16 @@ type Details struct {
 	Images        []Image
 	Credits       []Credit
 	Collection    *CollectionRef // nil: none
+	// Seasons of a series, when the source lists them with it.
+	Seasons []SeasonRef
+}
+
+// SeasonRef names a season of a series; 0 is the specials.
+type SeasonRef struct {
+	Number   int
+	Title    string
+	Episodes int
+	Year     int // 0: unknown
 }
 
 // Episode of a season.

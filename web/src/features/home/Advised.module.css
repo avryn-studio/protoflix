@@ -1,0 +1,110 @@
+/* A title someone advised: its picture, then who and their words, read whole. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.picture {
+  position: relative;
+}
+
+.frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--r-lg);
+  background: var(--page-raise);
+}
+
+/* Hairline above the image, so the rounded edge stays crisp. */
+.frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+  pointer-events: none;
+  transition: box-shadow var(--dur);
+}
+
+.frame:hover::after {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.frame:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}
+
+.art {
+  width: 100%;
+  height: 100%;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, color-mix(in oklab, var(--bg) 88%, transparent), transparent 60%);
+}
+
+.title {
+  position: absolute;
+  left: var(--sp-4);
+  right: var(--sp-4);
+  bottom: var(--sp-3);
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dismiss {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  z-index: var(--z-raised);
+}
+
+.from {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: var(--fs-xs);
+  color: var(--on-fill);
+  background: color-mix(in oklab, var(--hue) 70%, var(--bg));
+}
+
+.note {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* A finger needs a larger target. */
+@media (hover: none) {
+  .dismiss {
+    width: 40px;
+    height: 40px;
+  }
+}

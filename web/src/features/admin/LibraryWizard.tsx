@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, Clapperboard, FolderOpen, FolderPlus, Music, Tv, Video, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Clapperboard, FolderOpen, FolderPlus, Music, Tv, Video, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -16,13 +16,14 @@ import { t } from '../../i18n'
 
 /* ---------- Adding a library, in three steps ---------- */
 
-export type KindId = 'movies' | 'series' | 'music' | 'personal'
+export type KindId = 'movies' | 'series' | 'music' | 'books' | 'personal'
 
 /** The kinds, with their label and text read at render (t.manage.wizard.kinds). */
 const kindLooks: { id: KindId; icon: LucideIcon; hue: string }[] = [
   { id: 'movies', icon: Clapperboard, hue: '#ff5a5f' },
   { id: 'series', icon: Tv, hue: '#7c8cff' },
   { id: 'music', icon: Music, hue: '#d66bc4' },
+  { id: 'books', icon: BookOpen, hue: 'var(--hue-books)' },
   { id: 'personal', icon: Video, hue: '#2fca7d' },
 ]
 const kindsNow = () => kindLooks.map((k) => ({ ...k, ...t.manage.wizard.kinds[k.id] }))

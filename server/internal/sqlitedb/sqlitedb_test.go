@@ -455,3 +455,37 @@ func TestMigrationsMergedLateAreApplied(t *testing.T) {
 		t.Fatalf("table b %d, still pending %v", n, pending)
 	}
 }
+
+// Songs noted as unreadable by an FFmpeg without ebur128 are measured again;
+// those measured keep their measure (migration 86).
+func TestLoudnessFailuresForgotten(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "m.db")
+	m, err := NewMigrator(path, migrations.FS, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if _, err := m.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DownTo(ctx, 85); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", path) // no foreign keys: the songs themselves do not matter here
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.ExecContext(ctx, `INSERT INTO music_loudness (file_id, size_bytes, mtime, lufs, failure, measured_at) VALUES
+(x'01', 1, 1, NULL, 'transcoding: the file could not be read: Input #0, flac, from ''fd:'':', 1), (x'02', 1, 1, -14.5, NULL, 1), (x'03', 1, 1, NULL, NULL, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var left string
+	if err := raw.QueryRowContext(ctx, `SELECT group_concat(hex(file_id)) FROM (SELECT file_id FROM music_loudness ORDER BY file_id)`).Scan(&left); err != nil || left != "02,03" {
+		t.Fatalf("left %q %v", left, err)
+	}
+}

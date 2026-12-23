@@ -57,8 +57,8 @@ async function serve(page: Page) {
 test('une page de module : dans le menu, dessinée bloc par bloc, et son formulaire envoyé après confirmation', async ({ page }) => {
   const { actions } = await serve(page)
   await page.goto('/')
-  // Its menu entry.
-  await page.getByRole('link', { name: 'Demandes' }).first().click()
+  // Its menu entry: « Demandes » is the site's own (ADR 0071), so the module's says whose it is.
+  await page.getByRole('link', { name: 'Module « exemple.surfaces »' }).first().click()
   await expect(page).toHaveURL(/\/m\/exemple\.surfaces\/requests$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Demandes' })).toBeVisible()
   await expect(page.getByText('Demandez un titre')).toBeVisible()

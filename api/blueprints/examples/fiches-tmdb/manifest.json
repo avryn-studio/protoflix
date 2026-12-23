@@ -3,7 +3,7 @@
   "id": "x.fiches_tmdb",
   "version": "1.0.0",
   "name": "TMDB (films et séries)",
-  "description": "Complète les films et séries identifiés localement : titres, résumés, genres, classifications, affiches et images de fond. Nécessite votre propre clé API TMDB (gratuite) et l'acceptation de leurs conditions. Les NFO restent prioritaires. Prend la place du TMDB intégré quand celui-ci n'est pas réglé. This product uses the TMDB API but is not endorsed or certified by TMDB. La source intégrée du même nom, refaite sans code.",
+  "description": "Complète les films et séries identifiés localement : titres, résumés, genres, classifications, affiches et images de fond. Nécessite votre propre clé API TMDB (gratuite) et l'acceptation de leurs conditions. Les NFO restent prioritaires. Prend la place du TMDB intégré quand celui-ci n'est pas réglé. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. La source intégrée du même nom, refaite sans code.",
   "category": "metadata",
   "support": "experimental",
   "requires": [],

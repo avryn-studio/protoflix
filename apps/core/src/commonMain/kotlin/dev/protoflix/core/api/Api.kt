@@ -66,11 +66,16 @@ class Api(
      * that pinned the server's key waits there for its proof (audit V1, 6.6), and throws [Unreachable] without it.
      */
     private val ready: (suspend () -> Unit)? = null,
+    /** A title lent to this TV by the person who sent it (ADR 0044): the server plays it as them. */
+    internal val pass: String? = null,
 ) {
 
+    /** The same server and session, playing the title [pass] lends as the person who sent it; itself without one. */
+    fun lent(pass: String?): Api = if (pass == null) this else Api(baseUrl, token, deviceSecret, http, client, ready, pass)
+
     /** Every album the account may hear, newest first; 404 on a server without music. */
-    suspend fun albums(cursor: String?, limit: Int = 60): AlbumPage =
-        get("/api/v1/music/albums?sort=recent&limit=$limit" + (cursor?.let { "&cursor=${esc(it)}" } ?: ""), AlbumPage.serializer())
+    suspend fun albums(cursor: String?, limit: Int = 60, sort: String = "recent"): AlbumPage =
+        get("/api/v1/music/albums?sort=$sort&limit=$limit" + (cursor?.let { "&cursor=${esc(it)}" } ?: ""), AlbumPage.serializer())
 
     /** Every album, page after page: the server gives 200 at most at a time. */
     suspend fun allAlbums(): List<Album> {
@@ -90,6 +95,10 @@ class Api(
     suspend fun playlists(): List<Playlist> = get("/api/v1/music/playlists", PlaylistList.serializer()).items
 
     suspend fun playlist(id: String): Playlist = get("/api/v1/music/playlists/${esc(id)}", Playlist.serializer())
+
+    /** The artists the account may hear, by name, a page at a time. */
+    suspend fun artists(cursor: String?, limit: Int = 60): ArtistPage =
+        get("/api/v1/music/artists?limit=$limit" + (cursor?.let { "&cursor=${esc(it)}" } ?: ""), ArtistPage.serializer())
 
     /** An artist and their albums, the latest first. */
     suspend fun artist(id: String): MusicArtist = get("/api/v1/music/artists/${esc(id)}", MusicArtist.serializer())
@@ -172,6 +181,7 @@ class Api(
         device: Boolean = false,
         etag: String? = null,
         extra: Map<String, String> = emptyMap(),
+        bytes: ByteArray? = null,
     ): HttpResponse {
         val url = absolute(path)
         // The token and the device's secret go to this server alone: an absolute address it hands over (an update, an
@@ -184,12 +194,13 @@ class Api(
             // Without a Bearer token (login, unlock), the server's CSRF guard asks for the request's own origin.
             if (auth && own && bearer == null) put("Origin", originOf(baseUrl) ?: baseUrl)
             if (device && own) deviceSecret()?.let { put("X-Device-Secret", it) }
+            if (auth && own) pass?.let { put("X-Cast-Pass", it) }
             put("Accept", "application/json")
             if (body != null || (method != "GET" && method != "DELETE")) put("Content-Type", "application/json")
             etag?.let { put("If-None-Match", it) }
             putAll(extra)
         }
-        return http.open(HttpRequest(method, url, headers, body?.encodeToByteArray()))
+        return http.open(HttpRequest(method, url, headers, bytes ?: body?.encodeToByteArray()))
     }
 
     internal suspend fun <T> call(
@@ -203,6 +214,16 @@ class Api(
         val text = it.readText()
         if (it.status !in 200..299) throw refusal(it, text)
         if (reader == null || text.isEmpty()) null else Wire.decodeFromString(reader, text)
+    }
+
+    /** A request whose body and answer are not JSON: a piece of a file sent, or asked for. Refused ones thrown as [ApiError]. */
+    internal suspend fun raw(method: String, path: String, extra: Map<String, String> = emptyMap(), bytes: ByteArray? = null): HttpResponse {
+        val r = open(method, path, auth = true, extra = extra, bytes = bytes)
+        if (r.status !in 200..299) {
+            val text = r.use { it.readText() }
+            throw refusal(r, text)
+        }
+        return r
     }
 
     private fun refusal(it: HttpResponse, text: String): ApiError {

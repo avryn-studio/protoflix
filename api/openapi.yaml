@@ -16,6 +16,7 @@ servers:
   - url: /
 tags:
   - name: music
+  - name: books
   - name: health
   - name: modules
   - name: surfaces
@@ -108,6 +109,27 @@ paths:
         '206': { description: Une partie du paquet }
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/clients/android-tv/ticket:
+    post:
+      tags: [health]
+      summary: Une adresse de l'application TV à ouvrir sans être connecté, sur la TV elle-même — implémenté
+      description: Valable un jour, tant que la session qui l'a demandée est ouverte.
+      responses:
+        '201': { description: L'adresse, content: { application/json: { schema: { $ref: '#/components/schemas/FileTicket' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/files/android-tv/{ticket}:
+    parameters:
+      - { name: ticket, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [health]
+      summary: Le fichier de l'application TV, par son adresse à usage limité, avec Range — implémenté
+      security: []
+      responses:
+        '200': { description: Le paquet, content: { application/vnd.android.package-archive: {} } }
+        '206': { description: Une partie du paquet }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/clients/android-mobile:
     get:
       tags: [health]
@@ -164,6 +186,552 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /api/v1/books:
+    get:
+      tags: [books]
+      summary: Livres visibles par le compte (ADR 0073)
+      description: |
+        Les livres des bibliothèques du genre `books`. Ceux de l'espace privé du compte ne sont listés que si
+        `library_id` le demande. Sous une limite d'âge, un livre sans âge connu est absent.
+      parameters:
+        - { name: library_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: sort, in: query, schema: { enum: [title, added, author, series], default: title } }
+        - { name: author, in: query, schema: { type: string }, description: "`key` d'un auteur" }
+        - { name: series, in: query, schema: { type: string }, description: "`key` d'une série" }
+        - { name: state, in: query, schema: { enum: [reading, finished, unread] } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "Mots du titre, d'un auteur, de la série, ou ISBN" }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 60 } }
+      responses:
+        '200':
+          description: Une page de livres
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BookSummary' } }
+                  next_cursor: { type: [string, 'null'] }
+                  total: { type: integer }
+                required: [items, next_cursor, total]
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/reading:
+    get:
+      tags: [books]
+      summary: Livres commencés et non finis, le dernier lu d'abord
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 } }
+      responses:
+        '200':
+          description: Les livres en cours
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BookSummary' } }
+                required: [items]
+  /api/v1/books/authors:
+    get:
+      tags: [books]
+      summary: Auteurs des livres visibles
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: library_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        '200': { $ref: '#/components/responses/BookGroups' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/series:
+    get:
+      tags: [books]
+      summary: Séries des livres visibles
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: library_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        '200': { $ref: '#/components/responses/BookGroups' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/frames/epub:
+    get:
+      tags: [books]
+      summary: Page isolée où un EPUB est montré
+      description: |
+        À charger dans un cadre `sandbox="allow-scripts"`. Sa politique lui donne une origine à elle, sans réseau ni
+        session : l'interface va chercher les chapitres et les lui passe par messages. La même pour tous.
+      security: []
+      responses:
+        '200': { description: La page, content: { text/html: { schema: { type: string } } } }
+  /api/v1/books/frames/pdf:
+    get:
+      tags: [books]
+      summary: Page isolée où un PDF est dessiné
+      security: []
+      responses:
+        '200': { description: La page, content: { text/html: { schema: { type: string } } } }
+  /api/v1/books/{bookId}:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [books]
+      summary: Fiche d'un livre
+      responses:
+        '200': { $ref: '#/components/responses/Book' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [books]
+      summary: Corrige une fiche (administrateur, ou propriétaire de l'espace privé)
+      description: Un champ corrigé ne suit plus le fichier, jusqu'à ce que `reset` le lui rende.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookEdit' }
+      responses:
+        '200': { $ref: '#/components/responses/Book' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [books]
+      summary: Supprime du disque un livre de son propre espace, sans retour possible
+      parameters:
+        - { name: X-Confirm-Delete, in: header, required: true, schema: { const: item } }
+      responses:
+        '204': { description: Supprimé }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '428': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/cover:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [books]
+      summary: La couverture, réduite et réencodée par le serveur
+      responses:
+        '200': { description: Image JPEG, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [books]
+      summary: Remplace la couverture
+      parameters:
+        - name: source
+          in: query
+          schema: { enum: [manual, page], default: manual }
+          description: "`page` : la première page d'un PDF dessinée par le navigateur, jamais à la place d'une autre couverture"
+      requestBody:
+        required: true
+        content:
+          image/*: { schema: { type: string, format: binary } }
+      responses:
+        '200': { $ref: '#/components/responses/Book' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [books]
+      summary: Revient à la couverture du fichier
+      responses:
+        '200': { $ref: '#/components/responses/Book' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/time:
+    get:
+      tags: [books]
+      summary: Temps de lecture du compte, jour par jour sur un an, et son objectif
+      parameters:
+        - { name: book_id, in: query, description: D'un seul livre, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: Les jours où il a lu, content: { application/json: { schema: { $ref: '#/components/schemas/BookTime' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/goal:
+    put:
+      tags: [books]
+      summary: Fixe l'objectif de lecture, en minutes par jour
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { minutes: { type: integer, minimum: 0, maximum: 600, description: "0 : plus d'objectif" } }
+              required: [minutes]
+      responses:
+        '204': { description: Retenu }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/time:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    post:
+      tags: [books]
+      summary: Ajoute du temps de lecture à un jour du lecteur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { day: { type: string, description: AAAA-MM-JJ }, seconds: { type: integer, minimum: 1, maximum: 3600 } }
+              required: [day, seconds]
+      responses:
+        '204': { description: Ajouté }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/progress:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    put:
+      tags: [books]
+      summary: Retient où le compte en est, sur tous ses appareils
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/BookPlace' }
+                - { type: object, properties: { finished: { type: boolean, default: false } } }
+      responses:
+        '200': { description: Retenu, content: { application/json: { schema: { $ref: '#/components/schemas/BookProgress' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [books]
+      summary: Oublie où le compte en est
+      responses:
+        '204': { description: Oublié }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/bookmarks:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [books]
+      summary: Marque-pages du compte, dans l'ordre du livre
+      responses:
+        '200':
+          description: Ses marque-pages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BookBookmark' } }
+                required: [items]
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [books]
+      summary: Pose un marque-page
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/BookPlace' }
+                - { type: object, properties: { label: { type: string, maxLength: 300 } } }
+      responses:
+        '201': { description: Posé, content: { application/json: { schema: { $ref: '#/components/schemas/BookBookmark' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/bookmarks/{bookmarkId}:
+    delete:
+      tags: [books]
+      summary: Retire un marque-page
+      parameters:
+        - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: bookmarkId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: Retiré }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/notes:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [books]
+      summary: Passages surlignés et notes du compte, dans l'ordre du livre
+      responses:
+        '200':
+          description: Ses notes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BookNote' } }
+                required: [items]
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [books]
+      summary: Surligne un passage, avec une note ou non
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/BookPlace' }
+                - type: object
+                  properties:
+                    length: { type: integer, minimum: 1, maximum: 100000, description: "Du passage, en unités UTF-16" }
+                    color: { $ref: '#/components/schemas/BookNoteColor' }
+                    quote: { type: string, minLength: 1, maxLength: 4000 }
+                    note: { type: string, maxLength: 10000 }
+                  required: [length, color, quote]
+      responses:
+        '201': { description: Surligné, content: { application/json: { schema: { $ref: '#/components/schemas/BookNote' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/notes/{noteId}:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      - { name: noteId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    patch:
+      tags: [books]
+      summary: Change la couleur d'un surlignage ou sa note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                color: { $ref: '#/components/schemas/BookNoteColor' }
+                note: { type: string, maxLength: 10000 }
+      responses:
+        '200': { description: Changé, content: { application/json: { schema: { $ref: '#/components/schemas/BookNote' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [books]
+      summary: Retire un surlignage et sa note
+      responses:
+        '204': { description: Retiré }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/translations:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [books]
+      summary: Traductions d'un livre par une IA (ADR 0076)
+      description: |
+        Une traduction finie est un fichier de plus du livre (`files`, `problem: translation`), au format EPUB, ouvert par les mêmes
+        routes et sous les mêmes droits. Un administrateur voit aussi celles qui sont en cours, leur `detail` et `setup`.
+      responses:
+        '200':
+          description: Les traductions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookTranslations' }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [books]
+      summary: Compte le texte à traduire et estime le coût, sans rien envoyer (admin)
+      description: |
+        Refait après un arrêt ou un échec : garde ce qui est déjà traduit, l'estimation ne porte que sur le reste. Si le fichier a
+        changé, repart du début. 409 `ai_off`, `ai_running`, `ai_done`, `ai_other_reading` (déjà commencée avec l'autre façon de
+        lire : à supprimer d'abord) ; 422 `ai_no_text`, `pdf_scanned` (pages en images : voir `pictures`), `pdf_no_scan`,
+        `pdf_pictures` (images d'un format non lu), `pdf_password`, `pdf_no_letters`, `pdf_direction`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [file_id, language]
+              properties:
+                file_id: { $ref: '#/components/schemas/Id' }
+                language: { type: string, description: 'Langue voulue, trois lettres ; `und` avec `pictures` : le texte transcrit, sans traduction', examples: [fre] }
+                pictures: { type: boolean, default: false, description: "PDF scanné : l'IA regarde l'image de chaque page au lieu de prendre le texte du fichier" }
+      responses:
+        '200':
+          description: Les traductions, celle-ci à l'état `ready`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookTranslations' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/translations/{translationId}:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      - { name: translationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    delete:
+      tags: [books]
+      summary: Supprime une traduction, finie ou non, et les marque-pages posés dedans (admin)
+      description: Le fichier d'origine n'est jamais touché.
+      responses:
+        '204': { description: Supprimée }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/translations/{translationId}/start:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      - { name: translationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    post:
+      tags: [books]
+      summary: Accepte l'estimation et lance la traduction (admin)
+      description: |
+        L'accord de l'administrateur : à partir d'ici, le texte du livre part vers le modèle. `destination` est celle de `setup` au
+        moment de l'estimation : si le fournisseur, l'adresse ou le modèle a changé, 409 `ai_changed`. Tâche `books.translate`, qui
+        cède à la lecture ; elle s'arrête d'elle-même au double de l'estimation (`ai_over_estimate`). Inscrit au journal d'audit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination]
+              properties: { destination: { type: string } }
+      responses:
+        '202':
+          description: Traduction en file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookTranslations' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/translations/{translationId}/stop:
+    parameters:
+      - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      - { name: translationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    post:
+      tags: [books]
+      summary: Arrête une traduction (admin)
+      description: La demande déjà partie est attendue et gardée. `POST …/translations` puis `…/start` la reprennent où elle en était.
+      responses:
+        '200':
+          description: Les traductions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookTranslations' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/files/{fileId}:
+    get:
+      tags: [books]
+      summary: Le fichier tel quel, par plages (`Range`)
+      parameters:
+        - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: fileId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: Le fichier entier, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '206': { description: Une plage }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/files/{fileId}/content:
+    get:
+      tags: [books]
+      summary: Ce qu'il faut au lecteur avant la première page
+      parameters:
+        - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: fileId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Chapitres et sommaire
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  format: { $ref: '#/components/schemas/BookFormat' }
+                  pages: { type: integer, description: Pages d'un PDF (0 si inconnu), chapitres d'un EPUB }
+                  lengths: { type: array, items: { type: integer }, description: "Longueur du texte de chaque chapitre, en unités UTF-16" }
+                  toc: { type: array, items: { $ref: '#/components/schemas/BookTocEntry' } }
+                  rtl: { type: boolean }
+                  fixed: { type: boolean, description: Pages mises en page par l'éditeur }
+                  password: { type: boolean, description: Le PDF peut demander son mot de passe }
+                required: [format, pages, lengths, toc, rtl, fixed, password]
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/files/{fileId}/chapters/{chapter}:
+    get:
+      tags: [books]
+      summary: Un chapitre d'EPUB, nettoyé par le serveur
+      description: |
+        Seulement des éléments et attributs connus : ni script, ni formulaire, ni adresse. `data-res` est le numéro d'une
+        image, `data-chapter` et `data-anchor` un endroit du livre (l'identifiant visé porte le préfixe `b-`),
+        `data-external` une adresse à confirmer. Dans les styles, `url("pf-res:N")` est la ressource N.
+      parameters:
+        - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: fileId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: chapter, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: Le chapitre
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  html: { type: string }
+                  styles: { type: array, items: { type: string } }
+                  resources: { type: array, items: { type: integer } }
+                  body_class: { type: string }
+                  language: { type: string }
+                  direction: { enum: [ltr, rtl] }
+                  width: { type: integer }
+                  height: { type: integer }
+                  length: { type: integer }
+                required: [html, styles, resources, length]
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/files/{fileId}/resources/{resource}:
+    get:
+      tags: [books]
+      summary: Une image ou une police d'un EPUB
+      parameters:
+        - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: fileId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: resource, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200': { description: Ses octets, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/books/{bookId}/files/{fileId}/search:
+    get:
+      tags: [books]
+      summary: Cherche un texte dans un EPUB, sans tenir compte des accents ni des majuscules
+      parameters:
+        - { name: bookId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: fileId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+      responses:
+        '200':
+          description: Au plus 200 passages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        chapter: { type: integer }
+                        offset: { type: integer }
+                        length: { type: integer }
+                        before: { type: string }
+                        match: { type: string }
+                        after: { type: string }
+                      required: [chapter, offset, length, before, match, after]
+                  more: { type: boolean }
+                required: [hits, more]
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/music/albums:
     get:
       tags: [music]
@@ -1216,6 +1784,35 @@ paths:
                   device_name: { type: string }
         '404': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/pairings/lookup:
+    post:
+      tags: [me]
+      summary: Quel appareil montre ce code, avant de lui donner le compte — implémenté
+      description: >-
+        Le code n'est pas consommé. `device_name` est le nom que l'appareil se donne ; `remote` vaut vrai s'il
+        demande depuis l'extérieur du réseau local. Les codes erronés comptent comme pour POST /me/pairings.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: L'appareil qui attend
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_name, remote]
+                properties:
+                  device_name: { type: string }
+                  remote: { type: boolean }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /api/v1/me/sign-in-links:
     post:
       tags: [me]
@@ -1366,6 +1963,9 @@ paths:
     post:
       tags: [accounts]
       summary: Crée une invitation à usage unique (admin)
+      description: >-
+        Inviter un administrateur demande `password`, le mot de passe de l'appelant : 403 `password_required`
+        s'il manque, 401 `invalid_credentials` s'il est faux.
       requestBody:
         required: true
         content:
@@ -1377,6 +1977,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Invitation' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /api/v1/invitations/{invitationId}:
     parameters: [ { name: invitationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } } ]
     delete:
@@ -1845,6 +2447,33 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/offline/{copyId}/ticket:
+    parameters:
+      - { name: copyId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [me]
+      summary: Une adresse qui n'ouvre que le fichier de cette copie, pour le gestionnaire de téléchargements — implémenté
+      description: Valable sept jours, tant que la session qui l'a demandée est ouverte. Les droits sont vérifiés à nouveau à l'ouverture.
+      responses:
+        '201': { description: L'adresse, content: { application/json: { schema: { $ref: '#/components/schemas/FileTicket' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/files/offline/{copyId}/{ticket}:
+    parameters:
+      - { name: copyId, in: path, required: true, schema: { type: string } }
+      - { name: ticket, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [me]
+      summary: Le fichier d'une copie, par son adresse à usage limité, avec Range — implémenté
+      security: []
+      responses:
+        '200': { description: Fichier complet, content: { application/octet-stream: {} } }
+        '206': { description: Plage partielle }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /api/v1/me/password:
     put:
       tags: [me]
@@ -1968,6 +2597,200 @@ paths:
       responses:
         '204': { description: Retirée }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/advice:
+    get:
+      tags: [me]
+      summary: Les titres que des proches me conseillent — implémenté
+      description: |
+        « Conseillé par un proche » : les films et séries que d'autres comptes de ce serveur conseillent à celui-ci,
+        le plus récent d'abord, 20 au plus, sans ceux qu'il a écartés ni ceux de plus de 180 jours. Relus sous ses
+        droits du moment : un titre que ses bibliothèques ou sa limite d'âge lui cachent n'y est pas, et rien ne le dit.
+        L'événement `advice.changed` invite à relire.
+      responses:
+        '200':
+          description: Les conseils
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Advice' } }
+    post:
+      tags: [me]
+      summary: Conseille un film ou une série à un autre compte — implémenté
+      description: |
+        Le même conseil (mêmes comptes, même titre) ne s'empile pas : le mot et la date sont remplacés, et le
+        destinataire n'est pas averti une seconde fois. Un conseil écarté le reste. La réponse est la même que le
+        destinataire voie ce titre ou non, et qu'il ait écarté le conseil ou non. 30 envois par 24 heures au plus,
+        renvois compris (`429 rate_limited`). `404` : titre que l'appelant ne voit pas, ou compte absent, désactivé
+        ou le sien. `422` : un épisode, une saison, un album ou un titre de l'espace privé, ou un mot trop long.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_id, to]
+              properties:
+                item_id: { $ref: '#/components/schemas/Id' }
+                to: { $ref: '#/components/schemas/Id' }
+                note: { type: string, maxLength: 280, description: Un mot facultatif, sur un seul paragraphe }
+      responses:
+        '204': { description: Envoyé }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/advice/people:
+    get:
+      tags: [me]
+      summary: À qui je peux conseiller un titre — implémenté
+      description: Les autres comptes actifs de ce serveur, par leur nom affiché et leur couleur seulement. Rien n'indique ce que chacun peut voir.
+      parameters:
+        - { name: item_id, in: query, schema: { $ref: '#/components/schemas/Id' }, description: 'Liste vide si ce titre ne se conseille pas (espace privé, épisode, album)' }
+      responses:
+        '200':
+          description: Les comptes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdvicePerson' } }
+        '400': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/advice/{adviceId}:
+    parameters:
+      - { name: adviceId, in: path, required: true, schema: { type: string, pattern: '^adv_[0-9A-HJKMNP-TV-Z]{26}$' }, description: '`id` d''un conseil de `GET /me/advice`' }
+    delete:
+      tags: [me]
+      summary: Écarte un conseil reçu (idempotent) — implémenté
+      responses:
+        '204': { description: Écarté }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/requests:
+    get:
+      tags: [me]
+      summary: Les titres que j'ai demandés (ADR 0071) — implémenté
+      description: |
+        Module « Demandes », la plus récente d'abord. Sans ce que la limite d'âge du compte cache maintenant. Rien ne dit
+        si d'autres comptes demandent le même titre. L'événement `requests.changed` invite à relire. `403
+        module_disabled` quand le module est éteint, comme pour toutes les routes des demandes.
+      responses:
+        '200':
+          description: Mes demandes, et combien attendent une réponse
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, waiting, waiting_max]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TitleRequest' } }
+                  waiting: { type: integer }
+                  waiting_max: { type: [integer, 'null'], description: '`null` : pas de limite (administrateur)' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [me]
+      summary: Demande un film, une série ou une saison absents du serveur — implémenté
+      description: |
+        Un titre déjà demandé par quelqu'un rejoint la même demande. Demander deux fois ne change rien. La demande d'un
+        administrateur est acceptée d'office. `409` : `request_already_here` (déjà là, et ce compte peut l'ouvrir),
+        `request_limit_reached` (trop de demandes en attente), `request_refused` (refusé à ce compte il y a moins de 30
+        jours), `metadata_source_off` (pas de source de films et de séries). `429 rate_limited` : 30 demandes par 24
+        heures au plus. `404` : titre inconnu, ou au-dessus de la limite d'âge du compte.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title_id]
+              properties:
+                title_id: { type: string, pattern: '^(movie|series)-[1-9][0-9]{0,11}$', examples: [series-1399] }
+                season: { type: [integer, 'null'], minimum: 0, description: 'Une saison précise (0 : les épisodes spéciaux) ; absent : le film, ou la série entière' }
+                note: { type: string, maxLength: 280, description: 'Un mot pour l''administrateur, lu par lui seul' }
+      responses:
+        '200':
+          description: La demande
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleRequest' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/requests/{askId}:
+    parameters:
+      - { name: askId, in: path, required: true, schema: { type: string, pattern: '^ask_[0-9A-HJKMNP-TV-Z]{26}$' }, description: '`id` d''une demande de `GET /me/requests`' }
+    delete:
+      tags: [me]
+      summary: Retire ma demande, ou l'enlève de ma liste une fois finie — implémenté
+      responses:
+        '204': { description: Retirée }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/requests/search:
+    get:
+      tags: [me]
+      summary: Cherche un titre à demander — implémenté
+      description: |
+        Films et séries chez la source du serveur (TMDB), 24 au plus. Une année à la fin est comprise (« Dune 2021 »).
+        Un compte limité en âge ne voit que les titres dont l'âge est connu et permis, 10 au plus. 30 recherches par
+        minute et par compte.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        '200':
+          description: Les titres trouvés
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/RequestTitle' } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/requests/titles/{titleId}:
+    parameters:
+      - { name: titleId, in: path, required: true, schema: { type: string }, description: '`id` d''un titre trouvé (« series-1399 »)' }
+    get:
+      tags: [me]
+      summary: Un titre à demander, avec ses saisons — implémenté
+      responses:
+        '200':
+          description: Le titre
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequestTitleDetail' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+  /api/v1/me/requests/titles/{titleId}/poster:
+    parameters:
+      - { name: titleId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [me]
+      summary: L'affiche d'un titre à demander ou demandé — implémenté
+      parameters:
+        - { name: w, in: query, schema: { type: integer, enum: [360, 720, 1440, 2880] } }
+      responses:
+        '200': { description: Image, content: { image/jpeg: {}, image/png: {}, image/webp: {} } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
   /api/v1/me/history:
     get:
       tags: [me]
@@ -2106,6 +2929,9 @@ paths:
     patch:
       tags: [accounts]
       summary: Rôle ou état d'un compte (admin)
+      description: >-
+        Passer un compte administrateur demande `password`, le mot de passe de l'appelant : 403 `password_required`
+        s'il manque, 401 `invalid_credentials` s'il est faux.
       requestBody:
         content:
           application/json:
@@ -2114,8 +2940,11 @@ paths:
               properties:
                 role: { $ref: '#/components/schemas/Role' }
                 state: { enum: [active, disabled] }
+                password: { type: string, description: "Le mot de passe de l'appelant, exigé pour passer un compte administrateur" }
       responses:
         '200': { description: Modifié }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
   /api/v1/accounts/{accountId}/password-resets:
     parameters: [ { $ref: '#/components/parameters/AccountId' } ]
@@ -2127,6 +2956,16 @@ paths:
         redémarrage ne l'annule pas. 403 si le compte est désactivé, ou si c'est celui du propriétaire et
         que l'appelant ne l'est pas (un administrateur en donne à un autre). L'administrateur le transmet comme il veut ;
         `path` est la page du web qui l'ouvre, le code après `#` pour qu'aucun journal ne le garde.
+        Pour le compte d'un administrateur, le sien compris, `password` est le mot de passe de l'appelant :
+        403 `password_required` s'il manque, 401 `invalid_credentials` s'il est faux.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string }
       responses:
         '201':
           description: Code créé — il n'est renvoyé qu'ici
@@ -2260,6 +3099,10 @@ paths:
                   state: { oneOf: [ { $ref: '#/components/schemas/SourceState' }, { type: 'null' } ], description: null quand le chemin est refusé avant d'être sondé }
                   entries_sampled: { type: integer, description: Entrées lues au premier niveau (50 au plus) }
                   filesystem: { type: [string, 'null'], examples: ['local', 'network (cifs)'] }
+                  write_problem: { type: [string, 'null'], enum: [read_only, denied, null], description: 'Pourquoi le serveur ne pourrait pas y ranger de téléchargement : `read_only` (monté en lecture seule pour lui) ou `denied` (droits du dossier). Ne refuse pas le dossier : regarder suffit de pouvoir lire. Toujours null sous Windows, qui ne le dit pas sans écrire' }
+                  write_docker: { type: boolean, description: 'Le serveur est dans un conteneur : la correction se fait sur l''hôte' }
+                  write_account: { type: string, description: 'Le compte à qui ouvrir le dossier (un numéro dans un conteneur)' }
+                  write_fix: { type: string, description: 'La ligne de commande qui ouvre le dossier, quand elle peut être donnée' }
         '403': { $ref: '#/components/responses/Problem' }
   /api/v1/libraries/{libraryId}:
     parameters: [ { $ref: '#/components/parameters/LibraryId' } ]
@@ -2670,6 +3513,148 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Révoqué }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/requests:
+    get:
+      tags: [admin]
+      summary: Les titres demandés, et par qui (ADR 0071) — implémenté
+      description: |
+        Celles qui attendent une réponse d'abord, puis la plus récente, 500 au plus. Une demande finie reste 180 jours.
+        `can_open` d'un demandeur : il peut ouvrir le titre maintenant. Un titre là (`item_id`) que son demandeur ne peut
+        pas ouvrir n'est pas arrivé pour lui. Ce qui est dans un espace privé n'y paraît jamais.
+      responses:
+        '200':
+          description: Les demandes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminTitleRequest' } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/requests/{requestId}:
+    parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^req_[0-9A-HJKMNP-TV-Z]{26}$' } }
+    patch:
+      tags: [admin]
+      summary: Accepte ou refuse une demande — implémenté
+      description: |
+        Les demandeurs sont prévenus. Accepter ne télécharge rien. La réponse peut changer tant que le titre n'est pas
+        arrivé. `409` : `request_closed` (arrivé), `request_open_elsewhere` (une autre demande de ce titre est ouverte).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, enum: [accepted, refused] }
+                reason: { type: string, maxLength: 280, description: 'Un mot aux demandeurs, avec un refus seulement' }
+      responses:
+        '200':
+          description: La demande
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTitleRequest' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/notification-destinations:
+    get:
+      tags: [admin]
+      summary: Où les notifications partent aussi, hors de ProtoFlix (ADR 0034) — implémenté
+      description: |
+        Discord, Telegram, ntfy et webhook signé. Ni l'adresse ni les jetons ne sont rendus. `events` liste les
+        sortes de notifications qui peuvent être choisies.
+      responses:
+        '200':
+          description: Destinations, de la plus ancienne à la plus récente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [destinations, events]
+                properties:
+                  destinations: { type: array, items: { $ref: '#/components/schemas/NotificationDestination' } }
+                  events: { type: array, items: { type: string } }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [admin]
+      summary: Ajoute une destination — implémenté
+      description: |
+        `kind`, `name`, `events` et ce que le service demande : `url` (discord, ntfy, webhook), `token` (telegram ;
+        facultatif pour ntfy), `chat` (telegram). `http` n'est accepté qu'avec `local_network`. Le `secret` qui signe
+        un webhook n'est montré qu'ici. Refus : `destination_*_invalid`, `destination_url_needs_https`,
+        `destination_local_refused` (422), `destination_limit` (409). Inscrit au journal d'audit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationDestinationInput' }
+      responses:
+        '201':
+          description: Destination ajoutée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationDestinationAnswer' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/notification-destinations/{destinationId}:
+    parameters:
+      - { name: destinationId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [admin]
+      summary: Change une destination — implémenté
+      description: |
+        Ce qui n'est pas donné reste. Un jeton ntfy ne suit pas l'adresse vers un autre serveur : il faut le redonner.
+        Une nouvelle adresse, ou `enabled` remis à vrai, redonne sa chance à une destination mise de côté.
+        `renew_secret` donne un nouveau `secret` au webhook. `destination_changed` (409) : changée entre-temps.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationDestinationInput' }
+      responses:
+        '200':
+          description: Destination changée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationDestinationAnswer' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Retire une destination — implémenté
+      responses:
+        '204': { description: Retirée }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/notification-destinations/{destinationId}/test:
+    parameters:
+      - { name: destinationId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      summary: Envoie un essai, une seule fois — implémenté
+      description: Un essai arrivé remet en service une destination mise de côté. Un refus du service est un résultat (200), pas une erreur.
+      responses:
+        '200':
+          description: Le résultat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, error]
+                properties:
+                  sent: { type: boolean }
+                  error: { $ref: '#/components/schemas/NotificationDestinationError' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /api/v1/admin/updates/check:
     post:
@@ -3702,7 +4687,8 @@ paths:
         événements d'exploitation. Reprise : en-tête `Last-Event-ID` (envoyé automatiquement par
         EventSource) ou paramètre `last_event_id` à la première connexion. `event: resync` indique que des
         événements ont été perdus : recharger les vues. Le flux est fermé au bout de 15 minutes et le
-        client se reconnecte (réauthentification), sans perte grâce à `Last-Event-ID`.
+        client se reconnecte (réauthentification), sans perte grâce à `Last-Event-ID`. À l'ouverture,
+        une ligne `id:` sans événement donne la position du flux, pour qui n'a encore rien reçu.
 
         `sessions.updated` (admins) porte l'`AdminPlaybackSession`, la même vue que `GET /admin/sessions` : au
         démarrage, à chaque changement d'état, et toutes les 10 s environ pendant la lecture pour la position.
@@ -3729,9 +4715,15 @@ paths:
 
         `together.state` (ADR 0064) : `TogetherReply`, à chaque appareil membre d'un salon, chacun avec son
         propre `you`, à chaque changement du salon.
+
+        `notifications.changed` : sans donnée, à qui l'apprend. Une notification est arrivée, relire `GET /me/notifications`.
+        `advice.changed` : sans donnée, au seul compte concerné. Ses conseils ont changé, relire `GET /me/advice`.
+
+        `requests.changed` : sans donnée, aux administrateurs et aux comptes concernés. Relire les demandes (ADR 0071).
       parameters:
         - { name: topics, in: query, schema: { type: string, examples: ['jobs,libraries'] } }
         - { name: last_event_id, in: query, schema: { type: string } }
+        - { name: missed_ms, in: query, schema: { type: integer, minimum: 0 }, description: "À la première connexion : depuis combien de millisecondes le client a lu ses données. `event: resync` si un événement des sujets demandés a été publié depuis (10 min au plus)" }
         - { name: Last-Event-ID, in: header, schema: { type: string } }
       responses:
         '200':
@@ -4039,7 +5031,8 @@ paths:
       summary: Sources de métadonnées, TMDB et MusicBrainz (admin) — implémenté
       description: |
         Fonctions du serveur, pas des modules du catalogue : chacune se règle ici, avec les garanties d'un
-        module. Désactivée tant que l'administrateur ne l'a pas activée, hôtes contactés listés dans
+        module. Éteinte tant que l'administrateur ne l'a pas activée, sauf TMDB dans une version officielle, qui
+        porte la clé du projet et n'a aucun réglage (`settings` vide, ADR 0074) ; hôtes contactés listés dans
         `capabilities.network`, secrets chiffrés et jamais renvoyés (`has_value`). Identifiants :
         `metadata.tmdb`, `metadata.musicbrainz`.
       responses:
@@ -4102,7 +5095,7 @@ paths:
       tags: [admin]
       summary: Réglages de la traduction des sous-titres par IA (admin)
       description: |
-        Fonction du serveur `subtitles.ai`, éteinte tant que l'administrateur ne l'a pas activée (ADR 0069).
+        Module `subtitles.ai` du catalogue, éteint tant que l'administrateur ne l'a pas activé (ADR 0069) ; il s'active aussi par `PATCH /admin/modules/subtitles.ai`.
         Les clés sont chiffrées et jamais renvoyées (`has_value`).
       responses:
         '200':
@@ -4172,7 +5165,7 @@ paths:
     post:
       tags: [admin]
       summary: Oublie les réglages de la traduction par IA, les clés comprises (admin, confirmation requise)
-      description: Les pistes déjà traduites restent. La fonction doit être éteinte (409 `module_enabled`).
+      description: Les pistes déjà traduites restent. Le module doit être éteint (409 `module_enabled`).
       parameters:
         - { name: X-Confirm-Purge, in: header, required: true, schema: { type: string }, description: Doit valoir `subtitles.ai` }
       responses:
@@ -4189,7 +5182,13 @@ paths:
         `allowed` : le compte connecté sur la TV est celui qui demande (`same_account`), ou la TV l'a accepté.
         `state` n'est donné qu'aux comptes autorisés ; sa forme est celle que la TV publie (`RemoteState`).
         `can_launch` : la TV peut ouvrir ProtoFlix d'elle-même ; sinon, l'application doit y être ouverte.
+        `as_me` : la TV sait lire un titre avec le compte de celui qui demande (`as` de `RemoteCommand`).
         Changements en direct : `remote.state` sur `GET /events`.
+      parameters:
+        - name: known
+          in: query
+          description: "`true` : ajoute, à la fin, les TV du compte ou qui l'ont accepté, vues depuis moins de 60 jours mais pas joignables (`offline`)"
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Les TV joignables, celles qu'on peut piloter d'abord
@@ -4225,6 +5224,13 @@ paths:
       responses:
         '204': { description: "Oubliée ; `remote.state` avec `gone` aux comptes autorisés" }
         '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/remote/devices/current/refusals:
+    delete:
+      tags: [remote]
+      summary: La TV ajoute une personne, ceux qu'elle vient de refuser peuvent redemander — implémenté
+      responses:
+        '204': { description: Plus aucun refus en cours sur cette TV }
+        '401': { $ref: '#/components/responses/Problem' }
   /api/v1/remote/devices/current/grants:
     get:
       tags: [remote]
@@ -4254,6 +5260,46 @@ paths:
         '204': { description: "Retiré ; le compte reçoit `remote.state` avec `allowed` faux" }
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/remote/devices/{deviceId}/system:
+    parameters:
+      - { name: deviceId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [remote]
+      summary: Associer la TV, pour la piloter en entier (ADR 0044) — implémenté
+      description: |
+        La TV affiche un code de six caractères pendant deux minutes. Pour le compte de la TV ou un compte qu'elle a
+        accepté. Seulement si `system` de la TV vaut `available`. L'association sert ensuite à tous ces comptes.
+      responses:
+        '204': { description: La TV affiche le code }
+        '404': { description: "`device_unreachable` : TV absente, ou compte sans accord" }
+        '429': { description: "`rate_limited`" }
+        '502': { description: "`tv_service_unreachable` : le service de la TV ne répond pas au serveur" }
+    put:
+      tags: [remote]
+      summary: Donner le code affiché par la TV — implémenté
+      description: Un seul essai par code, par le compte qui l'a demandé. Faux, il faut en demander un autre.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, example: A1B2C3 }
+      responses:
+        '204': { description: Associée ; `remote.state` l'annonce aux téléphones }
+        '404': { description: "`device_unreachable`" }
+        '409': { description: "`tv_pairing_over` : plus de code affiché" }
+        '422': { description: "`tv_pairing_code` : ce n'est pas le code" }
+        '502': { description: "`tv_service_unreachable`" }
+    delete:
+      tags: [remote]
+      summary: Ne plus piloter que ProtoFlix — implémenté
+      description: Pour le compte connecté sur la TV. Le serveur oublie sa clé.
+      responses:
+        '204': { description: Oubliée }
+        '404': { description: "`device_unreachable`" }
   /api/v1/remote/devices/{deviceId}/commands:
     post:
       tags: [remote]
@@ -4267,6 +5313,22 @@ paths:
         seconde au plus par compte. Un accord appartient au compte connecté sur la TV quand il a été donné : un
         autre compte qui se connecte sur la même TV n'hérite d'aucun accord. Après un « Refuser », le même compte
         ne peut plus demander cette TV pendant une heure (`403 refused`) (audit V1, 6.5).
+
+        **Avec quel compte lire** (`play` envoyé à la TV d'un autre compte) : celui de la TV, reprise et historique
+        compris ; avec `as: me`, celui qui envoie, sans que la TV change de compte. La commande porte alors un
+        laissez-passer (`pass`) que la TV joint à ses requêtes, en-tête `X-Cast-Pass`. Il n'ouvre que la lecture de
+        cette œuvre (le film, ou la série et ses épisodes), sur cette TV, 12 h au plus, et cesse dès que l'accord
+        est retiré (`403 pass_ended`). Un titre que le compte de la TV ne voit pas, mais que l'envoyeur voit, part
+        aussi avec un laissez-passer. La limite d'âge du compte de la TV s'applique toujours.
+
+        **Toute la TV** (`system: true`, pour `key`, `text` et `listen`) : le serveur parle lui-même au service de
+        télécommande de la TV, associée une fois. `sent` veut alors dire prise par ce service, et `last_command` n'en
+        dit rien. Erreurs propres : `409 tv_not_paired`, `409 tv_no_text_field`, `502 tv_service_unreachable`.
+
+        **ProtoFlix fermé** sur une TV associée : pour une lecture, `home` ou une recherche, le serveur ouvre l'app
+        avant d'envoyer la commande. La réponse peut alors prendre jusqu'à 12 s.
+
+        `sent` veut dire relayée, pas reçue : la TV le dit dans `state.last_command`, l'`id` de cette réponse.
       parameters:
         - { name: deviceId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -4287,7 +5349,8 @@ paths:
                   id: { type: string }
                   request_id: { type: string }
         '401': { $ref: '#/components/responses/Problem' }
-        '403': { description: "`refused` : cette TV a refusé ce compte il y a moins d'une heure", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '403': { description: "`refused` : la TV a refusé il y a moins d'une heure ; `not_for_this_tv` : au-dessus de la limite d'âge du compte de la TV, ou titre que l'envoyeur ne voit pas", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: "`tv_too_old` : `as: me` vers une TV qui ne sait pas le faire", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '404': { description: "`device_unreachable` : ProtoFlix ne tourne pas sur cette TV, ou elle est éteinte", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
@@ -5750,6 +6813,240 @@ paths:
               schema: { type: string }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  # ---------- Contrôle qualité (ADR 0072) ----------
+  /api/v1/admin/quality:
+    get:
+      tags: [admin]
+      summary: État du contrôle qualité de la bibliothèque (admin)
+      description: |
+        Fichiers contrôlés, constats par sorte, passe en cours et lectures complètes demandées. Rien d'un espace privé n'y
+        paraît : ces fichiers ne sont pas examinés. Événement `quality.updated` (administrateurs seuls), sans contenu, quand il
+        change. Module éteint : 403 `module_disabled`, comme toutes les routes de ce groupe.
+      responses:
+        '200':
+          description: État
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QualityOverview' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/quality/check:
+    post:
+      tags: [admin]
+      summary: Lance une passe du contrôle qualité maintenant (admin)
+      description: Seuls les fichiers nouveaux ou changés sont examinés, par extraits. Elle s'efface devant les lectures.
+      responses:
+        '202':
+          description: Tâche mise en file
+          content:
+            application/json:
+              schema: { type: object, properties: { job_id: { $ref: '#/components/schemas/Id' } }, required: [job_id] }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/quality/findings:
+    get:
+      tags: [admin]
+      summary: Constats du contrôle qualité (admin), les plus graves d'abord, 500 au plus
+      parameters:
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/QualityKind' } }
+        - { name: ignored, in: query, description: Les constats ignorés au lieu des ouverts, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { items: { type: array, items: { $ref: '#/components/schemas/QualityFinding' } } }
+                required: [items]
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/quality/findings/{findingId}/ignored:
+    put:
+      tags: [admin]
+      summary: Ignore un constat (admin)
+      description: Il ne revient pas tant que le fichier garde sa taille et sa date.
+      parameters: [ { name: findingId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } } ]
+      responses:
+        '204': { description: Ignoré }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Reprend un constat ignoré (admin)
+      parameters: [ { name: findingId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } } ]
+      responses:
+        '204': { description: Repris }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/quality/files:
+    get:
+      tags: [admin]
+      summary: Cherche un fichier à lire en entier, par titre ou par chemin (admin), 20 au plus
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { items: { type: array, items: { $ref: '#/components/schemas/QualityFile' } } }
+                required: [items]
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/quality/files/{fileId}/read:
+    post:
+      tags: [admin]
+      summary: Lit un fichier en entier, du début à la fin (admin)
+      description: Décode toutes les images et tous les sons, sans rien écrire. Longue tâche, qui s'annule dans les tâches. 503 `unavailable` sans FFmpeg.
+      parameters: [ { name: fileId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } } ]
+      responses:
+        '202':
+          description: Tâche mise en file
+          content:
+            application/json:
+              schema: { type: object, properties: { job_id: { $ref: '#/components/schemas/Id' } }, required: [job_id] }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  # ---------- Sauvegarde chiffrée hors site (ADR 0070) ----------
+  /api/v1/admin/backup:
+    get:
+      tags: [admin]
+      summary: État des sauvegardes chiffrées (admin) — clé, horaire, destinations, dernière réussite
+      description: Ni la clé de récupération ni la clé secrète d'un stockage n'y sont jamais. Événement `backup.updated` quand il change.
+      responses:
+        '200':
+          description: État
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupState' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/backup/schedule:
+    put:
+      tags: [admin]
+      summary: Change l'horaire des sauvegardes (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupSchedule' }
+      responses:
+        '200':
+          description: État après le changement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupState' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/backup/key:
+    put:
+      tags: [admin]
+      summary: Pose la clé de récupération (admin, mot de passe demandé)
+      description: |
+        L'interface tire la clé (160 bits), la montre et la fait garder. Le serveur en garde la clé publique seule et
+        l'oublie : il sait fermer une sauvegarde, pas l'ouvrir. **Clé perdue, sauvegardes illisibles.** Une nouvelle
+        clé vaut pour les sauvegardes à venir ; les copies déjà faites s'ouvrent encore avec l'ancienne.
+        `400 backup_bad_key` : la clé est mal recopiée.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { recovery_key: { type: string, writeOnly: true, description: '`PFR1-` puis neuf groupes de quatre caractères' }, password: { type: string, writeOnly: true } }, required: [recovery_key, password] }
+      responses:
+        '200':
+          description: État après le changement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupState' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/backup/key/check:
+    post:
+      tags: [admin]
+      summary: Dit si une clé saisie ouvre les sauvegardes faites désormais (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { recovery_key: { type: string, writeOnly: true } }, required: [recovery_key] }
+      responses:
+        '200':
+          description: Résultat
+          content:
+            application/json:
+              schema: { type: object, properties: { id: { type: string }, matches: { type: boolean } }, required: [id, matches] }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/backup/destinations:
+    post:
+      tags: [admin]
+      summary: Ajoute une destination, après un essai d'écriture (admin, mot de passe demandé)
+      description: |
+        `422 backup_<raison>` quand l'essai échoue, avec les raisons de `BackupReason`. `409 backup_destination_exists`
+        pour une destination déjà là. HTTPS exigé, sauf vers une adresse du réseau local.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupDestinationInput' }
+      responses:
+        '200':
+          description: État après le changement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupState' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/backup/destinations/{destinationId}:
+    parameters: [ { name: destinationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } } ]
+    put:
+      tags: [admin]
+      summary: Change une destination (admin, mot de passe demandé)
+      description: Sans `secret_access_key`, la clé gardée reste, sauf si l'adresse ou la clé d'accès change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupDestinationInput' }
+      responses:
+        '200':
+          description: État après le changement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupState' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Oublie une destination ; les copies qui y sont restent (admin)
+      responses:
+        '200':
+          description: État après le changement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupState' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/admin/backup/run:
+    post:
+      tags: [admin]
+      summary: Sauvegarde maintenant vers toutes les destinations (admin)
+      responses:
+        '202':
+          description: Tâche demandée
+          content:
+            application/json:
+              schema: { type: object, properties: { job_id: { $ref: '#/components/schemas/Id' } }, required: [job_id] }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   # ---------- Migration depuis Jellyfin, Emby, Plex (ADR 0031) ----------
   /api/v1/admin/migration/preview:
     post:
@@ -6292,6 +7589,7 @@ paths:
       responses:
         '204': { description: "Pris en compte. Upload-Offset dit où il en est ; Upload-Complete: 1 une fois le fichier entré." }
         '404': { $ref: '#/components/responses/Problem' }
+        '408': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
@@ -6800,6 +8098,18 @@ components:
     SessionId: { name: sessionId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
 
   responses:
+    Book: { description: La fiche, content: { application/json: { schema: { $ref: '#/components/schemas/Book' } } } }
+    BookGroups:
+      description: Une page
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: { type: array, items: { $ref: '#/components/schemas/BookGroup' } }
+              next_cursor: { type: [string, 'null'] }
+              total: { type: integer }
+            required: [items, next_cursor, total]
     Problem:
       description: Erreur structurée
       content:
@@ -6831,6 +8141,194 @@ components:
                   total: { type: integer, description: 'Œuvres de toutes les pages ; seulement sur la première page de GET /items' }
 
   schemas:
+    BookFormat: { type: string, enum: [epub, pdf] }
+    BookSummary:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        library_id: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        authors:
+          type: array
+          items: { type: object, properties: { name: { type: string }, key: { type: string } }, required: [name, key] }
+        series:
+          oneOf:
+            - { type: object, properties: { name: { type: string }, key: { type: string }, index: { type: [number, 'null'] } }, required: [name, key, index] }
+            - { type: 'null' }
+        year: { type: [integer, 'null'] }
+        language: { type: string }
+        cover_url: { type: [string, 'null'] }
+        formats: { type: array, items: { $ref: '#/components/schemas/BookFormat' }, description: Formats lisibles ; aucun si le livre est protégé ou illisible }
+        progress: { oneOf: [{ $ref: '#/components/schemas/BookProgress' }, { type: 'null' }] }
+        added_at: { type: string, format: date-time }
+      required: [id, library_id, title, authors, series, year, language, cover_url, formats, progress, added_at]
+    Book:
+      allOf:
+        - { $ref: '#/components/schemas/BookSummary' }
+        - type: object
+          properties:
+            publisher: { type: string }
+            published: { type: string, description: 'AAAA, AAAA-MM ou AAAA-MM-JJ' }
+            isbn: { type: string }
+            synopsis: { type: string }
+            subjects: { type: array, items: { type: string } }
+            age_rating: { type: [string, 'null'], description: 'all, 10, 12, 16 ou 18 ; null : inconnu' }
+            files: { type: array, items: { $ref: '#/components/schemas/BookFile' } }
+            can_edit: { type: boolean }
+            own: { type: boolean, description: De l'espace privé du compte }
+            corrected: { type: array, items: { type: string }, description: Champs corrigés à la main }
+            cover_source: { type: [string, 'null'], description: 'manual, page ou file' }
+          required: [publisher, published, isbn, synopsis, subjects, age_rating, files, can_edit, own, corrected, cover_source]
+    BookFile:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        format: { $ref: '#/components/schemas/BookFormat' }
+        state: { type: string, enum: [ready, protected, unreadable] }
+        problem: { type: string, description: "protégé : adobe, apple, lcp ou unknown ; illisible : invalid ou too_large ; password : le PDF peut demander un mot de passe ; translation : une traduction par IA (ADR 0076)" }
+        size_bytes: { type: integer }
+        pages: { type: integer }
+        updated_at: { type: string, format: date-time }
+        path: { type: string, description: Chemin dans la bibliothèque, pour qui peut corriger }
+      required: [id, format, state, problem, size_bytes, pages, updated_at]
+    BookTranslations:
+      type: object
+      required: [items]
+      properties:
+        setup: { $ref: '#/components/schemas/AISetup' }
+        items: { type: array, items: { $ref: '#/components/schemas/BookTranslation' } }
+    BookTranslation:
+      type: object
+      required: [id, file_id, language, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id', description: "Aussi celui du fichier à lire, une fois finie" }
+        file_id: { $ref: '#/components/schemas/Id', description: Le fichier d'origine }
+        language: { type: string, description: 'Trois lettres ; `und` : transcrit, sans traduction' }
+        status: { type: string, enum: [ready, translating, stopped, failed, done] }
+        detail:
+          type: object
+          description: Administrateurs seulement
+          required: [passages, translated, kept, letters, pictures, estimate, used, updated_at]
+          properties:
+            code: { type: string, description: 'Pourquoi c''est arrêté : `ai_changed`, `ai_off`, `ai_over_estimate`, `ai_book_gone`, `ai_book_changed`, `ai_failed`, ou un code du fournisseur' }
+            passages: { type: integer }
+            translated: { type: integer }
+            kept: { type: integer, description: 'Passages laissés dans la langue d''origine, et pages laissées en image, faute de réponse' }
+            letters: { type: integer, description: 'Caractères du livre, supposés tant que les pages ne sont pas lues' }
+            pictures: { type: boolean, description: L'IA regarde les pages du PDF }
+            pages: { type: integer, description: Pages à regarder }
+            pages_read: { type: integer }
+            scan: { type: boolean, description: "Le texte vient d'un PDF scanné, où une machine l'avait mis : il peut être abîmé" }
+            host: { type: string }
+            model: { type: string }
+            estimate: { $ref: '#/components/schemas/AIUsage', description: Pour ce qui reste }
+            estimate_usd: { type: number, description: 'Absent : prix inconnu du serveur' }
+            used: { $ref: '#/components/schemas/AIUsage' }
+            used_usd: { type: number }
+            updated_at: { type: string, format: date-time }
+    AISetup:
+      type: object
+      description: Où partirait un texte
+      required: [ready, provider, model, host, home, destination, price_date]
+      properties:
+        ready: { type: boolean, description: 'Module activé, avec une clé et un modèle' }
+        provider: { type: string, enum: [claude, openai, compatible] }
+        model: { type: string }
+        host: { type: string }
+        home: { type: boolean, description: "Le modèle tourne dans la maison : rien n'en sort" }
+        destination: { type: string, description: 'À renvoyer à `start`, avec l''accord' }
+        price_date: { type: string, format: date }
+    BookPlace:
+      type: object
+      properties:
+        file_id: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        place: { type: integer, minimum: 0, description: Chapitre d'un EPUB ou page d'un PDF, depuis 0 }
+        offset: { type: integer, minimum: 0, description: "Dans le texte du chapitre, en unités UTF-16" }
+        percent: { type: number, minimum: 0, maximum: 1 }
+      required: [place, percent]
+    BookProgress:
+      type: object
+      properties:
+        file_id: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        place: { type: integer }
+        offset: { type: integer }
+        percent: { type: number }
+        finished: { type: boolean }
+        updated_at: { type: string, format: date-time }
+      required: [file_id, place, offset, percent, finished, updated_at]
+    BookBookmark:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        file_id: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        place: { type: integer }
+        offset: { type: integer }
+        percent: { type: number }
+        label: { type: string }
+        created_at: { type: string, format: date-time }
+      required: [id, file_id, place, offset, percent, label, created_at]
+    BookTime:
+      type: object
+      properties:
+        days:
+          type: array
+          items:
+            type: object
+            properties: { day: { type: string, description: AAAA-MM-JJ }, seconds: { type: integer } }
+            required: [day, seconds]
+        finished: { type: integer, description: Livres finis depuis le 1er janvier }
+        goal: { type: integer, description: "Minutes par jour ; 0 : aucun objectif" }
+      required: [days, finished, goal]
+    BookNoteColor: { type: string, enum: [yellow, green, blue, pink] }
+    BookNote:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        file_id: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        place: { type: integer }
+        offset: { type: integer }
+        length: { type: integer }
+        percent: { type: number }
+        color: { $ref: '#/components/schemas/BookNoteColor' }
+        quote: { type: string }
+        note: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      required: [id, file_id, place, offset, length, percent, color, quote, note, created_at, updated_at]
+    BookTocEntry:
+      type: object
+      properties:
+        title: { type: string }
+        chapter: { type: integer, description: '-1 : ne mène nulle part' }
+        offset: { type: integer }
+        children: { type: array, items: { $ref: '#/components/schemas/BookTocEntry' } }
+      required: [title, chapter, offset]
+    BookGroup:
+      type: object
+      properties:
+        key: { type: string }
+        name: { type: string }
+        author: { type: string, description: Premier auteur d'une série }
+        books: { type: integer }
+        finished: { type: integer }
+        book_ids: { type: array, items: { $ref: '#/components/schemas/Id' }, description: 'Ses premiers livres, quatre au plus, pour les couvertures' }
+      required: [key, name, books, finished, book_ids]
+    BookEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, maxLength: 300 }
+        authors: { type: array, maxItems: 20, items: { type: string } }
+        series: { type: string }
+        series_index: { type: number, minimum: 0 }
+        language: { type: string }
+        publisher: { type: string }
+        published: { type: string }
+        isbn: { type: string }
+        synopsis: { type: string }
+        subjects: { type: array, maxItems: 30, items: { type: string } }
+        age_rating: { enum: [all, '10', '12', '16', '18', unknown] }
+        reset: { type: array, items: { enum: [title, authors, series, language, publisher, published, isbn, synopsis, subjects] } }
     SecondFactorChallenge:
       description: >-
         Le problème d'une connexion refusée. Avec `code` = `second_factor_required` (ADR 0060), il porte le
@@ -6843,6 +8341,7 @@ components:
             expires_at: { type: string, format: date-time }
     RemoteTarget:
       type: object
+      description: Une TV, telle qu'un téléphone la voit.
       required: [device_id, name, account_name, same_account, allowed, can_launch, seen_at]
       properties:
         device_id: { type: string }
@@ -6851,6 +8350,16 @@ components:
         same_account: { type: boolean }
         allowed: { type: boolean }
         can_launch: { type: boolean }
+        as_me: { type: boolean, description: "Elle peut lire avec le compte de celui qui demande (`as: me`) ; absent : non" }
+        up_next: { type: boolean, description: "La TV est à un autre compte, et le serveur connaît `up_next` de `RemoteCommand` ; absent : non" }
+        keyboard: { type: boolean, description: "Elle prend ce qu'un téléphone écrit (commande `text`) ; absent : non" }
+        system:
+          type: string
+          enum: [paired, available]
+          description: "Piloter toute la TV, pas seulement ProtoFlix : `paired`, possible avec `system` de `RemoteCommand` ; `available`, après une association ; absent : non. Donné aussi pour une TV `offline`, qui s'allume avec la touche `power`"
+        system_typing: { type: boolean, description: "Dans l'app au premier plan sur la TV, un champ attend du texte : `text` avec `system` y écrit. Connu tant que la liaison est ouverte (`listen`)" }
+        system_search: { type: string, description: "Pas de champ ouvert, mais `text` avec `system` et `submit` ouvre la recherche de cette app (son nom, par exemple YouTube)" }
+        offline: { type: boolean, description: "Connue mais pas joignable, seulement avec `known=true`" }
         state: { $ref: '#/components/schemas/RemoteState' }
         seen_at: { type: string, format: date-time }
     RemoteState:
@@ -6873,6 +8382,20 @@ components:
         can_next: { type: boolean }
         can_previous: { type: boolean }
         controller: { type: string, description: "Qui a piloté en dernier (compte · appareil)" }
+        last_command: { type: string, description: "L'`id` de la dernière commande reçue ; absent d'une TV plus ancienne" }
+        passes: { type: boolean, description: "Cette TV sait lire avec un laissez-passer ; lu par le serveur" }
+        front: { type: boolean, description: "ProtoFlix est à l'écran de la TV ; absent d'une TV plus ancienne" }
+        asleep: { type: boolean, description: "La TV est en veille, écran éteint ; absent d'une TV plus ancienne" }
+        address: { type: string, description: "L'adresse IPv4 de la TV à la maison, si elle a le service de télécommande de Google ; lue par le serveur, une adresse publique est ignorée" }
+        hears: { type: boolean, description: "Son flux d'événements est ouvert ; lu par le serveur" }
+        keyboard: { type: boolean, description: "Cette TV prend la commande `text` ; lu par le serveur, comme `passes`" }
+        typing:
+          type: object
+          description: Le champ de texte ouvert sur la TV ; absent s'il n'y en a pas. Jamais un champ secret.
+          properties:
+            id: { type: integer, description: Change avec le champ }
+            label: { type: string }
+            text: { type: string }
         error: { type: string, description: "La dernière commande a échoué (titre invisible pour ce compte…)" }
     RemoteTrack:
       type: object
@@ -6887,8 +8410,10 @@ components:
       additionalProperties: false
       description: Seuls les champs du type sont lus.
       properties:
-        type: { type: string, enum: [play, play_channel, play_music, pause, resume, toggle, stop, seek, next, previous, audio, subtitles, volume, key] }
+        type: { type: string, enum: [play, play_channel, play_music, pause, resume, toggle, stop, seek, next, previous, audio, subtitles, volume, key, text, listen] }
         item_id: { type: string, description: play }
+        as: { type: string, enum: [tv, me], description: "play : avec le compte de la TV (par défaut) ou celui de l'envoyeur ; seulement si `as_me`" }
+        up_next: { type: boolean, description: "play : une série, sans épisode choisi. Le serveur envoie l'épisode où en est le compte de la TV ; `item_id`, celui de l'envoyeur, si elle a tout vu. Seulement si `up_next` de la TV" }
         parent_id: { type: string, description: "play : la série d'un épisode (épisode suivant)" }
         channel_id: { type: string, description: play_channel }
         item_ids: { type: array, items: { type: string }, maxItems: 500, description: play_music }
@@ -6898,7 +8423,12 @@ components:
         track: { type: string, description: "audio, subtitles (`off` pour aucun sous-titre)" }
         level: { type: integer, minimum: 0, maximum: 100, description: volume }
         step: { type: string, enum: [up, down, mute, unmute], description: volume }
-        key: { type: string, enum: [up, down, left, right, ok, back, home, menu], description: navigation dans ProtoFlix }
+        key: { type: string, enum: [up, down, left, right, ok, back, home, menu, power, play_pause, enter, volume_up, volume_down, mute], description: "navigation dans ProtoFlix ; avec `system`, dans toute la TV. `power`, `play_pause`, `enter`, `volume_up`, `volume_down` et `mute` : avec `system` seulement" }
+        text: { type: string, maxLength: 500, description: "text : tout le contenu du champ ouvert sur la TV (`typing`), sur une ligne ; sans champ ouvert et avec `submit`, une recherche. Jamais gardé ni écrit dans les journaux. Seulement si `keyboard` de la TV" }
+        submit: { type: boolean, description: "text : Entrée" }
+        system:
+          type: boolean
+          description: "key, text, listen : à la TV elle-même, quelle que soit l'app au premier plan. Seulement si `system` de la TV vaut `paired`. `text` redonne à chaque fois tout ce qui a été écrit, le serveur n'envoie que la différence ; après une touche, on repart de vide. `listen` n'envoie rien : il garde la liaison ouverte 3 min et fait connaître `system_typing`"
     MigrationRequest:
       type: object
       properties:
@@ -7096,6 +8626,12 @@ components:
         - session_limit_reached
         - quota_exceeded
         - module_disabled
+        - metadata_source_off
+        - request_already_here
+        - request_limit_reached
+        - request_refused
+        - request_closed
+        - request_open_elsewhere
         - debrid_not_configured
         - debrid_auth_failed
         - debrid_unavailable
@@ -7630,13 +9166,174 @@ components:
           type: string
           description: |
             `guardian.alert` (`kind`, `severity` : warning ou critical), `job.failed` (`label`),
-            `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`),
-            `errors.repeated` (`component`, `message`, `count` : fois dans la dernière heure, `others` : autres erreurs qui se répètent en même temps, `group` : le groupe dans les erreurs récentes ; ADR 0053).
+            `update.available` (`version`), `download.done` (`name`), `download.failed` (`name`, `code`), `federation.link_dead` (`name`, `since`), `advice.received` (`from` : le nom de qui conseille ; jamais le titre), `wish.arrived` (`name` : le titre voulu, `item` : l'identifiant de l'œuvre arrivée),
+            `request.new` (`from`, `title`), `request.accepted` et `request.refused` (`title`), `title.arrived` (`title`, `item` : la fiche) ; toutes avec `year` et `season` s'il y en a (ADR 0071),
+            `errors.repeated` (`component`, `message`, `count` : fois dans la dernière heure, `others` : autres erreurs qui se répètent en même temps, `group` : le groupe dans les erreurs récentes ; ADR 0053),
+            `destination.set_aside` (`name`, `service`, `reason` : une destination hors de ProtoFlix mise de côté).
             Des sortes peuvent s'ajouter.
           examples: [guardian.alert]
         params: { type: object, additionalProperties: { type: string } }
         at: { type: string, format: date-time }
       required: [id, kind, params, at]
+    Advice:
+      type: object
+      description: Un titre conseillé par un autre compte du serveur.
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        item: { $ref: '#/components/schemas/ItemSummary' }
+        from: { $ref: '#/components/schemas/AdvicePerson' }
+        note: { type: string, description: Le mot qui l'accompagne ; vide s'il n'y en a pas }
+        sent_at: { type: string, format: date-time }
+      required: [id, item, from, note, sent_at]
+    AdvicePerson:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        display_name: { type: string }
+        color: { $ref: '#/components/schemas/AccountColor' }
+      required: [id, display_name, color]
+    TitleRequestState:
+      type: string
+      description: En attente, acceptée, refusée, ou arrivée (le compte peut ouvrir le titre).
+      enum: [pending, accepted, refused, arrived]
+    TitleRequest:
+      type: object
+      description: Un titre demandé, tel que le voit le compte qui le demande (ADR 0071).
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title_id: { type: string, examples: [movie-603] }
+        kind: { type: string, enum: [movie, series] }
+        title: { type: string }
+        year: { type: [integer, 'null'] }
+        season: { type: [integer, 'null'], description: '`null` : le film, ou la série entière' }
+        poster_url: { type: [string, 'null'] }
+        state: { $ref: '#/components/schemas/TitleRequestState' }
+        reason: { type: string, description: Le mot du refus ; vide sinon }
+        note: { type: string, description: Le mot du demandeur }
+        asked_at: { type: string, format: date-time }
+        decided_at: { type: [string, 'null'], format: date-time }
+        arrived_at: { type: [string, 'null'], format: date-time }
+        item_id: { type: [string, 'null'], description: 'La fiche, quand ce compte peut l''ouvrir' }
+      required: [id, title_id, kind, title, year, season, poster_url, state, reason, note, asked_at, decided_at, arrived_at, item_id]
+    TitleRequestAsker:
+      type: object
+      properties:
+        account_id: { $ref: '#/components/schemas/Id' }
+        display_name: { type: string }
+        color: { $ref: '#/components/schemas/AccountColor' }
+        note: { type: string }
+        asked_at: { type: string, format: date-time }
+        arrived_at: { type: [string, 'null'], format: date-time }
+        can_open: { type: boolean, description: Ce compte peut ouvrir le titre maintenant }
+      required: [account_id, display_name, color, note, asked_at, arrived_at, can_open]
+    AdminTitleRequest:
+      type: object
+      description: Un titre demandé, avec ses demandeurs, pour les administrateurs.
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title_id: { type: string, examples: [movie-603] }
+        kind: { type: string, enum: [movie, series] }
+        title: { type: string }
+        year: { type: [integer, 'null'] }
+        season: { type: [integer, 'null'], description: '`null` : le film, ou la série entière' }
+        poster_url: { type: [string, 'null'] }
+        state: { $ref: '#/components/schemas/TitleRequestState' }
+        reason: { type: string, description: Le mot du refus ; vide sinon }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, 'null'], format: date-time }
+        arrived_at: { type: [string, 'null'], format: date-time }
+        item_id: { type: [string, 'null'], description: 'La fiche, quand le titre est déjà sur le serveur' }
+        askers: { type: array, items: { $ref: '#/components/schemas/TitleRequestAsker' } }
+      required: [id, title_id, kind, title, year, season, poster_url, state, reason, created_at, decided_at, arrived_at, item_id, askers]
+    RequestTitle:
+      type: object
+      description: Un film ou une série trouvé chez la source, à demander.
+      properties:
+        id: { type: string, examples: [movie-603] }
+        kind: { type: string, enum: [movie, series] }
+        title: { type: string }
+        year: { type: [integer, 'null'] }
+        overview: { type: string }
+        poster_url: { type: [string, 'null'] }
+        item_id: { type: [string, 'null'], description: 'Déjà là, et ce compte peut l''ouvrir' }
+        asked:
+          type: array
+          description: Ce que ce compte en demande déjà
+          items:
+            type: object
+            required: [id, season, state]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              season: { type: [integer, 'null'] }
+              state: { $ref: '#/components/schemas/TitleRequestState' }
+      required: [id, kind, title, year, overview, poster_url, item_id, asked]
+    RequestTitleDetail:
+      allOf:
+        - $ref: '#/components/schemas/RequestTitle'
+        - type: object
+          required: [seasons]
+          properties:
+            seasons:
+              type: array
+              description: Vide pour un film, ou quand la source ne les donne pas
+              items:
+                type: object
+                required: [number, title, year, episodes, here]
+                properties:
+                  number: { type: integer, description: '0 : les épisodes spéciaux' }
+                  title: { type: string }
+                  year: { type: [integer, 'null'] }
+                  episodes: { type: integer }
+                  here: { type: boolean, description: Ce compte peut en ouvrir au moins un épisode }
+    NotificationDestinationError:
+      type: string
+      description: |
+        Pourquoi un message n'est pas arrivé ; vide sinon. `private_address` : adresse du réseau de la maison sans
+        `local_network` (ou réservée) ; `public_address` : adresse d'Internet avec `local_network` ; `redirected` :
+        une redirection n'est jamais suivie ; `secret_unreadable` : clé du serveur changée, adresse à redonner.
+      enum: ['', unauthorized, address_unknown, refused, redirected, private_address, public_address, certificate, timeout, unreachable, rate_limited, service_error, secret_unreadable]
+    NotificationDestination:
+      type: object
+      description: Une destination hors de ProtoFlix (ADR 0034), sans son adresse ni ses jetons.
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [discord, telegram, ntfy, webhook] }
+        name: { type: string }
+        events: { type: array, items: { type: string } }
+        local_network: { type: boolean, description: Sur le réseau de la maison, et seulement là }
+        enabled: { type: boolean }
+        has_token: { type: boolean }
+        state: { type: string, enum: [ok, set_aside], description: '`set_aside` : mise de côté après le dernier essai, plus rien n''y part' }
+        error: { $ref: '#/components/schemas/NotificationDestinationError' }
+        error_at: { type: [string, 'null'], format: date-time }
+        last_sent_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+      required: [id, kind, name, events, local_network, enabled, has_token, state, error, error_at, last_sent_at, created_at]
+    NotificationDestinationInput:
+      type: object
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [discord, telegram, ntfy, webhook], description: 'À l''ajout ; ne change plus ensuite' }
+        name: { type: string, minLength: 1, maxLength: 64 }
+        events: { type: array, minItems: 1, items: { type: string } }
+        local_network: { type: boolean }
+        enabled: { type: boolean }
+        url: { type: string, writeOnly: true }
+        token: { type: string, writeOnly: true }
+        chat: { type: string, writeOnly: true, description: 'Telegram : numéro de la conversation, ou `@canal`' }
+        renew_secret: { type: boolean }
+    NotificationDestinationAnswer:
+      type: object
+      properties:
+        destination: { $ref: '#/components/schemas/NotificationDestination' }
+        secret: { type: string, description: Le secret qui signe un webhook, montré cette seule fois }
+      required: [destination]
+    FileTicket:
+      type: object
+      properties:
+        url: { type: string, description: Chemin sur ce serveur }
+        expires_at: { type: string, format: date-time }
+      required: [url, expires_at]
     OfflineCopy:
       type: object
       description: Une copie gardée sur un appareil (plan mobile, étape 7).
@@ -7669,6 +9366,7 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         policy: { $ref: '#/components/schemas/AccountPolicy' }
         note: { type: string, maxLength: 120 }
+        password: { type: string, writeOnly: true, description: "Le mot de passe de l'appelant, exigé pour inviter un administrateur" }
       required: [role]
     AccountPolicy:
       type: object
@@ -7740,7 +9438,7 @@ components:
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
-        kind: { enum: [movies, series, music, personal, private] }
+        kind: { enum: [movies, series, music, books, personal, private] }
         item_count: { type: integer, description: 'Œuvres que ce compte peut ouvrir (limite d''âge comprise) ; une série compte pour une' }
         accepts_downloads: { type: boolean, description: 'Destination possible pour les comptes autorisés à télécharger. Un administrateur peut choisir toute bibliothèque ; un autre compte reçoit `403 destination_not_allowed` ailleurs.' }
         admin:
@@ -7770,7 +9468,7 @@ components:
       type: object
       properties:
         name: { type: string, maxLength: 80 }
-        kind: { enum: [movies, series, music, personal] }
+        kind: { enum: [movies, series, music, books, personal] }
         paths: { type: array, minItems: 1, items: { type: string } }
       required: [name, kind, paths]
     TechBadge:
@@ -8032,7 +9730,8 @@ components:
           type: array
           description: |
             GET /collections/{id} : toutes les œuvres de la saga selon la source de métadonnées, dans
-            l'ordre de sortie, présentes ici ou non ; absent tant qu'elle ne les a pas données.
+            l'ordre de sortie, présentes ici ou non ; absent tant qu'elle ne les a pas données. Un compte
+            limité en âge ne reçoit que les œuvres qu'il peut voir : une œuvre absente n'a pas d'âge connu.
             `item_id` : l'œuvre détenue et visible, nul pour une œuvre absente.
           items:
             type: object
@@ -8926,6 +10625,174 @@ components:
               choices: { type: array, items: { type: object, properties: { value: { type: string }, label: { type: string } } } }
             required: [key, label, type]
       required: [id, name, category, support, state, requires, settings]
+    BackupReason:
+      description: Raison d'un échec, à dire dans la langue de la personne.
+      enum: [folder_missing, folder_invalid, folder_not_mounted, folder_denied, folder_read_only, destination_full, s3_invalid, s3_unreachable, s3_denied, s3_no_bucket, s3_refused, verify_failed, server_disk_full, archive_failed, secret_unreadable, write_failed]
+      type: string
+    BackupSchedule:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        every_days: { type: integer, enum: [1, 7] }
+        hour: { type: integer, minimum: 0, maximum: 23, description: Heure de la machine }
+      required: [enabled, every_days, hour]
+    BackupS3:
+      type: object
+      properties:
+        endpoint: { type: string, description: Adresse du stockage, sans le bucket }
+        region: { type: string, description: '`us-east-1` quand elle est vide' }
+        bucket: { type: string }
+        prefix: { type: string, description: Dossier dans le bucket }
+        access_key_id: { type: string }
+      required: [endpoint, region, bucket, access_key_id]
+    BackupDestinationInput:
+      type: object
+      properties:
+        kind: { type: string, enum: [folder, s3] }
+        path: { type: string, description: 'Dossier du serveur, pour `folder`' }
+        s3: { $ref: '#/components/schemas/BackupS3' }
+        secret_access_key: { type: string, writeOnly: true, description: Jamais rendue }
+        keep: { type: integer, minimum: 1, maximum: 365, default: 7, description: Copies gardées }
+        password: { type: string, writeOnly: true, description: Mot de passe de l'administrateur }
+      required: [kind, password]
+    BackupDestination:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [folder, s3] }
+        label: { type: string }
+        path: { type: string }
+        s3: { $ref: '#/components/schemas/BackupS3' }
+        keep: { type: integer }
+        last_attempt_at: { type: [string, 'null'], format: date-time }
+        last_success_at: { type: [string, 'null'], format: date-time }
+        last_size_bytes: { type: integer }
+        copies: { type: integer }
+        skipped_files: { type: integer, description: Fichiers illisibles, absents de la dernière sauvegarde }
+        failures: { type: integer, description: Échecs de suite }
+        last_error: { $ref: '#/components/schemas/BackupReason' }
+        next_at: { type: [string, 'null'], format: date-time }
+      required: [id, kind, label, keep, last_attempt_at, last_success_at, last_size_bytes, copies, skipped_files, failures, next_at]
+    BackupState:
+      type: object
+      description: Sauvegardes chiffrées (ADR 0070). Les médias n'y sont pas.
+      properties:
+        key:
+          type: [object, 'null']
+          description: '`null` : pas encore de clé, rien n''est sauvegardé'
+          properties:
+            id: { type: string, description: Nom de la clé, écrit aussi en tête de chaque sauvegarde }
+            created_at: { type: string, format: date-time }
+          required: [id, created_at]
+        schedule: { $ref: '#/components/schemas/BackupSchedule' }
+        next_at: { type: [string, 'null'], format: date-time }
+        running: { type: boolean }
+        destinations: { type: array, items: { $ref: '#/components/schemas/BackupDestination' } }
+      required: [key, schedule, next_at, running, destinations]
+    QualityKind:
+      enum: [unreadable, truncated, damaged, audio_offset, definition, track_language, default_track, duplicate]
+    QualityOverview:
+      type: object
+      description: État du contrôle qualité (ADR 0072).
+      properties:
+        files: { type: integer, description: Fichiers à contrôler }
+        checked: { type: integer, description: Fichiers déjà contrôlés et inchangés depuis }
+        last_checked_at: { type: string, format: date-time }
+        can_read: { type: boolean, description: '`false` sans FFmpeg : seules les étiquettes et les doublons sont contrôlés' }
+        pass:
+          type: object
+          properties:
+            running: { type: boolean }
+            file: { type: string, description: Fichier examiné maintenant }
+            started_at: { type: string, format: date-time }
+          required: [running]
+        kinds:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { $ref: '#/components/schemas/QualityKind' }
+              open: { type: integer }
+              ignored: { type: integer }
+            required: [kind, open, ignored]
+        reads: { type: array, items: { $ref: '#/components/schemas/QualityFile' }, description: Lectures complètes en cours ou en attente }
+        open: { type: integer }
+        ignored: { type: integer }
+      required: [files, checked, can_read, pass, kinds, reads, open, ignored]
+    QualityFile:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        library_id: { $ref: '#/components/schemas/Id' }
+        library: { type: string }
+        path: { type: string, description: Chemin dans la source }
+        size_bytes: { type: integer }
+        title: { type: string }
+        year: { type: integer }
+        season: { type: integer }
+        episode: { type: integer }
+        item_id: { $ref: '#/components/schemas/Id' }
+        checked_at: { type: string, format: date-time }
+        read_asked: { type: boolean, description: Sa lecture complète est demandée }
+        read_progress: { type: number, description: 'De 0 à 1, pendant la lecture complète' }
+        read_job_id: { $ref: '#/components/schemas/Id' }
+        read_at: { type: string, format: date-time, description: Dernière lecture complète de ce même fichier }
+        read_errors: { type: integer, description: Erreurs entendues pendant cette lecture }
+      required: [id, library_id, library, path, size_bytes, read_asked, read_errors]
+    QualityTrack:
+      type: object
+      properties:
+        index: { type: integer }
+        kind: { enum: [video, audio, subtitle] }
+        number: { type: integer, description: Rang parmi les pistes de sa sorte, à partir de 1 }
+        language: { type: string }
+        title: { type: string }
+      required: [index, kind, number]
+    QualityEvidence:
+      type: object
+      description: Ce qui a été mesuré. Chaque sorte de constat remplit ses champs.
+      properties:
+        reason: { enum: [no_language, contradicts_title, several_defaults, commentary_default, forced_not_marked, identical_files, same_version] }
+        message: { type: string, description: Première plainte de FFmpeg }
+        errors: { type: integer }
+        whole: { type: boolean, description: "Le fichier a été lu en entier, et non par extraits" }
+        checked: { type: integer, description: Extraits ou images examinés }
+        bad: { type: integer }
+        at_ms: { type: array, items: { type: integer } }
+        declared_ms: { type: integer, description: Durée annoncée }
+        end_ms: { type: integer, description: 'Fin réelle ; absente : rien dans les dernières secondes' }
+        contrast_db: { type: array, items: { type: number }, description: 'Détails fins au-dessus du bruit, par image ; 3,5 dB au moins pour du vrai 4K' }
+        width: { type: integer }
+        height: { type: integer }
+        track: { $ref: '#/components/schemas/QualityTrack' }
+        other_track: { $ref: '#/components/schemas/QualityTrack' }
+        offset_ms: { type: array, items: { type: integer }, description: Retard de `track` sur `other_track` dans chaque extrait }
+        named_language: { type: string, description: Langue que nomme le titre de la piste }
+        files:
+          type: array
+          items:
+            type: object
+            properties:
+              file_id: { $ref: '#/components/schemas/Id' }
+              library: { type: string }
+              path: { type: string }
+              size_bytes: { type: integer }
+              width: { type: integer }
+              height: { type: integer }
+              codec: { type: string }
+              duration_ms: { type: integer }
+            required: [file_id, library, path, size_bytes]
+    QualityFinding:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/QualityKind' }
+        certainty: { enum: [certain, suspected], description: 'Mesuré, ou soupçonné' }
+        evidence: { $ref: '#/components/schemas/QualityEvidence' }
+        file: { $ref: '#/components/schemas/QualityFile' }
+        found_at: { type: string, format: date-time }
+        ignored_at: { type: string, format: date-time }
+      required: [id, kind, certainty, evidence, file, found_at]
     GuardianOverview:
       type: object
       description: État du gardien de la bibliothèque (ADR 0032).

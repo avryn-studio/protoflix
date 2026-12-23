@@ -36,7 +36,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.Instant
 
 /**
  * What a player on screen lets the phone do (ADR 0044). The film player, the music player: whichever is in front
@@ -60,6 +59,8 @@ object RemoteHub {
     /** Who drove the TV last, and when: a discreet banner says so for a few seconds. */
     var banner by mutableStateOf<RemoteFrom?>(null)
     var bannerAt by mutableLongStateOf(0L)
+    /** What was sent plays with that person's own account: the banner says so. */
+    var bannerLent by mutableStateOf(false)
 
     /** Commands for the screens: only heard while the app is in front. */
     private val _commands = MutableSharedFlow<DeliveredCommand>(extraBufferCapacity = 32)
@@ -77,8 +78,11 @@ object RemoteHub {
     /** What the TV shows when no player is in front. */
     @Volatile var screen: RemoteState = RemoteState(screen = "other")
 
+    /** The server's stream has opened: it may send what waits for this app to be ready. */
+    @Volatile private var hears = false
     @Volatile private var lastController: String? = null
     @Volatile private var lastError: String? = null
+    @Volatile private var lastCommand: String? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -105,29 +109,59 @@ object RemoteHub {
     @Synchronized
     fun start(context: Context) {
         val app = context.app
+        followScreen(app)
         job?.cancel()
         job = scope.launch {
             val api = app.session.api ?: return@launch
-            if (app.session.token == null) return@launch
+            val server = app.session.server
+            val token = app.session.token ?: return@launch
+            hears = false
             launch { api.listenRemote { e -> heard(app, e) } }
+            var retry = RETRY_MIN_MS
             // Announced every 30 s, every 5 s while something plays, and at once (or nearly) after a change.
             while (true) {
+                // The server followed to another address (ServerGuard), or another session, while only the service runs: no
+                // screen starts this again, and the old address would be asked for ever.
+                if (app.session.server != server || app.session.token != token) {
+                    start(app)
+                    return@launch
+                }
+                var announced = false
                 // Read on the main thread: the players (ExoPlayer) refuse any other, and the app died after a few
                 // seconds of music (2026-11-11, MusicController.duration from Dispatchers.Default).
                 val state = withContext(Dispatchers.Main) { current(app) }
                 try {
                     api.announceRemote(canLaunch(app), state)
+                    announced = true
+                    retry = RETRY_MIN_MS
                     // An error is said once: the next announcements no longer carry it.
                     if (state.error != null && lastError == state.error) lastError = null
                 } catch (e: ApiError) {
                     if (e.status == 401) return@launch // signed out: started again at the next sign-in
                 } catch (_: Exception) {
                 }
-                val wait = if (state.playing) 5_000L else 30_000L
+                // Not heard by the server: soon again, or the phones lose this TV for half a minute.
+                val wait = if (!announced) retry.also { retry = (retry * 2).coerceAtMost(30_000L) } else if (state.playing) 5_000L else 30_000L
                 withTimeoutOrNull(wait) { nudges.receive() }
                 delay(300) // a burst of changes is one announcement
             }
         }
+    }
+
+    private var following = false
+
+    /** Told at once when the TV goes to sleep or wakes: its remote on a phone says so. */
+    private fun followScreen(app: Context) {
+        if (following) return
+        following = true
+        val told = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = changed()
+        }
+        // The system's own broadcasts: heard without being exported.
+        androidx.core.content.ContextCompat.registerReceiver(
+            app, told, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     @Synchronized
@@ -147,22 +181,51 @@ object RemoteHub {
             muted = audio.isStreamMute(AudioManager.STREAM_MUSIC),
             controller = lastController,
             error = lastError,
+            last_command = lastCommand,
+            passes = true,
+            front = front > 0,
+            asleep = !context.getSystemService(android.os.PowerManager::class.java).isInteractive,
+            keyboard = true,
+            typing = if (front > 0) PhoneTyping.state() else null,
+            address = homeAddress(context),
+            hears = hears,
         )
+    }
+
+    /**
+     * This TV's address on the home network, when it carries Google's remote service: the server, paired with it once,
+     * then drives the other apps too. No app may do it from the TV itself.
+     */
+    private fun homeAddress(context: Context): String? {
+        if (runCatching { context.packageManager.getPackageInfo("com.google.android.tv.remote.service", 0) }.isFailure) return null
+        val net = context.getSystemService(android.net.ConnectivityManager::class.java)
+        return net.getLinkProperties(net.activeNetwork)?.linkAddresses
+            ?.firstOrNull { it.address is java.net.Inet4Address && it.address.isSiteLocalAddress }?.address?.hostAddress
     }
 
     /** Music playing in the background, its screen closed. */
     private fun musicState(): RemoteState? {
         val c = MusicPlayback.controller ?: return null
         val t = c.current
-        return RemoteState(screen = "music", item_id = MusicPlayback.album?.id, title = t?.title, subtitle = t?.artist,
+        val q = MusicPlayback.server
+        return RemoteState(screen = "music", item_id = MusicPlayback.album?.id, title = t?.title, subtitle = t?.artist, image = MusicPlayback.album?.cover_url,
             playing = c.playing, position_ms = c.position, duration_ms = c.duration,
-            can_next = c.index < c.tracks.size - 1, can_previous = true)
+            // The server's queue holds one song here: what follows is its own to say.
+            can_next = if (q != null) q.next != null else MusicPlayback.queue != null || c.index < c.tracks.size - 1, can_previous = true)
     }
 
     private suspend fun heard(context: Context, e: RemoteEvent) {
         when (e) {
-            is RemoteEvent.Command -> run(context, e.command)
+            // A server that restarted has forgotten this TV: announced at once, not in half a minute.
+            is RemoteEvent.Connected -> {
+                hears = true
+                serverAhead = clockAhead(e.date, System.currentTimeMillis()) ?: serverAhead
+                changed()
+            }
+            is RemoteEvent.Command -> if (seen.first(e.command.id)) run(context, e.command)
             is RemoteEvent.Request -> {
+                // Asked while the stream was down, and over since.
+                if (older(e.request.expires_at, System.currentTimeMillis() + serverAhead, 0)) return
                 // One request at a time: a second one cannot take the place of the one the viewer is about to answer,
                 // and change the account just before OK (audit V1, zone 6).
                 if (request != null) return
@@ -188,11 +251,12 @@ object RemoteHub {
 
     private suspend fun run(context: Context, c: DeliveredCommand) {
         // A command replayed after a reconnection is old news: the viewer has moved on.
-        val at = runCatching { Instant.parse(c.at).toEpochMilli() }.getOrNull()
-        if (at != null && System.currentTimeMillis() - at > MAX_AGE_MS) return
+        if (older(c.at, System.currentTimeMillis() + serverAhead, MAX_AGE_MS)) return
+        // Said back to the phone with the next announcement: « envoyé » becomes « reçu ».
+        lastCommand = c.id
         // While another account's request is on screen, a phone's keys would answer it in the owner's place: they
         // wait until it is answered (audit V1, zone 6).
-        if (c.type == "key" && request != null) return
+        if ((c.type == "key" || c.type == "text") && request != null) return changed()
         // Android's screen saver shows and the app may not wake the screen: the film would play under it. The phone
         // says to press a key on the TV's remote first.
         if (c.type != "volume" && SaverDream.dreaming && !SaverDream.canWake(context)) {
@@ -208,13 +272,16 @@ object RemoteHub {
             Saver.touched()
         }
         banner = c.from
+        bannerLent = c.pass != null
         bannerAt = System.currentTimeMillis()
         lastController = c.from.label
         lastError = null
         when {
             c.type == "volume" -> withContext(Dispatchers.Main) { volume(context, c) }
             front > 0 && _commands.subscriptionCount.value > 0 -> _commands.emit(c)
-            c.type == "play" || c.type == "play_channel" || c.type == "play_music" -> {
+            c.type == "play" || c.type == "play_channel" || c.type == "play_music" ||
+                // Home, or a search, sent to a TV whose ProtoFlix is closed: it opens.
+                (c.type == "key" && c.key == "home") || (c.type == "text" && c.submit == true) -> {
                 // Opened by the app, it runs the command once its screens are up. Android allows it with "display
                 // over other apps", or while one of the app's windows shows (its screen saver): it is always tried,
                 // and given up if the app has not taken it after a few seconds.
@@ -288,6 +355,11 @@ object RemoteHub {
         scope.launch { runCatching { api.answerRemote(r.id, accept) } }
     }
 
+    /** How far the server's clock is ahead of the TV's: a TV set to the wrong time must not find every command too old. */
+    @Volatile private var serverAhead = 0L
+    private val seen = Seen()
+
+    private const val RETRY_MIN_MS = 2_000L
     private const val MAX_AGE_MS = 30_000L
     private const val REQUEST_WAIT_MS = 60_000L
     private const val LAUNCH_WAIT_MS = 6_000L

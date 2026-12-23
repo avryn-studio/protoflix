@@ -4,6 +4,155 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.5.0] — 2026-12-23
+
+Des livres dans ProtoFlix, avec une vraie liseuse ; les affiches et les résumés sans clé à créer ; les demandes, le contrôle qualité et la sauvegarde hors site ; le téléphone en télécommande de toute la TV ; la musique refaite sur la TV, et un feu de cheminée. Et beaucoup de corrections de lecture et de sécurité.
+
+Applications : TV 1.2.0, téléphone 1.2.0.
+
+### Ajouté — 2026-12-23
+
+- **La musique sur la TV, refaite pour la télécommande** : le lecteur montre enfin ses touches, avec lecture et pause sous le doigt dès l'ouverture. On avance dans un titre avec gauche et droite sur sa ligne, et les titres à venir sont en images sous les touches : OK en écoute un. Les paroles s'affichent à côté de la pochette, sans rien cacher.
+- **OK maintenu sur un album ou un titre** ouvre un petit menu : lecture aléatoire, lire ensuite, ajouter à la file, radio, voir l'artiste. La touche lecture de la télécommande lance directement un album.
+- **La page Musique se range en quatre rubriques** : pour vous, albums, artistes et listes, avec une recherche dans la musique seule. Vos titres aimés s'y écoutent d'un appui.
+- **La musique en cours reste à portée** : sa pochette est en bas du menu de gauche, sur toutes les pages, et l'album ouvert montre le titre qui joue.
+- **Traduire un livre par IA** : un module, éteint au départ, traduit un EPUB ou le texte d'un PDF avec Claude, OpenAI ou une IA de chez vous. Un administrateur le lance depuis la fiche du livre, après avoir vu le volume, le coût estimé et l'endroit où part le texte. Un EPUB garde ses chapitres, sa mise en forme, ses images, ses liens et ses notes ; un PDF devient un livre EPUB, sans sa mise en page. Un travail arrêté reprend sans repayer ce qui est fait. L'original ne change jamais, et le lecteur passe de l'un à l'autre. Un PDF scanné se traduit aussi, au choix : l'IA regarde l'image de chaque page, laisse de côté les tampons et les notes à la main, et peut aussi seulement transcrire le texte, sans le traduire. Le livre traduit ou transcrit s'enregistre en PDF depuis sa fiche.
+- Téléphone : la télécommande s'ouvre à tout moment, depuis toutes les pages principales, même si rien ne joue. Elle tient
+  sur un écran, avec un grand anneau de flèches qui se répètent tant qu'on appuie. Sans TV, elle dit quoi faire.
+- Téléphone : un album ou une playlist s'envoie sur la TV avec **Lire sur…**.
+- Télécommande : le volume marche aussi quand ProtoFlix est fermé sur une TV associée.
+
+### Corrigé — 2026-12-23 (télécommande et diffusion)
+
+- Envoyer un titre à la TV ne fait plus quitter la page. La barre du bas montre l'envoi, et un échec propose de réessayer
+  ou de choisir une autre TV.
+- Téléphone : choisir une TV pendant un film le met en pause au lieu de le fermer. Annuler le relance.
+- Télécommande : une TV en veille est annoncée comme telle, avec un bouton pour l’allumer.
+- Télécommande : les touches partent dans l'ordre, et rien ne bouge plus après le doigt levé.
+- TV : la musique en cours envoie sa pochette au téléphone, et **Suivant** n'y manque plus.
+
+### Ajouté — 2026-12-22
+
+- **Affiches et résumés sans rien régler** : TMDB est intégré et en marche dès l'installation, sans clé à créer. Les fiches sont dans la langue du serveur. Le réglage de la clé et l'étape TMDB des premiers pas disparaissent : une clé, une langue ou un choix de bandes-annonces gardés d'avant ne servent plus. Un TMDB que vous aviez éteint le reste, et se rallume dans Bibliothèques.
+- **Les fiches et les affiches de TMDB se mettent à jour d'elles-mêmes** tous les cinq mois. Ce que vous avez corrigé à la main ne change pas. Le logo et la mention de TMDB sont sur le site, au téléphone et à la TV.
+- **Un titre voulu qui arrive se fait savoir** : quand un film gardé dans vos envies entre dans une bibliothèque que vous pouvez voir, le téléphone et la cloche du site vous le disent, et mènent à sa page.
+- **La cloche du site montre les vraies notifications du serveur**, avec ce qui est nouveau.
+- **Les bibliothèques se présentent avec leurs propres titres** : les affiches des films et des séries, les pochettes des albums, les images des vidéos.
+- **Des livres dans ProtoFlix** : une bibliothèque de livres à part, avec ses couvertures, ses auteurs et ses séries, et un lecteur pour les EPUB dans le navigateur (taille du texte, thèmes, sommaire, recherche, marque-pages). La lecture reprend où vous l'aviez laissée, d'un appareil à l'autre. Les livres protégés par leur vendeur sont reconnus, mais ne s'ouvrent pas. Les PDF sont rangés avec les autres ; leur lecteur n'est pas encore là.
+- **Une liseuse à son goût** : la page suit le doigt et passe d'un chapitre à l'autre sans coupure. Six couleurs de page, dont une nuit noire et une qui suit l'appareil, la luminosité et une lumière chaude ; sur un téléphone, un doigt glissé le long du bord gauche règle la luminosité. Le temps qu'il reste dans le chapitre et dans le livre s'affiche, calculé sur votre vitesse de lecture, qui ne quitte pas l'appareil.
+- **Surligner et annoter ses livres** : quatre couleurs, une note si on veut, tout réuni dans le sommaire et copiable d'un coup. Les notes du livre et ses images s'ouvrent par-dessus la page. Vos surlignages vous suivent d'un appareil à l'autre, et vous seul les voyez.
+- **Écouter un livre** avec une voix de l'appareil : la phrase dite s'éclaire, la page suit, et un arrêt automatique est prévu pour s'endormir. Le texte n'est envoyé à aucun service.
+- **Lire autrement** : une règle éclaire trois lignes et efface le reste, le texte peut défiler tout seul à votre vitesse, les deux bords peuvent avancer d'une page pour lire à une main, et les lettres peuvent s'espacer.
+- **Voir avant d'y aller** : en glissant le curseur, on lit les premiers mots de l'endroit survolé. Le livre ne bouge qu'au lâcher, et un bouton ramène où l'on était.
+- **Le temps de lecture de la semaine** dans la page Livres, avec, si on le souhaite, un objectif par jour. Il n'est visible que par vous.
+- **Un feu de cheminée en écran de veille, sur la TV** : à choisir dans Réglages › Affichage, à côté des images et de l'horloge, qui restent le choix de départ. Les flammes éclairent l'âtre, et l'heure se lit à leur lueur. Si une musique joue, son titre s'affiche en petit sous l'âtre. Le feu lui-même est muet.
+- **Un feu de Noël, troisième écran de veille de la TV** : la même cheminée avec une guirlande de sapin, des petites lampes qui scintillent, des boules et deux cadeaux. Il se choisit au même endroit, quand vous voulez.
+
+### Changé — 2026-12-22
+
+- **La page Serveur est repensée** : l'état de la machine d'un coup d'œil, ce qui demande votre attention en premier, et chaque réglage à sa place, retrouvable par la recherche.
+- **Les liens entre serveurs se règlent maintenant dans la page Serveur**, par les administrateurs, et ne sont plus dans le menu du compte. Les liens déjà faits continuent de marcher.
+- **La page Compte est refaite** : un en-tête à la couleur du profil, un sommaire qui dit l'état de chaque réglage, une rubrique à la fois, et une vraie navigation au téléphone.
+- **La traduction des sous-titres par IA est un module** : elle s'active et se règle dans Modules, plus au bas de la page Bibliothèques. Vos réglages sont gardés.
+
+### Corrigé — 2026-12-22
+
+- **Une annonce un peu longue ne déborde plus de son cadre** sur un écran de téléphone.
+- **Avancer plusieurs fois de suite dans un film converti** n'affiche plus à tort « Un administrateur a arrêté cette lecture » ou « La conversion a échoué sur le serveur » sur le site : une seule relance à la fois, et le film reprend au dernier endroit demandé, même en pause. Au téléphone et à la TV, un saut sur un serveur lent ne ramène plus à l'endroit d'avant.
+- **Une lecture à distance ne recharge plus toutes les minutes** : en qualité automatique, la TV et le téléphone pouvaient remonter en qualité puis retomber au plus bas, en boucle, alors que la connexion suffisait. Les applications déjà installées sont corrigées aussi, dès que le serveur est à jour.
+- Sur le téléphone, la fiche d'un film écrit « 4K UHD », « Dolby Vision » et « Dolby Atmos » au lieu de leurs codes.
+- **La page Musique de la TV s'ouvre sur ce qui joue** : le morceau en cours reste affiché en haut, avec les boutons précédent, pause et suivant, et la page s'ouvre avec le bouton pause sélectionné. Il fallait remonter la page, puis ouvrir le lecteur.
+- **La touche pause de la télécommande arrête la musique partout sur la TV** : dans l'application, sur l'accueil de la TV et devant l'écran de veille, qui reste affiché. Elle n'agissait que sur l'écran du lecteur de musique. Les touches suivant et précédent aussi.
+- **La musique a sa place sur l'accueil du site**, à côté des films, des séries et de la TV, avec les pochettes de vos albums. Elle manquait, même avec une bibliothèque de musique.
+- **La qualité remonte d'un coup** quand la connexion est largement suffisante, au lieu d'un palier par minute.
+- Au changement de qualité, la position retenue n'est plus fausse un court instant.
+- La fenêtre « ProtoFlix a rencontré une erreur » ne s'ouvre plus pour une simple requête abandonnée, par exemple en quittant une page avant la fin de son chargement.
+- **Affiches manquantes sur un serveur Windows** : quand deux pages demandaient la même affiche au même instant, l'une des deux pouvait recevoir une erreur. Chacune la reçoit maintenant.
+- **La première lecture après un démarrage n'attend plus l'examen des cartes graphiques** quand le film est lu tel quel ou que son image n'est pas convertie.
+- **Cartes Nvidia** : l'examen au démarrage est bien plus court, et n'oublie plus la conversion HDR ni les sous-titres dessinés par la carte faute de temps.
+- « Ma bibliothèque » n'affiche plus 0 o quand le dossier des données a changé de place.
+- Une page ouverte au moment même où quelque chose change sur le serveur se met bien à jour.
+- En français, un « : », un « ? » ou un guillemet ne se retrouve plus seul au début d'une ligne.
+- **Une envie n'est annoncée qu'une fois le film prêt à être lu**, plus pendant que son fichier arrive.
+- **Les pages des envies et des demandes s'ouvrent vite** sur une grosse bibliothèque : avec 50 000 films et 400 lignes, elles dépassaient 30 secondes.
+- **Une tâche régulière annulée revient à l'heure suivante** : elle ne revenait qu'au redémarrage du serveur.
+- **Le serveur s'arrête tout de suite**, même si une page du site reste ouverte.
+- **Le contrôle qualité ne note plus un fichier comme vérifié** quand le programme qui le lit n'a pas pu démarrer.
+- Les tomes d'une même série qui portent le même titre restent des livres séparés, et les grandes bibliothèques de livres se rangent bien plus vite.
+- **La liste des bibliothèques et les filtres s'ouvrent tout de suite** sur une très grosse bibliothèque, sauf la première fois après un changement.
+- **Trop d'essais de connexion d'une personne ne bloquent plus toute la maison** : les appareils déjà connus des autres comptes continuent, et une TV peut toujours demander un code.
+- **Un serveur Windows arrêté brutalement ne laisse plus de conversions derrière lui** : elles gardaient leurs fichiers ouverts jusqu'à la fin du film.
+- **Le volume des chansons sans étiquette ReplayGain est enfin mesuré** : le FFmpeg livré n'avait pas ce qu'il faut depuis la 1.2.0, et chaque chanson était notée illisible. Elles sont mesurées à nouveau, d'elles-mêmes, après la mise à jour.
+- **Lecteur de livres** : « coeur » trouve « cœur », les livres anciens s'affichent avec leurs vraies lettres, et un livre qui ne s'ouvre pas le dit et propose de réessayer.
+
+### Sécurité — 2026-12-22
+
+- **Un livre ou une archive piégés n'arrêtent plus le serveur** : la mémoire que peut prendre un PDF ou un EPUB est limitée, et une archive ZIP fausse arrête son extraction, rien d'autre.
+- **Changer son mot de passe annule aussi les accès en attente** : codes de jumelage approuvés, liens de connexion et codes de réinitialisation déjà donnés. Un administrateur qui perd ce rôle perd aussi les invitations et les codes qu'il avait créés.
+- **Retirer sa propre double authentification demande toujours le mot de passe**, même à un administrateur.
+- **Les liens entre serveurs ne se créent et ne se règlent que par un administrateur** : le serveur le vérifie lui-même, quelle que soit l'application.
+- Dans une lecture à plusieurs, le nom d'un titre n'est plus donné à un compte qui n'a pas le droit de le voir.
+- **Téléphone : le gestionnaire de téléchargements d'Android ne reçoit plus l'accès au compte**, seulement une adresse qui ouvre ce fichier et rien d'autre, et qui cesse de marcher à la déconnexion.
+- **Votre session ne quitte plus une adresse HTTPS sans votre accord** : si votre serveur ne répond plus à son adresse sécurisée et qu'il est annoncé sans chiffrement sur le réseau, le téléphone et la TV vous demandent avant d'y aller. Acceptez chez vous, pas sur un Wi-Fi public. L'adresse sécurisée est reprise d'elle-même dès qu'elle répond.
+- Téléphone : les films gardés hors ligne restent affichés quand le serveur change d'adresse.
+- Téléphone : la musique s'arrête à la déconnexion.
+- Téléphone : « Envoyer l'app TV » donne une adresse qui s'ouvre sur la TV sans être connecté, pendant un jour.
+- **Inviter ou nommer un administrateur, ou lui créer un code de réinitialisation, redemande votre mot de passe.**
+- **La page de jumelage dit quel appareil demande** à se connecter à votre compte, et s'il est hors de la maison.
+- Un compte limité en âge ne voit plus les films qui manquent à une saga.
+- **Compte protoflix.club** : le mot de passe se choisit en ouvrant le lien reçu par courriel. Changer d'adresse demande aussi le code de double authentification, et changer de mot de passe propose de révoquer les jetons d'API.
+
+### Ajouté — 2026-12-22 (demandes)
+
+- **Demander un film ou une série qui manque** : le nouveau module Demandes, éteint d'office, s'active dans Gestion, Modules. On cherche le titre, on choisit une saison si on veut, et on ajoute un mot. La demande passe d'« En attente » à « Acceptée » ou « Refusée », puis à « Arrivée ». Sur le site, la TV et le téléphone. Il faut une source de films et de séries, comme TMDB.
+- **L'administrateur est prévenu et répond** dans Gestion, Demandes. Deux personnes qui veulent le même titre partagent une seule demande, sans le savoir. Accepter ne télécharge rien : un bouton ouvre la recherche de téléchargement sur le titre, si ce module est actif.
+- **Celui qui a demandé est prévenu quand le titre arrive**, d'où que vienne le fichier, et seulement s'il a le droit de le voir. Un compte limité en âge ne trouve pas les titres au-dessus de sa limite, et rien d'un espace privé n'est révélé.
+- La cloche du site montre les notifications de demandes et d'arrivée.
+
+### Ajouté — 2026-12-22 (contrôle qualité)
+
+- **Un module « Contrôle qualité » signale les fichiers qui ne sont pas ce qu'ils annoncent ou qui se liront mal** : fichiers illisibles, coupés avant la fin ou abîmés, pistes audio décalées l'une par rapport à l'autre, 4K sans détail de 4K, langue manquante ou contredite par le titre de la piste, piste par défaut incohérente, sous-titre forcé non marqué, vrais doublons (deux éditions, ou un 4K et un 1080p, n'en sont pas). Dans Gestion, Serveur, Contrôle qualité. Éteint d'office, à activer dans les modules.
+- **Il lit seulement** : aucun fichier n'est modifié, déplacé ni supprimé. Chaque constat dit ce qui a été vu, la mesure qui le montre et ce que vous pouvez faire, et sépare ce qui est certain de ce qui n'est qu'un soupçon. Un constat ignoré ne revient pas tant que le fichier ne change pas.
+- Le contrôle regarde de courts extraits et s'efface devant les lectures ; lire un fichier en entier se demande fichier par fichier. Les espaces privés ne sont pas examinés.
+
+### Ajouté — 2026-12-21 (conseillé par un proche)
+
+- **Conseiller un titre à un proche** : depuis la page d'un film ou d'une série, on l'envoie à un autre compte du serveur, avec un mot si on veut. Il apparaît en tête de son accueil, avec le nom de la personne et son mot, et peut être écarté. Un titre que le compte n'a pas le droit de voir ne lui est jamais montré, et l'envoyeur n'en sait rien. Sur le site pour l'instant.
+
+### Ajouté — 2026-12-21 (sauvegarde hors site)
+
+- **Le serveur se sauvegarde seul, chiffré, hors de la machine** (Gestion, Serveur, Sauvegarde hors site) : vers un disque branché, un partage monté ou un stockage compatible S3, chaque jour ou chaque semaine. La base, les clés, les modules et leurs données sont compris ; les films, séries, musiques, photos et fichiers privés ne le sont pas. La page montre la dernière réussite et le nombre de copies gardées, et un échec qui dure avertit l'administrateur.
+- **Une clé de récupération que vous seul gardez** : elle est créée dans le navigateur et le serveur ne la conserve pas. Sans elle, les sauvegardes sont illisibles, et personne ne peut la retrouver.
+- **Restauration sur une machine neuve** : `protoflix backup fetch` récupère la copie depuis le stockage S3, `protoflix backup restore` la vérifie en entier avant de mettre les fichiers en place et garde les anciens.
+
+### Ajouté — 2026-12-21 (notifications ailleurs)
+
+- **Le serveur peut prévenir sur Discord, Telegram, ntfy ou par un webhook signé**, que Home Assistant sait lire. Dans Gestion, Serveur, Notifications ailleurs, on choisit ce que chaque destination reçoit et on envoie un essai. Rien d'un espace privé n'est envoyé.
+
+### Ajouté — 2026-12-21 (téléphone Android)
+
+- **Sauvegarde des photos** : les nouvelles photos des albums choisis se copient toutes seules dans votre espace privé. Éteinte d'office, en Wi-Fi seulement par défaut, elle reprend après une coupure, n'envoie jamais deux fois la même photo, et ne supprime rien du téléphone.
+
+### Corrigé — 2026-12-21
+
+- Téléphone : quand une réponse à « Film ou série ? » est refusée, l'application dit pourquoi.
+- Téléphone : dans les téléchargements, une archive en cours d'extraction ne s'affiche plus « Échec », et le débit n'est plus huit fois trop faible.
+- Serveur : un envoi coupé par la perte du réseau n'est plus noté comme une erreur du serveur.
+
+### Ajouté — 2026-12-17 (droits des dossiers)
+
+- **ProtoFlix dit dès le choix du dossier s'il ne peut pas y écrire**, à la création d'une bibliothèque ou à l'ajout d'un dossier, et donne la commande à copier pour l'ouvrir (ou le réglage à changer avec Docker). Le dossier reste utilisable pour regarder. Ouvrir aux téléchargements une bibliothèque où rien ne pourrait être rangé est refusé, avec la même explication.
+
+### Corrigé — 2026-12-17 (films non reconnus)
+
+- **Un nom de fichier qui porte un code de page web est bien lu** : « L&#039;inspecteur Harry » devient « L'inspecteur Harry » et trouve sa fiche. Un téléchargement est aussi rangé sous le bon nom.
+- **« , le film » ne gêne plus** : « La Quatrieme Dimension (1983) » trouve « La Quatrième Dimension, le film ».
+- Les films déjà en bibliothèque restés sans fiche sont cherchés de nouveau une fois, après la mise à jour.
+
+### Corrigé — 2026-12-17 (téléchargements)
+
+- **Un téléchargement ne va plus jusqu'au bout pour échouer au rangement** : les droits du dossier sont vérifiés avant de commencer. Un dossier qui appartient à un autre compte donne maintenant tout de suite le bon message, sans huit essais. Une fois le dossier ouvert, « Reprendre » range un fichier déjà reçu sans le télécharger de nouveau.
+
 ## [1.4.2] — 2026-12-15
 
 Le bandeau noir des traductions par IA arrive sur la TV et le téléphone, et l'application TV ne se ferme plus quand un film se lance pendant qu'une musique démarre. La touche Accueil arrête bien la lecture, même entre deux épisodes.
@@ -75,6 +224,26 @@ Les applications ne changent pas : TV 1.1.0, téléphone 1.1.1.
 - **Une saison nommée autrement rejoint sa série** : une saison dont les fichiers portent un autre nom de la série (« Lost Les Disparus » à côté de « Lost ») faisait une deuxième fiche. Elle rejoint maintenant celle qu'on a, avec les reprises de lecture, l'historique et la liste.
 - **Un film en double dans une bibliothèque ne fait plus qu'une fiche** : deux fichiers du même film sous deux noms (« L'Odyssée » et « The Odyssey ») deviennent deux versions de la même fiche, au choix à la lecture. Deux films de durées trop différentes restent à part.
 - Les fiches déjà en double se réunissent seules après la mise à jour. Celles corrigées à la main restent à part.
+
+### Ajouté — 2026-12-13 (diffusion sur la TV)
+
+- **« Lire sur… » est toujours là**, aussi pour les séries. Chaque TV a une seule ligne, avec son état : prête, ce qu'elle lit, à ouvrir ou à allumer.
+- **Diffuser à deux** : un titre envoyé par une autre personne compte pour le profil de la TV, qui reprend là où elle s'est arrêtée. « Avec mon profil » le compte pour elle, sans changer le profil de la TV.
+- **« Ajouter une personne »** dans les réglages de la TV.
+- **Chaque appui a une réponse** : vibration, « Envoi… », puis « La TV ne répond pas » avec « Réessayer ».
+- **La télécommande reste à portée** : une barre tant que la TV est pilotée, et une notification sur Android.
+- **La télécommande s'ouvre à tout moment**, sans rien diffuser, depuis l'accueil du téléphone.
+- **Elle pilote toute la TV** : accueil, Netflix, YouTube, marche et arrêt. La TV s'associe une fois, avec un code affiché (Android TV et Google TV).
+- **Une TV associée lit même si ProtoFlix y est fermé** : le serveur ouvre l'application, puis lance le titre.
+- **Le clavier du téléphone écrit sur la TV**, dans les champs de texte et les recherches de ProtoFlix et de YouTube. Les apps qui dessinent leur propre clavier se pilotent aux flèches.
+
+### Corrigé — 2026-12-13 (diffusion sur la TV)
+
+- **Une série envoyée par une autre personne** continue où en est le profil de la TV, pas celui du téléphone.
+- **Un appui n'est plus perdu ni exécuté deux fois** quand la connexion de la TV au serveur se coupe un instant.
+- **Une TV à la mauvaise heure obéit** : elle jugeait les commandes trop vieilles d'après sa propre horloge.
+- **La TV revient plus vite dans la liste** après une coupure ou un redémarrage du serveur, aussi quand le serveur a changé d'adresse.
+- **Le téléphone dit quand la TV n'a pas pu lire un titre**, et n'ouvre plus une télécommande vide après un envoi raté. « Pause » appuyé deux fois reste en pause.
 
 ## [1.4.0] — 2026-12-13
 

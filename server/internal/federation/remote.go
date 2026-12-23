@@ -509,6 +509,12 @@ func (r *Runner) Hardware() transcoding.Hardware {
 	return r.Local.Hardware()
 }
 
+// Detected: this server's hardware is known (transcoding.Manager.Detected).
+func (r *Runner) Detected() bool {
+	d, ok := r.Local.(interface{ Detected() bool })
+	return !ok || d.Detected()
+}
+
 // Report passes the player's position to this server's conversions; those
 // over there hear of it by the heartbeat.
 func (r *Runner) Report(sid id.ID, position time.Duration, moving bool) {

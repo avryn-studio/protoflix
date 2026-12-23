@@ -38,20 +38,21 @@ export const jobsResource = resource<[], ApiJob[]>({
 })
 
 /** Scans and the analysis that follows each one, for the libraries' progress. */
-const scanTypes = new Set(['library.scan', 'media.analyze']) // i18n-ignore: job types
+const scanTypes = new Set(['library.scan', 'media.analyze', 'books.index']) // i18n-ignore: job types
 export const scansResource = resource<[], ApiJob[]>({
   name: 'scans',
   fetch: (_, signal) =>
     Promise.all([
       api<{ items: ApiJob[] }>('/api/v1/jobs?limit=200&type=library.scan', { signal }), // i18n-ignore: API path
       api<{ items: ApiJob[] }>('/api/v1/jobs?limit=200&type=media.analyze', { signal }), // i18n-ignore: API path
-    ]).then(([a, b]) => [...a.items, ...b.items]),
+      api<{ items: ApiJob[] }>('/api/v1/jobs?limit=200&type=books.index', { signal }), // i18n-ignore: API path
+    ]).then((all) => all.flatMap((p) => p.items)),
   fresh: 30_000,
   events: { 'jobs.updated': upsertById<ApiJob>((j) => scanTypes.has(j.type)), 'jobs.removed': dropRemovedJobs },
 })
 
 /** Jobs whose end changes what a library holds (its counters). */
-const fillingJobs = new Set(['library.scan', 'catalog.identify']) // i18n-ignore: job types
+const fillingJobs = new Set(['library.scan', 'catalog.identify', 'books.index']) // i18n-ignore: job types
 const finished = new Set(['succeeded', 'failed', 'dead_letter', 'cancelled'])
 
 export const librariesResource = resource<[], ApiLibrary[]>({

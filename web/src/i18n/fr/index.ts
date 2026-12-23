@@ -10,6 +10,7 @@ import player from './player'
 import tv from './tv'
 import downloads from './downloads'
 import ui from './ui'
+import type books from './books'
 import type manage from './manage'
 import type server from './server'
 import type migration from './migration'
@@ -23,3 +24,6 @@ export const fr = { common, units, errors, shell, auth, account, catalog, title,
  * entering /admin (dict.ts); `server` is server.ts and serverModules.ts (the modules and the studio).
  */
 export type FrConsole = { manage: typeof manage; server: typeof server & typeof serverModules; migration: typeof migration }
+
+/** The books' pages and their reader: fetched with them (dict.ts, loadBooksText). */
+export type FrBooks = { books: typeof books }

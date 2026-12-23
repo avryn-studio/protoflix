@@ -215,8 +215,8 @@ func TestAnUploadResumesAfterACut(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || !strings.Contains(page.Items[0].Title, "Vacances") {
 		t.Fatalf("items: %+v, %v", page.Items, err)
 	}
-	if e.svc.Usage(e.alice.AccountID) != int64(len(body)) {
-		t.Fatalf("usage %d", e.svc.Usage(e.alice.AccountID))
+	if e.svc.Usage(e.ctx, e.alice.AccountID) != int64(len(body)) {
+		t.Fatalf("usage %d", e.svc.Usage(e.ctx, e.alice.AccountID))
 	}
 }
 
@@ -287,7 +287,7 @@ func TestSomethingThatIsNotMediaIsRefusedAtTheEnd(t *testing.T) {
 	if _, _, err := e.svc.Append(e.ctx, e.alice, upload, 0, bytes.NewReader(body)); !errors.Is(err, privatespace.ErrNotMedia) {
 		t.Fatalf("a page accepted: %v", err)
 	}
-	if e.svc.Usage(e.alice.AccountID) != 0 {
+	if e.svc.Usage(e.ctx, e.alice.AccountID) != 0 {
 		t.Fatal("kept on the disk")
 	}
 	sp, _ := e.svc.SpaceOf(e.ctx, e.alice)
@@ -467,7 +467,7 @@ func TestTheOwnerDeletesFromTheDisk(t *testing.T) {
 	if err := e.svc.DeleteItem(e.ctx, e.alice, item, "item"); err != nil {
 		t.Fatal(err)
 	}
-	if e.svc.Usage(e.alice.AccountID) != 0 {
+	if e.svc.Usage(e.ctx, e.alice.AccountID) != 0 {
 		t.Fatal("still on the disk")
 	}
 	page, err = e.cat.List(e.ctx, e.alice, catalog.Query{Libraries: []id.ID{l.ID}})
@@ -514,5 +514,65 @@ func TestAnUploadNotCheckedIsKept(t *testing.T) {
 		if _, done, err := svc.Append(e.ctx, e.alice, upload, size, bytes.NewReader(nil)); err != nil || !done {
 			t.Fatalf("%s again: done %v, %v", name, done, err)
 		}
+	}
+}
+
+// The private spaces moved (a data directory copied elsewhere, or another
+// setting): what the library still shows is counted, the source follows its
+// folder once the old one is gone, and a new file is seen all the same.
+func TestTheSpaceFollowsItsFolder(t *testing.T) {
+	e := newEnv(t)
+	old := e.dir
+	oldDir := e.svc.AccountDir(e.alice.AccountID)
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "film.mkv"), make([]byte, 700), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lib, src, err := e.libs.EnsurePrivate(e.ctx, e.alice.AccountID, oldDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := privatespace.New(sqlstore.New(e.db), e.libs, privatespace.Options{Dir: filepath.Join(t.TempDir(), "private")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The files stayed behind: this said 0.
+	if sp, err := moved.SpaceOf(e.ctx, e.alice); err != nil || sp.UsedBytes != 700 {
+		t.Fatalf("used %d (%v), want 700", sp.UsedBytes, err)
+	}
+	// Both folders there: a second source, so that new files are seen too.
+	newDir := moved.AccountDir(e.alice.AccountID)
+	if err := os.MkdirAll(newDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newDir, "autre.mkv"), make([]byte, 50), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := moved.Settle(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if l, _, _, _ := e.libs.PrivateOf(e.ctx, e.alice.AccountID); l.ID != lib.ID || len(l.Sources) != 2 || moved.Usage(e.ctx, e.alice.AccountID) != 750 {
+		t.Fatalf("sources %+v, usage %d", l.Sources, moved.Usage(e.ctx, e.alice.AccountID))
+	}
+
+	// Another account's whole folder moved: same source, new place.
+	bobOld := e.svc.AccountDir(e.bob.AccountID)
+	if err := os.MkdirAll(bobOld, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, src, err = e.libs.EnsurePrivate(e.ctx, e.bob.AccountID, bobOld); err != nil {
+		t.Fatal(err)
+	}
+	bobNew := moved.AccountDir(e.bob.AccountID)
+	if err := os.Rename(bobOld, bobNew); err != nil {
+		t.Fatal(err)
+	}
+	if err := moved.Settle(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if l, _, _, _ := e.libs.PrivateOf(e.ctx, e.bob.AccountID); len(l.Sources) != 1 || l.Sources[0].ID != src.ID || l.Sources[0].Root != bobNew {
+		t.Fatalf("after the move from %s: %+v", old, l.Sources)
 	}
 }

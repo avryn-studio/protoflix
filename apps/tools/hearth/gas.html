@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8"><title>Hearth: burning gas</title>
+<canvas id="c"></canvas>
+<script type="module">
+// The flames, simulated once in three dimensions and filmed: out/g00000.png…, square roots of the light over 4.
+// ?film=2&from=2&n=200 : seconds filmed, first second, cells across.
+const say = t => fetch('/save/log.txt', { method: 'POST', body: t });
+addEventListener('error', e => say('error ' + e.message)); addEventListener('unhandledrejection', e => say('error ' + e.reason));
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+await say('page');
+const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+if (!adapter) throw new Error('no WebGPU');
+await say('adapter ' + adapter.info?.vendor + ' ' + adapter.info?.architecture);
+const dev = await adapter.requestDevice(); dev.addEventListener('uncapturederror', e => say('error ' + e.error.message));
+const LOW = [-0.78, 0.03, -0.72], WIDE = [1.56, 1.42, 0.70], cell = WIDE[0] / num('n', 200);
+const N = WIDE.map(w => Math.round(w / cell / 4) * 4), size = N.map(n => n * cell);
+const T = GPUTextureUsage, vol = f => dev.createTexture({ size: N, dimension: '3d', format: f, usage: T.TEXTURE_BINDING | T.STORAGE_BINDING });
+const pair = f => { const p = [vol(f), vol(f)]; return { get now() { return p[0]; }, get next() { return p[1]; }, swap() { p.reverse(); } }; };
+const air = pair('rgba16float'), gas = pair('rgba16float'), press = pair('r32float'), spare = vol('rgba16float'), piled = vol('r32float'), solid = vol('rgba16float');
+const lin = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+const code = dev.createShaderModule({ code: await (await fetch('gas.wgsl')).text() }), look = dev.createShaderModule({ code: await (await fetch('look.wgsl')).text() });
+for (const m of [code, look]) { const bad = (await m.getCompilationInfo()).messages.filter(m => m.type === 'error'); if (bad.length) throw new Error(bad.map(b => b.lineNum + ': ' + b.message).join('\n')); }
+const C = GPUShaderStage.COMPUTE, tx = (b, s = 'float') => ({ binding: b, visibility: C, texture: { sampleType: s, viewDimension: '3d' } });
+const kinds = {}; // one layout per mix of plain and filtered textures
+function kind(sa, sb, sc, out) { return kinds[[sa, sb, sc, out]] ??= dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: C, buffer: {} }, { binding: 1, visibility: C, sampler: {} }, tx(2, sa), tx(3, sb), tx(4, sc), tx(7), out ? { binding: 6, visibility: C, storageTexture: { format: 'r32float', viewDimension: '3d' } } : { binding: 5, visibility: C, storageTexture: { format: 'rgba16float', viewDimension: '3d' } }] }); }
+const F = 'float', U = 'unfilterable-float', jobs = {};
+for (const [name, ...k] of [['shape', F, F, F, 0], ['carry', F, F, F, 0], ['burn', F, F, F, 0], ['turning', F, F, F, 0], ['blow', F, F, F, 0], ['piling', F, F, F, 1], ['settle', U, U, F, 1], ['even', U, F, F, 0]]) {
+  await say('compiling ' + name);
+  const l = kind(...k); jobs[name] = { l, one: k[3], p: await dev.createComputePipelineAsync({ layout: dev.createPipelineLayout({ bindGroupLayouts: [l] }), compute: { module: code, entryPoint: name } }) };
+}
+const now = dev.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const zero = vol('rgba16float'), views = new Map(), view = t => { if (!views.has(t)) views.set(t, t.createView()); return views.get(t); };
+function job(pass, name, a, b, c, out) {
+  const j = jobs[name], e = [{ binding: 0, resource: { buffer: now } }, { binding: 1, resource: lin }, { binding: 2, resource: view(a) }, { binding: 3, resource: view(b) }, { binding: 4, resource: view(c) }, { binding: 7, resource: view(name === 'shape' ? zero : solid) }, { binding: j.one ? 6 : 5, resource: view(out) }];
+  pass.setPipeline(j.p); pass.setBindGroup(0, dev.createBindGroup({ layout: j.l, entries: e })); pass.dispatchWorkgroups(...N.map(n => n / 4));
+}
+// The gas burns a little slower than real gas would: a quiet fire, late in the evening.
+const STEPS = 2, DT = num('pace', 0.78) / 60 / STEPS; let t = 0;
+function tell() { dev.queue.writeBuffer(now, 0, new Float32Array([...N, t, ...LOW, cell, DT, num('power', 0) - 0.25 * Math.max(0, 1 - t / 0.8), 0, 0])); }
+tell(); { const e = dev.createCommandEncoder(), p = e.beginComputePass(); job(p, 'shape', zero, zero, zero, solid); p.end(); dev.queue.submit([e.finish()]); }
+function step() {
+  tell(); const e = dev.createCommandEncoder(), p = e.beginComputePass();
+  job(p, 'turning', air.now, gas.now, zero, spare);
+  job(p, 'blow', air.now, gas.now, spare, air.next); air.swap();
+  job(p, 'piling', air.now, gas.now, zero, piled);
+  for (let i = 0; i < num('it', 36); i++) { job(p, 'settle', press.now, piled, zero, press.next); press.swap(); }
+  job(p, 'even', press.now, air.now, zero, air.next); air.swap();
+  job(p, 'carry', air.now, gas.now, zero, spare);
+  job(p, 'burn', air.now, gas.now, spare, gas.next); gas.swap();
+  p.end(); dev.queue.submit([e.finish()]); t += DT;
+}
+// Seen.
+const K = 2.62 / 4.66, FRAME = [0.5 - 1.76 * K / 2 / (16 / 9), 0.5 + (0.03 - 0.545) * K, 1.76 * K / (16 / 9), 1.36 * K];
+const W = num('w', 720), H = Math.round(W * (FRAME[3] / (FRAME[2] * 16 / 9)) / 2) * 2, canvas = document.getElementById('c'); canvas.width = W; canvas.height = H;
+const cx = canvas.getContext('webgpu'); cx.configure({ device: dev, format: 'rgba8unorm', alphaMode: 'opaque' });
+const db = await (await fetch('out/depth.bin')).arrayBuffer(), dw = Math.round(Math.sqrt(db.byteLength / 4 * 16 / 9)), dh = db.byteLength / 4 / dw;
+const far = dev.createTexture({ size: [dw, dh], format: 'r32float', usage: T.TEXTURE_BINDING | T.COPY_DST }); dev.queue.writeTexture({ texture: far }, db, { bytesPerRow: dw * 4 }, [dw, dh]);
+const sum = dev.createTexture({ size: [W, H], format: 'rgba16float', usage: T.TEXTURE_BINDING | T.RENDER_ATTACHMENT });
+const X = GPUShaderStage.FRAGMENT, ll = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: X, buffer: {} }, { binding: 1, visibility: X, sampler: {} }, { binding: 2, visibility: X, texture: { viewDimension: '3d' } }, { binding: 3, visibility: X, texture: { sampleType: U } }] }), kl = dev.createBindGroupLayout({ entries: [{ binding: 4, visibility: X, texture: {} }] });
+const add = { srcFactor: 'one', dstFactor: 'one' }, line = (l, fs, format, blend) => dev.createRenderPipelineAsync({ layout: dev.createPipelineLayout({ bindGroupLayouts: [l] }), vertex: { module: look, entryPoint: 'vs' }, fragment: { module: look, entryPoint: fs, targets: [{ format, blend }] } });
+const see = await line(ll, 'fs', 'rgba16float', { color: add, alpha: add }), keep = await line(kl, 'keep', 'rgba8unorm');
+const lb = dev.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const SHUTTER = 2;
+function expose(first) {
+  dev.queue.writeBuffer(lb, 0, new Float32Array([...LOW, 2.62, ...size, 1 / SHUTTER, ...FRAME, W, H, t * 77 % 6, 0]));
+  const e = dev.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: sum.createView(), loadOp: first ? 'clear' : 'load', storeOp: 'store' }] });
+  p.setPipeline(see); p.setBindGroup(0, dev.createBindGroup({ layout: ll, entries: [{ binding: 0, resource: { buffer: lb } }, { binding: 1, resource: lin }, { binding: 2, resource: view(gas.now) }, { binding: 3, resource: far.createView() }] })); p.draw(3); p.end(); dev.queue.submit([e.finish()]);
+}
+async function shot(name) {
+  const e = dev.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: cx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] });
+  p.setPipeline(keep); p.setBindGroup(0, dev.createBindGroup({ layout: kl, entries: [{ binding: 4, resource: sum.createView() }] })); p.draw(3); p.end(); dev.queue.submit([e.finish()]);
+  const b = await new Promise(r => canvas.toBlob(r, 'image/png')); return fetch('/save/' + name + '.png', { method: 'POST', body: b });
+}
+await say('started'); const t0 = performance.now(), from = num('from', 2), every = num('every', 1), rest = num('rest', 0);
+while (t < from * num('pace', 0.78)) { for (let s = 0; s < 8; s++) step(); await dev.queue.onSubmittedWorkDone(); }
+let sent = [];
+for (let i = 0; i < Math.round(num('film', 2) * 30); i++) {
+  for (let h = 0; h < SHUTTER; h++) { for (let s = 0; s < STEPS; s++) step(); expose(h === 0); }
+  await dev.queue.onSubmittedWorkDone(); if (rest) await new Promise(r => setTimeout(r, rest));
+  if (i % every === 0) { sent.push(await shot('g' + String(i / every).padStart(5, '0'))); }
+  if (i % 60 === 59) await say('frame ' + (i + 1) + ' ' + Math.round(performance.now() - t0) + ' ms');
+}
+await say('done ' + N + ' ' + Math.round(performance.now() - t0) + ' ms ' + JSON.stringify(FRAME.map(v => +v.toFixed(5))) + ' ' + W + 'x' + H + ' ' + adapter.info?.vendor);
+</script>

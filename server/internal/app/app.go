@@ -26,7 +26,9 @@ import (
 	"sync"
 	"time"
 
+	"protoflix/server/internal/backup"
 	"protoflix/server/internal/blueprint/studio"
+	"protoflix/server/internal/books"
 	"protoflix/server/internal/catalog"
 	catsqlstore "protoflix/server/internal/catalog/sqlstore"
 	"protoflix/server/internal/discovery"
@@ -156,6 +158,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		// previews stays nil without FFmpeg: this server cannot make any.
 		previews *transcoding.PreviewStore
 		guard    *guardian.Service
+		offsite  *backup.Service
+		shelf    *books.Service
 	)
 	cfg = withoutOldEngines(ctx, cfg, log)
 	// Downloads and heavy tasks give way to what is watched (ADR 0068).
@@ -190,7 +194,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 				return fmt.Errorf("job queue: %w", err)
 			}
 		}
-		libOpts := library.Options{DataDir: cfg.DataDir, PrivateDir: cfg.PrivateDir, Bus: bus, Logger: log, Scan: scanRequester(queue), IsMedia: scanner.Indexable}
+		libOpts := library.Options{DataDir: cfg.DataDir, PrivateDir: cfg.PrivateDir, Bus: bus, Logger: log, Scan: scanRequester(queue), IsMedia: scanner.IndexableAny}
 		if cfg.FFmpegPath != "" {
 			if previews, err = transcoding.NewPreviewStore(ffmpeg.Engine{Path: cfg.FFmpegPath},
 				transcoding.PreviewOptions{Dir: filepath.Join(cfg.CacheDir, "previews"), Logger: log.With(slog.String("component", "previews"))}); err != nil {
@@ -199,6 +203,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			libOpts.Previews = func(ctx context.Context, src library.Source) error { return enqueuePreviews(ctx, queue, src) }
 		}
 		libs = library.NewService(libsqlstore.New(cdb.db), libOpts)
+		shelf = newBooks(cfg, cdb.db, libs, log)
+		defer shelf.Close()
 		guard = newGuardian(cfg, cdb.db, libs, bus, log)
 		scan = scanner.New(scansqlstore.New(cdb.db), scanner.Options{Logger: log.With(slog.String("component", "scanner")),
 			Admit: privateQuota(libs, sqlstore.New(cdb.db).GetPolicy, log.With(slog.String("component", "private")))})
@@ -210,6 +216,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		ident = catalog.NewIdentifier(catDB, catalog.IdentifierOptions{Analyses: cfg.FFprobePath != "", Logger: log.With(slog.String("component", "catalog"))})
 		if meta, err = newMetadata(ctx, cfg, log, cdb, bus, queue, libs, catDB, tv.svc, pace); err != nil {
 			return err
+		}
+		if meta.books != nil {
+			meta.books.SetShelf(shelf)
 		}
 		defer meta.closeExternal()
 		if cfg.FFprobePath == "" {
@@ -234,10 +243,16 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 				return fmt.Errorf("job queue: %w", err)
 			}
 		}
+		if offsite, err = newBackup(ctx, cfg, cdb.db, queue, bus, log); err != nil {
+			return fmt.Errorf("backups: %w", err)
+		}
 		if err := ensureGuardianJobs(ctx, queue, guard); err != nil {
 			return fmt.Errorf("job queue: %w", err)
 		}
 		if err := ensureLoudnessJob(ctx, queue, cfg.FFmpegPath); err != nil {
+			return fmt.Errorf("job queue: %w", err)
+		}
+		if err := ensureQualityJob(ctx, queue); err != nil {
 			return fmt.Errorf("job queue: %w", err)
 		}
 		if meta.downloads != nil {
@@ -250,7 +265,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 		}
 		start("livetv", tv.svc.Run)
 		start("api", func(ctx context.Context) error {
-			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard, bench, pace)
+			return runAPI(ctx, cfg, log, roles, o.Listener, cdb, queue, bus, tv.svc, libs, catDB, meta, previews, guard, offsite, bench, pace, shelf)
+		})
+		start("backup", func(ctx context.Context) error {
+			offsite.Run(ctx)
+			return nil
 		})
 		start("pace", func(ctx context.Context) error {
 			pace.Run(ctx)
@@ -264,11 +283,15 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 	if cfg.HasRole(config.RoleWorker) {
 		if queue != nil {
 			specs := append(maintenanceHandlers(queue, cdb.db), libraryHandlers(libs)...)
-			specs = append(specs, scanHandlers(libs, scan, queue, an != nil)...)
+			specs = append(specs, scanHandlers(libs, scan, queue, shelf, an != nil)...)
+			specs = append(specs, givingWay(pace, bookHandlers(libs, shelf))...)
 			specs = append(specs, givingWay(pace, analysisHandlers(libs, an, anDB, queue, previews != nil))...)
 			specs = append(specs, givingWay(pace, previewHandlers(libs, catDB, previews))...)
 			specs = append(specs, givingWay(pace, translationHandlers(meta.translations))...)
+			specs = append(specs, givingWay(pace, bookTranslationHandlers(meta.books))...)
 			specs = append(specs, guardianHandlers(guard)...)
+			specs = append(specs, givingWay(pace, qualityHandlers(meta.quality))...)
+			specs = append(specs, backupHandlers(offsite)...)
 			specs = append(specs, loudnessHandlers(cfg.FFmpegPath, catDB, guard)...)
 			specs = append(specs, offlineHandlers(cfg, cdb.db)...)
 			specs = append(specs, bench.handlers()...)
@@ -319,7 +342,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 // create the first administrator while none exists.
 const SetupCodeFile = "setup-code"
 
-func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []string, ln net.Listener, cdb *coordinatorDB, queue *jobs.Queue, bus *events.Bus, tv *livetv.Service, libs *library.Service, catDB *catsqlstore.Store, meta *metadataParts, previews *transcoding.PreviewStore, guard *guardian.Service, bench *benchJob, pace *yield.Controller) error {
+func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []string, ln net.Listener, cdb *coordinatorDB, queue *jobs.Queue, bus *events.Bus, tv *livetv.Service, libs *library.Service, catDB *catsqlstore.Store, meta *metadataParts, previews *transcoding.PreviewStore, guard *guardian.Service, offsite *backup.Service, bench *benchJob, pace *yield.Controller, shelf *books.Service) error {
 	started := time.Now()
 	setupToken := cfg.SetupToken
 	if setupToken == "" {
@@ -338,7 +361,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if err != nil {
 		return fmt.Errorf("identity: %w", err)
 	}
-	ids, err := identity.NewService(sqlstore.New(cdb.db).WithBox(idBox), identity.Options{Logger: log, LibrariesExist: libs.Exist, SetupToken: setupToken,
+	ids, err := identity.NewService(sqlstore.New(cdb.db).WithBox(idBox), identity.Options{Logger: log, LibrariesExist: libs.Exist, SetupToken: setupToken, Tickets: idBox,
 		OnSetup: func() { _ = os.Remove(codeFile) }})
 	if err != nil {
 		return fmt.Errorf("identity: %w", err)
@@ -432,6 +455,9 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		meta.translations.SetCatalog(cat)
 	}
 	go sweepSubtitles(ctx, meta.subtitles.Store, catDB, log)
+	if meta.books != nil {
+		go sweepBookTranslations(ctx, meta.books, log)
+	}
 	plays := playbacksqlstore.New(cdb.db)
 	cat.SetProgress(func(ctx context.Context, accountID id.ID, items []id.ID) (map[id.ID]catalog.Progress, error) {
 		rs, err := plays.ProgressOf(ctx, accountID, items)
@@ -462,7 +488,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if cfg.FFmpegPath == "" {
 		log.WarnContext(ctx, "ffmpeg not found: only files playable as they are will play (set PROTOFLIX_FFMPEG_PATH)")
 	} else {
-		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath, ReadAhead: readAhead, ReserveDir: cfg.TranscodeDir},
+		mgr, err := transcoding.NewManager(ffmpeg.Engine{Path: cfg.FFmpegPath, ReadAhead: readAhead, ReserveDir: cfg.TranscodeDir, CacheDir: cfg.CacheDir},
 			transcoding.Options{Dir: cfg.TranscodeDir, Hybrid: cfg.TranscodeHybrid, Logger: log.With(slog.String("component", "transcoding"))})
 		if err != nil {
 			return err
@@ -565,11 +591,14 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	if cfg.FFprobePath != "" {
 		prober = ffprobe.New(ctx, cfg.FFprobePath)
 	}
-	spaces, err := privatespace.New(privstore.New(cdb.db), libs, privatespace.Options{Dir: cfg.PrivateDir, MaxTotal: cfg.PrivateMaxBytes, Prober: prober, IsMedia: scanner.Indexable,
+	spaces, err := privatespace.New(privstore.New(cdb.db), libs, privatespace.Options{Dir: cfg.PrivateDir, MaxTotal: cfg.PrivateMaxBytes, Prober: prober, IsMedia: scanner.IndexableAny, CheckBook: books.CheckFile,
 		ThumbDir: filepath.Join(cfg.CacheDir, "photos"), MakeThumbnail: ffmpeg.Engine{Path: cfg.FFmpegPath}.Thumbnail,
 		Logger: log.With(slog.String("component", "private"))})
 	if err != nil {
 		return err
+	}
+	if err := spaces.Settle(ctx); err != nil {
+		log.WarnContext(ctx, "private spaces: folders not settled", slog.Any("error", err))
 	}
 	// A copy of an account's data, for itself (audit V1, 7.6).
 	exports, err := accountexport.New(accountexport.Options{Dir: filepath.Join(cfg.DataDir, "exports"),
@@ -658,11 +687,17 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		}()
 	}
 	meta.screensaver.SetSources(screensaverSources(cat, spaces))
-	notes, err := newNotify(cfg, cdb.db, bus, guard, meta, log)
+	notes, notesOutside, err := newNotify(cfg, cdb.db, bus, guard, meta, ids, log)
 	if err != nil {
 		return fmt.Errorf("notifications: %w", err)
 	}
 	go notes.Run(ctx)
+	advised := newAdvice(cdb.db, cat, bus, notes, log)
+	defer advised.Wait()
+	arrivals := newRequests(cdb.db, meta, cat, bus, notes, log)
+	arrivals.Add(lookForWishes(cdb.db, cat, notes, log))
+	go arrivals.Run(ctx)
+	go notesOutside.Run(ctx)
 	fed.SetCopyDone(copyNotifier(notes, log))
 	fed.SetLinkDead(deadLinkNotifier(notes, log))
 	copies := newOffline(cfg, cdb.db, queue, offline.Options{Media: cat.Playable, Plan: play.Preview,
@@ -676,6 +711,10 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	sys := system.New(system.Options{DataDir: cfg.DataDir, CacheDir: cfg.CacheDir, TranscodeDir: cfg.TranscodeDir,
 		FFmpegPath: cfg.FFmpegPath, EngineVersion: ffmpeg.Engine{Path: cfg.FFmpegPath}.Version, DBVersion: cdb.db.SQLiteVersion, CanEncode: canEncode, HardwareEncoder: hardwareEncoder, Started: started})
 	tvs := remote.New(remotestore.New(cdb.db), bus, log.With(slog.String("component", "remote")))
+	if err := tvs.DriveSystem(ctx, remotestore.NewSystem(cdb.db, idBox)); err != nil {
+		return err
+	}
+	tvs.LendTitles(meta.secret, fedAccounts{sqlstore.New(cdb.db)}, cat)
 	var player *musicplayer.Service
 	if cat.MusicEnabled() {
 		po := musicplayer.Options{Store: mpsqlstore.New(cdb.db), Library: cat, Bus: bus, TVs: tvs,
@@ -743,14 +782,21 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		Studio:                   studio.New(cfg.DataDir),
 		Playback:                 play,
 		Private:                  spaces,
+		Books:                    shelf,
 		Downloads:                meta.downloads,
 		Subtitles:                meta.subtitles,
 		Translations:             meta.translations,
+		BookTranslations:         meta.books,
 		Guardian:                 guard,
+		Quality:                  meta.quality,
+		Backup:                   offsite,
 		Welcome:                  meta.welcome,
 		Together:                 meta.together,
 		GuardianVerify:           guardianRequester(queue),
 		Notify:                   notes,
+		Advice:                   advised,
+		Requests:                 meta.requests,
+		NotifyOutside:            notesOutside,
 		Offline:                  copies,
 		Screensaver:              meta.screensaver,
 		Federation:               fed,
@@ -758,6 +804,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 		MusicPlayer:              player,
 		Migration:                migration.NewService(migsqlstore.New(cdb.db), migration.Options{Changed: libs.CatalogChanged}),
 		System:                   sys,
+		Closing:                  ctx.Done(),
 	})
 	srv := httpapi.NewServer(cfg.HTTPAddr, handler, log)
 	fed.SetAppHandler(handler) // the apps' ways through the boxes reach the same API (ADR 0067)

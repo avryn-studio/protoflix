@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -129,6 +131,8 @@ fun Rail(current: Screen) {
                 // Right, or Back, returns to the page exactly where it was left.
                 if (e.type == KeyEventType.KeyDown && open && (e.key == Key.DirectionRight || e.key == Key.Back)) memory.restore() else false
             }
+            // Entered on the page shown, not on the entry that happens to stand level with what was in focus.
+            .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Left) runCatching { active.requestFocus() } } }
             .focusGroup(),
     ) {
         Column(Modifier.fillMaxHeight().padding(top = 36.dp, bottom = Tok.SafeY)) {
@@ -142,11 +146,42 @@ fun Rail(current: Screen) {
                     // The rail's ends are its ends: only right leaves it, never a press past the last entry.
                     val ends = Modifier.focusProperties {
                         if (i == 0) up = FocusRequester.Cancel
-                        if (i == items.lastIndex) down = FocusRequester.Cancel
+                        if (i == items.lastIndex && !MusicPlayback.active) down = FocusRequester.Cancel
                     }
-                    RailButton(item, selected, open, if (selected) ends.focusRequester(active) else ends) { if (selected) memory.restore() else nav.tab(item.screen) }
+                    RailButton(item, selected, open, if (selected) ends.focusRequester(active) else ends) { if (selected) { nav.toMusicPlaying(); memory.restore() } else nav.tab(item.screen) }
                 }
+                RailNow(open)
             }
+        }
+    }
+}
+
+/**
+ * What plays, the last entry of the rail on every page: its cover, and its title once the rail is open. OK opens the
+ * player, without going through the music page.
+ */
+@Composable
+private fun RailNow(open: Boolean) {
+    val c = MusicPlayback.controller ?: return
+    val a = MusicPlayback.album ?: return
+    val nav = LocalNav.current
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        Modifier.focusProperties { down = FocusRequester.Cancel }.padding(horizontal = 16.dp).padding(top = 6.dp).fillMaxWidth().height(64.dp)
+            .focusRing({ focused }, 32.dp).clip(Tok.RPill)
+            .background(if (focused) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(interaction, indication = null) { nav.push(Screen.MusicPlayer(a.id, -1, MusicPlayback.fromPlaylist)) }
+            .padding(start = 9.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        Box(Modifier.size(46.dp).clip(Tok.RSm).background(Tok.Surface3)) {
+            dev.protoflix.tv.ui.design.Artwork(a.cover_url, a.id, dev.protoflix.tv.ui.design.ArtWidth.Large, Modifier.fillMaxSize())
+        }
+        if (open) Column {
+            T(stringResource(if (c.playing || c.waiting) R.string.music_now else R.string.music_paused), Type.Badge, Tok.TextMuted, maxLines = 1)
+            T(c.current?.title.orEmpty(), Type.Label, maxLines = 1)
         }
     }
 }

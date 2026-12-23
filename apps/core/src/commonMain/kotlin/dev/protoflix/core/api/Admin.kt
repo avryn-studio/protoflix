@@ -179,7 +179,7 @@ data class Invitation(
 )
 
 @Serializable
-data class InvitationRequest(val role: String, val note: String? = null)
+data class InvitationRequest(val role: String, val note: String? = null, val password: String? = null)
 
 @Serializable
 data class Device(
@@ -354,11 +354,17 @@ suspend fun Api.deleteTitle(id: String) {
     call("DELETE", "/api/v1/admin/items/${esc(id)}", null, reader = String.serializer(), extra = mapOf("X-Confirm-Delete" to "item"))
 }
 
+/** The server wants the caller's password again: what was asked lets somebody administer it. */
+const val PASSWORD_REQUIRED = "password_required"
+
 suspend fun Api.invitations(): Page<Invitation> = get("/api/v1/invitations", Page.serializer(Invitation.serializer()))
 
-/** The code and address are given only here, once. */
-suspend fun Api.invite(role: String): Invitation =
-    call("POST", "/api/v1/invitations", Wire.encodeToString(InvitationRequest.serializer(), InvitationRequest(role)), Invitation.serializer())!!
+/**
+ * The code and address are given only here, once. [password]: the caller's own, which a server asks for an administrator
+ * ([PASSWORD_REQUIRED]); one older than that refuses the field, so it goes only when asked.
+ */
+suspend fun Api.invite(role: String, password: String? = null): Invitation =
+    call("POST", "/api/v1/invitations", Wire.encodeToString(InvitationRequest.serializer(), InvitationRequest(role, password = password)), Invitation.serializer())!!
 
 suspend fun Api.revokeInvitation(id: String) {
     send("DELETE", "/api/v1/invitations/${esc(id)}")

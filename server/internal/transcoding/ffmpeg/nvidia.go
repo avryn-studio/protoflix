@@ -212,6 +212,9 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 		return hw
 	}
 	defer os.RemoveAll(dir)
+	// The card's filters, compiled once for all these tries.
+	e.fillCUDACache(ctx)
+	e.testEnv = seedCUDACache(dir)
 	// The decoder and the scaler, on streams the encoder itself just made.
 	works := func(name string, codecArgs ...string) bool {
 		sample := name + ".mkv" // relative: see selfTestIn
@@ -277,7 +280,6 @@ func (e Engine) nvidiaHardware(ctx context.Context) transcoding.Hardware {
 	hw.OverlayCard = h264 && e.overlayCardWorks(ctx, dir, transcoding.VideoEncode{Hardware: hardwareNVIDIA, NVENC11: legacy})
 	if h264 || hevc || av1 || mpeg2 || vp9 {
 		// The card decodes: playback scales on it, with scale_cuda (cudacache.go).
-		cudaWarmed.Do(func() { go e.warmCUDACache() })
 		hw.Decodes = func(s transcoding.Source) bool {
 			if s.Interlaced {
 				return false

@@ -1,6 +1,7 @@
 package dev.protoflix.mobile.android
 
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import android.Manifest
@@ -25,6 +26,21 @@ class MainActivity : ComponentActivity() {
         app.activity = java.lang.ref.WeakReference(this)
         receive(intent)
         setContent { App(app.platform, app.session) }
+    }
+
+    private var photosAnswer: CompletableDeferred<Unit>? = null
+    private val askPhotos = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        photosAnswer?.complete(Unit)
+        photosAnswer = null
+    }
+
+    /** Opens the system's question about the photos, and returns once it is answered. */
+    suspend fun askPhotos(permissions: Array<String>) {
+        val answer = photosAnswer ?: CompletableDeferred<Unit>().also {
+            photosAnswer = it
+            askPhotos.launch(permissions)
+        }
+        answer.await()
     }
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -53,6 +69,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.post {
             lifecycleScope.launch(Dispatchers.Default) {
                 runCatching { NotificationCheck.schedule(app) }
+                runCatching { app.photos.schedule() }
                 runCatching { Push.ensure(app) }
                 api?.let { dev.protoflix.core.api.CrashNote.sendPending(app, it) }
             }

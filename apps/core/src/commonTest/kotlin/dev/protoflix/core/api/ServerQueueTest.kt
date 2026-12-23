@@ -70,6 +70,23 @@ class ServerQueueTest {
         assertTrue("\"item_id\":\"a\"" in report && "\"reason\":\"ended\"" in report && "\"next_item_id\":\"c\"" in report, report)
     }
 
+    /** A song chosen further down the queue plays at once; what was played is told as a jump, not as a song disliked. */
+    @Test
+    fun aSongChosenInTheQueuePlaysAtOnce() = runTest {
+        val server = Server()
+        val q = ServerQueue(Api("http://srv", { "t" }, { null }, server, "tv"), this) { "now" }
+        q.start("album", "alb_1")
+        assertNull(q.jump("b", 5_000), "a song gone cannot be chosen")
+        assertNull(q.jump("zz", 5_000))
+        assertEquals("d", q.jump("d", 5_000)?.id)
+        assertEquals("d", q.playing)
+        assertEquals("a", q.queue.value?.previous?.id)
+        assertTrue(q.queue.value!!.upcoming.isEmpty())
+        runCurrent()
+        val report = server.sent.last { it.first.endsWith("/advance") }.second
+        assertTrue("\"reason\":\"jump\"" in report && "\"next_item_id\":\"d\"" in report, report)
+    }
+
     /** The server's answer prevails: a song other than the one playing is played. */
     @Test
     fun theServersAnswerPrevails() = runTest {

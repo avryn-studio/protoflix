@@ -39,6 +39,13 @@ if [ -n "$(git -C "$(host "$ROOT")" status --porcelain -- server web deploy engi
 	echo "note: uncommitted changes are not in the release (it is built from HEAD)" >&2
 fi
 
+# A published server fetches posters and records by itself (ADR 0074): without
+# the project's key, everyone would be asked for one.
+if [ -z "$(sh "$ROOT/deploy/package/tmdb-key.sh")" ] && [ "${PUBLISH_WITHOUT_TMDB:-0}" != 1 ]; then
+	echo "no TMDB key in ~/.protoflix/tmdb.key (PUBLISH_WITHOUT_TMDB=1 to publish without)" >&2
+	exit 1
+fi
+
 # 0. The image's bases are pinned; a release is not built on ones that missed a fix.
 sh "$ROOT/deploy/docker/base-images.sh" check
 
@@ -54,19 +61,23 @@ COMMIT=$(git -C "$(host "$ROOT")" rev-parse --short HEAD)
 
 # 2. The image, both architectures, with the packages' FFmpeg (cached).
 for ARCH in amd64 arm64; do
-	sh "$ROOT/deploy/package/ffmpeg.sh" "$PUB/src" "$ARCH" "$PUB/ffmpeg-$ARCH"
+	PROTOFLIX_FFMPEG_CACHE="$ROOT/dist/.ffmpeg-cache" sh "$PUB/src/deploy/package/ffmpeg.sh" "$PUB/src" "$ARCH" "$PUB/ffmpeg-$ARCH"
 	cp -r "$PUB/ffmpeg-$ARCH/ffmpeg" "$PUB/ffmpegs/$ARCH"
 done
 echo "==> image"
+TMDB_FILE=$PUB/tmdb.key
+(umask 077 && sh "$ROOT/deploy/package/tmdb-key.sh" >"$TMDB_FILE")
+trap 'rm -f "$TMDB_FILE"' EXIT
 docker buildx build --platform linux/amd64,linux/arm64 --provenance=false \
 	--build-context ffmpegs="$(host "$PUB/ffmpegs")" \
+	--secret id=tmdb,src="$(host "$PUB")/tmdb.key" \
 	--build-arg VERSION="$VERSION" --build-arg COMMIT="$COMMIT" \
 	--build-arg UPDATE_URL="$SITE_URL/$CHANNEL/latest.json" \
 	--label org.opencontainers.image.version="$VERSION" \
 	-f "$(host "$PUB/src")/deploy/docker/Dockerfile" \
 	--output type=oci,dest="$(host "$PUB")/image.tar" "$(host "$PUB/src")"
 
-cd "$ROOT/server"
+cd "$PUB/src/server"
 REL="go run ./cmd/protoflix-release"
 $REL image -oci "$(host "$PUB")/image.tar" -o "$(host "$PUB/site")" -tags "$VERSION,latest" -digests "$(host "$PUB")/digests.json"
 
@@ -78,8 +89,8 @@ done
 cp "$LIST" "$PUB/site/$CHANNEL/keys.json"
 # For hand downloads (audit V1, 8.1): the compose file of this version, and SHA256SUMS signed by
 # the release key, checked against deploy/package/release-key.pem (docs/operations/installation.md).
-cp "$ROOT/deploy/docker/compose.yaml" "$PUB/site/$CHANNEL/$VERSION/compose.yaml"
-(cd "$ROOT/server" && go run ./cmd/protoflix-release sums -key "$(host "$KEYS")/versions.key" 	-o "$(host "$PUB/site/$CHANNEL/$VERSION")/SHA256SUMS" 	$(for f in "$PUB/site/$CHANNEL/$VERSION"/*; do printf '%s ' "$(host "$(dirname "$f")")/$(basename "$f")"; done))
+cp "$PUB/src/deploy/docker/compose.yaml" "$PUB/site/$CHANNEL/$VERSION/compose.yaml"
+(cd "$PUB/src/server" && go run ./cmd/protoflix-release sums -key "$(host "$KEYS")/versions.key" 	-o "$(host "$PUB/site/$CHANNEL/$VERSION")/SHA256SUMS" 	$(for f in "$PUB/site/$CHANNEL/$VERSION"/*; do printf '%s ' "$(host "$(dirname "$f")")/$(basename "$f")"; done))
 NOTES=""
 [ -n "${PUBLISH_NOTES:-}" ] && NOTES="-notes $(host "$(dirname "$PUBLISH_NOTES")")/$(basename "$PUBLISH_NOTES")"
 # shellcheck disable=SC2086

@@ -236,6 +236,26 @@ describe('events', () => {
     off()
   })
 
+  it('says how long ago it read, so that nothing is missed before the stream opens', async () => {
+    const r = resource<[], number>({ name: uniq('gap'), fetch: async () => 1, events: { 'modules.updated': 'signal' } })
+    const off = watch(r, [], () => {})
+    await settle()
+    now += 300
+    vi.advanceTimersByTime(1)
+    expect(FakeSource.last!.url).toContain('missed_ms=2300')
+    FakeSource.last!.open()
+    // Followed since: a new topic opens the stream again, without asking for that time twice.
+    now += 60_000
+    const other = resource<[], number>({ name: uniq('gap'), fetch: async () => 1, events: { 'jobs.updated': 'signal' } })
+    const off2 = watch(other, [], () => {})
+    await settle()
+    now += 100
+    vi.advanceTimersByTime(1)
+    expect(FakeSource.last!.url).toContain('missed_ms=2100')
+    off()
+    off2()
+  })
+
   it('reads once more after a read under way, however many signals came meanwhile', async () => {
     const ends: ((v: number) => void)[] = []
     const fetch = vi.fn(() => new Promise<number>((done) => ends.push(done)))

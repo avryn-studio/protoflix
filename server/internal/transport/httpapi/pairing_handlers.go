@@ -12,6 +12,7 @@ func (a *authAPI) registerPairing(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/pairings", a.handleStartPairing)
 	mux.HandleFunc("POST /api/v1/auth/pairings/poll", a.handlePollPairing)
 	mux.HandleFunc("POST /api/v1/me/pairings", a.authed(a.handleApprovePairing))
+	mux.HandleFunc("POST /api/v1/me/pairings/lookup", a.authed(a.handleLookupPairing))
 }
 
 func (a *authAPI) handleStartPairing(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +61,21 @@ func (a *authAPI) handlePollPairing(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only a device polls: its session is always a token, never a cookie.
 	a.respondSession(w, r, http.StatusCreated, g, "token")
+}
+
+func (a *authAPI) handleLookupPairing(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	dev, err := a.svc.LookupPairing(r.Context(), p, in.Code)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"device_name": dev.Name, "remote": dev.Remote})
 }
 
 func (a *authAPI) handleApprovePairing(w http.ResponseWriter, r *http.Request, p identity.Principal) {

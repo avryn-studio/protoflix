@@ -38,6 +38,8 @@ Le **compte maître** est celui qui a créé le serveur : il est lu dans l'évé
 
 **Lui seul agit sur le compte d'un autre administrateur** : réinitialisation du mot de passe, rôle, état, droits, double authentification, suppression. Chaque administrateur garde la main sur son propre compte, et tout administrateur sur les comptes adultes et enfants. Décision du propriétaire du 2026-11-29 (audit V1, § 1.1) : sans elle, un administrateur pouvait prendre le compte d'un autre en réinitialisant son mot de passe.
 
+**Rien de ce qu'un accès a donné ne lui survit** (audit de décembre 2026) : un jumelage approuvé, un lien de connexion ou un code de réinitialisation ne vaut plus une fois le mot de passe changé, l'appareil retiré ou la session fermée par révocation. Un administrateur qui perd ce rôle perd aussi les invitations encore ouvertes et les codes qu'il avait créés. Retirer sa propre double authentification demande le mot de passe, même par la route des administrateurs.
+
 ### 1.4 Adhésion sur invitation uniquement
 
 - **Premier démarrage** : le premier administrateur se crée depuis le réseau local seulement, avec un code de 8 caractères. Ce code est renouvelé à chaque démarrage, écrit dans les journaux et dans `DATA_DIR/setup-code` (mode 0600), puis effacé dès que l'administrateur existe. `PROTOFLIX_SETUP_TOKEN` peut le fixer.

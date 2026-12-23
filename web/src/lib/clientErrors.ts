@@ -82,6 +82,11 @@ export function reportClientError(e: unknown, fatal: boolean) {
   }).catch(() => {})
 }
 
+/** A page transition cut short by the next click, or by a hidden tab: the browser says so, and the page is right. */
+export function isSkippedTransition(e: unknown): boolean {
+  return e instanceof DOMException && ['AbortError', 'InvalidStateError', 'TimeoutError'].includes(e.name) && /transition/i.test(e.message) // i18n-ignore: the browser's words
+}
+
 /** Listens to what nothing else caught: uncaught exceptions and rejected promises (warnings: the page goes on). */
 export function installClientErrors() {
   if (installed || typeof window === 'undefined') return
@@ -95,6 +100,7 @@ export function installClientErrors() {
     // A refusal the server already logged on its side is not the page's error.
     const r = ev.reason as { status?: number } | undefined
     if (r && typeof r.status === 'number') return
+    if (isSkippedTransition(ev.reason)) return ev.preventDefault()
     reportClientError(ev.reason, false)
   })
 }

@@ -1,6 +1,7 @@
 package dev.protoflix.mobile
 
 import dev.protoflix.mobile.res.devices_send_address
+import dev.protoflix.mobile.res.req_mine
 import dev.protoflix.mobile.res.devices_send_tv_app
 import dev.protoflix.mobile.res.devices_other_2
 import dev.protoflix.mobile.res.devices_other_1
@@ -71,6 +72,7 @@ import dev.protoflix.mobile.res.link_hd
 import dev.protoflix.mobile.res.link_low
 import dev.protoflix.mobile.res.link_result
 import dev.protoflix.mobile.res.link_test
+import dev.protoflix.core.api.tvAppTicketUrl
 import dev.protoflix.core.api.Preferences
 import dev.protoflix.core.api.WelcomeSpeed
 import dev.protoflix.core.api.measureLink
@@ -95,6 +97,7 @@ import dev.protoflix.mobile.res.update_downloading
 import dev.protoflix.mobile.res.update_failed
 import dev.protoflix.mobile.res.update_install
 import dev.protoflix.mobile.res.update_lead
+import dev.protoflix.mobile.res.about_tmdb
 import dev.protoflix.mobile.res.account_server
 import dev.protoflix.mobile.res.away_local
 import dev.protoflix.mobile.res.away_public
@@ -192,6 +195,7 @@ fun App(platform: Platform, session: Session) {
     CompositionLocalProvider(LocalPlatform provides platform, LocalSession provides session, LocalFont provides geist()) {
         Box(Modifier.fillMaxSize().background(Tok.Bg)) {
             if (session.server == null || session.token == null || session.changed) SignInScreen() else Main()
+            MoveQuestion()
         }
     }
 }
@@ -291,8 +295,12 @@ private fun Main() {
     LaunchedEffect(opening, session.account) {
         when {
             opening == "downloads" -> nav.open(Route.Downloads(null))
+            opening == dev.protoflix.mobile.ui.Openings.PHOTOS -> nav.open(Route.PhotoBackup)
             opening == dev.protoflix.mobile.ui.Openings.MUSIC -> nav.select(Tab.Music)
             opening != null && opening.startsWith("play/") -> dev.protoflix.mobile.ui.Openings.player(opening)?.let { nav.open(it) }
+            opening == dev.protoflix.mobile.ui.Openings.REQUESTS -> nav.open(Route.Requests())
+            opening != null && opening.startsWith("title/") -> dev.protoflix.mobile.ui.Openings.titleOf(opening)?.let { nav.open(it) }
+            opening != null && opening.startsWith("tv/") -> nav.open(Route.Remote(opening.removePrefix("tv/")))
             opening == "server" && session.account?.isAdmin == true -> nav.select(Tab.Admin)
             opening == "server" && session.account == null -> return@LaunchedEffect // who we are is still being read
         }
@@ -345,8 +353,10 @@ private fun Main() {
                         is Route.Title -> TitleScreen(route.id)
                         is Route.Player, is Route.Kept, is Route.Channel, is Route.Clip, is Route.Photo -> Unit
                         Route.MyLibrary -> MyLibraryScreen()
+                        Route.PhotoBackup -> dev.protoflix.mobile.screens.PhotoBackupScreen()
                         Route.History -> dev.protoflix.mobile.screens.HistoryScreen()
                         Route.MyList -> dev.protoflix.mobile.screens.MyListScreen()
+                        is Route.Requests -> dev.protoflix.mobile.screens.RequestsScreen(route.query)
                         Route.Identify -> dev.protoflix.mobile.screens.IdentifyScreen()
                         Route.Account -> dev.protoflix.mobile.screens.AccountScreen()
                         is Route.Downloads -> DownloadsScreen(route.prefill)
@@ -371,9 +381,13 @@ private fun Main() {
                         }
                     }
                 }
+                // The remote from every main page; the home page has it at its top.
+                if (nav.top == Route.Root && nav.tab != Tab.Home) dev.protoflix.mobile.remote.RemoteFab(Modifier.align(Alignment.BottomEnd))
                 deletion.notice.Host(Modifier.align(Alignment.BottomCenter))
             }
             val music = LocalPlatform.current.music
+            // The remote takes the whole screen: its keys are where the thumb is, not above two bars and the tabs.
+            if (nav.top is Route.Remote) return@Column
             if (music != null) MiniPlayer(music) { nowPlaying.open = true }
             dev.protoflix.mobile.remote.RemoteBar()
             TabBar(nav, admin = session.account?.isAdmin == true, music = session.hasMusic, live = session.hasLive, modules = session.screens.at(Placement.NAV).filterNot { session.hasMusic && it.module == dev.protoflix.mobile.music.YT_MODULE })
@@ -537,6 +551,10 @@ private fun AccountSheet(panel: AccountPanel) {
                         Button(stringResource(Res.string.history_title), { panel.open = false; nav.open(Route.History) }, Modifier.weight(1f), icon = Icons.History)
                     }
                     Spacer(Modifier.height(Tok.Sp2))
+                    if (dev.protoflix.mobile.screens.rememberRequestsOn()) {
+                        Button(stringResource(Res.string.req_mine), { panel.open = false; nav.open(Route.Requests()) }, Modifier.fillMaxWidth(), icon = Icons.Hand)
+                        Spacer(Modifier.height(Tok.Sp2))
+                    }
                     Button(stringResource(Res.string.mylib_title), { panel.open = false; nav.open(Route.MyLibrary) }, Modifier.fillMaxWidth(), icon = Icons.Image)
                     Spacer(Modifier.height(Tok.Sp5))
                 }
@@ -577,6 +595,13 @@ private fun AccountSheet(panel: AccountPanel) {
                 Spacer(Modifier.height(Tok.Sp5))
                 T(listOf("ProtoFlix " + platform.clientVersion, shortCommit(platform.clientCommit)).filter { it.isNotBlank() }.joinToString(" · "),
                     Type.Caption, Tok.TextDim, Modifier.fillMaxWidth(), align = TextAlign.Center)
+                Spacer(Modifier.height(Tok.Sp5))
+                T(stringResource(Res.string.about_tmdb), Type.Caption, Tok.TextDim, Modifier.fillMaxWidth(), align = TextAlign.Center)
+                Spacer(Modifier.height(Tok.Sp3))
+                androidx.compose.foundation.Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(dev.protoflix.mobile.ui.TmdbLogo), "TMDB",
+                    Modifier.align(Alignment.CenterHorizontally).height(12.dp))
+                Spacer(Modifier.height(Tok.Sp3))
+                T(dev.protoflix.mobile.ui.TMDB_NOTICE, Type.Caption, Tok.TextDim, Modifier.fillMaxWidth(), align = TextAlign.Center)
             }
         }
     }
@@ -830,8 +855,26 @@ private fun OtherDevices() {
         T(address, Type.Body, Tok.Text, Modifier.fillMaxWidth().background(Tok.Surface2, Tok.RMd).padding(Tok.Sp3), maxLines = 2)
         Spacer(Modifier.height(Tok.Sp4))
         // The TV's app sent to oneself (a mail opened on the TV, a message), else the address alone.
-        val text = if (device == "tv") api.absolute("/api/v1/clients/android-tv/apk") else address
-        Button(stringResource(if (device == "tv") Res.string.devices_send_tv_app else Res.string.devices_send_address), { platform.share(text) }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast)
+        val scope = rememberCoroutineScope()
+        var asking by remember { mutableStateOf(false) }
+        Button(stringResource(if (device == "tv") Res.string.devices_send_tv_app else Res.string.devices_send_address), {
+            if (device != "tv") platform.share(address)
+            else if (!asking) {
+                asking = true
+                scope.launch {
+                    // Without an address of its own, the server's: the TV's browser signs in there first.
+                    val app = try {
+                        api.tvAppTicketUrl()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    asking = false
+                    platform.share(app ?: address)
+                }
+            }
+        }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast)
     }
 }
 

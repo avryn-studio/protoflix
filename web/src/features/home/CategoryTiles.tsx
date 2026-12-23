@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { AlbumCover } from '../../components/AlbumCover'
 import { categories } from '../../data/mock'
 import { albums } from '../../data/music'
+import type { Album } from '../../data/music'
 import { channels } from '../../data/tv'
 import { mediaSrc } from '../../lib/media'
 import { pointerVars } from '../../lib/motion'
@@ -28,7 +29,7 @@ type Tile = {
   count: string
   posters?: readonly string[]
   stills?: readonly string[]
-  albums?: boolean
+  albums?: readonly Album[]
   channels?: boolean
   /** A real server's first channels, by their logos. */
   logos?: readonly { id: string; logo: string }[]
@@ -74,7 +75,7 @@ function Plate({ category }: { category: Tile }) {
   if (category.albums) {
     return (
       <span className={`${styles.plate} ${styles.fan}`} aria-hidden="true">
-        {albums.slice(0, 3).map((a, i) => (
+        {category.albums.map((a, i) => (
           <span key={a.id} className={`${styles.poster} ${styles.square}`} style={{ '--n': i } as CSSProperties}>
             <AlbumCover album={a} bare className={styles.squareArt} />
           </span>
@@ -109,8 +110,8 @@ function Plate({ category }: { category: Tile }) {
 
 const pointer = pointerVars<HTMLAnchorElement>()
 
-/** On a real server: its counts and its own artwork; music (no server side yet) is left out. */
-export type LiveTiles = { films: number; series: number; posters: string[]; stills: string[]; tv: boolean; logos?: { id: string; logo: string }[] }
+/** On a real server: its counts and its own artwork. */
+export type LiveTiles = { films: number; series: number; posters: string[]; stills: string[]; tv: boolean; logos?: { id: string; logo: string }[]; music?: { total: number; albums: Album[] } }
 
 export function CategoryTiles({ live }: { live?: LiveTiles }) {
   // On a server, the tiles are its own: its counts, its artwork, no demo figure.
@@ -120,8 +121,9 @@ export function CategoryTiles({ live }: { live?: LiveTiles }) {
         ...(live.films ? [{ id: 'films' as const, to: '/films', label: '', count: t.catalog.home.films(live.films), posters: live.posters.slice(0, 3) }] : []),
         ...(live.series ? [{ id: 'series' as const, to: '/series', label: '', count: t.catalog.home.series(live.series), stills: live.stills.slice(0, 3) }] : []),
         ...(live.tv ? [{ id: 'tv' as const, to: '/tv', label: '', count: t.catalog.home.liveChannels, channels: true, logos: live.logos }] : []),
+        ...(live.music?.total ? [{ id: 'music' as const, to: '/musique', label: '', count: t.catalog.music.albums(live.music.total), albums: live.music.albums }] : []),
       ]
-    : categories
+    : categories.map((c) => ({ ...c, albums: 'albums' in c && c.albums ? albums.slice(0, 3) : undefined }))
   return (
     <nav className={styles.grid} aria-label={t.catalog.home.categories}>
       {list.map((category, i) => (

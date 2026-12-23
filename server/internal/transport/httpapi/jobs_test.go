@@ -26,9 +26,10 @@ import (
 
 type jobsEnv struct {
 	*idEnv
-	q   *jobs.Queue
-	bus *events.Bus
-	svc *identity.Service
+	q       *jobs.Queue
+	bus     *events.Bus
+	svc     *identity.Service
+	closing chan struct{} // closed: the server stops
 }
 
 func newJobsEnv(t *testing.T) *jobsEnv {
@@ -59,12 +60,13 @@ func newJobsEnv(t *testing.T) *jobsEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(q.Close)
+	closing := make(chan struct{})
 	h := NewHandler(Options{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Build: buildinfo.Info{Version: "test"},
-		Identity: svc, Jobs: q, Events: bus,
+		Identity: svc, Jobs: q, Events: bus, Closing: closing,
 		LocalNetworks: []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("127.0.0.0/8")},
 	})
-	return &jobsEnv{idEnv: &idEnv{t: t, h: h}, q: q, bus: bus, svc: svc}
+	return &jobsEnv{idEnv: &idEnv{t: t, h: h}, q: q, bus: bus, svc: svc, closing: closing}
 }
 
 // tokens returns bearer headers for an admin and an adult, and their IDs.
@@ -214,6 +216,22 @@ func TestEventStreamFiltersByAudience(t *testing.T) {
 	replay := readEvents(t, srv.URL+"/api/v1/events?topics=jobs", map[string]string{"Authorization": admin["Authorization"], "Last-Event-ID": "1"}, 1)
 	if len(replay) != 1 || !strings.Contains(replay[0], "bob's own") {
 		t.Fatalf("replay after id 1 = %v", replay)
+	}
+	// A page says how long ago it read: told to read again if one of its topics changed since, and not otherwise.
+	for topic, want := range map[string]bool{"jobs": true, "quality": false} {
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		r, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/v1/events?missed_ms=600000&topics="+topic, nil)
+		r.Header.Set("Authorization", admin["Authorization"])
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		cancel()
+		if got := strings.Contains(string(body), "event: resync"); got != want {
+			t.Fatalf("topics=%s: resync %v, want %v", topic, got, want)
+		}
 	}
 	expect(t, e.do(req{method: "GET", path: "/api/v1/events"}), http.StatusUnauthorized, "unauthenticated")
 }

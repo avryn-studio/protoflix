@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sending to a TV and driving it (ADR 0044). -->
 <resources>
-    <string name="cast_to">Play on TV</string>
+    <string name="cast_to">Play on…</string>
     <string name="cast_title">Play on…</string>
-    <string name="cast_none">No TV found. Open ProtoFlix on the TV, or turn on “Control from the phone” in its settings. A Chromecast or a TV with Google Cast shows up here when it is on the same network.</string>
     <string name="cast_ask">Needs the TV’s OK</string>
     <string name="cast_waiting">Waiting for %1$s to accept on the TV…</string>
     <string name="cast_refused">The TV refused.</string>
@@ -21,7 +20,6 @@
     <string name="remote_next">Next</string>
     <string name="remote_previous">Previous</string>
     <string name="remote_stop">Stop</string>
-    <string name="remote_keys">Navigate</string>
     <string name="remote_ok">OK</string>
     <string name="remote_home">Home</string>
     <string name="remote_up">Up</string>
@@ -37,4 +35,58 @@
     <string name="cast_this_phone_line">Take the film back here, where it is</string>
     <string name="cast_failed_detail">The TV could not play what the server sends.</string>
     <string name="cast_playing_on">Playing on %1$s</string>
+    <string name="cast_off">Off or disconnected: turn it on</string>
+    <string name="cast_off_hint">This TV is off or disconnected. Turn it on, then try again.</string>
+    <string name="cast_nobody">Nobody answered on the TV. Send the title again, then answer “Accept” with its remote.</string>
+    <string name="cast_age">This title is above the age limit of this TV’s profile.</string>
+    <string name="cast_old">Update ProtoFlix on this TV to play with your profile.</string>
+    <string name="cast_silent">The TV is not responding.</string>
+    <string name="cast_again">Try again</string>
+    <string name="cast_as_me_line">My resume point and history; the TV keeps its profile</string>
+    <string name="cast_open_first">Open ProtoFlix on the TV first</string>
+    <string name="cast_now">Playing %1$s</string>
+    <string name="cast_will_open">Ready: ProtoFlix will open</string>
+    <string name="cast_ready">Ready</string>
+    <string name="cast_on_profile">%1$s · %2$s’s profile</string>
+    <string name="cast_sending">Sending to %1$s…</string>
+    <string name="cast_starting">Received, starting…</string>
+    <string name="cast_put_away">Close</string>
+    <string name="remote_choose">Your TV</string>
+    <string name="remote_keyboard">Keyboard</string>
+    <string name="remote_type_clear">Clear</string>
+    <string name="remote_type_search">Search on the TV</string>
+    <string name="remote_power">Turn the TV on or off</string>
+    <string name="remote_unpaired">The TV is no longer paired: pair it again to control all its apps.</string>
+    <string name="remote_no_service">The TV’s remote service is not answering. Check that the TV is on, then try again.</string>
+    <string name="remote_asleep">TV asleep</string>
+    <string name="remote_asleep_line">The TV is asleep.</string>
+    <string name="remote_wake">Turn the TV on</string>
+    <string name="remote_off_power">ProtoFlix is not answering on this TV. If it is off, turn it on with the button at the top right.</string>
+    <string name="remote_play_pause">Play / pause</string>
+    <string name="remote_unpair">Stop controlling the whole TV</string>
+    <string name="remote_pair_title">Control the whole TV</string>
+    <string name="remote_pair_line">Type one code, once: the remote then works in every app of the TV.</string>
+    <string name="remote_pair_code">Type the code shown on the TV.</string>
+    <string name="remote_pair_start">Pair the TV</string>
+    <string name="remote_pair_wrong">That is not the right code. Start again: the TV will show a new one.</string>
+    <string name="remote_pair_over">The code has expired. Start again: the TV will show a new one.</string>
+    <string name="remote_type_any">Type in the field open on the TV</string>
+    <string name="remote_no_field">No text field is open on the TV. Open a search with the arrows, then tap “Keyboard”. Some apps have their own keyboard: use the arrows there.</string>
+    <string name="remote_type_in">Search in %1$s</string>
+    <string name="remote_open_app">Open ProtoFlix</string>
+    <string name="remote_other_app">ProtoFlix is not on the TV’s screen.</string>
+    <string name="remote_none_title">No TV found</string>
+    <string name="remote_none_1">Turn on the TV.</string>
+    <string name="remote_none_2">Open ProtoFlix on it, signed in to this server.</string>
+    <string name="remote_none_3">In its settings, check that “Control from the phone” is on.</string>
+    <string name="remote_none_server">Your server is not answering. The remote goes through it.</string>
+    <string name="remote_searching">Looking for your TVs…</string>
+    <string name="remote_gone">This TV is no longer in the list.</string>
+    <string name="remote_ask_line">This TV is signed in to another account. Someone in front of it must accept, once.</string>
+    <string name="remote_ask">Ask for access</string>
+    <string name="remote_tracks">Audio and subtitles</string>
+    <string name="remote_change">Change TV</string>
+    <string name="remote_later">Later</string>
+    <string name="cast_other_tv">Other TV</string>
+    <string name="cast_own">With my profile</string>
 </resources>

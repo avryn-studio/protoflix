@@ -21,6 +21,7 @@ import (
 //
 //	public   no session asked (sign-in, setup, links, health…: each one is checked by hand)
 //	account  a signed-in account; the handler checks what it may see
+//	lent     as account; a TV may also call it as the person who sent it a title, for that title only (lent, ADR 0044)
 //	limited  a signed-in account, and a right checked before the handler (a.allowed…)
 //	admin    an administrator only
 //	peer     a linked server, each request signed (federation)
@@ -110,6 +111,8 @@ func routeInventory(t *testing.T) string {
 				level = "peer" // linked servers, each request signed by its key
 			case adminRe.MatchString(src):
 				level = "admin"
+			case strings.Contains(src, "a.lent("):
+				level = "lent"
 			case strings.Contains(src, "authed("):
 				level = "account"
 				if strings.Contains(src, ".allowed(") {

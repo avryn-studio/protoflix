@@ -2,10 +2,13 @@ package ffmpeg
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"protoflix/server/internal/transcoding"
 )
 
 func TestParseLoudness(t *testing.T) {
@@ -61,4 +64,20 @@ func TestLoudnessEngine(t *testing.T) {
 		t.Fatalf("%.1f LUFS", *l.LUFS)
 	}
 	t.Logf("%.1f LUFS, peak %.1f dBFS", *l.LUFS, *l.PeakDB)
+}
+
+// An FFmpeg without the filter is not the song's fault: the pass must stop,
+// not note every song as unreadable.
+func TestLoudnessWithoutFilter(t *testing.T) {
+	said := func(s string) error {
+		var stderr tail
+		_, _ = stderr.Write([]byte(s))
+		return loudnessFailure(&exec.ExitError{ProcessState: &os.ProcessState{}}, nil, &stderr)
+	}
+	if err := said("Input #0, flac, from 'fd:':\n[AVFilterGraph @ 0x1] No such filter: 'ebur128'\nError opening output files: Filter not found\n"); errors.Is(err, transcoding.ErrUnreadable) || !errors.Is(err, transcoding.ErrFailed) {
+		t.Errorf("no filter: %v", err)
+	}
+	if err := said("Error opening input files: End of file\n"); !errors.Is(err, transcoding.ErrUnreadable) {
+		t.Errorf("a broken song: %v", err)
+	}
 }

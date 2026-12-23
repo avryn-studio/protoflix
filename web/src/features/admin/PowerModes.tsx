@@ -1,4 +1,4 @@
-import { Gauge } from 'lucide-react'
+import { Check, ChevronDown, Gauge } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { errorText } from '../../api/errors'
@@ -12,18 +12,20 @@ import {
 } from '../../api/resources/admin'
 import { invalidate, put, useResource } from '../../api/store'
 import { Button } from '../../design/primitives/Button'
+import { Select } from '../../design/primitives/Field'
 import { Switch } from '../../design/primitives/Switch'
 import { toast } from '../../design/primitives/toast'
 import { formatDate, formatList, t } from '../../i18n'
-import styles from './LiveServerPage.module.css'
+import { Row } from './server/parts'
+import styles from './server/parts.module.css'
 import own from './PowerModes.module.css'
 
 /**
  * The power mode of the conversions (ADR 0062): the three modes side by side,
  * each with what it gives and costs on this machine, then every detail, whose
- * change makes the mode custom. `children`: the detail's older settings.
+ * change makes the mode custom. `children`: the detail's older settings, `after`: the cards one by one.
  */
-export function PowerModes({ children }: { children?: ReactNode }) {
+export function PowerModes({ children, after }: { children?: ReactNode; after?: ReactNode }) {
   const view = useResource(transcodePolicyResource)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -37,7 +39,13 @@ export function PowerModes({ children }: { children?: ReactNode }) {
     return () => clearInterval(timer)
   }, [running])
   // An older server, or one without conversions: the older settings alone.
-  if (!v) return <>{children}</>
+  if (!v)
+    return (
+      <>
+        <div className={styles.rows}>{children}</div>
+        {after}
+      </>
+    )
   const s = v.settings
   const custom = s.mode === 'custom'
 
@@ -97,7 +105,12 @@ export function PowerModes({ children }: { children?: ReactNode }) {
             >
               <span className={own.modeHead}>
                 <b>{tp.modes[m.mode]?.name ?? m.mode}</b>
-                {on && <span className={own.chosen}>{tp.current}</span>}
+                {on && (
+                  <span className={own.chosen}>
+                    <Check size={14} strokeWidth={2.6} aria-hidden="true" />
+                    {tp.current}
+                  </span>
+                )}
               </span>
               <span className={own.modeText}>{tp.modes[m.mode]?.text}</span>
               <Figures e={m.estimate} />
@@ -112,7 +125,10 @@ export function PowerModes({ children }: { children?: ReactNode }) {
         <div className={own.custom} role="status">
           <span className={own.modeHead}>
             <b>{tp.custom}</b>
-            <span className={own.chosen}>{tp.current}</span>
+            <span className={own.chosen}>
+              <Check size={14} strokeWidth={2.6} aria-hidden="true" />
+              {tp.current}
+            </span>
           </span>
           <span className={own.modeText}>{tp.customText}</span>
           <Figures e={v.estimate} />
@@ -137,25 +153,21 @@ export function PowerModes({ children }: { children?: ReactNode }) {
       )}
 
       <details className={own.detail}>
-        <summary>{tp.detail}</summary>
+        <summary>
+          <ChevronDown size={17} aria-hidden="true" />
+          {tp.detail}
+        </summary>
         <p className={own.note}>{tp.detailHint}</p>
-        <label className={styles.setting}>
-          <span>
-            <b>{tp.release}</b>
-            <small>{tp.releaseText}</small>
-          </span>
+        <div className={styles.rows}>
+        <Row title={tp.release} hint={tp.releaseText} asLabel>
           <Switch
             checked={!!s.release}
             disabled={busy}
             onChange={(on) => save({ ...s, mode: 'custom', release: on, release_ahead_minutes: s.release_ahead_minutes || 10 }, tp.releaseSaved(on))}
           />
-        </label>
-        <label className={styles.setting}>
-          <span>
-            <b>{tp.budget}</b>
-            <small>{tp.budgetText}</small>
-          </span>
-          <select
+        </Row>
+        <Row title={tp.budget} hint={tp.budgetText} asLabel>
+          <Select
             value={s.budget_percent ?? 100}
             disabled={busy}
             onChange={(e) => {
@@ -168,9 +180,11 @@ export function PowerModes({ children }: { children?: ReactNode }) {
                 {n} %
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Row>
         {children}
+        </div>
+        {after}
       </details>
     </section>
   )

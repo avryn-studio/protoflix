@@ -5,7 +5,7 @@ import { at, mutate, useResource } from '../../api/store'
 import { Segmented } from '../../design/primitives/Segmented'
 import { LOCALES, localeNames, supported, t, type Locale } from '../../i18n'
 import { saveServerLocale } from '../../lib/languageSettings'
-import styles from './LiveServerPage.module.css'
+import { Row } from './server/parts'
 
 /**
  * The server's default language (frontend.md §3.8): the login screen's and
@@ -26,17 +26,8 @@ export function ServerLanguage() {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="server-language">
-      <header className={styles.sectionHead}>
-        <h2 id="server-language">{tl.title}</h2>
-        <p>{tl.hint}</p>
-      </header>
+    <Row title={tl.title} hint={tl.hint} error={error}>
       <Segmented label={tl.label} value={value} onChange={choose} options={LOCALES.map((id) => ({ id, label: localeNames[id], lang: id }))} />
-      {error && (
-        <p className={styles.wait} role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    </Row>
   )
 }

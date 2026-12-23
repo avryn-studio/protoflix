@@ -2,7 +2,6 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/llm"
 	ma "protoflix/server/internal/mediaanalysis"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/subtitles"
@@ -69,10 +69,11 @@ type Service struct {
 	o       Options
 	catalog Catalog
 
-	mu    sync.RWMutex
-	conf  config
-	on    bool
-	model Model
+	mu       sync.RWMutex
+	settings llm.Settings
+	conf     llm.Config
+	on       bool
+	model    Model
 
 	files sync.Mutex // the states on disk
 }
@@ -82,13 +83,13 @@ func New(o Options) *Service {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{o: o, conf: config{provider: ProviderClaude, model: defaultClaude}}
+	return &Service{o: o, conf: llm.Config{Provider: ProviderClaude, Model: defaultClaude}}
 }
 
 // SetCatalog gives the catalogue, once it exists.
 func (s *Service) SetCatalog(c Catalog) { s.catalog = c }
 
-func (s *Service) setup() (config, Model, bool) {
+func (s *Service) setup() (llm.Config, Model, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.conf, s.model, s.on
@@ -107,33 +108,8 @@ var (
 	errEngine   = &subtitles.Error{Code: "ai_no_engine", Status: 409, Msg: "ffmpeg is missing on this server"}
 )
 
-// ErrorCode is the API error code of a provider's failure.
-func (f *Fault) ErrorCode() string { return f.Code }
-
-// HTTPStatus: the fault is the provider's or the set-up's, not the server's.
-func (f *Fault) HTTPStatus() int {
-	switch f.Code {
-	case FaultUnreachable, FaultBusy, FaultAnswer:
-		return 502
-	}
-	return 409
-}
-
-func asFault(err error) error {
-	var f *Fault
-	switch {
-	case errors.As(err, &f):
-		return f
-	case errors.Is(err, errDeclined):
-		return &Fault{Code: FaultRequest}
-	case errors.Is(err, errShort):
-		return &Fault{Code: FaultAnswer}
-	}
-	return err
-}
-
 // ready gives the model, or why there is none.
-func (s *Service) ready() (config, Model, error) {
+func (s *Service) ready() (llm.Config, Model, error) {
 	c, m, on := s.setup()
 	if !on || m == nil {
 		return c, nil, errOff
@@ -160,10 +136,7 @@ type Setup struct {
 // Setup tells the set-up in force.
 func (s *Service) Setup() Setup {
 	c, m, on := s.setup()
-	out := Setup{Ready: on && m != nil, Provider: c.provider, Model: c.model, Home: c.home(), Destination: c.destination(), PriceDate: PriceDate}
-	if c.provider != ProviderOther || c.base != nil {
-		out.Host = c.host()
-	}
+	out := Setup{Ready: on && m != nil, Provider: c.Provider, Model: c.Model, Host: c.Host(), Home: c.Home(), Destination: c.Destination(), PriceDate: llm.PriceDate}
 	return out
 }
 
@@ -273,11 +246,11 @@ func (st *state) isOf(t catalog.SubtitleTarget) bool {
 	return st.Size == t.Playable.Size && st.MTime == t.Playable.MTime
 }
 
-func (st *state) view(c config) Job {
+func (st *state) view(c llm.Config) Job {
 	j := Job{Source: st.Source, From: st.From, Language: st.To, Status: st.Status, Code: st.Code, Lines: st.Lines, Done: st.Done,
 		Unsolved: st.Unsolved, Estimate: st.Estimate, Used: st.Used, UpdatedAt: st.Updated.UTC().Format(time.RFC3339)}
 	if st.Status != statusDone && st.Lines > 0 {
-		if usd, ok := c.cost(st.Estimate); ok {
+		if usd, ok := c.Cost(st.Estimate); ok {
 			j.EstimateUSD = &usd
 		}
 	}
@@ -473,7 +446,7 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, itemID id.ID,
 	if err != nil {
 		return View{}, err
 	}
-	if destination != c.destination() {
+	if destination != c.Destination() {
 		return View{}, errChanged
 	}
 	n := 0
@@ -494,7 +467,7 @@ func (s *Service) Start(ctx context.Context, p identity.Principal, itemID id.ID,
 
 // start queues the translation of one file; false when it is not ready for it.
 // One that failed or was stopped goes on from where it was.
-func (s *Service) start(ctx context.Context, t catalog.SubtitleTarget, c config) (bool, error) {
+func (s *Service) start(ctx context.Context, t catalog.SubtitleTarget, c llm.Config) (bool, error) {
 	s.files.Lock()
 	defer s.files.Unlock()
 	st, err := s.load(t.VersionFileID)
@@ -504,7 +477,7 @@ func (s *Service) start(ctx context.Context, t catalog.SubtitleTarget, c config)
 	if st.Status == statusTranslating && s.o.Queue.Live(ctx, st.Job) {
 		return false, nil
 	}
-	st.Status, st.Code, st.Destination = statusTranslating, "", c.destination()
+	st.Status, st.Code, st.Destination = statusTranslating, "", c.Destination()
 	return true, s.enqueue(ctx, st, Translate)
 }
 

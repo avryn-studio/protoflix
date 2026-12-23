@@ -310,6 +310,12 @@ func (s *Store) CreateSource(ctx context.Context, src library.Source, now time.T
 	return err
 }
 
+// MoveSource gives a source another folder.
+func (s *Store) MoveSource(ctx context.Context, sourceID id.ID, root string) error {
+	_, err := s.w().ExecContext(ctx, `UPDATE library_sources SET root_path = ? WHERE id = ?`, root, sourceID.Bytes())
+	return err
+}
+
 func (s *Store) AllSources(ctx context.Context) ([]library.Source, error) {
 	rows, err := s.q.ListSources(ctx, s.r())
 	if err != nil {
@@ -377,7 +383,26 @@ func (s *Store) ItemCounts(ctx context.Context, ageLimit int64) (map[id.ID]libra
 	for _, r := range rows {
 		out[mustID(r.LibraryID)] = library.Counts{Items: int(r.Items), PendingMatches: int(r.Pending)}
 	}
-	return out, nil
+	// Books are no media items (ADR 0073): counted by the same rules.
+	more, err := s.r().QueryContext(ctx, `SELECT b.library_id, count(*) FROM books b
+WHERE (?1 >= 99 OR (b.age_min IS NOT NULL AND b.age_min <= ?1))
+  AND EXISTS (SELECT 1 FROM book_files bf JOIN media_files f ON f.id = bf.file_id WHERE bf.book_id = b.id AND f.presence NOT IN ('missing', 'deleted'))
+GROUP BY b.library_id`, ageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer more.Close()
+	for more.Next() {
+		var lib []byte
+		var n int
+		if err := more.Scan(&lib, &n); err != nil {
+			return nil, err
+		}
+		c := out[mustID(lib)]
+		c.Items += n
+		out[mustID(lib)] = c
+	}
+	return out, more.Err()
 }
 
 func (s *Store) CountLibraries(ctx context.Context, ids []id.ID) (int, error) {

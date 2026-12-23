@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"protoflix/server/internal/catalog/naming"
 	"protoflix/server/internal/debrid"
 	"protoflix/server/internal/downloads/ytmusicwire"
 	"protoflix/server/internal/events"
@@ -698,7 +699,7 @@ func (s *Service) Add(ctx context.Context, p identity.Principal, r Request) (Dow
 // file's name decides what it becomes in the catalogue, so seeing a library
 // (a children's one, say) must not be enough to add to it.
 func MayDownloadTo(p identity.Principal, lib library.Library) bool {
-	return p.IsAdmin() || (p.Policy.DownloadsAllowed && lib.AcceptsDownloads)
+	return lib.Kind != library.Books && (p.IsAdmin() || (p.Policy.DownloadsAllowed && lib.AcceptsDownloads))
 }
 
 // MayDownloadToOwn says whether p may still fill its own space.
@@ -762,7 +763,7 @@ func nameFromURL(u *url.URL) string {
 }
 
 func trimName(n string) string {
-	n = strings.TrimSpace(n)
+	n = strings.TrimSpace(naming.Unescape(n))
 	if len(n) > 250 {
 		n = n[:250]
 	}

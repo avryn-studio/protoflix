@@ -335,7 +335,7 @@ private fun rememberTvs(api: Api, onSignedOut: () -> Unit): List<RemoteTarget> {
     LaunchedEffect(api) {
         api.listenRemote { e ->
             when (e) {
-                RemoteEvent.Connected -> try {
+                is RemoteEvent.Connected -> try {
                     targets = api.remoteTargets()
                 } catch (err: ApiError) {
                     if (err.status == 401) onSignedOut() else throw err

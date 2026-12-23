@@ -143,7 +143,7 @@ func (s *Service) refusals(ctx context.Context, p identity.Principal) []Refusal 
 
 // AllRefusals lists, for the administrator, what each device refused.
 func (s *Service) AllRefusals(ctx context.Context, p identity.Principal) ([]DeviceRefusals, error) {
-	if p.Role != identity.RoleAdmin {
+	if !p.IsAdmin() {
 		return nil, ErrForbidden
 	}
 	return s.store.AllRefusals(ctx)
@@ -151,7 +151,7 @@ func (s *Service) AllRefusals(ctx context.Context, p identity.Principal) ([]Devi
 
 // ClearRefusals forgets what a device refused: it is sent everything again.
 func (s *Service) ClearRefusals(ctx context.Context, p identity.Principal, deviceID id.ID) error {
-	if p.Role != identity.RoleAdmin {
+	if !p.IsAdmin() {
 		return ErrForbidden
 	}
 	return s.store.ClearRefusals(ctx, deviceID)

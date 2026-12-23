@@ -21,6 +21,7 @@ import (
 	"protoflix/server/internal/events"
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/jobs"
+	"protoflix/server/internal/notify/outside"
 	"protoflix/server/internal/platform/id"
 )
 
@@ -32,8 +33,21 @@ const (
 	DownloadDone    = "download.done"        // the download's owner: name
 	DownloadFailed  = "download.failed"      // the download's owner: name, code
 	LinkDead        = "federation.link_dead" // the link's account: name (the other server), since (RFC 3339)
+	AdviceReceived  = "advice.received"      // who was advised a title: from (the account's name)
+	WishArrived     = "wish.arrived"         // whose wish it was: name (the title they wished for), item (its id)
+	// The « Demandes » module (ADR 0071): title, year and season (a number, absent for a film or a whole series) each time.
+	RequestNew      = "request.new"      // administrators: from (the account's name) too
+	RequestAccepted = "request.accepted" // who asked
+	RequestRefused  = "request.refused"  // who asked
+	TitleArrived    = "title.arrived"    // who waited for it, once it can open it: item too
+	// DestinationSetAside: administrators: name (theirs), service, reason. Nothing goes to this
+	// outside destination any more (package outside).
+	DestinationSetAside = "destination.set_aside"
 	// ErrorsRepeated: see errors.go.
 )
+
+// OutsideKinds are the kinds an administrator may send elsewhere.
+var OutsideKinds = []string{GuardianAlert, JobFailed, ErrorsRepeated, UpdateAvailable, DownloadDone, DownloadFailed, RequestNew}
 
 // Keep is how long a notification stays readable: an app that was off for a
 // month learns of the rest by opening its pages.
@@ -47,6 +61,9 @@ type Notification struct {
 	Params  map[string]string
 	Key     string // the same event never twice
 	At      time.Time
+	// Outside is what may be told outside the house (Discord, a webhook…), chosen kind by kind:
+	// never a path, nor anything of a private space. nil: nothing. Not kept.
+	Outside map[string]string
 }
 
 // Store keeps notifications.
@@ -76,6 +93,8 @@ type Options struct {
 	// nil: no push, the apps' periodic check only.
 	Targets Targets
 	Pusher  *Pusher
+	// Outside tells the administrator's own destinations; it must not wait. nil: none.
+	Outside func(outside.Event)
 	Logger  *slog.Logger
 	Now     func() time.Time
 }
@@ -109,8 +128,18 @@ func (s *Service) Add(ctx context.Context, n Notification) error {
 		n.Params = map[string]string{}
 	}
 	added, err := s.o.Store.Add(ctx, n)
-	if err != nil || !added || s.o.Pusher == nil {
+	if err != nil || !added {
 		return err
+	}
+	if s.o.Bus != nil {
+		// The open pages read their list again.
+		s.o.Bus.Publish("notifications", "changed", struct{}{}, events.Audience{Account: n.Account, Admins: n.Account == nil})
+	}
+	if s.o.Outside != nil && n.Outside != nil {
+		s.o.Outside(outside.Event{ID: id.Encode(id.Notification, n.ID), Kind: n.Kind, Params: n.Outside, Account: n.Account, At: n.At})
+	}
+	if s.o.Pusher == nil {
+		return nil
 	}
 	// Beside the request or the event that caused it, not inside: a slow relay delays nobody.
 	go func() {
@@ -200,6 +229,7 @@ func (s *Service) Run(ctx context.Context) {
 	defer purge.Stop()
 	errs := time.NewTicker(time.Minute)
 	defer errs.Stop()
+	s.purge(ctx) // a machine turned off each night never runs a whole day
 	s.checkUpdate(ctx)
 	s.checkGuardian(ctx)
 	for ctx.Err() == nil {
@@ -217,6 +247,14 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 		case <-time.After(time.Second):
 		}
+	}
+}
+
+func (s *Service) purge(ctx context.Context) {
+	if n, err := s.o.Store.Purge(ctx, s.o.Now().Add(-Keep)); err != nil {
+		s.o.Logger.WarnContext(ctx, "notify: purge failed", slog.Any("error", err))
+	} else if n > 0 {
+		s.o.Logger.InfoContext(ctx, "notify: old notifications forgotten", slog.Int64("count", n))
 	}
 }
 
@@ -239,11 +277,7 @@ func (s *Service) follow(ctx context.Context, sub *events.Subscription, updates,
 		case <-errs:
 			s.checkErrors(ctx)
 		case <-purge:
-			if n, err := s.o.Store.Purge(ctx, s.o.Now().Add(-Keep)); err != nil {
-				s.o.Logger.WarnContext(ctx, "notify: purge failed", slog.Any("error", err))
-			} else if n > 0 {
-				s.o.Logger.InfoContext(ctx, "notify: old notifications forgotten", slog.Int64("count", n))
-			}
+			s.purge(ctx)
 		}
 	}
 }
@@ -265,6 +299,9 @@ func (s *Service) handle(ctx context.Context, ev events.Event) {
 			}
 			acc := *ev.Audience.Account
 			n.Account = &acc
+		} else {
+			// Its label may hold a path or a title: outside, the kind of task is enough.
+			n.Outside = map[string]string{"type": j.Type}
 		}
 		s.add(ctx, n)
 	case ev.Topic == "downloads" && ev.Type == "updated":
@@ -273,12 +310,21 @@ func (s *Service) handle(ctx context.Context, ev events.Event) {
 			return
 		}
 		owner := *ev.Audience.Account
+		// Into someone's private space (the administrators do not hear of it): nothing outside.
+		told := func(p map[string]string) map[string]string {
+			if !ev.Audience.Admins {
+				return nil
+			}
+			return p
+		}
 		switch d.State {
 		case downloads.Completed:
-			s.add(ctx, Notification{Account: &owner, Kind: DownloadDone, Params: map[string]string{"name": d.Name}, Key: "download:" + d.ID + ":done"})
+			s.add(ctx, Notification{Account: &owner, Kind: DownloadDone, Params: map[string]string{"name": d.Name}, Key: "download:" + d.ID + ":done",
+				Outside: told(map[string]string{"name": d.Name})})
 		case downloads.Failed:
 			code, _ := d.Error["code"].(string)
-			s.add(ctx, Notification{Account: &owner, Kind: DownloadFailed, Params: map[string]string{"name": d.Name, "code": code}, Key: "download:" + d.ID + ":failed"})
+			s.add(ctx, Notification{Account: &owner, Kind: DownloadFailed, Params: map[string]string{"name": d.Name, "code": code}, Key: "download:" + d.ID + ":failed",
+				Outside: told(map[string]string{"name": d.Name, "code": code})})
 		}
 	case ev.Topic == "guardian" && ev.Type == "updated":
 		s.checkGuardian(ctx)
@@ -300,7 +346,8 @@ func (s *Service) checkGuardian(ctx context.Context) {
 		if a.Severity != "warning" && a.Severity != "critical" {
 			continue
 		}
-		s.add(ctx, Notification{Kind: GuardianAlert, Params: map[string]string{"kind": a.Kind, "severity": a.Severity}, Key: "guardian:" + a.ID})
+		what := map[string]string{"kind": a.Kind, "severity": a.Severity}
+		s.add(ctx, Notification{Kind: GuardianAlert, Params: what, Key: "guardian:" + a.ID, Outside: what})
 	}
 }
 
@@ -309,7 +356,8 @@ func (s *Service) checkUpdate(ctx context.Context) {
 		return
 	}
 	if state, version := s.o.Update(); state == "available" && version != "" {
-		s.add(ctx, Notification{Kind: UpdateAvailable, Params: map[string]string{"version": version}, Key: "update:" + version})
+		what := map[string]string{"version": version}
+		s.add(ctx, Notification{Kind: UpdateAvailable, Params: what, Key: "update:" + version, Outside: what})
 	}
 }
 

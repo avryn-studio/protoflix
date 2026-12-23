@@ -28,6 +28,7 @@ import (
 	"protoflix/server/internal/platform/apierror"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/logging"
+	"protoflix/server/internal/remote"
 )
 
 // Cookie and header names (ADR 0009). Over HTTPS cookies use the __Host-
@@ -60,8 +61,9 @@ type authAPI struct {
 	allowedOrigins   map[string]bool
 	warnProxy        sync.Once
 	clearWarnedAt    atomic.Int64 // unix seconds: the last warning of a password sent in clear from outside
-	privateUsage     func(account id.ID) int64
+	privateUsage     func(ctx context.Context, account id.ID) int64
 	welcome          *welcome.Service // nil: no welcome on invitations
+	casts            *remote.Service  // nil: no title is lent to a TV (cast_pass.go)
 }
 
 func (a *authAPI) meta(r *http.Request) identity.RequestMeta {
@@ -329,6 +331,7 @@ var identityStatus = map[string]int{
 	"cannot_delete_self":        http.StatusConflict,
 	"remote_access_denied":      http.StatusForbidden,
 	"quick_code_not_allowed":    http.StatusForbidden,
+	"password_required":         http.StatusForbidden,
 	"not_found":                 http.StatusNotFound,
 	"device_unknown":            http.StatusNotFound,
 	"setup_done":                http.StatusConflict,

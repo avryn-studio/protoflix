@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/platform/secretbox"
 )
 
 // Config holds the identity rules that an operator may tune.
@@ -63,6 +64,8 @@ type Options struct {
 	// LibrariesExist validates the library IDs of a policy (they live in
 	// another domain). Nil: any library ID is refused.
 	LibrariesExist func(ctx context.Context, ids []id.ID) (bool, error)
+	// Tickets seals the file tickets. Nil: none is given.
+	Tickets *secretbox.Box
 }
 
 // Service implements the identity use cases.
@@ -92,6 +95,7 @@ type Service struct {
 	// localResetFile: where the command writes its code (ADR 0056); an administrator's codes are in the
 	// database.
 	localResetFile string
+	tickets        *secretbox.Box
 }
 
 // NewService returns the identity service.
@@ -118,7 +122,7 @@ func NewService(store Store, o Options) (*Service, error) {
 		return nil, err
 	}
 	return &Service{setupToken: normalizeSetupToken(o.SetupToken), store: store, hasher: o.Hasher, throttle: o.Throttle, now: o.Now, cfg: o.Config,
-		log: o.Logger, failures: failures, libsOK: o.LibrariesExist, onSetup: o.OnSetup}, nil
+		log: o.Logger, failures: failures, libsOK: o.LibrariesExist, onSetup: o.OnSetup, tickets: o.Tickets}, nil
 }
 
 // clock returns the current time at the millisecond precision of storage.
@@ -138,6 +142,28 @@ func ipKey(m RequestMeta) string {
 		}
 	}
 	return "ip:" + a.String()
+}
+
+// placeKey is where attempts on an account count. A device where it is still remembered counts for itself:
+// somebody mistyping in the next room, or behind the same shared address, does not hold it back. It gains
+// nothing to guess with: the key is of this account alone, and only a sign-in to it makes a device known.
+// known says whether it is such a device.
+func (s *Service) placeKey(ctx context.Context, deviceSecret string, account id.ID, meta RequestMeta) (key string, known bool, err error) {
+	dev, err := s.deviceBySecret(ctx, deviceSecret)
+	if err == nil {
+		_, err = s.store.GetLiveSession(ctx, account, dev.ID)
+	}
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrDeviceUnknown) {
+		return ipKey(meta), false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return deviceKey(account, dev.ID), true, nil
+}
+
+func deviceKey(account, device id.ID) string {
+	return "device:" + device.String() + "|" + account.String()
 }
 
 // ---------- setup, sign-in, sessions ----------
@@ -276,7 +302,26 @@ func (s *Service) Login(ctx context.Context, email, password string, dev DeviceI
 	// address and not the owner; and a much higher ceiling per account alone,
 	// against guessing from many addresses.
 	account := []string{"email:" + norm + "|" + meta.ClientIP.String(), "account:" + norm}
-	keys := append([]string{ipKey(meta)}, account...)
+	place := ipKey(meta)
+	if okEmail && deviceSecret != "" {
+		acc, _, err := s.store.GetAccountByEmail(ctx, norm)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return SessionGrant{}, err
+		}
+		if err == nil {
+			key, known, err := s.placeKey(ctx, deviceSecret, acc.ID, meta)
+			if err != nil {
+				return SessionGrant{}, err
+			}
+			if known {
+				place, account = key, []string{key, "account:" + norm}
+			}
+		}
+	}
+	keys := append([]string{place}, account...)
+	if place == account[0] {
+		keys = account
+	}
 	wait, release := s.throttle.Begin(keys...)
 	if wait > 0 {
 		return SessionGrant{}, rateLimited(wait)
@@ -286,13 +331,18 @@ func (s *Service) Login(ctx context.Context, email, password string, dev DeviceI
 		return SessionGrant{}, err
 	}
 	if !okEmail || len(password) > 1024 {
-		s.hasher.burn(ctx)
+		if err := s.hasher.burn(ctx); err != nil {
+			return SessionGrant{}, err
+		}
 		s.fail(ctx, "password", keys...)
 		return SessionGrant{}, ErrInvalidCredentials
 	}
 	acc, hash, err := s.store.GetAccountByEmail(ctx, norm)
 	if errors.Is(err, ErrNotFound) {
-		s.hasher.burn(ctx) // same cost as a real check: no account oracle by timing
+		// same cost as a real check: no account oracle by timing
+		if err := s.hasher.burn(ctx); err != nil {
+			return SessionGrant{}, err
+		}
 		s.fail(ctx, "password", keys...)
 		return SessionGrant{}, ErrInvalidCredentials
 	}
@@ -431,7 +481,11 @@ func (s *Service) Authenticate(ctx context.Context, token string, meta RequestMe
 	if token == "" || len(token) > maxSecretLen {
 		return Principal{}, ErrUnauthenticated
 	}
-	sess, acc, err := s.store.GetSessionByTokenHash(ctx, hashSecret(token))
+	return s.authenticateHash(ctx, hashSecret(token), meta)
+}
+
+func (s *Service) authenticateHash(ctx context.Context, tokenHash []byte, meta RequestMeta) (Principal, error) {
+	sess, acc, err := s.store.GetSessionByTokenHash(ctx, tokenHash)
 	if errors.Is(err, ErrNotFound) {
 		s.failures.Add(ctx, 1, metric.WithAttributes(attribute.String("kind", "token")))
 		return Principal{}, ErrUnauthenticated
@@ -539,7 +593,7 @@ func (s *Service) Unlock(ctx context.Context, deviceSecret string, accountID id.
 	if err != nil {
 		return SessionGrant{}, err
 	}
-	keys := []string{ipKey(meta), "unlock:" + accountID.String() + ":" + dev.ID.String()}
+	keys := []string{deviceKey(accountID, dev.ID)} // remembered here: see placeKey
 	wait, release := s.throttle.Begin(keys...)
 	if wait > 0 {
 		return SessionGrant{}, rateLimited(wait)
@@ -617,7 +671,7 @@ func (s *Service) Unlock(ctx context.Context, deviceSecret string, accountID id.
 		return SessionGrant{}, validation{"method": "expected password or quick_code"}.err()
 	}
 
-	s.throttle.Succeed(keys[1:]...) // the address keeps its failures, see Login
+	s.throttle.Succeed(keys...)
 	if meta.Network == NetworkRemote && !pol.RemoteAccess {
 		return SessionGrant{}, ErrRemoteAccessDenied
 	}
@@ -782,6 +836,10 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 		}
 		// Whoever knew a quick code must not keep it.
 		if err := st.DeleteAccountQuickCodes(ctx, p.AccountID); err != nil {
+			return err
+		}
+		// Nor a code to choose another password, given before this one.
+		if err := st.DeletePasswordResets(ctx, p.AccountID); err != nil {
 			return err
 		}
 		return st.Audit(ctx, AuditEvent{At: now, Actor: &p.AccountID, Action: "account.password_changed", TargetType: "account", TargetID: &p.AccountID})

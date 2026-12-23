@@ -35,6 +35,9 @@ func AccountRows(ctx context.Context, db *sql.DB, account []byte) (map[string][]
 		if slices.ContainsFunc(list, func(fk foreignKey) bool { return fk.parent == "accounts" }) {
 			list = slices.DeleteFunc(list, func(fk foreignKey) bool { return fk.parent != "accounts" })
 		}
+		if key := exportedBy[t]; key != "" {
+			list = slices.DeleteFunc(list, func(fk foreignKey) bool { return !slices.Contains(fk.from, key) })
+		}
 		fks[t] = slices.DeleteFunc(list, func(fk foreignKey) bool { return fk.parent == t })
 	}
 	read := map[string]*result{}
@@ -119,6 +122,15 @@ func AccountRows(ctx context.Context, db *sql.DB, account []byte) (map[string][]
 	}
 	return out, nil
 }
+
+// exportedBy names the one key a table with several to accounts is read by. Titles
+// advised (00079) are their sender's: read by their receiver too, they would name
+// a title its rights hide.
+var exportedBy = map[string]string{"account_advice": "from_account"}
+
+// othersColumn is what a row tells of another account: whether it set aside what it was advised;
+// and a request's id (00082), whose time says someone had asked for the title before.
+var othersColumn = map[string]bool{"account_advice.dismissed_at": true, "title_request_askers.request_id": true, "title_requests.id": true}
 
 // labelColumn is what names a row another table holds.
 var labelColumn = map[string]bool{"id": true, "name": true, "title": true, "display_name": true, "year": true, "kind": true,
@@ -244,14 +256,14 @@ func selectWhere(ctx context.Context, db *sql.DB, table string, cols []string, t
 		}
 		q := fmt.Sprintf(`SELECT * FROM %q WHERE (%s) IN (VALUES %s)`, table, strings.Join(quoted, ", "),
 			strings.TrimSuffix(strings.Repeat(one+",", len(part)), ","))
-		if err := r.read(ctx, db, q, args); err != nil {
+		if err := r.read(ctx, db, table, q, args); err != nil {
 			return nil, fmt.Errorf("sqlitedb: export %s: %w", table, err)
 		}
 	}
 	return r, nil
 }
 
-func (r *result) read(ctx context.Context, db *sql.DB, q string, args []any) error {
+func (r *result) read(ctx context.Context, db *sql.DB, table, q string, args []any) error {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return err
@@ -276,7 +288,7 @@ func (r *result) read(ctx context.Context, db *sql.DB, q string, args []any) err
 		r.seen[k] = true
 		m := map[string]any{}
 		for i, c := range r.cols {
-			if !secretColumn.MatchString(strings.ToLower(c)) {
+			if !secretColumn.MatchString(strings.ToLower(c)) && !othersColumn[table+"."+c] {
 				m[c] = readable(v[i])
 			}
 		}

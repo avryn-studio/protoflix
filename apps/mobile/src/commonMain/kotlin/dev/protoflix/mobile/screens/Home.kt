@@ -170,6 +170,7 @@ fun HomeScreen(onAccount: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Brand(Modifier.weight(1f))
+                dev.protoflix.mobile.remote.RemoteEntry()
                 Box {
                     val account = session.account
                     val name = account?.display_name?.ifBlank { null } ?: account?.email.orEmpty()

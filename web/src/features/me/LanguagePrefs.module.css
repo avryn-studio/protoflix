@@ -1,82 +1,87 @@
-/* A row of the account page (Me.module.css .field): the rule above, the room, the title's size. */
-.row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  padding: 14px 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.row label,
-.row .listLabel {
-  font-size: inherit;
-}
-
+/* The account's playback languages, in the account page's groups (Account.module.css). */
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
+  padding: var(--sp-4) 0;
 }
 
 .listHead {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .listLabel {
-  font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--text);
 }
 
 .listHint,
 .empty,
 .note {
-  font-size: var(--fs-xs);
-  line-height: 1.45;
+  max-width: 62ch;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
   color: var(--text-muted);
 }
 
+.empty {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  color: var(--text-secondary);
+  background: var(--surface-1);
+}
+
 .items {
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 
 .item {
+  composes: fade from '../../design/motion.module.css';
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: 4px 4px 4px 10px;
+  gap: var(--sp-1);
+  min-height: 48px;
+  padding: 0 var(--sp-1) 0 var(--sp-4);
   border-radius: var(--r-md);
   background: var(--surface-2);
 }
 
 .rank {
   width: 20px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text-dim);
 }
 
+/* The first one present is taken: the first of the list is the one that usually plays. */
+.item:first-child .rank {
+  color: color-mix(in oklab, var(--hue) 60%, white);
+}
+
 .name {
   flex: 1;
-  font-size: var(--fs-sm);
-  font-weight: 500;
+  min-width: 0;
+  font-weight: 550;
 }
 
 .icon {
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
   border-radius: var(--r-sm);
   color: var(--text-muted);
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
 }
 
 .icon:hover:not(:disabled) {
@@ -86,41 +91,105 @@
 
 .icon:disabled {
   opacity: 0.3;
+  cursor: default;
 }
 
 .icon:focus-visible,
-.addBtn:focus-visible {
+.mode:focus-visible {
   outline: 2px solid var(--tone-mark);
   outline-offset: 2px;
 }
 
 .add {
   display: flex;
+  align-items: center;
   gap: var(--sp-2);
 }
 
-.addBtn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 14px;
-  border-radius: var(--r-md);
-  font-size: var(--fs-sm);
+/* ---------- When subtitles show ---------- */
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0 var(--sp-2);
+}
+
+.mode {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-content: start;
+  gap: 2px var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-lg);
+  text-align: left;
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  transition:
+    background var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out);
+}
+
+.mode:hover {
+  background: var(--surface-2);
+}
+
+.mode[aria-checked='true'] {
+  background: color-mix(in oklab, var(--hue) 14%, var(--surface-1));
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--hue) 70%, white);
+}
+
+.mark {
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--text-dim);
+}
+
+.mark::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--hue) 60%, white);
+  transform: scale(0);
+  transition: transform var(--dur) var(--ease-cine);
+}
+
+.mode[aria-checked='true'] .mark {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--hue) 60%, white);
+}
+
+.mode[aria-checked='true'] .mark::after {
+  transform: none;
+}
+
+.modeName {
   font-weight: 600;
-  color: var(--text);
-  background: rgb(255 255 255 / 0.08);
 }
 
-.addBtn:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.14);
-}
-
-.addBtn:disabled {
-  opacity: 0.4;
-}
-
-.error {
+.modeHint {
+  grid-column: 2;
   font-size: var(--fs-sm);
-  color: var(--danger);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.mode[aria-checked='true'] .modeHint {
+  color: var(--text-secondary);
+}
+
+@container (max-width: 34rem) {
+  .modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .icon {
+    width: 44px;
+    height: 44px;
+  }
 }

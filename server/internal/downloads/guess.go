@@ -14,6 +14,7 @@ import (
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/library"
 	"protoflix/server/internal/metadata"
+	"protoflix/server/internal/platform/guard"
 	"protoflix/server/internal/platform/id"
 )
 
@@ -167,7 +168,7 @@ func (s *Service) recognizeLater(d Download) {
 
 func (s *Service) guessLoop() {
 	for did := range s.guesses.queue {
-		s.recognizeNow(did)
+		guard.Do(s.log, "download recognition", func() { s.recognizeNow(did) })
 	}
 }
 

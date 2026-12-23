@@ -78,9 +78,9 @@ func (s *matchLog) Reunite(_ context.Context, itemID id.ID, _, _ string, _ time.
 	return itemID, nil
 }
 
-func (s *matchLog) MatchFinished(context.Context, id.ID) error      { return nil }
-func (s *matchLog) Children(context.Context, id.ID) ([]Item, error) { return nil, nil }
-func (s *matchLog) PurgeUnusedCredits(context.Context) error        { return nil }
+func (s *matchLog) MatchFinished(context.Context, id.ID) error          { return nil }
+func (s *matchLog) Children(context.Context, id.ID) ([]Item, error)     { return nil, nil }
+func (s *matchLog) PurgeUnusedCredits(context.Context, time.Time) error { return nil }
 
 // A misspelt file name of a re-release, with the year of the file, is still the
 // work: found by leaving the wrong word out, recognised by its other name.

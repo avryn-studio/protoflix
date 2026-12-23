@@ -18,14 +18,19 @@ let admin: APIRequestContext
 let csrf = ''
 const send = (method: 'PATCH' | 'PUT', path: string, data?: unknown) => admin.fetch(path, { method, data, headers: { 'X-CSRF-Token': csrf } })
 
+const MODULES = ['requests', 'library.quality']
+
 test.beforeAll(async () => {
   admin = await request.newContext({ baseURL: BASE_URL, storageState: STATE, extraHTTPHeaders: { Origin: BASE_URL } })
   csrf = (await admin.storageState()).cookies.find((c) => c.name.endsWith('protoflix_csrf'))?.value ?? ''
   const res = await send('PATCH', '/api/v1/me', { locale: 'en' })
   expect(res.ok(), await res.text()).toBe(true)
+  // On, so that their pages are read, not the note that says they are off.
+  for (const id of MODULES) await send('PATCH', `/api/v1/admin/modules/${id}`, { enabled: true })
 })
 
 test.afterAll(async () => {
+  for (const id of MODULES) await send('PATCH', `/api/v1/admin/modules/${id}`, { enabled: false })
   // Whatever happened, the administrator goes back to French for the other tests.
   await send('PATCH', '/api/v1/me', { locale: 'fr' })
   await admin.dispose()
@@ -123,7 +128,7 @@ async function accessibilityFaults(page: Page) {
 }
 
 /** The pages of the audit: management, its sub-pages, and the account. */
-const PAGES = ['/admin', '/admin/bibliotheques', '/admin/identifier', '/admin/sessions', '/admin/taches', '/admin/utilisateurs', '/admin/liens', '/admin/serveur', '/admin/serveur/gardien', '/admin/serveur/erreurs', '/admin/serveur/workers', '/admin/modules', '/compte']
+const PAGES = ['/admin', '/admin/bibliotheques', '/admin/identifier', '/admin/sessions', '/admin/taches', '/admin/utilisateurs', '/admin/serveur', '/admin/serveur/general', '/admin/serveur/lecture', '/admin/serveur/conversion', '/admin/serveur/stockage', '/admin/serveur/mises-a-jour', '/admin/serveur/liens', '/admin/serveur/liens/inviter', '/admin/serveur/liens/accepter', '/admin/serveur/notifications', '/admin/serveur/gardien', '/admin/serveur/sauvegarde', '/admin/serveur/erreurs', '/admin/serveur/workers', '/admin/serveur/qualite', '/admin/demandes', '/demandes', '/livres', '/admin/modules', '/compte', '/compte#sous-titres', '/compte#appareils', '/compte#connexion', '/compte#donnees']
 
 async function audit(page: Page, path: string) {
   await page.goto(path)

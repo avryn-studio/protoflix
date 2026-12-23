@@ -14,11 +14,11 @@ func TestAdminResetCodeSurvivesRestart(t *testing.T) {
 	e := newEnv(t)
 	admin := e.principal(t, e.setupAdmin(t))
 	bob := e.principal(t, e.invite(t, admin, "bob@example.test", identity.RoleAdult, nil))
-	first, err := e.svc.CreatePasswordReset(e.ctx, admin, bob.AccountID)
+	first, err := e.svc.CreatePasswordReset(e.ctx, admin, bob.AccountID, e.passwordOf(t, admin))
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, err := e.svc.CreatePasswordReset(e.ctx, admin, bob.AccountID)
+	code, err := e.svc.CreatePasswordReset(e.ctx, admin, bob.AccountID, e.passwordOf(t, admin))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestAdminResetCodeSurvivesRestart(t *testing.T) {
 	if _, err := again.RedeemPasswordReset(e.ctx, code.Code, "yet another passphrase", web, "", local); !errors.Is(err, identity.ErrPasswordResetInvalid) {
 		t.Fatalf("used twice: %v", err)
 	}
-	late, err := again.CreatePasswordReset(e.ctx, admin, bob.AccountID)
+	late, err := again.CreatePasswordReset(e.ctx, admin, bob.AccountID, e.passwordOf(t, admin))
 	if err != nil {
 		t.Fatal(err)
 	}

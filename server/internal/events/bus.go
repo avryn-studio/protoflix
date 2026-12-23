@@ -91,6 +91,9 @@ func (b *Bus) Publish(topic, typ string, data any, aud Audience) {
 type Subscription struct {
 	ch  chan Event
 	bus *Bus
+	// Seq is the last event published when the subscription started: where a
+	// client that has heard nothing yet resumes from.
+	Seq uint64
 }
 
 // C returns the event channel; it is closed when the subscriber is dropped.
@@ -112,7 +115,7 @@ func (s *Subscription) Close() {
 func (b *Bus) Subscribe(after uint64) (sub *Subscription, replay []Event, resync bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	sub = &Subscription{ch: make(chan Event, b.SubscriberBuffer), bus: b}
+	sub = &Subscription{ch: make(chan Event, b.SubscriberBuffer), bus: b, Seq: b.seq}
 	b.subs[sub] = struct{}{}
 	if after == 0 || after >= b.seq {
 		return sub, nil, after > b.seq
@@ -127,6 +130,25 @@ func (b *Bus) Subscribe(after uint64) (sub *Subscription, replay []Event, resync
 		}
 	}
 	return sub, replay, resync
+}
+
+// Missed reports whether an event that match accepts was published in the last d: what a client may have
+// missed between its reads and its stream. It is true too when the ring no longer goes back that far.
+func (b *Bus) Missed(d time.Duration, match func(Event) bool) bool {
+	b.mu.Lock()
+	evs := b.orderedLocked()
+	full := b.full
+	b.mu.Unlock()
+	from := time.Now().Add(-d)
+	if full && len(evs) > 0 && evs[0].At.After(from) {
+		return true
+	}
+	for _, ev := range evs {
+		if ev.At.After(from) && match(ev) {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *Bus) oldestLocked() uint64 {

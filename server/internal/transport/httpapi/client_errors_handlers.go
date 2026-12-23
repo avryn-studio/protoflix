@@ -176,7 +176,7 @@ func (a *clientErrorsAPI) handleReport(w http.ResponseWriter, r *http.Request, p
 // formats quote it: a client cannot forge a line of its own.
 // clientSecretRe finds what an app's error may quote of an address or a header: a playback token in
 // a media path (OkHttp names the URL it failed on), a token or code in a query, a bearer header.
-var clientSecretRe = regexp.MustCompile(`(/media/s/)[A-Za-z0-9_-]+|([?&](?:token|code|key)=)[^&\s"']+|((?i:bearer)\s+)[A-Za-z0-9._~+/=-]+`)
+var clientSecretRe = regexp.MustCompile(`(/media/s/|/files/android-tv/|/files/offline/[A-Za-z0-9_-]+/)[A-Za-z0-9_-]+|([?&](?:token|code|key)=)[^&\s"']+|((?i:bearer)\s+)[A-Za-z0-9._~+/=-]+`)
 
 // hideSecrets masks them before the text reaches the logs, where a playback token would still open
 // the file for hours (audit V1, 1.12).

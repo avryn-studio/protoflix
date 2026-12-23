@@ -9,7 +9,8 @@ import { toast } from '../../design/primitives/toast'
 import { t } from '../../i18n'
 import { saveServerName } from '../../lib/languageSettings'
 import { serverNameError } from '../auth/authErrors'
-import styles from './LiveServerPage.module.css'
+import { Row } from './server/parts'
+import styles from './server/parts.module.css'
 
 /**
  * The server's name (revue V1 1.11): the one devices, the sign-in screen,
@@ -43,13 +44,9 @@ export function ServerName() {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="server-name">
-      <header className={styles.sectionHead}>
-        <h2 id="server-name">{tn.title}</h2>
-        <p>{tn.hint}</p>
-      </header>
+    <Row title={<span id="server-name">{tn.title}</span>} hint={tn.hint}>
       <form className={styles.nameForm} onSubmit={save}>
-        {/* Named by the section's title: no second « Nom du serveur » above the field. */}
+        {/* Named by the row's title: no second « Nom du serveur » above the field. */}
         <TextInput
           aria-labelledby="server-name"
           aria-invalid={error ? true : undefined}
@@ -68,10 +65,10 @@ export function ServerName() {
         </Button>
       </form>
       {error && (
-        <p id="server-name-error" className={styles.nameError} role="alert">
+        <p id="server-name-error" className={styles.error} role="alert">
           {error}
         </p>
       )}
-    </section>
+    </Row>
   )
 }

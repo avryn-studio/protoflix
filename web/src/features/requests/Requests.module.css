@@ -1,0 +1,324 @@
+/* « Demandes » (ADR 0071): the account's page and the management's, the same cards. */
+.admin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- The search ---------- */
+.field {
+  position: relative;
+  display: block;
+  max-width: 720px;
+}
+
+.fieldIcon {
+  position: absolute;
+  top: 50%;
+  left: 18px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  height: 52px;
+  padding: 0 20px 0 50px;
+  border: 0;
+  border-radius: var(--r-pill);
+  outline: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input:focus {
+  box-shadow: inset 0 0 0 2px var(--tone-mark);
+}
+
+.block {
+  margin-top: var(--sp-8);
+}
+
+.headRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.heading {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+/* ---------- Cards ---------- */
+.results,
+.list {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+}
+
+.list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+}
+
+.result,
+.entry {
+  position: relative;
+  display: flex;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding: var(--sp-4);
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  animation: rise var(--dur-enter) var(--ease-cine) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.poster {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  width: 80px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--fs-md);
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* Room for the button that takes the card away. */
+.entry:has(> .remove) .name {
+  padding-right: 36px;
+}
+
+.meta {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.overview {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--surface-2);
+}
+
+.chip[data-state='accepted'] {
+  color: var(--info);
+  background: var(--info-soft);
+}
+
+.chip[data-state='refused'] {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.chip[data-state='arrived'] {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.quote {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.quote span {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.remove {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+/* ---------- Who asks (management) ---------- */
+.askers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.askers li {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--on-fill);
+  background: color-mix(in oklab, var(--hue) 70%, var(--bg));
+}
+
+.said {
+  display: block;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.warn {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--warning);
+}
+
+/* ---------- Dialogs ---------- */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: 28px;
+  overflow-y: auto;
+}
+
+.form h2 {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.form footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+}
+
+.note {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--r-md);
+  outline: 0;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.note::placeholder {
+  color: var(--text-muted);
+}
+
+.note:focus {
+  box-shadow: inset 0 0 0 1.5px var(--tone-mark);
+}
+
+.error {
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}

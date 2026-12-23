@@ -46,8 +46,8 @@ sealed interface Route {
         val atMs: Long? = null,
     ) : Route
 
-    /** A TV driven from the phone (ADR 0044). */
-    data class Remote(val deviceId: String) : Route
+    /** A TV driven from the phone (ADR 0044); without one, the TV driven last, or what to do when there is none. */
+    data class Remote(val deviceId: String = "") : Route
 
     /** What the app carries from others, and under which licences. */
     data object Licenses : Route
@@ -65,6 +65,9 @@ sealed interface Route {
 
     /** The account's list: films and series kept to watch. */
     data object MyList : Route
+
+    /** Asking for a title the server does not have, and what became of each (ADR 0071); [query] fills its search. */
+    data class Requests(val query: String = "") : Route
 
     /** What the account watched to the end, by day. */
     data object History : Route
@@ -89,6 +92,9 @@ sealed interface Route {
 
     /** The account's own space: its videos and photos, seen by it alone. */
     data object MyLibrary : Route
+
+    /** The phone's photos copied to the account's own space: turned on, its albums, where it stands. */
+    data object PhotoBackup : Route
 
     /** One photo of the account's album, full screen; a swipe walks the album. */
     data class Photo(val index: Int) : Route
@@ -169,6 +175,9 @@ expect fun SystemBack(enabled: Boolean, onBack: () -> Unit)
  */
 object Openings {
     const val MUSIC = "music"
+    const val PHOTOS = "photos"
+    const val REQUESTS = "requests"
+    private const val TITLE = "title/"
     private const val PLAY = "play/"
 
     /** Plays [id] (an episode: [parentId] is its series) from where it was left. */
@@ -176,6 +185,13 @@ object Openings {
         if (!plain(id) || (parentId != null && !plain(parentId))) return null
         return PLAY + id + (parentId?.let { "/$it" } ?: "")
     }
+
+    /** The page of [id]: a title that arrived. */
+    fun title(id: String): String? = if (plain(id)) TITLE + id else null
+
+    /** The title [title] asked for; null for any other opening, or one that is not well-formed. */
+    fun titleOf(opening: String): Route.Title? =
+        opening.takeIf { it.startsWith(TITLE) }?.removePrefix(TITLE)?.takeIf { plain(it) }?.let { Route.Title(it) }
 
     /** The player [play] asked for; null for any other opening, or one made by hand that is not well-formed. */
     fun player(opening: String): Route.Player? {

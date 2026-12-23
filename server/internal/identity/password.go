@@ -119,8 +119,12 @@ func (h *Hasher) Verify(ctx context.Context, secret, encoded string) (ok, needsR
 
 // burn spends the same work as a verification, so that a sign-in for an
 // unknown email takes as long as one for a known email.
-func (h *Hasher) burn(ctx context.Context) {
-	_, _, _ = h.Verify(ctx, "x", dummyHash)
+//
+// Its error is the same a known email would get (no room to verify now): saying « wrong password » then
+// would tell which emails have an account.
+func (h *Hasher) burn(ctx context.Context) error {
+	_, _, err := h.Verify(ctx, "x", dummyHash)
+	return err
 }
 
 // dummyHash is a valid hash of a random value with DefaultArgon2.

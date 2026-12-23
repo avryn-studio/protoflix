@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDownToLine, ArrowRight, Check, Clapperboard, Film, FolderPlus, ListChecks, Lock, MonitorPlay, Music, RefreshCw, RotateCcw, Server, Tv, Video } from 'lucide-react'
+import { AlertTriangle, ArrowDownToLine, ArrowRight, BookOpen, Check, Clapperboard, Film, FolderPlus, ListChecks, Lock, MonitorPlay, Music, RefreshCw, RotateCcw, Server, Tv, Video } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -27,8 +27,8 @@ import { CountUp, ModePill } from './ui'
  * filled with examples.
  */
 
-const kindIcon: Record<ApiLibrary['kind'], LucideIcon> = { movies: Film, series: Tv, music: Music, personal: Video, private: Lock }
-const kindHue: Record<ApiLibrary['kind'], string> = { movies: '#ff5a5f', series: '#7c8cff', music: '#d66bc4', personal: '#2fbf8f', private: '#8b8b93' }
+const kindIcon: Record<ApiLibrary['kind'], LucideIcon> = { movies: Film, series: Tv, music: Music, books: BookOpen, personal: Video, private: Lock }
+const kindHue: Record<ApiLibrary['kind'], string> = { movies: '#ff5a5f', series: '#7c8cff', music: '#d66bc4', books: 'var(--hue-books)', personal: '#2fbf8f', private: '#8b8b93' }
 
 /** The overview: the server's when signed in as its admin; the demo's when there is no server. */
 export function DashboardPage() {
@@ -301,7 +301,7 @@ function Dashboard({ o, history }: { o: Overview; history?: boolean }) {
                       <span className={live.libText}>
                         <b>{l.name}</b>
                         <small>
-                          {l.kind === 'music' ? tl.albums(l.titles) : l.kind === 'personal' || l.kind === 'private' ? tl.videos(l.titles) : tl.titles(l.titles)}
+                          {l.kind === 'music' ? tl.albums(l.titles) : l.kind === 'books' ? tl.books(l.titles) : l.kind === 'personal' || l.kind === 'private' ? tl.videos(l.titles) : tl.titles(l.titles)}
                           {l.sizeBytes ? ` · ${formatBytes(l.sizeBytes)}` : ''}
                           {l.down > 0 && <span className={live.down}> · {tl.sourcesOffline(l.down)}</span>}
                           {l.scan === null && l.lastScan && ` · ${tl.scannedAgo(l.lastScan)}`}

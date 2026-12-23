@@ -28,6 +28,8 @@ sealed interface Screen {
     /** [genre]: opened on one genre, from the search; the rail's tab has none. */
     data class Browse(val kind: String, val genre: String? = null) : Screen
     data object Search : Screen
+    /** The same keyboard, for the music alone, from its page. */
+    data object MusicSearch : Screen
     data object MyList : Screen
     data object Live : Screen
     data object Settings : Screen
@@ -36,12 +38,16 @@ sealed interface Screen {
     data class Title(val id: String) : Screen
     /** [atMs]: where to start, sent by the phone (ADR 0044); else the account's resume point, or 0 with [fromStart]. */
     /** [chained]: the next episode in a row, which opens straight in, without the curtain (as on the web). */
-    data class Player(val itemId: String, val parentId: String? = null, val fromStart: Boolean = false, val atMs: Long? = null, val chained: Boolean = false) : Screen
+    data class Player(val itemId: String, val parentId: String? = null, val fromStart: Boolean = false, val atMs: Long? = null, val chained: Boolean = false,
+        /** Lent by the person who sent it (ADR 0044): played as them, its next episodes too. */
+        val pass: String? = null) : Screen
     data class LivePlayer(val channelId: String, val name: String) : Screen
     /** A file of the server's as it is: a kept trailer, a box recording. */
     data class Clip(val url: String, val title: String? = null, val growing: Boolean = false) : Screen
     data class Person(val id: String, val name: String) : Screen
     data class Saga(val id: String, val name: String) : Screen
+    /** What a search did not find here, to ask the administrator for (ADR 0071). */
+    data class Ask(val query: String) : Screen
     data object MyLibrary : Screen
     /** A module's page (ADR 0030): from the rail without parameters, or opened by another of its pages. */
     data class Surface(val module: String, val name: String, val label: String, val params: Map<String, String> = emptyMap(), val itemId: String? = null) : Screen
@@ -49,7 +55,8 @@ sealed interface Screen {
     /** An album, or one of the account's playlists shown as one. */
     data class Album(val id: String, val playlist: Boolean = false) : Screen
     /** Now playing: [index] -1 shows what plays without changing it; [trackId] starts from that track. */
-    data class MusicPlayer(val albumId: String, val index: Int, val playlist: Boolean = false, val trackId: String? = null) : Screen
+    /** [shuffle]: its songs in any order, from any of them. */
+    data class MusicPlayer(val albumId: String, val index: Int, val playlist: Boolean = false, val trackId: String? = null, val shuffle: Boolean = false) : Screen
     data class Artist(val id: String, val name: String) : Screen
     /** YouTube Music in the music page (ADR 0051): its suggestions, its search, an album, artist or playlist of it. */
     data object YouTube : Screen
@@ -77,8 +84,13 @@ class Nav {
 
     val current get() = stack.last()
 
+    /** Whether music plays or waits in pause: the music page then opens on it. */
+    var musicOn: () -> Boolean = { false }
+
     fun push(screen: Screen) {
         current.focus.pending = true
+        // Back from the player, the music page shows what plays, not the album chosen before it (2026-12-23).
+        if (screen is Screen.MusicPlayer) stack.firstOrNull { it.screen == Screen.Music }?.focus?.key = MUSIC_NOW
         stack.add(Entry(screen))
     }
 
@@ -87,8 +99,14 @@ class Nav {
         if (current.screen == screen) return
         val entry = tabs.getOrPut(screen) { Entry(screen) }
         entry.focus.pending = true
+        toMusicPlaying(entry)
         stack.clear()
         stack.add(entry)
+    }
+
+    /** The music page, opened from the rail or chosen there again: on what plays, its pause key under the finger. */
+    fun toMusicPlaying(entry: Entry = current) {
+        if (entry.screen == Screen.Music && musicOn()) entry.focus.key = MUSIC_NOW
     }
 
     fun back(): Boolean {
@@ -109,6 +127,9 @@ class Nav {
         stack.add(home)
     }
 }
+
+/** The pause key of what plays, at the top of the music page. */
+const val MUSIC_NOW = "music:now"
 
 val LocalNav = staticCompositionLocalOf<Nav> { error("no nav") }
 val LocalEntry = staticCompositionLocalOf<Entry> { error("no entry") }

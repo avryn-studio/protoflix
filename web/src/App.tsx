@@ -8,7 +8,7 @@ import { DEMO, OPEN } from './lib/demo'
 import { OpenDemoBar } from './components/layout/OpenDemoBar'
 import { setRoutePattern } from './lib/clientErrors'
 import { sessionEndedAt, useServerSession } from './lib/serverSession'
-import { loadConsoleText, t } from './i18n'
+import { loadBooksText, loadConsoleText, t } from './i18n'
 
 /** Every page: the tab's title follows the route (lib/title.ts). */
 function Root() {
@@ -43,6 +43,8 @@ const router = createBrowserRouter([
       { handle: { title: () => t.shell.nav.invite }, path: 'invitation/:code', errorElement: <ErrorPage />, lazy: () => import('./features/auth/InvitePage').then((m) => ({ Component: m.InvitePage })) },
       { handle: { title: () => t.auth.reset.pageTitle }, path: 'mot-de-passe', errorElement: <ErrorPage />, lazy: () => import('./features/auth/PasswordResetPage').then((m) => ({ Component: m.PasswordResetPage })) },
       { path: 'profils', element: <Navigate to="/connexion" replace /> },
+      // A book's text comes with its pages (loadBooksText), as the console's does.
+      { path: 'livres/:id/lire', errorElement: <ErrorPage />, lazy: () => Promise.all([import('./features/books/BookReader'), loadBooksText()]).then(([m]) => ({ Component: m.BookReader })) },
       { path: 'lecture/:id', errorElement: <ErrorPage />, lazy: () => import('./features/player/PlayerPage').then((m) => ({ Component: m.PlayerPage })) },
       {
         element: <AppShell />,
@@ -73,14 +75,18 @@ const router = createBrowserRouter([
               { path: 'musique/album/:id', lazy: () => import('./features/music/AlbumPage').then((m) => ({ Component: m.AlbumPage })) },
               { path: 'musique/playlist/:id', lazy: () => import('./features/music/PlaylistPage').then((m) => ({ Component: m.PlaylistPage })) },
               { path: 'musique/youtube/:id', lazy: () => import('./features/music/youtube/YouTubePage').then((m) => ({ Component: m.YouTubePage })) },
+              { handle: { title: () => t.shell.nav.books }, path: 'livres', lazy: () => Promise.all([import('./features/books/BooksPage'), loadBooksText()]).then(([m]) => ({ Component: m.BooksPage })) },
+              { path: 'livres/:id', lazy: () => Promise.all([import('./features/books/BookPage'), loadBooksText()]).then(([m]) => ({ Component: m.BookPage })) },
               { handle: { title: () => t.shell.nav.myLibrary }, path: 'ma-bibliotheque', lazy: () => import('./features/mylibrary/MyLibraryPage').then((m) => ({ Component: m.MyLibraryPage })) },
               { handle: { title: () => t.shell.nav.downloads }, path: 'telechargements', lazy: () => import('./features/downloads/DownloadsPage').then((m) => ({ Component: m.DownloadsPage })) },
               { handle: { title: () => t.shell.nav.myList }, path: 'ma-liste', lazy: () => import('./features/me/ListPage').then((m) => ({ Component: m.ListPage })) },
+              { handle: { title: () => t.shell.nav.requests }, path: 'demandes', lazy: () => import('./features/requests/RequestsPage').then((m) => ({ Component: m.RequestsPage })) },
               { handle: { title: () => t.shell.nav.history }, path: 'historique', lazy: () => import('./features/me/HistoryPage').then((m) => ({ Component: m.HistoryPage })) },
               { path: 'ensemble/:code?', lazy: () => import('./features/together/JoinPage').then((m) => ({ Component: m.JoinPage })) },
               { handle: { title: () => t.shell.nav.welcome }, path: 'bienvenue', lazy: () => import('./features/welcome/WelcomePage').then((m) => ({ Component: m.WelcomePage })) },
               { handle: { title: () => t.account.pair.pageTitle }, path: 'appareil', lazy: () => import('./features/me/PairPage').then((m) => ({ Component: m.PairPage })) },
-              { handle: { title: () => t.account.links.title }, path: 'liens', lazy: () => import('./features/links/LinksPage').then((m) => ({ Component: m.LinksPage })) },
+              // The links between servers are set in the console: this address, long in the account menu, leads an administrator there.
+              { path: 'liens', element: <Navigate to="/admin/serveur/liens" replace /> },
               { handle: { title: () => t.shell.nav.account }, path: 'compte', lazy: () => import('./features/me/AccountPage').then((m) => ({ Component: m.AccountPage })) },
               {
                 path: 'admin',
@@ -91,10 +97,11 @@ const router = createBrowserRouter([
                   { index: true, handle: { title: () => t.shell.nav.adminPage(t.shell.nav.overview) }, lazy: () => import('./features/admin/DashboardPage').then((m) => ({ Component: m.DashboardPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.libraries) }, path: 'bibliotheques', lazy: () => import('./features/admin/LibrariesPage').then((m) => ({ Component: m.LibrariesPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.identify) }, path: 'identifier', lazy: () => import('./features/admin/IdentifyPage').then((m) => ({ Component: m.IdentifyPage })) },
+                  { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.requests) }, path: 'demandes', lazy: () => import('./features/requests/AdminRequestsPage').then((m) => ({ Component: m.AdminRequestsPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.sessions) }, path: 'sessions', lazy: () => import('./features/admin/SessionsPage').then((m) => ({ Component: m.SessionsPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.jobs) }, path: 'taches', lazy: () => import('./features/admin/JobsPage').then((m) => ({ Component: m.JobsPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.users) }, path: 'utilisateurs', lazy: () => import('./features/admin/UsersPage').then((m) => ({ Component: m.UsersPage })) },
-                  { handle: { title: () => t.shell.nav.adminPage(t.account.links.title) }, path: 'liens', lazy: () => import('./features/links/LinksPage').then((m) => ({ Component: m.LinksPage })) },
+                  { path: 'liens', element: <Navigate to="/admin/serveur/liens" replace /> },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.server) }, path: 'serveur/*', lazy: () => import('./features/admin/ServerPage').then((m) => ({ Component: m.ServerPage })) },
                   { handle: { title: () => t.shell.nav.adminPage(t.shell.nav.modules) }, path: 'modules', lazy: () => import('./features/admin/ModulesPage').then((m) => ({ Component: m.ModulesPage })) },
                   { path: 'migration', lazy: () => import('./features/admin/MigrationPage') },

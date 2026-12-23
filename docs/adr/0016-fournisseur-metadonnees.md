@@ -2,6 +2,7 @@
 
 - **Statut** : Adaptateur TMDB implémenté (lot 2e) ; **validation humaine requise** sur l'usage commercial (modèle de distribution indécis, voir `PRODUCT.md`)
 - **Date** : 2026-11-05
+- **Remplacé en partie** par l'[ADR 0074](0074-tmdb-integre.md) (2026-12-22) : une version officielle porte la clé TMDB du projet, et TMDB y est en marche d'office
 
 ## Contexte
 

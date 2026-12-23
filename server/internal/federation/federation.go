@@ -483,6 +483,16 @@ func (s *Service) mustLink(ctx context.Context, p identity.Principal) error {
 	return nil
 }
 
+// mustAdmin: making a link and settling it is the administrators' (since 1.5, the pages are in the
+// management of the server). An account they allowed keeps its links working, chooses what of its own it
+// shares on them, and may undo them: no more, whatever the application that asks.
+func mustAdmin(p identity.Principal) error {
+	if p.Peer != "" || !p.IsAdmin() {
+		return ErrForbidden
+	}
+	return nil
+}
+
 func (s *Service) audit(ctx context.Context, p identity.Principal, action string, details map[string]any) {
 	if s.o.Audit != nil {
 		s.o.Audit(ctx, p, action, details)
@@ -492,7 +502,7 @@ func (s *Service) audit(ctx context.Context, p identity.Principal, action string
 // Household lists this server's accounts, for whoever may make links: the
 // accounts a link can be opened to.
 func (s *Service) Household(ctx context.Context, p identity.Principal) ([]Member, error) {
-	if err := s.mustLink(ctx, p); err != nil {
+	if err := mustAdmin(p); err != nil {
 		return nil, err
 	}
 	return s.o.Accounts.Household(ctx)
@@ -525,7 +535,7 @@ func (s *Service) SetAllowed(ctx context.Context, p identity.Principal, account 
 // origin is the address the account reaches this server at, used when no
 // public address is set.
 func (s *Service) CreateInvite(ctx context.Context, p identity.Principal, label, origin string, extra []string) (Invite, string, error) {
-	if err := s.mustLink(ctx, p); err != nil {
+	if err := mustAdmin(p); err != nil {
 		return Invite{}, "", err
 	}
 	label = strings.TrimSpace(label)
@@ -555,28 +565,20 @@ func (s *Service) CreateInvite(ctx context.Context, p identity.Principal, label,
 	return inv, code, nil
 }
 
-// Invites lists an account's invitations (all of them for an administrator).
+// Invites lists the invitations still open.
 func (s *Service) Invites(ctx context.Context, p identity.Principal) ([]Invite, error) {
-	if err := s.mustLink(ctx, p); err != nil {
+	if err := mustAdmin(p); err != nil {
 		return nil, err
 	}
-	var who *id.ID
-	if !p.IsAdmin() {
-		who = &p.AccountID
-	}
-	return s.store.Invites(ctx, who)
+	return s.store.Invites(ctx, nil)
 }
 
 // RevokeInvite withdraws an invitation.
 func (s *Service) RevokeInvite(ctx context.Context, p identity.Principal, inviteID id.ID) error {
-	if err := s.mustLink(ctx, p); err != nil {
+	if err := mustAdmin(p); err != nil {
 		return err
 	}
-	var who *id.ID
-	if !p.IsAdmin() {
-		who = &p.AccountID
-	}
-	ok, err := s.store.DeleteInvite(ctx, inviteID, who)
+	ok, err := s.store.DeleteInvite(ctx, inviteID, nil)
 	if err != nil {
 		return err
 	}
@@ -680,6 +682,9 @@ type LinkChange struct {
 
 // Update changes a link.
 func (s *Service) Update(ctx context.Context, p identity.Principal, linkID id.ID, ch LinkChange) (Link, error) {
+	if err := mustAdmin(p); err != nil {
+		return Link{}, err
+	}
 	l, err := s.owned(ctx, p, linkID)
 	if err != nil {
 		return Link{}, err
@@ -883,6 +888,9 @@ func (s *Service) Viewers(ctx context.Context, p identity.Principal, linkID id.I
 // SetViewers lets accounts of this server see what a link brings, each in its
 // own rights (age limit, remote access).
 func (s *Service) SetViewers(ctx context.Context, p identity.Principal, linkID id.ID, accounts []id.ID) error {
+	if err := mustAdmin(p); err != nil {
+		return err
+	}
 	l, err := s.owned(ctx, p, linkID)
 	if err != nil {
 		return err

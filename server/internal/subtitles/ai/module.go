@@ -3,85 +3,40 @@ package ai
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"errors"
 	"image/jpeg"
-	"net/netip"
-	"net/url"
 	"strings"
 	"time"
 
 	"protoflix/server/internal/catalog"
+	"protoflix/server/internal/llm"
 	"protoflix/server/internal/modules"
 )
 
-// ModuleID names the function in the settings: one of the server's own, not a
-// module of the catalogue.
+// ModuleID names the module: built in, in the catalogue, off until it is
+// switched on there.
 const ModuleID = "subtitles.ai"
 
 // Providers.
 const (
-	ProviderClaude = "claude"
-	ProviderOpenAI = "openai"
-	ProviderOther  = "compatible"
+	ProviderClaude = llm.ProviderClaude
+	ProviderOpenAI = llm.ProviderOpenAI
+	ProviderOther  = llm.ProviderOther
 
-	defaultClaude = "claude-opus-5-5"
-	openaiURL     = "https://api.openai.com/v1"
+	defaultClaude = llm.DefaultClaude
 )
 
-// config is the set-up in force.
-type config struct {
-	provider, model string
-	base            *url.URL // nil for Claude
-	keyed           bool
-	missing         string // what is still to fill in, for the administrator
+// Module is the translation in the catalogue of modules (ADR 0022).
+type Module struct {
+	S *Service
+	// OnConfigured, when set, is told of new settings: other modules use them too.
+	OnConfigured func()
 }
-
-// home says that what is translated stays in the house.
-func (c config) home() bool {
-	return c.base != nil && atHome(c.base.Hostname()) && !cloudModel(c.model)
-}
-
-func (c config) host() string {
-	if c.base == nil {
-		return "api.anthropic.com"
-	}
-	return c.base.Host
-}
-
-// destination names where the lines go: an agreement given for one does not
-// hold for another.
-func (c config) destination() string {
-	h := sha256.Sum256([]byte(c.provider + "\x00" + c.host() + "\x00" + c.model))
-	return hex.EncodeToString(h[:8])
-}
-
-// atHome says a host name is of the local network by its very form. The client
-// then refuses any address outside it, whatever the name resolves to.
-func atHome(host string) bool {
-	host = strings.ToLower(strings.Trim(host, "[]"))
-	if a, err := netip.ParseAddr(host); err == nil {
-		return a.IsLoopback() || a.IsPrivate()
-	}
-	if !strings.Contains(host, ".") {
-		return host != "" // "localhost", "ollama", a machine's bare name
-	}
-	for _, end := range []string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localhost"} {
-		if strings.HasSuffix(host, end) {
-			return true
-		}
-	}
-	return false
-}
-
-// Module holds the switch and the settings (ADR 0022).
-type Module struct{ S *Service }
 
 var _ modules.Module = (*Module)(nil)
 
-// Manifest declares the function.
+// Manifest declares the module.
 func (m *Module) Manifest() modules.Manifest {
 	return modules.Manifest{
 		ID:   ModuleID,
@@ -89,7 +44,6 @@ func (m *Module) Manifest() modules.Manifest {
 		Description: "Traduit une piste de sous-titres, ou le texte incrusté dans l'image, avec le modèle de votre choix : " +
 			"Claude, OpenAI, ou une IA de la maison. Un administrateur la lance film par film, après une estimation.",
 		Category: "metadata",
-		Core:     true,
 		Support:  "experimental",
 		Network: []modules.Use{
 			{Host: "api.anthropic.com", Why: "Avec Claude : le texte des répliques, ou des images du bas de l'écran, et le titre"},
@@ -137,71 +91,31 @@ func (m *Module) Manifest() modules.Manifest {
 
 // Configure applies the settings.
 func (m *Module) Configure(_ context.Context, enabled bool, settings map[string]any) {
-	text := func(k string) string { v, _ := settings[k].(string); return strings.TrimSpace(v) }
-	c := config{provider: text("provider")}
-	var model Model
-	switch c.provider {
-	case ProviderOpenAI:
-		c.base, _ = url.Parse(openaiURL)
-		c.model, c.keyed = text("openai_model"), text("openai_key") != ""
-		switch {
-		case !c.keyed:
-			c.missing = "Il manque la clé API OpenAI"
-		case c.model == "":
-			c.missing = "Il manque le nom du modèle"
-		default:
-			model = newOpenAI(c.base, text("openai_key"), c.model)
-		}
-	case ProviderOther:
-		c.model, c.keyed = text("other_model"), text("other_key") != ""
-		u, why := otherURL(text("other_url"))
-		c.base = u
-		switch {
-		case why != "":
-			c.missing = why
-		case c.model == "":
-			c.missing = "Il manque le nom du modèle"
-		default:
-			model = newOpenAI(u, text("other_key"), c.model)
-		}
-	default:
-		c.provider = ProviderClaude
-		if c.model = text("claude_model"); c.model == "" {
-			c.model = defaultClaude
-		}
-		if c.keyed = text("claude_key") != ""; !c.keyed {
-			c.missing = "Il manque la clé API Claude"
-		} else {
-			model = newClaude(text("claude_key"), c.model)
-		}
-	}
-	if !enabled {
-		model = nil
-	}
+	c, model := llm.Settings(settings).Choose("", "")
 	m.S.mu.Lock()
 	defer m.S.mu.Unlock()
-	m.S.conf, m.S.on, m.S.model = c, enabled, model
+	m.S.settings, m.S.conf, m.S.on, m.S.model = settings, c, enabled, nil
+	if enabled && model != nil {
+		m.S.model = translator{model}
+	}
+	if m.OnConfigured != nil {
+		m.OnConfigured()
+	}
 }
 
-func otherURL(raw string) (*url.URL, string) {
-	if raw == "" {
-		return nil, "Il manque l'adresse de l'IA"
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, "Cette adresse n'est pas valable : http://machine:port/v1"
-	}
-	if u.Scheme == "http" && !atHome(u.Hostname()) {
-		return nil, "Hors de la maison, l'adresse doit commencer par https://"
-	}
-	return u, ""
+// Providers gives the settings of the providers, filled in here once for every
+// translation: that of books uses them too, whether this module is on or not (ADR 0076).
+func (s *Service) Providers() llm.Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.settings
 }
 
 // Check asks the provider about the key and the model; nothing is billed.
 func (m *Module) Check(ctx context.Context) error {
 	c, model, on := m.S.setup()
-	if c.missing != "" {
-		return modules.SetupNeeded(c.missing)
+	if c.Missing != "" {
+		return modules.SetupNeeded(c.Missing)
 	}
 	if !on || model == nil {
 		return nil
@@ -209,10 +123,10 @@ func (m *Module) Check(ctx context.Context) error {
 	err := model.Check(ctx)
 	var f *Fault
 	if errors.As(err, &f) {
-		return adminMessage(faultText(f.Code))
+		return adminMessage(llm.FaultText(f.Code))
 	}
 	if err != nil {
-		return adminMessage(faultText(FaultUnreachable))
+		return adminMessage(llm.FaultText(llm.FaultUnreachable))
 	}
 	return nil
 }
@@ -223,24 +137,6 @@ func (m *Module) Unavailable() string { return "" }
 type adminMessage string
 
 func (m adminMessage) Error() string { return string(m) }
-
-func faultText(code string) string {
-	switch code {
-	case FaultKey:
-		return "Clé refusée par le fournisseur"
-	case FaultModel:
-		return "Ce modèle n'existe pas à cette adresse, ou pas pour cette clé"
-	case FaultCredit:
-		return "Le compte du fournisseur n'a plus de crédit"
-	case FaultBusy:
-		return "Le fournisseur est débordé ou limite les demandes : réessayez plus tard"
-	case FaultUnreachable:
-		return "Le fournisseur ne répond pas à cette adresse"
-	case FaultAnswer:
-		return "La réponse du modèle n'a pas pu être lue"
-	}
-	return "Le fournisseur a refusé la demande"
-}
 
 // trialPicture is a line written for the trial, on a plain dark ground: nothing
 // of anyone's films.
@@ -274,21 +170,21 @@ func (s *Service) Try(ctx context.Context, language string) (Trial, error) {
 	began := time.Now()
 	out := Trial{}
 	got, use, err := model.Translate(ctx, Request{To: to, Lines: []Line{{N: 1, Picture: trialPicture}}})
-	out.Usage.add(use)
+	out.Usage.Add(use)
 	if err == nil && len(got) == 1 && strings.Contains(strings.ToLower(got[0].Read), "they going") {
 		out.Read, out.Text = got[0].Read, got[0].Text
 	} else {
 		var f *Fault
-		if errors.As(err, &f) && f.Code != FaultRequest && f.Code != FaultAnswer && f.Code != FaultBusy {
+		if errors.As(err, &f) && f.Code != llm.FaultRequest && f.Code != llm.FaultAnswer && f.Code != llm.FaultBusy {
 			return Trial{}, f
 		}
 		got, use, err = model.Translate(ctx, Request{To: to, Lines: []Line{{N: 1, Text: trialLine}}})
-		out.Usage.add(use)
+		out.Usage.Add(use)
 		if err != nil {
-			return Trial{}, asFault(err)
+			return Trial{}, llm.AsFault(err)
 		}
 		if len(got) == 0 || got[0].Text == "" {
-			return Trial{}, &Fault{Code: FaultAnswer}
+			return Trial{}, &Fault{Code: llm.FaultAnswer}
 		}
 		out.Text = got[0].Text
 	}

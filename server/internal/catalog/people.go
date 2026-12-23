@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"protoflix/server/internal/identity"
@@ -140,6 +141,16 @@ func partPosterURL(collectionID id.ID, ext, path string) *string {
 	return &u
 }
 
+// sagaParts are a saga's works as q may know them. Under an age limit, only those held and visible: nothing
+// says the age of a work that is not here, and one held above the limit would show as missing.
+func (s *Service) sagaParts(ctx context.Context, collectionID id.ID, q Query) ([]SagaPart, error) {
+	parts, err := s.store.SagaParts(ctx, collectionID, q)
+	if q.AgeLimit < 99 {
+		parts = slices.DeleteFunc(parts, func(p SagaPart) bool { return p.ItemID == nil })
+	}
+	return parts, err
+}
+
 // GetCollection returns a saga p may see, with all its works at the
 // provider, held here or not. Its works held: GET /items?collection_id=.
 func (s *Service) GetCollection(ctx context.Context, p identity.Principal, collectionID id.ID) (CollectionView, error) {
@@ -155,7 +166,7 @@ func (s *Service) GetCollection(ctx context.Context, p identity.Principal, colle
 		return CollectionView{}, err
 	}
 	s.askSaga(ctx, c)
-	parts, err := s.store.SagaParts(ctx, collectionID, q)
+	parts, err := s.sagaParts(ctx, collectionID, q)
 	if err != nil {
 		return CollectionView{}, err
 	}
@@ -194,7 +205,7 @@ func (s *Service) SagaPartPoster(ctx context.Context, p identity.Principal, cach
 	if err != nil {
 		return Image{}, err
 	}
-	parts, err := s.store.SagaParts(ctx, collectionID, q)
+	parts, err := s.sagaParts(ctx, collectionID, q)
 	if err != nil {
 		return Image{}, err
 	}

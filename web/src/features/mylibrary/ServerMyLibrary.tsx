@@ -1,5 +1,5 @@
-import { CloudUpload, Image, Lock, Music, Pause, Play, RotateCcw, Trash2, Video, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { BookOpen, CloudUpload, Image, Lock, Music, Pause, Play, RotateCcw, Trash2, Video, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Blank } from '../../components/Blank'
@@ -16,13 +16,13 @@ import { toAlbum } from '../../lib/music'
 import { usePlayer } from '../../lib/player'
 import { titlePath } from '../../lib/routes'
 import { useMe } from '../../lib/serverSession'
-import { formatBytes, formatClock, t } from '../../i18n'
+import { formatBytes, formatClock, loadBooksText, t } from '../../i18n'
 import { Segmented } from '../admin/ui'
 import { AlbumCard } from '../music/parts'
 import musicStyles from '../music/Music.module.css'
 import styles from './MyLibrary.module.css'
 import { PhotoGrid } from './Photos'
-import { addFiles, adopt, cancel, clearDone, pause, privateAlbumsResource, privatePhotosResource, privateVideosResource, refreshSpace, resume, spaceResource, useUploads } from './uploads'
+import { addFiles, adopt, cancel, clearDone, pause, privateAlbumsResource, privateBooksResource, privatePhotosResource, privateVideosResource, refreshSpace, resume, spaceResource, useUploads } from './uploads'
 import type { Job } from './uploads'
 import { PageLoading } from '../../design/primitives/PageLoading'
 
@@ -53,10 +53,13 @@ function NoSpace() {
 /** A clip: the whole width on a phone, a column of the grid elsewhere. */
 const clipSizes = '(max-width: 700px) 100vw, 360px' // i18n-ignore: media query
 /** What the server takes: pictures (HEIC has no type on some systems), videos, sound. */
-const accepted = 'image/*,.heic,.heif,video/*,audio/*' // i18n-ignore: file types
+const accepted = 'image/*,.heic,.heif,video/*,audio/*,.epub,.pdf' // i18n-ignore: file types
+
+/** The books of the space, as on the shelf of /livres. */
+const BookShelf = lazy(() => Promise.all([import('../books/OwnBooks'), loadBooksText()]).then(([m]) => ({ default: m.OwnBooks })))
 
 type Removing = { id: string; title: string; album?: boolean; photo?: boolean }
-type Tab = 'photo' | 'video' | 'music'
+type Tab = 'photo' | 'video' | 'music' | 'book'
 
 export function ServerMyLibrary() {
   const me = useMe()
@@ -66,6 +69,7 @@ export function ServerMyLibrary() {
   const lib = space.data?.library_id ?? ''
   const videos = useResourceIf(!!lib, privateVideosResource, lib)
   const albumsRes = useResourceIf(!!lib, privateAlbumsResource, lib)
+  const booksRes = useResourceIf(!!lib, privateBooksResource, lib)
   // Photos are not catalogue items: an account may have them before its library exists.
   const photosRes = useResourceIf(!!space.data && (space.data.quota_bytes > 0 || !!lib), privatePhotosResource)
   const [chosen, setTab] = useState<Tab | null>(null)
@@ -89,11 +93,12 @@ export function ServerMyLibrary() {
 
   const videoList = videos.data ?? []
   const photoList = photosRes.data ?? []
+  const bookList = booksRes.data ?? []
   // Until a tab is chosen: the first that holds something.
-  const tab: Tab = chosen ?? (photoList.length ? 'photo' : videoList.length ? 'video' : albumList.length ? 'music' : 'photo')
+  const tab: Tab = chosen ?? (photoList.length ? 'photo' : videoList.length ? 'video' : albumList.length ? 'music' : bookList.length ? 'book' : 'photo')
   const pct = quota > 0 ? Math.min(1, (used + reserved) / quota) : 1
   const free = Math.max(0, quota - used - reserved)
-  const empty = videoList.length === 0 && albumList.length === 0 && photoList.length === 0
+  const empty = videoList.length === 0 && albumList.length === 0 && photoList.length === 0 && bookList.length === 0
   const canAdd = quota > 0
   const add = (files: FileList | null) => {
     if (canAdd && files && files.length > 0) void addFiles(Array.from(files))
@@ -208,6 +213,7 @@ export function ServerMyLibrary() {
                 { id: 'photo', label: tm.tabs.photo, count: photoList.length },
                 { id: 'video', label: tm.tabs.video, count: videoList.length },
                 { id: 'music', label: tm.tabs.music, count: albumList.length },
+                { id: 'book', label: tm.tabs.book, count: bookList.length },
               ]}
             />
           </div>
@@ -267,6 +273,15 @@ export function ServerMyLibrary() {
               ) : (
                 <p className={styles.none}>{tm.noMusic}</p>
               ))}
+
+            {tab === 'book' &&
+              (bookList.length ? (
+                <Suspense fallback={<PageLoading shape="grid" />}>
+                  <BookShelf books={bookList} />
+                </Suspense>
+              ) : (
+                <p className={styles.none}>{tm.noBook}</p>
+              ))}
           </div>
         </>
       )}
@@ -302,6 +317,7 @@ export function ServerMyLibrary() {
 }
 
 const audioName = /\.(flac|mp3|m4a|aac|ogg|oga|opus|wav|aiff?|wma|ape|wv|dsf)$/i
+const bookName = /\.(epub|pdf)$/i
 const imageName = /\.(jpe?g|png|gif|webp|heic|heif)$/i
 
 /** The uploads: each with its progress, and what can be done with it now. */
@@ -336,7 +352,7 @@ function UploadList({ jobs }: { jobs: Job[] }) {
           return (
             <li key={j.key} className={styles.upItem} data-state={look}>
               <span className={styles.upIcon} aria-hidden="true">
-                {audioName.test(j.name) ? <Music size={15} /> : imageName.test(j.name) ? <Image size={15} /> : <Video size={15} />}
+                {audioName.test(j.name) ? <Music size={15} /> : imageName.test(j.name) ? <Image size={15} /> : bookName.test(j.name) ? <BookOpen size={15} /> : <Video size={15} />}
               </span>
               <span className={styles.upMain}>
                 <span className={styles.upName}>{j.name}</span>

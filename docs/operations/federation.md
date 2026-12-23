@@ -5,13 +5,13 @@ Deux ProtoFlix peuvent se lier pour partager des films et des séries : chez un 
 ## Ce qu'il faut
 
 - Deux serveurs ProtoFlix récents (tous deux avec les liens entre serveurs).
-- Un compte administrateur, ou un compte adulte qu'un administrateur a autorisé à créer des liens (page **Liens entre serveurs**, section « Qui peut créer des liens », visible de l'administrateur).
+- Un compte administrateur : les liens se créent et se règlent dans la gestion du serveur, page **Serveur**, **Liens entre serveurs** (`/admin/serveur/liens`). Un compte adulte autorisé (section « Les liens d'autres comptes ») garde les siens en service et choisit, depuis la page d'un titre, ce qu'il y partage.
 - **L'un des deux serveurs joignable par l'autre.** Un seul suffit : voir « Qui invite, qui accepte ».
 - Des horloges à l'heure (à 5 minutes près). Sur Linux, la synchronisation NTP du système suffit.
 
 ## Se lier
 
-1. Sur le serveur qui invite : menu du compte, **Liens entre serveurs**, **Inviter un serveur**. Donnez un nom (« Chez Bruno »), puis **Créer le code**.
+1. Sur le serveur qui invite : **Gestion du serveur**, **Serveur**, **Liens entre serveurs**, **Inviter un serveur**. Donnez un nom (« Chez Bruno »), puis **Créer le code**.
 2. Copiez **le message** proposé et envoyez-le comme vous voulez (messagerie, courriel). Le code sert une fois, pendant 7 jours. Il ne donne accès à rien : il permet seulement de créer le lien.
 3. Sur l'autre serveur : **Liens entre serveurs**, **Accepter une invitation**, collez le message entier, **Se lier**.
 4. Les deux serveurs affichent maintenant le lien, avec l'empreinte de l'autre. Vous pouvez la comparer de vive voix si vous voulez être sûrs.

@@ -23,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.protoflix.core.remote.RemoteGrant
 import dev.protoflix.core.remote.remoteGrants
 import dev.protoflix.core.remote.revokeRemote
+import dev.protoflix.core.remote.welcomeRemote
 import dev.protoflix.tv.R
 import dev.protoflix.tv.remote.RemoteHub
 import dev.protoflix.tv.ui.saver.SaverDream
@@ -32,6 +33,7 @@ import dev.protoflix.tv.ui.design.Switch
 import dev.protoflix.tv.ui.design.T
 import dev.protoflix.tv.ui.design.Tok
 import dev.protoflix.tv.ui.design.Type
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** "Drive from the phone" in the settings (ADR 0044): on or off, opening from the background, accounts accepted. */
@@ -44,6 +46,7 @@ fun RemoteSettings() {
     var canLaunch by remember { mutableStateOf(RemoteHub.canLaunch(context)) }
     var canWake by remember { mutableStateOf(SaverDream.canWake(context)) }
     var grants by remember { mutableStateOf<List<RemoteGrant>>(emptyList()) }
+    var adding by remember { mutableStateOf(false) }
     var noScreen by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Back from Android's settings: the permission may have changed.
@@ -82,6 +85,18 @@ fun RemoteSettings() {
             ) {
                 // The app's page in Android's settings: where the access is, on a TV that shows it.
                 runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            // Someone else on this TV: their phone asks, this TV accepts, once. Those refused lately may ask again.
+            SettingRow(stringResource(R.string.remote_settings_add), detail = stringResource(if (adding) R.string.remote_settings_add_steps else R.string.remote_settings_add_detail), key = "remote:add") {
+                adding = !adding
+                if (adding) scope.launch { runCatching { api?.welcomeRemote() } }
+            }
+            // Accepted just now, over this page: listed at once.
+            LaunchedEffect(RemoteHub.request) {
+                if (RemoteHub.request == null && adding) {
+                    delay(700)
+                    grants = runCatching { api?.remoteGrants() }.getOrNull() ?: grants
+                }
             }
             if (grants.isNotEmpty()) {
                 T(stringResource(R.string.remote_settings_grants), Type.Body, Tok.TextMuted, Modifier.padding(top = 8.dp))

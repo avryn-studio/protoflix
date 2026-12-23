@@ -114,9 +114,15 @@ type ReadStore interface {
 	RemoveWish(ctx context.Context, account id.ID, provider, externalID string) error
 	// CountWishes counts an account's wishes.
 	CountWishes(ctx context.Context, account id.ID) (int, error)
+	// Wishers lists the accounts with a wish they were not told of yet.
+	Wishers(ctx context.Context) ([]id.ID, error)
+	// WishTold keeps that the account was told its wish arrived.
+	WishTold(ctx context.Context, account id.ID, provider, externalID string, at time.Time) error
 	// WishesOf lists an account's wishes, the latest first, with the work
 	// answering each within q's rights.
 	WishesOf(ctx context.Context, account id.ID, q Query) ([]Wish, error)
+	// HeldWorks gives the item of each of these works within q's rights, with a whole file.
+	HeldWorks(ctx context.Context, refs []WorkRef, q Query) (map[WorkRef]id.ID, error)
 	// WishedParts names the parts of a saga an account wished for.
 	WishedParts(ctx context.Context, account, collectionID id.ID) (map[string]bool, error)
 	// ChosenCards names, among items, those chosen by hand to make their card.
@@ -211,7 +217,8 @@ type Service struct {
 	origins   func(ctx context.Context) (map[id.ID]Origin, error)
 	twinsOf   func(ctx context.Context, libs []id.ID) ([]Twin, error)
 	twinCache twinCache
-	totals    totalCache
+	totals    keptCache[int]
+	facets    keptCache[Facets]
 	music     *MusicOptions
 	store     ReadStore
 	visible   func(ctx context.Context, p identity.Principal) ([]id.ID, error)
@@ -460,6 +467,17 @@ func (s *Service) visibleRoot(ctx context.Context, p identity.Principal, itemID 
 		return Item{}, Item{}, ErrNotFound // indistinguishable from absent
 	}
 	return it, root, nil
+}
+
+// WorkOf is the film or series itemID belongs to; ErrNotFound when p does not see it.
+func (s *Service) WorkOf(ctx context.Context, p identity.Principal, itemID id.ID) (id.ID, error) {
+	_, root, err := s.visibleRoot(ctx, p, itemID)
+	return root.ID, err
+}
+
+// UpNext is the episode p goes on with in a series; nil for a film, or once everything is seen.
+func (s *Service) UpNext(ctx context.Context, p identity.Principal, series id.ID) (*id.ID, error) {
+	return s.nextEpisodeOf(ctx, p, series)
 }
 
 // Children lists the seasons of a series or the episodes of a season.

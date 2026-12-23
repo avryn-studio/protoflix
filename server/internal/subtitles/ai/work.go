@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"protoflix/server/internal/llm"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/transcoding"
@@ -241,7 +242,7 @@ func (s *Service) translate(ctx context.Context, st *state, progress func(float6
 	}
 	st.Unsolved = st.Lines - st.Done
 	if st.Done == 0 {
-		return &Fault{Code: FaultAnswer}
+		return &Fault{Code: llm.FaultAnswer}
 	}
 	vtt := track(st.Entries)
 	if vtt == nil {
@@ -281,7 +282,7 @@ func (s *Service) batch(ctx context.Context, st *state, lines []*entry) error {
 	if err != nil {
 		return Failed("ai_off")
 	}
-	if c.destination() != st.Destination {
+	if c.Destination() != st.Destination {
 		return Failed("ai_changed") // the agreement was for another
 	}
 	r := Request{To: languageNames[st.To], Film: st.Title}
@@ -300,18 +301,18 @@ func (s *Service) batch(ctx context.Context, st *state, lines []*entry) error {
 		}
 	}
 	// A call weighs nothing on this machine, unless the model runs on it too.
-	if c.home() {
+	if c.Home() {
 		if err := yield.Wait(ctx, 0); err != nil {
 			return err
 		}
 	}
 	got, use, err := model.Translate(ctx, r)
-	st.Used.add(use)
-	if usd, ok := c.cost(use); ok {
+	st.Used.Add(use)
+	if usd, ok := c.Cost(use); ok {
 		st.USD, st.Priced = st.USD+usd, true
 	}
 	switch {
-	case errors.Is(err, errDeclined) || errors.Is(err, errShort):
+	case errors.Is(err, llm.ErrDeclined) || errors.Is(err, llm.ErrShort):
 		if len(lines) == 1 {
 			return nil // left as it is, among the unsolved
 		}

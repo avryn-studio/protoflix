@@ -4,12 +4,14 @@ import { useSession } from '../../lib/household'
 import { useServerSession } from '../../lib/serverSession'
 import { PlayerContext, usePlayerState } from '../../lib/player'
 import { RailContext } from '../../lib/rail'
-import { MiniPlayer } from './MiniPlayer'
 import { Toaster } from '../../design/primitives/Toaster'
 import { SideNav } from './SideNav'
 import { TopBar } from './TopBar'
 import { t } from '../../i18n'
 import styles from './AppShell.module.css'
+
+// The music bar shows once something plays: out of the first load too.
+const MiniPlayer = lazy(() => import('./MiniPlayer').then((m) => ({ default: m.MiniPlayer })))
 
 // Shown to admins only (the unlock, the error reports): out of everyone's first load.
 const AdminUnlock = lazy(() => import('../../features/admin/AdminUnlock').then((m) => ({ default: m.AdminUnlock })))
@@ -58,7 +60,11 @@ export function AppShell() {
               </Suspense>
             ) : <Outlet />}
           </main>
-          <MiniPlayer />
+          {player.album && (
+            <Suspense fallback={null}>
+              <MiniPlayer />
+            </Suspense>
+          )}
           {/* An important error asks its admin whether to hand the report over (ADR 0053). */}
           {server.state === 'signed_in' && server.me.role === 'admin' && !server.me.admin_password_required && (
             <Suspense fallback={null}>

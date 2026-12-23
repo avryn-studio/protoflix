@@ -1,9 +1,12 @@
 package ffmpeg
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 )
 
 // A run on the card gets its own copy of the filled cache, and the variable
@@ -39,5 +42,26 @@ func TestEachRunGetsItsOwnCUDACache(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(src, "index")); string(b) != "idx" {
 		t.Fatalf("filled cache changed: %q", b)
+	}
+}
+
+// Two servers of one program: the one that stops does not wait for the cache
+// the other is filling.
+func TestStoppingDoesNotWaitForTheCUDACache(t *testing.T) {
+	filled, first := cudaFilled, false
+	cudaWarmed.Do(func() { first = true })
+	if !first {
+		t.Skip("the cache was filled by another test")
+	}
+	cudaFilled = make(chan struct{}) // being filled, for ever
+	defer func() { cudaFilled = filled; cudaWarmed = sync.Once{} }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := make(chan struct{})
+	go func() { Engine{}.fillCUDACache(ctx); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting")
 	}
 }

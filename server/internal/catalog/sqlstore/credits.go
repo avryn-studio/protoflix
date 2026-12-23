@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/metadata"
@@ -123,12 +124,24 @@ func (s *Store) VisibleCollection(ctx context.Context, collectionID id.ID, q cat
 	return catalog.Collection{}, catalog.ErrNotFound
 }
 
-// PurgeUnusedCredits forgets people and sagas no work refers to any more.
-func (s *Store) PurgeUnusedCredits(ctx context.Context) error {
+// PurgeUnusedCredits forgets people and sagas no work refers to any more, and
+// what the provider said of the others before the given time.
+func (s *Store) PurgeUnusedCredits(ctx context.Context, before time.Time) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		if err := s.q.PurgeUnusedPeople(ctx, tx); err != nil {
 			return err
 		}
-		return s.q.PurgeUnusedCollections(ctx, tx)
+		if err := s.q.PurgeUnusedCollections(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE people SET biography = '', birthday = '', deathday = '', birthplace = '', details_at = NULL
+WHERE details_at < ?`, before.UnixMilli()); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM collection_parts WHERE collection_id IN (SELECT id FROM collections WHERE parts_at < ?)`, before.UnixMilli()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE collections SET parts_at = NULL WHERE parts_at < ?`, before.UnixMilli())
+		return err
 	})
 }

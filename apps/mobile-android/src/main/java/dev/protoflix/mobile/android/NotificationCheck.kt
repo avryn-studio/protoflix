@@ -15,6 +15,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.app.Notification as SystemNotification
+import dev.protoflix.mobile.ui.Openings
 import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.ClientBuild
 import dev.protoflix.core.api.Notification
@@ -129,13 +130,13 @@ class NotificationCheck : JobService() {
             prefs.edit().putLong(APP_TOLD, build.version_code).apply()
         }
 
-        private fun onScreen(): Boolean {
+        internal fun onScreen(): Boolean {
             val me = ActivityManager.RunningAppProcessInfo()
             ActivityManager.getMyMemoryState(me)
             return me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         }
 
-        private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
+        internal fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
         private fun showAppUpdate(context: Context, build: ClientBuild) {
@@ -181,12 +182,24 @@ class NotificationCheck : JobService() {
         private fun show(context: Context, n: Notification) {
             val (title, text, open) = words(context, n) ?: return
             val manager = context.getSystemService(NotificationManager::class.java)
-            val channel = if (n.kind.startsWith("download.")) "downloads" else "server"
+            val channel = when {
+                n.kind.startsWith("download.") -> "downloads"
+                n.kind.startsWith("wish.") -> "wishes"
+                n.kind.startsWith("request.") || n.kind == "title.arrived" -> "requests"
+                else -> "server"
+            }
             if (manager.getNotificationChannel(channel) == null) {
                 manager.createNotificationChannel(
                     NotificationChannel(
                         channel,
-                        context.getString(if (channel == "downloads") R.string.channel_downloads else R.string.channel_server),
+                        context.getString(
+                            when (channel) {
+                                "downloads" -> R.string.channel_downloads
+                                "wishes" -> R.string.channel_wishes
+                                "requests" -> R.string.channel_requests
+                                else -> R.string.channel_server
+                            },
+                        ),
                         if (channel == "server") NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT,
                     ),
                 )
@@ -222,9 +235,28 @@ class NotificationCheck : JobService() {
                 )
                 "update.available" -> Triple(context.getString(R.string.n_update), context.getString(R.string.n_update_text, p["version"].orEmpty()), "server")
                 "download.done" -> Triple(context.getString(R.string.n_download_done), p["name"].orEmpty(), "downloads")
+                "wish.arrived" -> Triple(context.getString(R.string.n_wish_arrived), p["name"].orEmpty(), "title/" + p["item"].orEmpty())
                 "download.failed" -> Triple(context.getString(R.string.n_download_failed), p["name"].orEmpty(), "downloads")
+                // « Demandes » (ADR 0071): a new one opens the administration, an answer the account's own list.
+                "request.new" -> Triple(
+                    context.getString(R.string.n_request_new),
+                    context.getString(R.string.n_request_new_text, asked(context, p), p["from"].orEmpty()), "server",
+                )
+                "request.accepted" -> Triple(context.getString(R.string.n_request_accepted), asked(context, p), Openings.REQUESTS)
+                "request.refused" -> Triple(context.getString(R.string.n_request_refused), asked(context, p), Openings.REQUESTS)
+                "title.arrived" -> Triple(
+                    context.getString(R.string.n_title_arrived), asked(context, p),
+                    p["item"]?.let { Openings.title(it) } ?: Openings.REQUESTS,
+                )
                 else -> null
             }
+        }
+
+        /** « Titre (2024), saison 2 »: what a request is about. */
+        private fun asked(context: Context, p: Map<String, String>): String {
+            val name = p["title"].orEmpty() + p["year"]?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            val season = p["season"]?.toIntOrNull() ?: return name
+            return if (season == 0) context.getString(R.string.n_request_specials, name) else context.getString(R.string.n_request_season, name, season)
         }
 
         private fun guardianKind(kind: String?) = when (kind) {

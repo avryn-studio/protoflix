@@ -21,7 +21,14 @@ func (a *authAPI) handleCreatePasswordReset(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	res, err := a.svc.CreatePasswordReset(r.Context(), p, target)
+	var in struct {
+		// Password is the caller's, for an administrator's account. A client from before sends no body.
+		Password string `json:"password"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &in) {
+		return
+	}
+	res, err := a.svc.CreatePasswordReset(r.Context(), p, target, in.Password)
 	if err != nil {
 		a.writeError(w, r, err)
 		return

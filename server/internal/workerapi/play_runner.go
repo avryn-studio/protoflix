@@ -821,6 +821,12 @@ func (r *PlayRunner) CanEncodeVideo() bool { return r.local.CanEncodeVideo() || 
 
 func (r *PlayRunner) Hardware() transcoding.Hardware { return r.local.Hardware() }
 
+// Detected: this server's hardware is known (transcoding.Manager.Detected).
+func (r *PlayRunner) Detected() bool {
+	d, ok := r.local.(interface{ Detected() bool })
+	return !ok || d.Detected()
+}
+
 // Report passes where the player is to the chain converting.
 func (r *PlayRunner) Report(sid id.ID, position time.Duration, moving bool) {
 	h := r.h

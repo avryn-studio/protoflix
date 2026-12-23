@@ -68,6 +68,11 @@ type Engine struct {
 	// ReserveDir: where reserves wait (reserve.go), the conversions' root.
 	// Empty: beside the run that makes one, and none from Wake.
 	ReserveDir string
+	// CacheDir keeps what the Nvidia driver compiled, from a start of the
+	// server to the next (cudacache.go). Empty: a temporary folder.
+	CacheDir string
+
+	testEnv []string // added to the environment of the self-tests
 }
 
 var _ transcoding.Engine = Engine{}

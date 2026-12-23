@@ -18,7 +18,8 @@ var _ catalog.MatchStore = (*Store)(nil)
 func (s *Store) ToMatch(ctx context.Context, libraryID id.ID, now, retryBefore time.Time, limit int) ([]catalog.MatchItem, error) {
 	db := s.db.Reader()
 	rows, err := s.q.ItemsToMatch(ctx, db, dbgen.ItemsToMatchParams{LibraryID: libraryID.Bytes(),
-		RetryBefore: sql.NullInt64{Int64: retryBefore.UnixMilli(), Valid: true}, Now: now.UnixMilli(), Lim: int64(limit)})
+		RetryBefore:   sql.NullInt64{Int64: retryBefore.UnixMilli(), Valid: true},
+		RefreshBefore: sql.NullInt64{Int64: now.Add(-catalog.RefreshAfter).UnixMilli(), Valid: true}, Now: now.UnixMilli(), Lim: int64(limit)})
 	if err != nil {
 		return nil, err
 	}

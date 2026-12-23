@@ -76,10 +76,13 @@ import dev.protoflix.mobile.ui.epochOf
 import dev.protoflix.mobile.ui.hourMinute
 import dev.protoflix.mobile.res.dl_empty
 import dev.protoflix.mobile.res.dl_error_debrid
+import dev.protoflix.mobile.res.dl_error_destination
 import dev.protoflix.mobile.res.dl_error_disabled
 import dev.protoflix.mobile.res.dl_error_link
 import dev.protoflix.mobile.res.dl_error_not_media
+import dev.protoflix.mobile.res.dl_error_tmdb
 import dev.protoflix.mobile.res.dl_error_torrents
+import dev.protoflix.mobile.res.dl_extracting
 import dev.protoflix.mobile.res.dl_failed
 import dev.protoflix.mobile.res.dl_importing
 import dev.protoflix.mobile.res.dl_invalid
@@ -231,7 +234,17 @@ fun DownloadsScreen(prefill: String?) {
                         d, session.server.orEmpty(),
                         onPause = { act { api.pauseDownload(d.id, pause = d.state != "paused"); null } }, onRemove = { removing = d },
                         onTryNow = { act { api.pauseDownload(d.id, pause = false); null } },
-                        onClassify = { kind, tmdb -> act { api.classifyDownload(d.id, kind, tmdb); getString(Res.string.dl_classified) } },
+                        onClassify = { kind, tmdb ->
+                            act {
+                                try {
+                                    api.classifyDownload(d.id, kind, tmdb)
+                                    getString(Res.string.dl_classified)
+                                } catch (e: ApiError) {
+                                    // The only thing typed here: the TMDB id. The question stays, to answer again.
+                                    if (e.code == "validation_failed") getString(Res.string.dl_error_tmdb) else throw e
+                                }
+                            }
+                        },
                         onAlbum = { artist, album -> act { api.classifyAlbum(d.id, artist, album); getString(Res.string.dl_classified) } },
                     )
                 }
@@ -252,6 +265,7 @@ private fun stateText(state: String): StringResource = when (state) {
     "caching" -> Res.string.dl_caching
     "downloading" -> Res.string.dl_downloading
     "paused" -> Res.string.dl_paused
+    "extracting" -> Res.string.dl_extracting
     "importing" -> Res.string.dl_importing
     "completed" -> Res.string.dl_completed
     else -> Res.string.dl_failed
@@ -266,6 +280,7 @@ private fun failureText(code: String?): StringResource? = when (code) {
     "debrid_no_source" -> Res.string.dl_error_no_source
     "link_dead", "link_refused", "not_a_file" -> Res.string.dl_error_link
     "not_media" -> Res.string.dl_error_not_media
+    "destination_not_allowed" -> Res.string.dl_error_destination
     else -> null
 }
 
@@ -309,7 +324,7 @@ private fun DownloadRow(
                         },
                     )
                     d.bytes_total?.let { add(bytes(it)) }
-                    if (d.state == "downloading" && d.rate_bps > 0) add("${bytes(d.rate_bps / 8)}/s")
+                    if (d.state == "downloading" && d.rate_bps > 0) add("${bytes(d.rate_bps)}/s")
                     d.eta_ms?.takeIf { d.state == "downloading" && it > 0 }?.let { add(duration(it)) }
                 }
                 T(parts.joinToString(" · "), Type.Caption, if (d.state == "failed") Tok.Danger else Tok.TextMuted, maxLines = 1)

@@ -16,6 +16,9 @@ fun addressCandidates(typed: String, httpPort: Int? = null): List<String> {
     return listOf("https://$t", http)
 }
 
+/** Whether [url] is reached over TLS. A server known so is never followed to an address that is not without asking. */
+fun isHttps(url: String): Boolean = url.trim().startsWith("https://", ignoreCase = true)
+
 /**
  * Asks each address in turn and keeps the first that answers as a ProtoFlix server ([probe] true). An address that
  * fails (no TLS there, nothing listening, another site) passes to the next; when none answers, the last failure is

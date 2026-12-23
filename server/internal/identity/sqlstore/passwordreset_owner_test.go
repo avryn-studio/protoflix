@@ -14,12 +14,12 @@ func TestAdminsResetAdminsButNotTheOwner(t *testing.T) {
 	second := e.principal(t, e.invite(t, owner, "second@example.test", identity.RoleAdmin, nil))
 	third := e.principal(t, e.invite(t, owner, "third@example.test", identity.RoleAdmin, nil))
 
-	if _, err := e.svc.CreatePasswordReset(e.ctx, second, third.AccountID); err != nil {
+	if _, err := e.svc.CreatePasswordReset(e.ctx, second, third.AccountID, e.passwordOf(t, second)); err != nil {
 		t.Fatalf("an administrator's code for another administrator: %v", err)
 	}
-	_, err := e.svc.CreatePasswordReset(e.ctx, second, owner.AccountID)
+	_, err := e.svc.CreatePasswordReset(e.ctx, second, owner.AccountID, e.passwordOf(t, second))
 	is(t, err, identity.ErrOwnerResetOnly)
-	if _, err := e.svc.CreatePasswordReset(e.ctx, owner, second.AccountID); err != nil {
+	if _, err := e.svc.CreatePasswordReset(e.ctx, owner, second.AccountID, e.passwordOf(t, owner)); err != nil {
 		t.Fatalf("the owner's code for an administrator: %v", err)
 	}
 	// Other changes to another administrator's account stay the owner's (audit V1, 1.1).

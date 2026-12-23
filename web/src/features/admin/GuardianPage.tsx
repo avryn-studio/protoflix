@@ -1,6 +1,6 @@
 import { ChevronDown, CircleAlert, CircleX, HardDrive, Info, Network, Pause, Play, ShieldAlert, ShieldCheck, ShieldOff, Database, Layers } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { optional } from '../../api/resources/admin'
 import { invalidate, useResource, useResourceIf } from '../../api/store'
@@ -8,7 +8,6 @@ import { Button } from '../../design/primitives/Button'
 import { toast } from '../../design/primitives/toast'
 import { formatBytes, formatNumber, formatRelative, t } from '../../i18n'
 import { ApiError } from '../../lib/api'
-import { pageTitle } from '../../lib/title'
 import styles from './GuardianPage.module.css'
 import {
   diskOrder,
@@ -29,13 +28,6 @@ import { ConfirmActions, Meter, PageHeader, Pill } from './ui'
 export function GuardianPage() {
   const tg = t.server.guardian
   const probe = optional(useResource(guardianResource))
-  // Reached under Serveur (serveur/gardien), whose route sets the tab's title as it mounts: this one
-  // comes after it. A route of its own would cost the first load its name (ADR 0032).
-  const title = t.shell.nav.adminPage(tg.title)
-  useEffect(() => {
-    const later = setTimeout(() => (document.title = pageTitle(title)))
-    return () => clearTimeout(later)
-  }, [title])
   return (
     <>
       <PageHeader title={tg.title} description={tg.description} />

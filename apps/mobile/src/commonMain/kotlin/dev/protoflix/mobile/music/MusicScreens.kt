@@ -318,6 +318,10 @@ fun AlbumScreen(id: String, playlist: Boolean) {
                                     Modifier.fillMaxWidth(), kind = ButtonKind.Contrast, icon = Icons.Play,
                                 )
                             }
+                            if (a.tracks.any { it.available }) {
+                                Spacer(Modifier.height(Tok.Sp3))
+                                dev.protoflix.mobile.remote.CastButton({ dev.protoflix.core.remote.RemoteCommand.music(listOf(a.id)) }, Modifier.fillMaxWidth())
+                            }
                             Spacer(Modifier.height(Tok.Sp3))
                         }
                     }

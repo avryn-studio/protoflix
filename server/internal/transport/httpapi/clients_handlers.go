@@ -58,8 +58,24 @@ func (a *clientsAPI) register(mux *http.ServeMux) {
 	// Written out, one per app: the contract test reads the routes from here.
 	mux.HandleFunc("GET /api/v1/clients/android-tv", a.authed(a.handleInfo("android-tv")))
 	mux.HandleFunc("GET /api/v1/clients/android-tv/apk", a.authed(a.handleApk("android-tv")))
+	// The TV app's address for a browser that is not signed in: the TV's own, before it has the app.
+	mux.HandleFunc("POST /api/v1/clients/android-tv/ticket", a.authed(a.handleTVTicket))
+	mux.HandleFunc("GET /api/v1/files/android-tv/{ticket}", a.ticketed(func(*http.Request) string { return tvAppTicket }, a.handleApk("android-tv")))
 	mux.HandleFunc("GET /api/v1/clients/android-mobile", a.authed(a.handleInfo("android-mobile")))
 	mux.HandleFunc("GET /api/v1/clients/android-mobile/apk", a.authed(a.handleApk("android-mobile")))
+}
+
+const (
+	tvAppTicket     = "app:android-tv"
+	tvAppTicketLife = 24 * time.Hour
+)
+
+func (a *clientsAPI) handleTVTicket(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+	if _, err := a.describe("android-tv"); err != nil {
+		a.noClient(w, r, "android-tv", err)
+		return
+	}
+	a.giveTicket(w, r, "/api/v1/files/android-tv/", tvAppTicket, tvAppTicketLife)
 }
 
 var errNoClient = errors.New("no such app in this server's package")

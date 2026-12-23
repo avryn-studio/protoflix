@@ -7,7 +7,10 @@ import { encodeQr, qrPath } from '../../lib/qr'
 import { secondFactorApi } from '../../lib/accounts'
 import { authApi, refreshServerSession } from '../../lib/serverSession'
 import { t } from '../../i18n'
-import styles from './Me.module.css'
+import { Button } from '../../design/primitives/Button'
+import { TextInput } from '../../design/primitives/Field'
+import { Entry } from './accountParts'
+import styles from './Account.module.css'
 import own from './SecondFactor.module.css'
 
 type Action = 'enable' | 'codes' | 'disable'
@@ -82,65 +85,55 @@ export function SecondFactorSettings({ on }: { on: boolean }) {
   // i18n-ignore: step names
   const ask = { enable: () => setStep({ at: 'password', action: 'enable' }), codes: () => setStep({ at: 'password', action: 'codes' }), disable: () => setStep({ at: 'password', action: 'disable' }) }
 
-  const field = (
-    <div className={own.row}>
-      <span className={own.state} data-on={on || undefined}>
-        {on && <ShieldCheck size={14} aria-hidden="true" />}
-        {on ? ts.on : ts.off}
-      </span>
-      {step.at === 'idle' &&
-        (on ? (
-          <span className={own.buttons}>
-            <button className={styles.ghost} onClick={ask.codes}>
-              {ts.newCodes}
-            </button>
-            <button className={styles.ghost} onClick={ask.disable}>
-              {ts.disable}
-            </button>
-          </span>
-        ) : (
-          <button className={styles.ghost} onClick={ask.enable}>
-            {ts.enable}
-          </button>
-        ))}
-    </div>
-  )
+  const actions =
+    step.at === 'idle' &&
+    (on ? (
+      <>
+        <Button variant="ghost" onClick={ask.disable}>
+          {ts.disable}
+        </Button>
+        <Button variant="secondary" onClick={ask.codes}>
+          {ts.newCodes}
+        </Button>
+      </>
+    ) : (
+      <Button variant="secondary" onClick={ask.enable}>
+        {ts.enable}
+      </Button>
+    ))
 
   return (
-    <div className={own.wrap}>
-      {field}
-
-      {step.at === 'password' && (
-        <form className={own.passwordForm} onSubmit={(e) => withThePassword(e, step.action)}>
-          <p className={own.ask}>{step.action === 'enable' ? ts.askEnable : step.action === 'codes' ? ts.askCodes : ts.askDisable}</p>
-          <input
+    <Entry icon={ShieldCheck} title={ts.title} hint={ts.hint} state={on ? ts.on : ts.off} on={on} action={actions} i={3}>
+      {step.at === 'password' ? (
+        <form className={styles.form} onSubmit={(e) => withThePassword(e, step.action)}>
+          <p>{step.action === 'enable' ? ts.askEnable : step.action === 'codes' ? ts.askCodes : ts.askDisable}</p>
+          <TextInput
             type="password"
-            className={styles.textInput}
             autoComplete="current-password"
             autoFocus
-            placeholder={t.account.password.current}
             aria-label={t.account.password.current}
+            aria-invalid={error ? true : undefined}
             value={password}
             onChange={(e) => {
               setPassword(e.target.value)
               setError('')
             }}
           />
-          <button type="submit" className={step.action === 'disable' ? styles.danger : styles.pill} disabled={!password || busy}>
-            {busy ? ts.checking : step.action === 'enable' ? t.common.continue : step.action === 'codes' ? ts.newCodes : ts.disable}
-          </button>
-          <button type="button" className={styles.ghost} onClick={reset}>
-            {t.common.cancel}
-          </button>
           {error && (
             <p className={styles.formError} role="alert">
               {error}
             </p>
           )}
+          <div className={styles.buttons}>
+            <Button type="submit" variant={step.action === 'disable' ? 'danger' : 'contrast'} busy={busy} disabled={!password}>
+              {busy ? ts.checking : step.action === 'enable' ? t.common.continue : step.action === 'codes' ? ts.newCodes : ts.disable}
+            </Button>
+            <Button type="button" variant="ghost" onClick={reset}>
+              {t.common.cancel}
+            </Button>
+          </div>
         </form>
-      )}
-
-      {step.at === 'scan' && (
+      ) : step.at === 'scan' ? (
         <Scan
           secret={step.secret}
           uri={step.uri}
@@ -161,18 +154,18 @@ export function SecondFactorSettings({ on }: { on: boolean }) {
           }
           onCancel={reset}
         />
+      ) : (
+        step.at === 'codes' && (
+          <RecoveryCodes
+            codes={step.codes}
+            onDone={() => {
+              reset()
+              void refreshServerSession()
+            }}
+          />
+        )
       )}
-
-      {step.at === 'codes' && (
-        <RecoveryCodes
-          codes={step.codes}
-          onDone={() => {
-            reset()
-            void refreshServerSession()
-          }}
-        />
-      )}
-    </div>
+    </Entry>
   )
 }
 
@@ -205,33 +198,33 @@ function Scan({ secret, uri, code, busy, error, onCode, onConfirm, onCancel }: {
           </li>
           <li>{ts.typeCode}</li>
         </ol>
-        <div className={own.confirm}>
-          <input
-            className={styles.codeInput}
-            data-wide=""
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            maxLength={6}
-            // i18n-ignore: the code's shape
-            placeholder="000000"
-            aria-label={ts.firstCode}
-            aria-invalid={error ? true : undefined}
-            value={code}
-            onChange={(e) => onCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-          />
-          <button type="submit" className={styles.pill} disabled={code.length !== 6 || busy}>
-            {busy ? ts.checking : ts.turnOn}
-          </button>
-          <button type="button" className={styles.ghost} onClick={onCancel}>
-            {t.common.cancel}
-          </button>
-        </div>
+        <input
+          className={styles.code}
+          data-wide=""
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoFocus
+          maxLength={6}
+          // i18n-ignore: the code's shape
+          placeholder="000000"
+          aria-label={ts.firstCode}
+          aria-invalid={error ? true : undefined}
+          value={code}
+          onChange={(e) => onCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        />
         {error && (
           <p className={styles.formError} role="alert">
             {error}
           </p>
         )}
+        <div className={styles.buttons}>
+          <Button type="submit" variant="contrast" busy={busy} disabled={code.length !== 6}>
+            {busy ? ts.checking : ts.turnOn}
+          </Button>
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            {t.common.cancel}
+          </Button>
+        </div>
       </form>
     </div>
   )
@@ -270,23 +263,21 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
           </li>
         ))}
       </ul>
-      <div className={own.buttons}>
-        <button className={styles.ghost} onClick={copy}>
-          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      <div className={styles.buttons}>
+        <Button variant="secondary" icon={copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />} onClick={copy}>
           {copied ? ts.copied : ts.copy}
-        </button>
-        <button className={styles.ghost} onClick={download}>
-          <Download size={14} aria-hidden="true" />
+        </Button>
+        <Button variant="secondary" icon={<Download size={16} aria-hidden="true" />} onClick={download}>
           {ts.download}
-        </button>
+        </Button>
       </div>
       <label className={own.noted}>
         <input type="checkbox" checked={noted} onChange={(e) => setNoted(e.target.checked)} />
         {ts.noted}
       </label>
-      <button className={styles.pill} disabled={!noted} onClick={onDone}>
+      <Button variant="contrast" disabled={!noted} onClick={onDone}>
         {t.common.done}
-      </button>
+      </Button>
     </div>
   )
 }

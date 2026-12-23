@@ -19,7 +19,13 @@ async function position(page: Page) {
 test('musique : les albums du serveur, avec l’entrée du menu', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('link', { name: 'Musique' }).first()).toBeVisible()
-  await page.goto('/musique')
+  // On the home, a tile beside films, series and TV: how many albums, and their own covers.
+  const tile = page.getByRole('navigation', { name: 'Catégories' }).getByRole('link', { name: /^Musique/ })
+  await expect(tile).toContainText(/\d+ albums/)
+  await expect.poll(() => tile.locator('img[src*="/cover"]').evaluateAll((l) => l.filter((i) => (i as HTMLImageElement).naturalWidth > 0 && getComputedStyle(i).opacity === '1').length)).toBeGreaterThan(0)
+  if (process.env.E2E_SHOTS) await page.getByRole('navigation', { name: 'Catégories' }).screenshot({ path: `${process.env.E2E_SHOTS}/tuiles.png` })
+  await tile.click()
+  await expect(page).toHaveURL(/\/musique$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Musique' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Matin clair, Essai Orchestre' }).first()).toBeVisible()
   await expect(page.getByRole('link', { name: 'Grandes ondes, Essai Radio' }).first()).toBeVisible()

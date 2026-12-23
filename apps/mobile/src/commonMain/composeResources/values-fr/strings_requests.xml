@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="req_title">Demandes</string>
+    <string name="req_ask_this">Demander ce titre</string>
+    <string name="req_not_listed">Il n’est pas dans la liste ?</string>
+    <string name="req_none">Aucun titre trouvé pour « %1$s »</string>
+    <string name="req_none_hint">Vérifiez l’orthographe, ou essayez le titre original.</string>
+    <string name="req_movie">Film</string>
+    <string name="req_series">Série</string>
+    <string name="req_season">Saison %1$d</string>
+    <string name="req_specials">Épisodes spéciaux</string>
+    <string name="req_whole">Toute la série</string>
+    <string name="req_here">Déjà sur le serveur</string>
+    <string name="req_open">Voir la fiche</string>
+    <string name="req_send">Envoyer la demande</string>
+    <string name="req_text">Les administrateurs du serveur reçoivent votre demande. Les autres comptes ne la voient pas.</string>
+    <string name="req_choose">Choisissez ce que vous demandez.</string>
+    <string name="req_nothing">Tout ce qui peut être demandé l’est déjà, ou est déjà là.</string>
+    <string name="req_sent">Votre demande est envoyée.</string>
+    <string name="req_mine">Mes demandes</string>
+    <string name="req_mine_empty">Vous n’avez rien demandé</string>
+    <string name="req_mine_empty_text">Cherchez un titre : s’il n’est pas sur le serveur, vous pourrez le demander.</string>
+    <string name="req_pending">En attente</string>
+    <string name="req_accepted">Acceptée</string>
+    <string name="req_refused">Refusée</string>
+    <string name="req_arrived">Arrivée</string>
+    <string name="req_reason">Réponse : %1$s</string>
+    <string name="req_withdraw">Retirer ma demande</string>
+    <string name="req_forget">Enlever de la liste</string>
+    <string name="req_e_here">Ce titre est déjà sur le serveur.</string>
+    <string name="req_e_limit">Trop de vos demandes attendent une réponse. Attendez-en une, ou retirez-en une.</string>
+    <string name="req_e_refused">Ce titre vous a été refusé il y a moins de 30 jours. Vous pourrez le redemander ensuite.</string>
+    <string name="req_e_source_off">Ce serveur n’a pas encore de source de films et de séries. Son administrateur la règle dans les sources de métadonnées.</string>
+    <string name="req_e_source_fails">La source de films et de séries ne répond pas. Réessayez dans un instant.</string>
+    <string name="req_e_too_many">Trop de recherches ou de demandes d’un coup. Réessayez un peu plus tard.</string>
+    <string name="req_e_gone">Ce titre ou cette demande n’existe plus.</string>
+    <string name="req_e_off">Les demandes ne sont pas ouvertes sur ce serveur.</string>
+    <string name="req_search">Chercher un titre à demander</string>
+    <string name="req_note">Un mot (facultatif)</string>
+    <string name="req_your_note">Votre mot : %1$s</string>
+    <string name="req_withdraw_text">Votre demande pour « %1$s » est retirée. Les administrateurs ne la verront plus de votre part.</string>
+    <string name="req_ask">Demander</string>
+    <string name="req_ask_season">Demander une saison</string>
+</resources>

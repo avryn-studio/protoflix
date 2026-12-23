@@ -158,6 +158,14 @@ func (a *libraryAPI) handleTestPath(w http.ResponseWriter, r *http.Request, p id
 		out["problem"] = pc.Problem
 		out["problem_code"] = pc.ProblemCode
 	}
+	out["write_problem"] = nil
+	if pc.Write.Problem != "" {
+		out["write_problem"] = pc.Write.Problem
+		out["write_docker"], out["write_account"] = pc.Write.Docker, pc.Write.Account
+		if pc.Write.Fix != "" {
+			out["write_fix"] = pc.Write.Fix
+		}
+	}
 	if pc.Check.State == "" { // refused before probing
 		out["state"], out["filesystem"] = nil, nil
 	}

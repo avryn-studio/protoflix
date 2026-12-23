@@ -119,6 +119,8 @@ const (
 	GuardianEvent Prefix = "gev"
 	// Notification is something an account hears of without looking (ADR 0034).
 	Notification Prefix = "ntf"
+	// NotifyDestination is where the administrator also wants them.
+	NotifyDestination Prefix = "ntd"
 	// OfflineCopy is a title kept on a device (mobile plan, step 7).
 	OfflineCopy Prefix = "off"
 	// SignInLink is a QR code that signs a phone in (mobile plan).
@@ -129,6 +131,19 @@ const (
 	Copy       Prefix = "cpy"
 	// HistoryEntry is one viewing in an account's history.
 	HistoryEntry Prefix = "hst"
+	// Advice is a title one account advises to another.
+	Advice Prefix = "adv"
+	// Request is a title asked to the administrators, Ask one account's part in it (ADR 0071).
+	Request Prefix = "req"
+	Ask     Prefix = "ask"
+	// Book and Bookmark belong to the books (ADR 0073).
+	Book     Prefix = "bok"
+	Bookmark Prefix = "bmk"
+	BookNote Prefix = "bnt"
+	// BackupDestination is where encrypted backups go (ADR 0070).
+	BackupDestination Prefix = "bkd"
+	// QualityFinding is something wrong with a file (ADR 0072).
+	QualityFinding Prefix = "qcf"
 )
 
 // encodedSize is the length of the base32 part of a public ID.

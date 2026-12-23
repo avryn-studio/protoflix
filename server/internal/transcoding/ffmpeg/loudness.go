@@ -3,8 +3,10 @@ package ffmpeg
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"protoflix/server/internal/transcoding"
@@ -46,13 +48,19 @@ func (e Engine) Loudness(ctx context.Context, root, rel string) (Loudness, error
 	}
 	lowerPriority(cmd)
 	if err := cmd.Wait(); err != nil {
-		return Loudness{}, failure(err, cmd, &stderr, true)
+		return Loudness{}, loudnessFailure(err, cmd, &stderr)
 	}
 	l, ok := parseLoudness(stderr.all())
 	if !ok {
 		return Loudness{}, fmt.Errorf("%w: no loudness summary", transcoding.ErrUnreadable)
 	}
 	return l, nil
+}
+
+// loudnessFailure blames the file, except when this FFmpeg has no ebur128: it
+// then fails on every song, and none must be noted as unreadable for good.
+func loudnessFailure(err error, cmd *exec.Cmd, stderr *tail) error {
+	return failure(err, cmd, stderr, !strings.Contains(stderr.all(), "No such filter"))
 }
 
 // The summary ebur128 prints at the end:

@@ -58,6 +58,8 @@ type Store interface {
 type SourceInfo struct {
 	ID   id.ID
 	Root string
+	// Keep says which file names are indexed; nil: Indexable.
+	Keep func(name string) bool
 }
 
 // Scanner scans sources.
@@ -132,7 +134,7 @@ func (s *Scanner) Scan(ctx context.Context, src SourceInfo, full, force bool, pr
 	}
 	defer root.Close()
 
-	seen, unread, err := walk(ctx, root, progress)
+	seen, unread, err := walk(ctx, root, src.Keep, progress)
 	run.Errors += len(unread)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -207,9 +209,22 @@ var mediaExt = map[string]bool{
 var tempSuffix = []string{".part", ".partial", ".!qb", ".!ut", ".crdownload", ".download", ".tmp", ".temp"}
 
 // Indexable reports whether a file name is a media file the scanner keeps.
-func Indexable(name string) bool {
+func Indexable(name string) bool { return whole(name) && mediaExt[path.Ext(strings.ToLower(name))] }
+
+// bookExt are the books, indexed in libraries of books and private spaces only: a PDF
+// beside a film is a leaflet, not a title (ADR 0073).
+var bookExt = map[string]bool{".epub": true, ".pdf": true}
+
+// IndexableBook reports whether a file name is a book.
+func IndexableBook(name string) bool { return whole(name) && bookExt[path.Ext(strings.ToLower(name))] }
+
+// IndexableAny reports whether some kind of library keeps a file name.
+func IndexableAny(name string) bool { return Indexable(name) || IndexableBook(name) }
+
+// whole: neither hidden nor still being written.
+func whole(name string) bool {
 	lower := strings.ToLower(name)
-	if strings.HasPrefix(lower, ".") || strings.HasPrefix(lower, "._") {
+	if strings.HasPrefix(lower, ".") {
 		return false
 	}
 	for _, t := range tempSuffix {
@@ -217,12 +232,15 @@ func Indexable(name string) bool {
 			return false
 		}
 	}
-	return mediaExt[path.Ext(lower)]
+	return true
 }
 
 // walk lists the media files. unread are the folders and files that did not
 // answer: nothing is known of them, nor of what is below.
-func walk(ctx context.Context, root *storage.Root, progress func(int)) (seen []Seen, unread []string, err error) {
+func walk(ctx context.Context, root *storage.Root, keep func(string) bool, progress func(int)) (seen []Seen, unread []string, err error) {
+	if keep == nil {
+		keep = Indexable
+	}
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -244,7 +262,7 @@ func walk(ctx context.Context, root *storage.Root, progress func(int)) (seen []S
 			}
 			return nil
 		}
-		if !Indexable(d.Name()) {
+		if !keep(d.Name()) {
 			return nil
 		}
 		info, err := d.Info()

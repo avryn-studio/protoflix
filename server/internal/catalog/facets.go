@@ -45,6 +45,11 @@ func (s *Service) Facets(ctx context.Context, p identity.Principal, q Query) (Fa
 	if err != nil || len(q.Libraries) == 0 {
 		return out, err
 	}
+	key := totalKey(q)
+	kept, gen, ok := s.facets.get(key)
+	if ok && key != "" {
+		return kept, nil
+	}
 	rows, err := s.store.FacetRows(ctx, q)
 	if err != nil {
 		return out, err
@@ -99,6 +104,9 @@ func (s *Service) Facets(ctx context.Context, p identity.Principal, q Query) (Fa
 	}
 	if hdr > 0 {
 		out.Qualities = append(out.Qualities, FacetCount[string]{Value: QualityHDR, Count: hdr})
+	}
+	if key != "" {
+		s.facets.put(key, out, gen)
 	}
 	return out, nil
 }

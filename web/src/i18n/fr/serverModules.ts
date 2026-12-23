@@ -1,4 +1,5 @@
 import { count, word } from '../plural'
+import serverArea from './serverArea'
 
 /**
  * A built-in module in the interface's language (lib/moduleText.ts). `network` is keyed by the
@@ -132,6 +133,8 @@ const serverModules = {
       'debrid.megadebrid': { title: 'Reliez votre compte', lead: 'Identifiant et mot de passe de votre compte premium Mega-Debrid.', step: 'Relier le compte', section: 'Compte', enable: 'Activer et relier le compte' },
       'livetv.freebox': { title: 'Associez la Freebox', lead: 'Le serveur demande l’accès à la box ; vous le validez sur son écran.', step: 'Associer', section: 'Freebox', enable: 'Activer et associer la Freebox' },
       'livetv.iptv': { title: 'Ajoutez une liste', lead: 'L’adresse d’une liste M3U dont vous pouvez regarder les chaînes.', step: 'Ajouter une liste', section: 'Listes', enable: 'Activer et ajouter une liste' },
+      'subtitles.ai': { title: 'Choisissez l’IA qui traduit', lead: 'Claude, OpenAI, ou une IA de la maison, avec sa clé ou son adresse.', step: 'Choisir l’IA', section: 'L’IA qui traduit', enable: 'Activer et choisir l’IA' },
+      'books.translate': { title: 'Choisissez l’IA qui traduit', lead: 'Claude, OpenAI, ou une IA de la maison, avec sa clé ou son adresse.', step: 'Choisir l’IA', section: 'L’IA qui traduit', enable: 'Activer et choisir l’IA' },
     } as Record<string, { title: string; lead: string; step: string; section: string; enable: string }>,
     /** What to do once a module is ready. */
     next: {
@@ -140,8 +143,12 @@ const serverModules = {
       'livetv.freebox': { text: 'Les chaînes et le guide arrivent dans TV en direct.', label: 'Ouvrir la TV' },
       'livetv.iptv': { text: 'Les chaînes de vos listes arrivent dans TV en direct.', label: 'Ouvrir la TV' },
       'playback.together': { text: 'Pendant une lecture, ouvrez Infos puis « Ouvrir un salon » : vos proches rejoignent avec le code, ou sur /ensemble.', label: 'Rejoindre un salon' },
+      'library.quality': { text: 'La première passe a commencé. Les constats arrivent au fur et à mesure.', label: 'Voir les constats' },
       'playback.doctor': { text: 'Pendant une lecture, ouvrez Infos puis « Pourquoi ça saccade ? ». Les lectures en cours et l’historique ont aussi leur diagnostic.', label: 'Voir les lectures' },
+      'subtitles.ai': { text: 'La traduction se lance depuis la fiche d’un film ou d’une série, après une estimation du coût.', label: 'Ouvrir les films' },
+      'books.translate': { text: 'La traduction se lance depuis la fiche d’un livre, après une estimation du coût.', label: 'Ouvrir les livres' },
       welcome: { text: 'Créez une invitation : elle porte le lien, le QR code et votre mot d’accueil.', label: 'Inviter quelqu’un' },
+      requests: { text: 'Vos proches trouvent « Demandes » dans leur menu et sur la page de recherche. Leurs demandes arrivent dans la gestion.', label: 'Voir les demandes' },
     } as Record<string, { text: string; label: string }>,
     // The modules library (tabs, list, detail pane).
     tabs: { label: 'Vues des modules', installed: 'Installés', catalog: 'Catalogue', sources: 'Dépôts' },
@@ -194,6 +201,7 @@ const serverModules = {
     thirdParty: 'Tiers',
     back: 'Tous les modules',
     finishSetup: 'Terminer la configuration',
+    setUpTmdb: 'Régler TMDB',
     requiredBy: (names: string) => `Nécessaire à : ${names}.`,
     version: 'Version',
     then: 'Ensuite',
@@ -411,6 +419,13 @@ const serverModules = {
         'Regarder ensemble, chacun sur son appareil : un salon s’ouvre depuis le lecteur, les proches le rejoignent par un code, et une pause, un saut ou une reprise valent pour tous. Le salon attend celui qui charge. Rien n’est gardé : les salons vivent en mémoire.',
       settings: {},
     },
+    'library.quality': {
+      name: 'Contrôle qualité',
+      description:
+        'Examine la bibliothèque et signale les fichiers qui ne sont pas ce qu’ils annoncent ou qui se liront mal : fichiers coupés ou abîmés, pistes mal étiquetées ou décalées, 4K sans détail de 4K, doublons. Il lit seulement : aucun fichier n’est modifié, déplacé ni supprimé.',
+      settings: {},
+      storage: ['la base : ce qui a été contrôlé et les constats'],
+    },
     'playback.doctor': {
       name: 'Docteur de lecture',
       description:
@@ -425,6 +440,12 @@ const serverModules = {
         public_url: { label: 'Adresse publique du serveur', help: 'Celle que vos proches ouvrent, par exemple https://films.exemple.fr. Vide : l’adresse depuis laquelle vous créez l’invitation.' },
         message: { label: 'Mot d’accueil', help: 'Affiché sur l’invitation et à l’arrivée, 500 caractères au plus.' },
       },
+    },
+    requests: {
+      name: 'Demandes',
+      description:
+        'Vos proches demandent un film ou une série que le serveur n’a pas. Vous acceptez ou refusez, avec un mot, et ils sont prévenus de la réponse puis de l’arrivée du titre. Rien ne se télécharge tout seul.',
+      settings: { waiting_max: { label: 'Demandes en attente par compte', help: 'Au-delà, il faut attendre une réponse ou retirer une demande. Les administrateurs n’ont pas de limite.' } },
     },
     downloads: {
       name: 'Téléchargements',
@@ -458,13 +479,13 @@ const serverModules = {
     'metadata.tmdb': {
       name: 'TMDB (films et séries)',
       description:
-        'Complète les films et séries identifiés localement : titres, résumés, genres, classifications, affiches et images de fond. Nécessite votre propre clé API TMDB (gratuite) et l’acceptation de leurs conditions. Les NFO restent prioritaires. This product uses the TMDB API but is not endorsed or certified by TMDB.',
+        'Complète les films et séries identifiés localement : titres, résumés, genres, classifications, affiches et images de fond. Les NFO restent prioritaires.',
       settings: {
-        api_key: { label: 'Clé API TMDB', help: 'Clé API (v3) ou jeton d’accès en lecture (v4), depuis les paramètres de votre compte TMDB.' },
+        api_key: { label: 'Clé API TMDB', help: 'Cette version de ProtoFlix a été compilée sans clé. Clé API (v3) ou jeton d’accès en lecture (v4), depuis les paramètres de votre compte TMDB.' },
         language: {
           label: 'Langue des fiches',
           help: 'Titres, résumés et affiches dans cette langue quand TMDB les a.',
-          choices: { 'fr-FR': 'Français (France)', 'fr-CA': 'Français (Canada)', 'en-US': 'Anglais (États-Unis)', 'en-GB': 'Anglais (Royaume-Uni)', 'de-DE': 'Allemand', 'es-ES': 'Espagnol', 'it-IT': 'Italien' },
+          choices: { auto: 'Celle du serveur', 'fr-FR': 'Français (France)', 'fr-CA': 'Français (Canada)', 'en-US': 'Anglais (États-Unis)', 'en-GB': 'Anglais (Royaume-Uni)', 'de-DE': 'Allemand', 'es-ES': 'Espagnol', 'it-IT': 'Italien' },
         },
       },
     },
@@ -1131,4 +1152,4 @@ const serverModules = {
   },
 }
 
-export default serverModules
+export default { ...serverModules, ...serverArea }

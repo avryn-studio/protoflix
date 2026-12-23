@@ -5,7 +5,7 @@ import { invalidate, useResource } from '../../api/store'
 import { Button } from '../../design/primitives/Button'
 import { formatRelative, t } from '../../i18n'
 import { describeRefusal } from './refusalWords'
-import styles from './LiveServerPage.module.css'
+import styles from './server/parts.module.css'
 import own from './TranscodeChains.module.css'
 
 /**

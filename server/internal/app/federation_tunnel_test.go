@@ -257,7 +257,29 @@ func TestReverseConnection(t *testing.T) {
 	if got := b.do("GET", "/api/v1/me/offline/"+kept.ID+"/file", nil, 200); !bytes.Equal(got, want) {
 		t.Fatalf("the phone's copy: %d bytes, want %d", len(got), len(want))
 	}
+	// His phone's download manager gets an address of this file alone, never his session.
+	var pass struct{ URL string }
+	_ = json.Unmarshal(b.do("POST", "/api/v1/me/offline/"+kept.ID+"/ticket", nil, 201), &pass)
+	open := func(path string) (int, []byte) {
+		t.Helper()
+		resp, err := http.Get(b.base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		got, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, got
+	}
+	if code, got := open(pass.URL); code != 200 || !bytes.Equal(got, want) {
+		t.Fatalf("the ticket: %d, %d bytes, want %d", code, len(got), len(want))
+	}
+	if code, _ := open(strings.Replace(pass.URL, kept.ID, item, 1)); code != 401 {
+		t.Fatalf("the ticket opens another file: %d", code)
+	}
 	b.do("DELETE", "/api/v1/me/offline/"+kept.ID, nil, 0)
+	if code, _ := open(pass.URL); code != 404 {
+		t.Fatalf("the ticket of a removed copy: %d", code)
+	}
 
 	// And it is copied, through the tunnel.
 	b.do("POST", "/api/v1/federation/copies", map[string]any{"item_id": item, "library_id": blib.ID}, 202)

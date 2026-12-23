@@ -265,6 +265,7 @@ func TestLibraryItemCountsFollowTheList(t *testing.T) {
 	films, series := e.srcs["Films"].LibraryID, e.srcs["Séries"].LibraryID
 	check := func(limit identity.AgeLimit, wantFilms, wantPending, wantSeries int) {
 		t.Helper()
+		e.libs.CatalogChanged(films) // said by whoever changes a catalogue: the counts are kept until then
 		c, err := e.libs.ItemCounts(e.ctx, catalog.AgeLimitValue(string(limit)))
 		if err != nil {
 			t.Fatal(err)

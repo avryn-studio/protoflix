@@ -1,4 +1,4 @@
-import { Activity, Bell, Blocks, Users, Clapperboard, FolderTree, House, LayoutDashboard, Link2, ListChecks, Music, Radio, Search, Server, Settings, Tv, ArrowDownToLine, FolderLock, ScanSearch } from 'lucide-react'
+import { BookOpen, Activity, Bell, Blocks, Users, Clapperboard, FolderTree, Hand, House, LayoutDashboard, ListChecks, Music, Radio, Search, Server, Settings, Tv, ArrowDownToLine, FolderLock, ScanSearch } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -7,7 +7,9 @@ import { useAdminSignals } from '../../lib/adminSignals'
 import type { AdminSignals } from '../../lib/adminSignals'
 import { useActiveModules, useTvAllowed } from '../../lib/catalog'
 import { useResourceIf } from '../../api/store'
+import { isUnread, notificationsResource, useRead } from '../../api/resources/notifications'
 import { musicCountResource } from '../../lib/music'
+import { bookCountResource } from '../../lib/books'
 import { useOnServer } from '../../lib/library'
 import { useCurrentMember } from '../../lib/household'
 import { useRail } from '../../lib/rail'
@@ -22,6 +24,7 @@ const ModuleEntries = lazy(() => import('./ModuleEntries').then((m) => ({ defaul
 // Opened on demand: out of the first load. The search is fetched as soon as its button is near.
 const searchBubble = () => import('./SearchBubble')
 const SearchBubble = lazy(() => searchBubble().then((m) => ({ default: m.SearchBubble })))
+const ServerNotifications = lazy(() => import('./ServerNotifications').then((m) => ({ default: m.ServerNotifications })))
 const NotificationsPanel = lazy(() => import('./NotificationsPanel').then((m) => ({ default: m.NotificationsPanel })))
 
 export type Item = {
@@ -45,6 +48,7 @@ const viewer = (): Item[] => [
   { to: '/series', label: t.shell.nav.series, icon: Tv },
   { to: '/tv', label: t.shell.nav.tv, icon: Radio },
   { to: '/musique', label: t.shell.nav.music, icon: Music },
+  { to: '/livres', label: t.shell.nav.books, icon: BookOpen },
   { to: '/ma-bibliotheque', label: t.shell.nav.myLibrary, icon: FolderLock },
 ]
 
@@ -58,15 +62,15 @@ const degraded = health.dependencies.some((d) => d.state !== 'ok')
 /** The same rail, re-cast as the server's management console. */
 /** Signals on the icons: the server's own when signed in as admin, the demo's otherwise. */
 function adminItems(live: AdminSignals | null): Item[] {
-  const s = live ?? { sessions: sessions.length, failing, sourcesDown, toIdentify: 0, modulesSetup: 0, serverDown: degraded }
+  const s = live ?? { sessions: sessions.length, failing, sourcesDown, toIdentify: 0, modulesSetup: 0, serverDown: degraded, requests: null }
   return [
     { to: '/admin', label: t.shell.nav.overview, icon: LayoutDashboard, end: true },
     { to: '/admin/sessions', label: t.shell.nav.sessions, icon: Activity, count: s.sessions || undefined },
     { to: '/admin/bibliotheques', label: t.shell.nav.libraries, icon: FolderTree, dot: s.sourcesDown },
     { to: '/admin/identifier', label: t.shell.nav.identify, icon: ScanSearch, count: s.toIdentify || undefined },
+    ...(s.requests === null ? [] : [{ to: '/admin/demandes', label: t.shell.nav.requests, icon: Hand, count: s.requests || undefined }]),
     { to: '/admin/taches', label: t.shell.nav.jobs, icon: ListChecks, count: s.failing || undefined, alert: s.failing > 0 },
     { to: '/admin/utilisateurs', label: t.shell.nav.users, icon: Users },
-    { to: '/admin/liens', label: t.shell.userMenu.links, icon: Link2 },
     { to: '/admin/serveur', label: t.shell.nav.server, icon: Server, dot: s.serverDown },
     { to: '/admin/modules', label: t.shell.nav.modules, icon: Blocks, dot: s.modulesSetup > 0 },
   ]
@@ -241,19 +245,22 @@ export function SideNav() {
   const onServer = useOnServer()
   const me = useCurrentMember()
   const [demoItems, setItems] = useState<Notification[]>(notifications)
-  // The server sends no notifications yet: on a real server the panel is honestly empty.
-  const items = onServer ? [] : demoItems
-  const unread = items.filter((n) => n.unread).length
   const { pathname } = useLocation()
   const mode: Mode = pathname.startsWith('/admin') ? 'admin' : 'viewer'
   const active = useActiveModules()
+  // The requests' news lead to their pages: silent while the module is off (ADR 0071).
+  // i18n-ignore: module id
+  const told = (useResourceIf(onServer, notificationsResource).data ?? []).filter((n) => active.has('requests') || !/^(request\.|title\.arrived$)/.test(n.kind))
+  const read = useRead()
+  const unread = onServer ? told.filter((n) => isUnread(n, read)).length : demoItems.filter((n) => n.unread).length
   const tv = useTvAllowed()
   // On a server, music shows once there is some for this account.
   const music = (useResourceIf(onServer, musicCountResource).data ?? 0) > 0
+  // Books too (ADR 0073); the demo has none.
+  const books = (useResourceIf(onServer, bookCountResource).data ?? 0) > 0
   // Optional sections appear only while their module runs (ADR 0022).
-  // Music has no server side yet: offered in the demo only, never on a real server.
   // i18n-ignore: module ids, not text
-  const watching = viewer().filter((i) => (i.to !== '/tv' || tv) && (i.to !== '/musique' || !onServer || music))
+  const watching = viewer().filter((i) => (i.to !== '/tv' || tv) && (i.to !== '/musique' || !onServer || music) && (i.to !== '/livres' || books))
   const signals = useAdminSignals(mode === 'admin')
   const entries = mode === 'admin' ? adminItems(signals) : active.has('downloads') && me.downloads ? [...watching, downloadsItem()] : watching
   const { expanded, setExpanded } = useRail()
@@ -325,12 +332,16 @@ export function SideNav() {
         >
           {(close) => (
             <Suspense fallback={null}>
-              <NotificationsPanel
-                items={items}
-                close={close}
-                onRead={(id) => setItems((list) => list.map((n) => (n.id === id ? { ...n, unread: false } : n)))}
-                onReadAll={() => setItems((list) => list.map((n) => ({ ...n, unread: false })))}
-              />
+              {onServer ? (
+                <ServerNotifications list={told} close={close} />
+              ) : (
+                <NotificationsPanel
+                  items={demoItems}
+                  close={close}
+                  onRead={(id) => setItems((list) => list.map((n) => (n.id === id ? { ...n, unread: false } : n)))}
+                  onReadAll={() => setItems((list) => list.map((n) => ({ ...n, unread: false })))}
+                />
+              )}
             </Suspense>
           )}
         </RailPopover>

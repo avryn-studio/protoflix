@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, Blocks, Cpu, Database, FolderTree, HardDrive, Languages, LayoutDashboard, Link2, ListChecks, RefreshCcw, Server, Users } from 'lucide-react'
+import { Activity, AlertTriangle, BellRing, Blocks, Clapperboard, Cpu, Database, FolderTree, Hand, HardDrive, Languages, LayoutDashboard, Link2, ListChecks, Network, RefreshCcw, ScanSearch, Server, Tag, Users, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { health, jobs, libraries, sessions } from '../../data/mock'
 import type { AdminSessionView } from '../../lib/adminSessions'
@@ -17,6 +17,8 @@ export type AdminEntry = {
   to: string
   /** Shown in amber: something needs attention. */
   warn?: boolean
+  /** Shown only while this module is on. */
+  module?: string
 }
 
 const modeLabel = (mode: 'direct_play' | 'remux' | 'transcode') => t.manage.index.modes[mode]
@@ -34,28 +36,39 @@ export const memberEntries = (): AdminEntry[] =>
 
 type SectionKey = keyof typeof t.manage.index.sections
 
-const sections: { key: SectionKey; to: string; icon: LucideIcon }[] = [
+const sections: { key: SectionKey; to: string; icon: LucideIcon; module?: string }[] = [
   { key: 'overview', to: '/admin', icon: LayoutDashboard },
   { key: 'sessions', to: '/admin/sessions', icon: Activity },
   { key: 'libraries', to: '/admin/bibliotheques', icon: FolderTree },
   { key: 'jobs', to: '/admin/taches', icon: ListChecks },
   { key: 'users', to: '/admin/utilisateurs', icon: Users },
-  { key: 'links', to: '/admin/liens', icon: Link2 },
+  { key: 'requests', to: '/admin/demandes', icon: Hand },
   { key: 'server', to: '/admin/serveur', icon: Server },
+  { key: 'links', to: '/admin/serveur/liens', icon: Link2 },
+  { key: 'general', to: '/admin/serveur/general', icon: Tag },
+  { key: 'playback', to: '/admin/serveur/lecture', icon: Clapperboard },
+  { key: 'conversion', to: '/admin/serveur/conversion', icon: Workflow },
+  { key: 'storage', to: '/admin/serveur/stockage', icon: HardDrive },
   { key: 'guardian', to: '/admin/serveur/gardien', icon: HardDrive },
+  { key: 'quality', to: '/admin/serveur/qualite', icon: ScanSearch, module: 'library.quality' }, // i18n-ignore: module id
+  { key: 'backup', to: '/admin/serveur/sauvegarde', icon: Database },
   { key: 'errors', to: '/admin/serveur/erreurs', icon: AlertTriangle },
+  { key: 'outside', to: '/admin/serveur/notifications', icon: BellRing },
+  { key: 'workers', to: '/admin/serveur/workers', icon: Network },
   { key: 'downloads', to: '/admin/modules?module=downloads', icon: Blocks },
   { key: 'tv', to: '/admin/modules', icon: Blocks },
   { key: 'freebox', to: '/admin/modules?module=livetv.freebox', icon: Blocks },
   { key: 'debrid', to: '/admin/modules?module=debrid.megadebrid', icon: Blocks },
   { key: 'metadata', to: '/admin/bibliotheques#sources-metadonnees', icon: Database },
-  { key: 'translation', to: '/admin/bibliotheques#traduction-sous-titres', icon: Languages },
-  { key: 'updates', to: '/admin/serveur#mises-a-jour', icon: RefreshCcw },
+  { key: 'translation', to: '/admin/modules?module=subtitles.ai', icon: Languages },
+  { key: 'bookTranslation', to: '/admin/modules?module=books.translate', icon: Languages },
+  { key: 'updates', to: '/admin/serveur/mises-a-jour', icon: RefreshCcw },
 ]
 
 /** The console's own pages: the same on a server and in the demo. Their text is read when used. */
-export const sectionEntries: AdminEntry[] = sections.map(({ key, to, icon }) => ({
+export const sectionEntries: AdminEntry[] = sections.map(({ key, to, icon, module }) => ({
   id: `page-${to}`,
+  module,
   to,
   icon,
   get group() {

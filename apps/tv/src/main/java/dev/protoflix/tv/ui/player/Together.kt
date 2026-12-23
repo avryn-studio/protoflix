@@ -235,9 +235,11 @@ fun JoinTogetherScreen() {
             T(stringResource(R.string.together_join_detail), Type.Body, Tok.TextSecondary)
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
+            val type: (String) -> Unit = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(6); error = null }
+            dev.protoflix.tv.remote.PhoneTyping.Offer(stringResource(R.string.together_join_title), code, onDone = { send() }, set = type)
             BasicTextField(
                 value = code,
-                onValueChange = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(6); error = null },
+                onValueChange = type,
                 singleLine = true,
                 interactionSource = interaction,
                 textStyle = Type.Display.copy(color = Tok.Text, letterSpacing = 10.sp),

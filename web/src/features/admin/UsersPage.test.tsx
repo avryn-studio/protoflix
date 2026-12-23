@@ -25,7 +25,7 @@ const member = (id: string, role: Member['role'], owner: boolean): Member => ({
 })
 
 const members = [member('acc_owner', 'admin', true), member('acc_me', 'admin', false), member('acc_other', 'admin', false), member('acc_kid', 'child', false)]
-const server = { members, invites: [], libraries: [], error: '', links: {}, update: vi.fn(), setDisabled: vi.fn(), invite: vi.fn(), revoke: vi.fn(), removeSecondFactor: vi.fn() }
+const server = { members, invites: [], libraries: [], error: '', links: {}, update: vi.fn(), promote: vi.fn(() => Promise.resolve()), setDisabled: vi.fn(), invite: vi.fn(), revoke: vi.fn(), removeSecondFactor: vi.fn() }
 
 vi.mock('../../lib/accounts', async (real) => ({ ...(await real<object>()), useAdminAccounts: () => server }))
 vi.mock('../../lib/household', async (real) => ({ ...(await real<object>()), useCurrentMember: () => members[1] }))
@@ -38,6 +38,7 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver
 
+const { passwordResetApi } = await import('../../lib/accounts')
 const { UsersPage } = await import('./UsersPage')
 const { t } = await import('../../i18n')
 
@@ -80,6 +81,26 @@ describe('Utilisateurs, for an administrator who is not the owner (audit V1 § 1
     expect(screen.getByText(tu.reset)).toBeTruthy()
     expect(screen.getByText(tu.disableAsk)).toBeTruthy()
     expect(screen.getAllByRole('radio').some((r) => !r.matches(':disabled'))).toBe(true)
+  })
+
+  it('asks for the password before making an administrator, or a code for one (audit 2026-12)', async () => {
+    const tu = t.manage.users
+    open('acc_kid')
+    fireEvent.click(screen.getAllByRole('radio')[0])
+    expect(server.update).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText(t.account.password.current), { target: { value: 'mine' } })
+    fireEvent.click(screen.getByRole('button', { name: tu.promote }))
+    expect(server.promote).toHaveBeenCalledWith('acc_kid', 'mine')
+    cleanup()
+
+    const create = vi.spyOn(passwordResetApi, 'create').mockResolvedValue({ code: 'AAAA', path: '/mot-de-passe#AAAA', expires_at: '2026-12-31T00:00:00Z' })
+    open('acc_other')
+    fireEvent.click(screen.getByRole('button', { name: tu.resetCreate }))
+    expect(create).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText(t.account.password.current), { target: { value: 'mine' } })
+    fireEvent.click(screen.getByRole('button', { name: tu.resetCreate }))
+    expect(create).toHaveBeenCalledWith('acc_other', 'mine')
+    expect(await screen.findByText('AAAA')).toBeTruthy()
   })
 
   it('takes a member’s double authentication off after a question (ADR 0060)', () => {

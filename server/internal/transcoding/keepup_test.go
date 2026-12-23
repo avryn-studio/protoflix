@@ -295,7 +295,11 @@ func (e *paceEngine) Start(_ context.Context, s Spec, dir string) (Run, error) {
 		return nil, errors.New("pthread_create() failed: Resource temporarily unavailable")
 	}
 	e.mu.Unlock()
-	r := &paceRun{spec: s, dir: dir, speed: e.speeds[s.Encode.Height], started: time.Now(), done: make(chan struct{}), written: -1}
+	height := 0
+	if s.Encode != nil {
+		height = s.Encode.Height
+	}
+	r := &paceRun{spec: s, dir: dir, speed: e.speeds[height], started: time.Now(), done: make(chan struct{}), written: -1}
 	e.mu.Lock()
 	e.runs = append(e.runs, r)
 	e.mu.Unlock()

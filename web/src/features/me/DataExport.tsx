@@ -6,7 +6,12 @@ import { ApiError } from '../../lib/api'
 import { exportApi } from '../../lib/accounts'
 import type { ExportState } from '../../lib/accounts'
 import { formatBytes, formatDate, t } from '../../i18n'
-import styles from './Me.module.css'
+import { Button } from '../../design/primitives/Button'
+import { buttonClass } from '../../design/primitives/buttonClass'
+import { TextInput } from '../../design/primitives/Field'
+import { Skeleton } from '../../design/primitives/Skeleton'
+import { Entry } from './accountParts'
+import styles from './Account.module.css'
 import own from './DataExport.module.css'
 
 /** While the archive is being made, how often the page asks where it stands. */
@@ -71,78 +76,78 @@ export function DataExport() {
       .finally(() => setBusy(false))
   }
 
-  if (!state) return null
-  const ready = state.state === 'ready' && state.expires_at
-  const again = ready || state.state === 'failed'
+  const ready = state?.state === 'ready' && state.expires_at
+  const again = ready || state?.state === 'failed'
   const AskIcon = again ? RotateCw : Download
 
   return (
-    <div className={own.wrap}>
-      {preparing && (
-        <p className={own.state} role="status">
-          <span className={own.dot} aria-hidden="true" />
-          {td.preparing}
-        </p>
-      )}
-
-      {ready && (
-        <div className={own.ready}>
-          <FileArchive size={18} strokeWidth={1.7} aria-hidden="true" />
-          <span className={own.readyText}>
-            <span className={own.readyTitle}>{td.ready(formatBytes(state.size ?? 0))}</span>
-            <span className={styles.fieldHint}>{td.expires(when(state.expires_at!))}</span>
-          </span>
-          {/* Same origin, the session's cookie: the server sends it as an attachment. */}
-          <a className={styles.pill} href={exportApi.archiveUrl} download>
-            <Download size={14} aria-hidden="true" />
-            {td.download}
-          </a>
-        </div>
-      )}
-
-      {state.state === 'failed' && (
-        <p className={styles.formError} role="alert">
-          {state.reason === 'no_room' ? td.failedRoom : td.failed}
-        </p>
-      )}
-
-      {!preparing &&
-        (asking ? (
-          <form className={own.form} onSubmit={start}>
-            <p className={own.ask}>{td.askPassword}</p>
-            <input
-              type="password"
-              className={styles.textInput}
-              autoComplete="current-password"
-              autoFocus
-              placeholder={t.account.password.current}
-              aria-label={t.account.password.current}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value)
-                setError('')
-              }}
-            />
-            <button type="submit" className={styles.pill} disabled={!password || busy}>
-              {busy ? td.checking : td.prepare}
-            </button>
-            <button type="button" className={styles.ghost} onClick={reset}>
-              {t.common.cancel}
-            </button>
-            {error && (
+    <div className={styles.entries}>
+      <Entry
+        icon={FileArchive}
+        title={ready ? td.ready(formatBytes(state.size ?? 0)) : td.archive}
+        on={!!ready}
+        hint={ready ? td.expires(when(state.expires_at!)) : td.hint}
+        action={
+          ready && (
+            // Same origin, the session's cookie: the server sends it as an attachment.
+            <a className={buttonClass('contrast')} href={exportApi.archiveUrl} download>
+              <Download size={16} aria-hidden="true" />
+              {td.download}
+            </a>
+          )
+        }
+      >
+        {!state ? (
+          <Skeleton width={220} height={40} />
+        ) : preparing ? (
+          <p className={own.state} role="status">
+            <span className={own.dot} aria-hidden="true" />
+            {td.preparing}
+          </p>
+        ) : (
+          <>
+            {state.state === 'failed' && (
               <p className={styles.formError} role="alert">
-                {error}
+                {state.reason === 'no_room' ? td.failedRoom : td.failed}
               </p>
             )}
-          </form>
-        ) : (
-          <div>
-            <button className={styles.ghost} onClick={() => setAsking(true)}>
-              <AskIcon size={14} aria-hidden="true" />
-              {again ? td.again : td.ask}
-            </button>
-          </div>
-        ))}
+            {asking ? (
+              <form className={styles.form} onSubmit={start}>
+                <p>{td.askPassword}</p>
+                <TextInput
+                  type="password"
+                  autoComplete="current-password"
+                  autoFocus
+                  aria-label={t.account.password.current}
+                  aria-invalid={error ? true : undefined}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    setError('')
+                  }}
+                />
+                {error && (
+                  <p className={styles.formError} role="alert">
+                    {error}
+                  </p>
+                )}
+                <div className={styles.buttons}>
+                  <Button type="submit" variant="contrast" busy={busy} disabled={!password}>
+                    {busy ? td.checking : td.prepare}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={reset}>
+                    {t.common.cancel}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <Button variant={ready ? 'ghost' : 'secondary'} icon={<AskIcon size={16} aria-hidden="true" />} onClick={() => setAsking(true)}>
+                {again ? td.again : td.ask}
+              </Button>
+            )}
+          </>
+        )}
+      </Entry>
     </div>
   )
 }

@@ -3,6 +3,7 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"protoflix/server/internal/catalog"
@@ -34,15 +35,52 @@ func (s *Store) CountWishes(ctx context.Context, account id.ID) (int, error) {
 	return n, err
 }
 
-// WishesOf lists an account's wishes, the latest first, each with the poster
-// its saga gives and the work with its id visible within q's rights.
-func (s *Store) WishesOf(ctx context.Context, account id.ID, q catalog.Query) ([]catalog.Wish, error) {
-	rows, err := s.db.Reader().QueryContext(ctx, `SELECT w.provider, w.external_id, w.title, w.year, w.collection_id, w.added_at,
+// Wishers lists the accounts with a wish they were not told of yet.
+func (s *Store) Wishers(ctx context.Context) ([]id.ID, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT DISTINCT account_id FROM account_wishes WHERE told_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []id.ID
+	for rows.Next() {
+		var b []byte
+		if err := rows.Scan(&b); err != nil {
+			return nil, err
+		}
+		a, err := id.FromBytes(b)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// WishTold keeps that the account was told its wish arrived.
+func (s *Store) WishTold(ctx context.Context, account id.ID, provider, externalID string, at time.Time) error {
+	_, err := s.db.Writer().ExecContext(ctx, `UPDATE account_wishes SET told_at = ? WHERE account_id = ? AND provider = ? AND external_id = ?`,
+		at.UnixMilli(), account.Bytes(), provider, externalID)
+	return err
+}
+
+// presentWork: visibleWork with a file there now. One still being downloaded is shown, but has not arrived.
+var presentWork = strings.Replace(visibleWork, "NOT IN ('missing', 'deleted')", "= 'present'", 1)
+
+var wishesQuery = `SELECT w.provider, w.external_id, w.title, w.year, w.collection_id, w.added_at, w.told_at IS NOT NULL,
   coalesce((SELECT cp.poster_path FROM collection_parts cp WHERE cp.collection_id = w.collection_id AND cp.external_id = w.external_id), ''),
   (SELECT i.id FROM external_ids x JOIN media_items i ON i.id = x.item_id AND i.parent_id IS NULL
-   WHERE x.provider = w.provider AND x.external_id = w.external_id AND `+visibleWork+`
-   ORDER BY i.id IN (SELECT unhex(value) FROM json_each(@hidden)), i.id LIMIT 1)
-FROM account_wishes w WHERE w.account_id = @account ORDER BY w.added_at DESC, w.provider, w.external_id`,
+   WHERE x.library_id IN (SELECT unhex(value) FROM json_each(@libs)) AND x.provider = w.provider AND x.external_id = w.external_id AND ` + visibleWork + `
+   ORDER BY i.id IN (SELECT unhex(value) FROM json_each(@hidden)), i.id LIMIT 1),
+  EXISTS (SELECT 1 FROM external_ids x JOIN media_items i ON i.id = x.item_id AND i.parent_id IS NULL
+   WHERE x.library_id IN (SELECT unhex(value) FROM json_each(@libs)) AND x.provider = w.provider AND x.external_id = w.external_id AND ` + presentWork + `)
+FROM account_wishes w WHERE w.account_id = @account ORDER BY w.added_at DESC, w.provider, w.external_id`
+
+// WishesOf lists an account's wishes, the latest first, each with the poster
+// its saga gives and the work with its id visible within q's rights. The ids are looked up by library:
+// that is how they are indexed, and without it each wish read them all.
+func (s *Store) WishesOf(ctx context.Context, account id.ID, q catalog.Query) ([]catalog.Wish, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, wishesQuery,
 		sql.Named("account", account.Bytes()), sql.Named("libs", libsArg(q.Libraries)), sql.Named("age", q.AgeLimit), sql.Named("hidden", libsArg(q.Hidden)))
 	if err != nil {
 		return nil, err
@@ -54,7 +92,7 @@ FROM account_wishes w WHERE w.account_id = @account ORDER BY w.added_at DESC, w.
 		var year sql.NullInt64
 		var coll, item []byte
 		var added int64
-		if err := rows.Scan(&w.Provider, &w.ExternalID, &w.Title, &year, &coll, &added, &w.PosterPath, &item); err != nil {
+		if err := rows.Scan(&w.Provider, &w.ExternalID, &w.Title, &year, &coll, &added, &w.Told, &w.PosterPath, &item, &w.Here); err != nil {
 			return nil, err
 		}
 		w.Year, w.AddedAt = int(year.Int64), time.UnixMilli(added).UTC()

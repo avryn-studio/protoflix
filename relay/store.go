@@ -54,7 +54,11 @@ type Store struct {
 	mu      sync.Mutex
 	handles map[string]*Target
 	byToken map[string][]string // oldest first
-	dirty   bool
+	// changes counts what changed in memory, saved what the file holds of it.
+	changes, saved uint64
+	writes         int // of the file, for the tests
+
+	saving sync.Mutex // held while the file is written, so that mu need not be
 }
 
 // OpenStore reads path, or starts empty when it does not exist.
@@ -76,7 +80,8 @@ func OpenStore(path string) (*Store, error) {
 		s.byToken[k] = append(s.byToken[k], h)
 		// Handles kept before their use was noted count from now, not from their making.
 		if t.Used.IsZero() {
-			t.Used, s.dirty = now, true
+			t.Used = now
+			s.changes++
 		}
 	}
 	for _, hs := range s.byToken {
@@ -89,6 +94,14 @@ func OpenStore(path string) (*Store, error) {
 // that writes to it: given again to the next server a phone signs in to, it would be refused there, and
 // that server would drop the phone's push for good (audit V1, 6.4).
 func (s *Store) Register(platform, token string, now time.Time) (string, error) {
+	h, at, err := s.register(platform, token, now)
+	if err != nil {
+		return "", err
+	}
+	return h, s.save(at)
+}
+
+func (s *Store) register(platform, token string, now time.Time) (string, uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := platform + "/" + token
@@ -99,29 +112,28 @@ func (s *Store) Register(platform, token string, now time.Time) (string, error) 
 		s.pruneLocked(now)
 	}
 	if len(s.handles) >= maxHandles {
-		return "", ErrFull
+		return "", 0, ErrFull
 	}
 	h, err := newHandle()
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	s.handles[h] = &Target{Platform: platform, Token: token, Created: now.UTC()}
 	s.byToken[k] = append(s.byToken[k], h)
-	return h, s.saveLocked()
+	s.changes++
+	return h, s.changes, nil
 }
 
 // Prune forgets the handles unused for too long, and saves what changed since the last save.
 func (s *Store) Prune(now time.Time) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pruneLocked(now) == 0 && !s.dirty {
-		return nil
-	}
-	return s.saveLocked()
+	s.pruneLocked(now)
+	at := s.changes
+	s.mu.Unlock()
+	return s.save(at)
 }
 
-func (s *Store) pruneLocked(now time.Time) int {
-	n := 0
+func (s *Store) pruneLocked(now time.Time) {
 	for h, t := range s.handles {
 		last := t.Used
 		if last.IsZero() {
@@ -129,10 +141,8 @@ func (s *Store) pruneLocked(now time.Time) int {
 		}
 		if (t.Install == nil && now.Sub(last) > unboundLife) || now.Sub(last) > idleLife {
 			s.dropLocked(h)
-			n++
 		}
 	}
-	return n
 }
 
 func (s *Store) dropLocked(handle string) {
@@ -146,6 +156,7 @@ func (s *Store) dropLocked(handle string) {
 		delete(s.byToken, k)
 	}
 	delete(s.handles, handle)
+	s.changes++
 }
 
 // Bind returns the handle's target for install: the first installation to
@@ -153,43 +164,49 @@ func (s *Store) dropLocked(handle string) {
 // succession lead from the owner's key to install (the installation changed
 // its key, ADR 0066 of the server): the handle passes to the new key.
 func (s *Store) Bind(handle string, install ed25519.PublicKey, acts []act, now time.Time) (Target, error) {
+	t, at, err := s.bind(handle, install, acts, now)
+	if err != nil {
+		return Target{}, err
+	}
+	return t, s.save(at)
+}
+
+// bind also says what must be saved before the answer: 0 when only the time of use changed.
+func (s *Store) bind(handle string, install ed25519.PublicKey, acts []act, now time.Time) (Target, uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, ok := s.handles[handle]
 	if !ok {
-		return Target{}, ErrUnknown
+		return Target{}, 0, ErrUnknown
 	}
-	if t.Install == nil {
+	owner := ed25519.PublicKey(t.Install)
+	if t.Install != nil && !install.Equal(owner) && !follows(owner, install, acts) {
+		return Target{}, 0, ErrNotYours
+	}
+	if t.Install == nil || !install.Equal(owner) {
 		t.Install = append([]byte(nil), install...)
 		t.Used = now.UTC()
-		if err := s.saveLocked(); err != nil {
-			return Target{}, err
-		}
-	} else if !install.Equal(ed25519.PublicKey(t.Install)) {
-		if !follows(ed25519.PublicKey(t.Install), install, acts) {
-			return Target{}, ErrNotYours
-		}
-		t.Install = append([]byte(nil), install...)
-		t.Used = now.UTC()
-		if err := s.saveLocked(); err != nil {
-			return Target{}, err
-		}
+		s.changes++
+		return *t, s.changes, nil
 	}
 	if now.Sub(t.Used) > time.Hour {
-		t.Used, s.dirty = now.UTC(), true
+		t.Used = now.UTC()
+		s.changes++
 	}
-	return *t, nil
+	return *t, 0, nil
 }
 
 // Drop forgets a handle whose token is gone.
 func (s *Store) Drop(handle string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.handles[handle]; !ok {
+	_, ok := s.handles[handle]
+	s.dropLocked(handle)
+	at := s.changes
+	s.mu.Unlock()
+	if !ok {
 		return nil
 	}
-	s.dropLocked(handle)
-	return s.saveLocked()
+	return s.save(at)
 }
 
 // Len is the number of handles.
@@ -199,8 +216,35 @@ func (s *Store) Len() int {
 	return len(s.handles)
 }
 
-func (s *Store) saveLocked() error {
-	raw, err := json.Marshal(s.handles)
+// save returns once the file holds the changes up to at. One writing serves all those who wait for it, and
+// the table is only held for its copy: a rush of registrations neither writes the file once each nor
+// holds up what is sent meanwhile (audit 2026-12).
+func (s *Store) save(at uint64) error {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+	s.mu.Lock()
+	if s.saved >= at {
+		s.mu.Unlock()
+		return nil
+	}
+	upTo := s.changes
+	table := make(map[string]Target, len(s.handles))
+	for h, t := range s.handles {
+		table[h] = *t // Install is replaced, never written into
+	}
+	s.mu.Unlock()
+	if err := s.write(table); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.saved = upTo
+	s.writes++
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Store) write(table map[string]Target) error {
+	raw, err := json.Marshal(table)
 	if err != nil {
 		return err
 	}
@@ -220,9 +264,5 @@ func (s *Store) saveLocked() error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
-		return err
-	}
-	s.dirty = false
-	return nil
+	return os.Rename(tmp.Name(), s.path)
 }

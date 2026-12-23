@@ -159,7 +159,8 @@ class Playback(
     private val refusals = ArrayDeque<Long>()
     /** The app is in the background: nothing reopens, nothing plays until it comes back. */
     private var suspended = false
-    private var rateLimit = 0L
+    /** The automatic quality's limit (ADR 0026): null while the server advised nothing; 0, no limit at all, the file as it is. */
+    private var rateLimit: Long? = null
     private var measuredBps = 0L
     private var lastJump = 0L
     private var seq = 0L
@@ -191,6 +192,9 @@ class Playback(
 
     /** Where a jump still on its way to the server is going: the next one counts from there. */
     private var seekTarget: Long? = null
+
+    /** Where a session just opened begins, until the player holds it: its position is still the former one's. */
+    private var landing: Long? = null
 
     /** Closing outlives the screen: a session the server made must be ended even as the page goes. */
     private val closer = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -242,15 +246,15 @@ class Playback(
                     // converts. A second time, the declaration did not change: as the picture's decoder failing.
                     failure is MediaPlayer.Failure.TooSlow && direct && !tooSlowOnce -> {
                         tooSlowOnce = true
-                        switchSession(filmPosition())
+                        switchSession(aimedPosition())
                     }
                     // The sound's decoder: its codec goes, the picture stays as it is.
                     failure is MediaPlayer.Failure.Decoder && failure.audio && direct && audioCodec != null && failedCodecs.add(audioCodec) ->
-                        switchSession(filmPosition())
+                        switchSession(aimedPosition())
                     (failure is MediaPlayer.Failure.Decoder && !failure.audio || failure is MediaPlayer.Failure.TooSlow) && direct &&
                         video?.codec != null && avoid(video) ->
-                        switchSession(filmPosition())
-                    failure is MediaPlayer.Failure.Network && !refusedTooOften() -> s?.let { afterNetworkFailure(it.id) } ?: switchSession(filmPosition())
+                        switchSession(aimedPosition())
+                    failure is MediaPlayer.Failure.Network && !refusedTooOften() -> s?.let { afterNetworkFailure(it.id) } ?: switchSession(aimedPosition())
                     failure is MediaPlayer.Failure.Stuck && stuckRetries < MAX_STUCK_RETRIES -> {
                         stuckRetries++
                         scope.launch {
@@ -307,7 +311,7 @@ class Playback(
                 val video = _version.value?.video?.firstOrNull()
                 if (video?.codec != null && avoid(video)) {
                     reportError("ended_early", "${video.codec}: ended at ${filmPosition()} ms of $duration ms")
-                    switchSession(filmPosition())
+                    switchSession(aimedPosition())
                 } else _phase.value = Phase.Failed(IllegalStateException("playback ended at ${filmPosition()} ms of $duration ms"))
             }
             EndVerdict.AskServer -> scope.launch {
@@ -319,7 +323,7 @@ class Playback(
                     false
                 }
                 if (_session.value?.id != s.id || _phase.value !is Phase.Playing) return@launch
-                if (done || filmPosition() >= duration - END_SLACK_MS) ended() else switchSession(filmPosition())
+                if (done || filmPosition() >= duration - END_SLACK_MS) ended() else switchSession(aimedPosition())
             }
         }
     }
@@ -350,13 +354,13 @@ class Playback(
             if (!reportedConversions.add(out) && !failedCodecs.add(out)) return
             noPictureSaid = true
             reportError("no_picture", "conversion to $out: $waited", player.videoDecoder)
-            switchSession(filmPosition())
+            switchSession(aimedPosition())
             return
         }
         if (video.codec == null || !avoid(video)) return
         noPictureSaid = true
         reportError("no_picture", "${video.codec} ${video.profile.orEmpty()} ${video.width}x${video.height}: $waited", player.videoDecoder)
-        switchSession(filmPosition())
+        switchSession(aimedPosition())
     }
 
     /** See [Options.watchStallAtEnd]. */
@@ -387,16 +391,10 @@ class Playback(
             val burn = t.subtitle?.takeIf { it.subtitle_format == "bitmap" }
             val from = if (fromStart) 0L else d.progress?.takeIf { !it.completed }?.position_ms ?: 0L
             // The link as the episode in course was opened under it: the probe's, while kept.
-            val link = kept()?.takeIf { quality == "auto" }
-            val caps = declaration().let {
-                when {
-                    limit > 0 -> it.copy(max_bitrate_bps = limit)
-                    link != null -> it.copy(max_bitrate_bps = link)
-                    else -> it
-                }
-            }
+            val link = limit ?: kept()?.takeIf { quality == "auto" }
+            val caps = declaration().under(link)
             SessionRequest(next.id, v?.id, from, t.audio?.id, burn?.id, quality, caps, follows = follows) to
-                NextUp.Wish(next.id, v?.id, t.audio?.id, burn?.id, quality, from)
+                NextUp.Wish(next.id, v?.id, t.audio?.id, burn?.id, quality, from, api.pass)
         }
     }
 
@@ -452,7 +450,9 @@ class Playback(
 
     /** A refused media request may mean an administrator stopped this session: then stop too, never reopen. */
     private fun afterNetworkFailure(sessionId: String) {
-        val at = filmPosition()
+        // During a jump the stream before is gone from the server, and its failure says nothing of the new one's.
+        val at = aimedPosition()
+        val attached = attachedAt
         scope.launch {
             val stopped = try {
                 api.session(sessionId)
@@ -462,7 +462,11 @@ class Playback(
             } catch (_: Exception) {
                 false
             }
-            if (stopped) stoppedByAdmin(sessionId) else switchSession(at)
+            when {
+                stopped -> stoppedByAdmin(sessionId)
+                attachedAt != attached -> Unit // the jump's own stream came meanwhile
+                else -> switchSession(seekTarget ?: at)
+            }
         }
     }
 
@@ -479,7 +483,7 @@ class Playback(
     class PlayerFailed(val failure: MediaPlayer.Failure) : Exception(failure.toString())
 
     /** The film's time: an HLS output starts at the session's offset, a direct file at zero. */
-    fun filmPosition(): Long = (_session.value?.timeline_offset_ms ?: 0L) + player.positionMs.coerceAtLeast(0)
+    fun filmPosition(): Long = landing ?: (_session.value?.timeline_offset_ms ?: 0L) + player.positionMs.coerceAtLeast(0)
 
     /** The player's own clock, the one subtitle cues are written on. */
     fun playerClock(): Long = player.positionMs.coerceAtLeast(0)
@@ -563,7 +567,7 @@ class Playback(
         val previous = _session.value
         val item = _detail.value?.id ?: currentItem!!
         val prepared = if (previous == null) {
-            NextUp.take(NextUp.Wish(item, v?.id, _audio.value?.id, burn?.id, _quality.value, fromMs))?.also {
+            NextUp.take(NextUp.Wish(item, v?.id, _audio.value?.id, burn?.id, _quality.value, fromMs, api.pass))?.also {
                 // Under the limit the previous episode had learned, as the prepared session was asked.
                 rateLimit = NextUp.carriedLimit
             }
@@ -571,7 +575,8 @@ class Playback(
         // « Auto » with nothing learnt yet: the link measured first, as the web and the TV do, so a film the link
         // cannot carry is converted from the start rather than stopped seconds in. Only before a first session: a
         // stream already playing would race the probe and lower its measure.
-        val link = if (prepared == null && _quality.value == "auto" && rateLimit == 0L) kept() ?: if (previous == null) probed() else null else null
+        // Once the server advised, its word alone counts, « no limit » too: the probe it contradicted is not taken up again.
+        val link = rateLimit ?: if (prepared == null && _quality.value == "auto") kept() ?: if (previous == null) probed() else null else null
         // Once asked, the answer is awaited even by a change of mind: a session the server made must be used or closed.
         val s = prepared ?: withContext(NonCancellable) {
             patiently {
@@ -583,13 +588,7 @@ class Playback(
                         audio_track_id = _audio.value?.id,
                         subtitle_track_id = burn?.id,
                         quality = _quality.value,
-                        capabilities = declaration().let {
-                            when {
-                                rateLimit > 0 -> it.copy(max_bitrate_bps = rateLimit)
-                                link != null -> it.copy(max_bitrate_bps = link)
-                                else -> it
-                            }
-                        },
+                        capabilities = declaration().under(link),
                     ),
                 )
             }
@@ -601,6 +600,9 @@ class Playback(
         attach(s, fromMs)
         if (previous != null && previous.id != s.id) closeSession(previous.id, null)
     }
+
+    /** This declaration under [limit]; null or 0: none. */
+    private fun Capabilities.under(limit: Long?) = if (limit != null && limit > 0) copy(max_bitrate_bps = limit) else this
 
     /** The probe's answer while it is kept ([PROBE_KEPT_MS], as the web's); null otherwise. */
     private fun kept(): Long? = LinkMemory.probe?.takeIf { now() - it.second < PROBE_KEPT_MS }?.first
@@ -620,6 +622,7 @@ class Playback(
             closeSession(s.id, null)
             return
         }
+        landing = fromMs
         _session.value = s
         noteLowered(s.id, s.lowered)
         lastJump = now()
@@ -639,6 +642,7 @@ class Playback(
         val tight = stream > 0 && linkBps > 0 && stream > TIGHT_SHARE * linkBps
         player.holdStart(if (tight) HOLD_BUFFER_MS else 0, HOLD_MAX_MS)
         player.load(api.absolute(s.delivery.url), hls = hls, growing = hls && !s.output_complete, startMs = (fromMs - s.timeline_offset_ms).coerceAtLeast(0))
+        landing = null
         player.playWhenReady = true
         _phase.value = Phase.Playing
         loadSubtitles()
@@ -659,7 +663,7 @@ class Playback(
                 if (e !is ApiError || _session.value?.id != s.id) return@onFailure
                 // The server ended it at the renewal: opened at home, renewed from outside above the account's remote
                 // quality cap (audit V1, 11.1). A new session at the same place, which gets the cap; no error shown.
-                if (e.code == "session_ended") switchSession(filmPosition())
+                if (e.code == "session_ended") switchSession(aimedPosition())
                 if (e.code == STOPPED) stoppedByAdmin(s.id)
             }
         }
@@ -775,7 +779,7 @@ class Playback(
 
     /** After a failure: the same title at the same place. */
     fun retry() {
-        val at = filmPosition()
+        val at = aimedPosition()
         _phase.value = Phase.Loading
         if (_detail.value == null) currentItem?.let { start(it, _series.value?.id, false) } else switchSession(at)
     }
@@ -783,13 +787,13 @@ class Playback(
     fun chooseAudio(track: Track) {
         if (track.id == _audio.value?.id) return
         _audio.value = track
-        switchSession(filmPosition())
+        switchSession(aimedPosition())
     }
 
     fun chooseSubtitle(track: Track?) {
         val wasBurnt = _subtitle.value?.subtitle_format == "bitmap"
         _subtitle.value = track
-        if (wasBurnt || track?.subtitle_format == "bitmap") switchSession(filmPosition()) else loadSubtitles()
+        if (wasBurnt || track?.subtitle_format == "bitmap") switchSession(aimedPosition()) else loadSubtitles()
     }
 
     /** The languages to look for online: the account's subtitle languages, else [fallback] (the interface's). */
@@ -808,14 +812,14 @@ class Playback(
         val track = api.addSubtitle(d.id, SubtitleAddRequest(_version.value?.id, r.id, r.language, r.hearing_impaired))
         _version.value = _version.value?.let { v -> v.copy(subtitles = v.subtitles.filterNot { it.id == track.id } + track) }
         _subtitle.value = track
-        switchSession(filmPosition())
+        switchSession(aimedPosition())
     }
 
     fun chooseQuality(value: String) {
         if (value == _quality.value) return
         _quality.value = value
-        rateLimit = 0
-        switchSession(filmPosition())
+        rateLimit = null
+        switchSession(aimedPosition())
     }
 
     private fun loadSubtitles() {
@@ -881,7 +885,8 @@ class Playback(
     private fun adapt(sessionId: String, advice: AdaptAdvice) {
         if (_session.value?.id != sessionId || _quality.value != "auto" || _phase.value !is Phase.Playing) return
         rateLimit = advice.max_bitrate_bps
-        switchSession(filmPosition())
+        LinkMemory.probe = null // what was measured while playing says otherwise: the next film measures again
+        switchSession(aimedPosition())
     }
 
     private fun stamp() = Clock.System.now().toString()

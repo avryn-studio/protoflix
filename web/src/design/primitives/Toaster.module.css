@@ -1,9 +1,10 @@
 .region {
   position: fixed;
-  left: 50%;
+  inset-inline: 16px;
   bottom: calc(28px + var(--dock));
   z-index: var(--z-toast);
-  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
   pointer-events: none;
 }
 
@@ -12,8 +13,12 @@
   align-items: center;
   gap: 14px;
   min-height: 48px;
-  padding: 0 8px 0 20px;
-  border-radius: var(--r-pill);
+  max-width: 560px;
+  padding: 8px 8px 8px 20px;
+  /* A pill on one line, a card on several. */
+  border-radius: 24px;
+  line-height: 1.4;
+  text-wrap: pretty;
   font-size: var(--fs-sm);
   color: var(--text);
   background: var(--float-bg);
@@ -29,6 +34,15 @@
     opacity: 0;
     transform: translateY(12px);
   }
+}
+
+.toast > span {
+  margin: 3px 0;
+}
+
+.action,
+.close {
+  flex: none;
 }
 
 .action {

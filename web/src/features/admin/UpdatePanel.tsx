@@ -1,6 +1,6 @@
 import { ArrowRight, Check, ChevronDown, CircleAlert, CloudDownload, Hourglass, Package, Power, PowerOff, RefreshCcw, RotateCcw, Sparkles } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '../../design/primitives/Button'
 import { Dialog } from '../../design/primitives/Dialog'
@@ -19,8 +19,6 @@ import type { AppUpdate, Install, Phase, UpdateStatus } from './updates'
  * restarts the server opens a screen that follows it until it is back.
  */
 
-export const UPDATES_ANCHOR = 'mises-a-jour' // i18n-ignore: anchor
-
 const mark: Record<Phase, LucideIcon> = {
   unmanaged: Package,
   unavailable: CircleAlert,
@@ -32,26 +30,14 @@ const mark: Record<Phase, LucideIcon> = {
   applying: RefreshCcw,
 }
 
-/** The section of the server page; nothing on a server older than the updates. */
+/** What the updates' page shows; nothing on a server older than the updates. */
 export function UpdatePanel() {
   const u = useUpdates()
   const tu = t.server.updates
-  const head = useId()
-  const box = useRef<HTMLElement>(null)
-  const ready = u.state === 'ok'
-
-  // Reached from a link (the overview, the module): brought into view once drawn.
-  useEffect(() => {
-    if (ready && location.hash === `#${UPDATES_ANCHOR}`) box.current?.scrollIntoView({ block: 'start' })
-  }, [ready])
 
   if (u.state === 'missing') return null
   return (
-    <section className={styles.section} id={UPDATES_ANCHOR} ref={box} aria-labelledby={head}>
-      <header className={styles.head}>
-        <h2 id={head}>{tu.title}</h2>
-        <p>{tu.hint}</p>
-      </header>
+    <section className={styles.section}>
       {u.state === 'loading' && <p className={styles.wait}>{tu.reading}</p>}
       {u.state === 'failed' && <p className={styles.wait}>{tu.failed}</p>}
       {u.state === 'ok' && <Panel s={u.data} />}
@@ -596,22 +582,5 @@ function AppLine({ a }: { a: AppUpdate }) {
         </Button>
       )}
     </li>
-  )
-}
-
-/* ---------- The badge beside the version, in the server's hero ---------- */
-
-export function UpdateBadge() {
-  const u = useUpdates()
-  const tb = t.server.updates.badge
-  if (u.state !== 'ok') return null
-  const phase = phaseOf(u.data)
-  if (phase === 'unmanaged' || phase === 'unavailable' || phase === 'off') return null
-  const text = phase === 'current' ? tb.current : phase === 'available' ? tb.available(u.data.latest?.version ?? '') : tb.working
-  return (
-    <a className={styles.badge} data-phase={phase} href={`#${UPDATES_ANCHOR}`}>
-      {phase === 'current' ? <Check size={13} strokeWidth={2.6} aria-hidden="true" /> : <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />}
-      {text}
-    </a>
   )
 }

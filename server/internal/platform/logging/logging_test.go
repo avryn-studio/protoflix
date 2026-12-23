@@ -120,6 +120,29 @@ func TestRecentGroupsAndMasks(t *testing.T) {
 	}
 }
 
+func TestOnNewWaitsForACountedLine(t *testing.T) {
+	rec := NewRecent(0, 0)
+	var told []Group
+	rec.OnNew(func(g Group) { told = append(told, g) })
+	l := New(&bytes.Buffer{}, slog.LevelInfo, rec)
+	fail := func(err error) { l.Error("request failed", slog.Any("error", err)) } // one call site: one group
+
+	fail(context.Canceled)
+	fail(fmt.Errorf("read state: %w", context.Canceled))
+	if len(told) != 0 {
+		t.Fatalf("told of requests given up: %+v", told)
+	}
+	fail(errors.New("boom"))
+	if len(told) != 1 || told[0].Count != 3 || told[0].Counted != 1 || told[0].Samples[0].Error != "boom" {
+		t.Fatalf("first real error: %+v", told)
+	}
+	fail(context.Canceled)
+	fail(errors.New("boom"))
+	if len(told) != 1 {
+		t.Fatalf("told %d times of one group", len(told))
+	}
+}
+
 func TestCutKeepsTheUsefulEnd(t *testing.T) {
 	long := strings.Repeat("a", maxValue) + "END"
 	if got := cut("error_detail.stderr", long); !strings.HasSuffix(got, "END") {

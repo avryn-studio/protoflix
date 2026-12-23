@@ -441,15 +441,8 @@ func (s *Service) decideAll(ctx context.Context, p identity.Principal, r Request
 		}
 	}
 	in := Input{Container: m.Container, BitRate: m.BitRate, Streams: streams, ExternalSubtitles: external, Client: r.Client, AllowExperimental: s.allowExperimental,
-		CanConvert: s.canConvert(), CanEncodeVideo: s.runner != nil && s.runner.CanEncodeVideo(), CanExtractSubtitles: s.subtitles != nil}
-	if s.runner != nil {
-		in.Hardware = s.runner.Hardware()
-	}
-	in.Chain = cmp.Or(in.Hardware.Name, transcoding.ChainProcessor)
+		CanConvert: s.canConvert(), CanExtractSubtitles: s.subtitles != nil}
 	in.Refused = s.refusals(ctx, p)
-	if _, ok := s.subtitles.(StyledReader); !ok {
-		in.Hardware.StyledSubtitles = false
-	}
 	in.StyledAsText = s.styledAsText != nil && s.styledAsText(ctx, p)
 	in.VoiceBoost = s.voiceBoost != nil && s.voiceBoost(ctx, p)
 	if m.Arrival != nil {
@@ -479,7 +472,11 @@ func (s *Service) decideAll(ctx context.Context, p identity.Principal, r Request
 			in.MaxHeight, in.MaxHeightSource = h, "policy"
 		}
 	}
-	plan := Decide(in)
+	plan, sure := s.withoutHardware(in)
+	if !sure {
+		in = s.withHardware(in)
+		plan = Decide(in)
+	}
 	if r.AsIs {
 		// Sent as it is: the server that asked converts it. What the player
 		// gets of the text tracks stays this plan's.
@@ -490,6 +487,34 @@ func (s *Service) decideAll(ctx context.Context, p identity.Principal, r Request
 		return m, plan, nil, nil
 	}
 	return m, plan, s.placeAll(in, plan), nil
+}
+
+// withHardware completes in with what this server converts with. Right after
+// a start of the server, it waits for the detection.
+func (s *Service) withHardware(in Input) Input {
+	if s.runner != nil {
+		in.CanEncodeVideo, in.Hardware = s.runner.CanEncodeVideo(), s.runner.Hardware()
+	}
+	in.Chain = cmp.Or(in.Hardware.Name, transcoding.ChainProcessor)
+	if _, ok := s.subtitles.(StyledReader); !ok {
+		in.Hardware.StyledSubtitles = false
+	}
+	return in
+}
+
+// withoutHardware decides while this server still looks for its cards, up to
+// some 40 s after a start: supposing it can convert any picture, a plan that
+// converts none is the plan whatever it finds, and plays at once. Anything
+// else waits (false).
+func (s *Service) withoutHardware(in Input) (Plan, bool) {
+	if d, ok := s.runner.(interface{ Detected() bool }); !ok || d.Detected() {
+		return Plan{}, false
+	}
+	_, styled := s.subtitles.(StyledReader)
+	in.CanEncodeVideo, in.Chain = true, transcoding.ChainProcessor
+	in.Hardware = transcoding.Hardware{SoftToneMap: true, ToneFilterDoVi: true, StyledSubtitles: styled}
+	plan := Decide(in)
+	return plan, plan.Blocked == "" && !plan.Partial && videoTranscode(plan) == nil
 }
 
 // placeAll: the plans of each chain, best first, when every chain is used and
@@ -626,6 +651,9 @@ func (p Plan) onHardware() bool {
 // Start creates a session: Direct Play, or a conversion started before
 // the answer so that the playlist is playable at once.
 func (s *Service) Start(ctx context.Context, p identity.Principal, r Request) (View, error) {
+	if r.Quality == "auto" && r.Client.MaxBitrate > 0 && s.adapt.lifted(adaptKey{p.AccountID, p.DeviceID, r.ItemID}, s.now().UTC()) {
+		r.Client.MaxBitrate = 0
+	}
 	if s.remote != nil {
 		m, err := s.media(ctx, p, r.ItemID, r.VersionID)
 		if err != nil {
@@ -1013,6 +1041,11 @@ func (s *Service) Seek(ctx context.Context, p identity.Principal, sessionID id.I
 		}
 	}
 	if err := s.runner.Start(ctx, sessionID, spec); err != nil {
+		if errors.Is(err, transcoding.ErrStopped) {
+			if _, ok := s.stopped.Load(sessionID); ok {
+				return View{}, ErrStopped // the administrator's stop came during the restart
+			}
+		}
 		return View{}, s.runError(err)
 	}
 	_ = s.store.Touch(ctx, sessionID, now)

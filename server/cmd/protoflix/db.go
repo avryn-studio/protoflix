@@ -87,18 +87,47 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// backupCmd: protoflix backup create [-o file] | verify <file> | restore <file>
+const backupUsage = "usage: protoflix backup create [-o file] | verify [-key-file file] <file> | restore [-key-file file] <file> | fetch -s3 url [name|latest]"
+
+// backupCmd: protoflix backup create | verify | restore | fetch. An encrypted
+// backup (.pfbackup, ADR 0070) is known by its first bytes.
 func backupCmd(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: protoflix backup create [-o file] | verify <file> | restore <file>")
+		fmt.Fprintln(stderr, backupUsage)
 		return exitUsage
+	}
+	ctx, stop := signalContext()
+	defer stop()
+	if args[0] == "fetch" { // needs no server here
+		return fetchCmd(ctx, args[1:], stdout, stderr)
+	}
+	var file, keyFile, keyID string
+	var isSealed bool
+	if args[0] == "verify" || args[0] == "restore" {
+		fs := flag.NewFlagSet("backup "+args[0], flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		fs.StringVar(&keyFile, "key-file", "", "file that holds the recovery key of an encrypted backup (default: asked for)")
+		if err := fs.Parse(args[1:]); err != nil {
+			return exitUsage
+		}
+		if fs.NArg() != 1 {
+			fmt.Fprintf(stderr, "usage: protoflix backup %s [-key-file file] <file>\n", args[0])
+			return exitUsage
+		}
+		file = fs.Arg(0)
+		var err error
+		if keyID, isSealed, err = sealed(file); err != nil {
+			fmt.Fprintf(stderr, "%s: %v\n", file, err)
+			return exitError
+		}
+		if isSealed && args[0] == "verify" {
+			return verifySealed(ctx, file, keyID, keyFile, stdout, stderr)
+		}
 	}
 	cfg, ok := loadConfig(stderr)
 	if !ok {
 		return exitUsage
 	}
-	ctx, stop := signalContext()
-	defer stop()
 
 	switch args[0] {
 	case "create":
@@ -126,21 +155,16 @@ func backupCmd(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 
 	case "verify":
-		if len(args) != 2 {
-			fmt.Fprintln(stderr, "usage: protoflix backup verify <file>")
-			return exitUsage
-		}
-		if err := sqlitedb.Verify(ctx, args[1]); err != nil {
-			fmt.Fprintf(stderr, "%s: %v\n", args[1], err)
+		if err := sqlitedb.Verify(ctx, file); err != nil {
+			fmt.Fprintf(stderr, "%s: %v\n", file, err)
 			return exitError
 		}
-		fmt.Fprintf(stdout, "%s: ok\n", args[1])
+		fmt.Fprintf(stdout, "%s: ok\n", file)
 		return exitOK
 
 	case "restore":
-		if len(args) != 2 {
-			fmt.Fprintln(stderr, "usage: protoflix backup restore <file>")
-			return exitUsage
+		if isSealed {
+			return restoreSealed(ctx, cfg, file, keyID, keyFile, stdout, stderr)
 		}
 		lock, err := sqlitedb.AcquireInstanceLock(ctx, cfg.DataDir)
 		if err != nil {
@@ -148,7 +172,7 @@ func backupCmd(args []string, stdout, stderr io.Writer) int {
 			return exitUsage
 		}
 		defer lock.Release()
-		kept, err := sqlitedb.Restore(ctx, args[1], cfg.DatabasePath())
+		kept, err := sqlitedb.Restore(ctx, file, cfg.DatabasePath())
 		for _, k := range kept {
 			fmt.Fprintf(stdout, "previous file kept: %s\n", k)
 		}
@@ -156,7 +180,7 @@ func backupCmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "%v\n", err)
 			return exitError
 		}
-		fmt.Fprintf(stdout, "database restored from %s; start the server to apply any pending migrations\n", args[1])
+		fmt.Fprintf(stdout, "database restored from %s; start the server to apply any pending migrations\n", file)
 		return exitOK
 	}
 	fmt.Fprintf(stderr, "unknown backup command %q\n", args[0])

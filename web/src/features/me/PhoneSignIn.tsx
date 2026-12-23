@@ -113,7 +113,7 @@ export function PhoneSignIn({ onUsed, bare }: { onUsed?: () => void; bare?: bool
           <strong>{tp.title}</strong>
           <span>{tp.pitch}</span>
         </span>
-        <Button icon={<QrCode size={16} aria-hidden="true" />} onClick={start}>
+        <Button variant="secondary" icon={<QrCode size={16} aria-hidden="true" />} onClick={start}>
           {tp.open}
         </Button>
       </div>

@@ -1,4 +1,4 @@
-import { Check, CheckCheck, Clapperboard, HardDrive, ScanLine, Tv } from 'lucide-react'
+import { Check, CheckCheck, Clapperboard, Hand, HardDrive, ScanLine, Tv } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -14,6 +14,7 @@ const kindIcon: Record<NotificationKind, LucideIcon> = {
   added: Clapperboard,
   library: ScanLine,
   storage: HardDrive,
+  request: Hand,
 }
 
 const isToday = (n: Notification) => n.today

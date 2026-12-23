@@ -14,6 +14,13 @@
     <!-- Music goes on with the screen off, as Android allows a media playback service. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- The backup of the phone's photos to the account's own space, asked for only when the person turns it on: the
+         pictures alone (no videos, no other files), and the "only some photos" answer of Android 14. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Without it Android wipes the place a photo was taken from the copy: the backup would not be the photo. -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <application
         android:name=".MobileApp"
@@ -106,6 +113,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_music_info" />
         </receiver>
         <receiver android:name=".MusicWidgetButtons" android:exported="false" />
+        <receiver android:name=".CastButtons" android:exported="false" />
         <!-- Android Auto lists the app's music (MusicService). -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <provider
@@ -116,6 +124,10 @@
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
         <service
             android:name=".NotificationCheck"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".PhotoBackupJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>

@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -96,7 +97,7 @@ func (r *follow) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
-	if have <= r.off {
+	if have <= r.off || r.off < 0 {
 		return 0, io.EOF
 	}
 	n, err := r.f.ReadAt(p[:min(int64(len(p)), have-r.off)], r.off)
@@ -189,6 +190,12 @@ func (s *Service) startEarly(ctx context.Context, d Download, part, kind string,
 	s.dropExtracted(ctx, d) // what an earlier attempt took out: taken out again
 	go func() {
 		defer close(e.done)
+		// What reads a stranger's archive never takes the server down: the end does the work again.
+		defer func() {
+			if v := recover(); v != nil {
+				s.log.ErrorContext(ctx, "early extraction broke, the end will do it", slog.Any("panic", v), slog.String("stack", string(debug.Stack())))
+			}
+		}()
 		f, err := os.Open(part)
 		if err != nil {
 			return
@@ -334,6 +341,11 @@ func (s *Service) earlyZip(ctx context.Context, e *early, d Download, f *os.File
 			return errEarlyStop
 		}
 		dataAt := br.pos()
+		// Data said to go past the archive is a lie, and one large enough would make the place of the
+		// next entry negative (audit 2026-12).
+		if !streamed && (dataAt > total || csize > uint64(total-dataAt)) {
+			return errEarlyStop
+		}
 		key := fmt.Sprintf("z%d", dataAt)
 		rel := arrivedAs(containerName(d.Name), name)
 		keptAs := s.keptName(archived{name: name, size: usize, regular: !strings.HasSuffix(name, "/")})

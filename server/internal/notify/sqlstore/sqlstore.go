@@ -97,6 +97,16 @@ func (s *Store) Purge(ctx context.Context, before time.Time) (int64, error) {
 	return n, err
 }
 
+// Protected says an account whose titles are not told outside the house: a child's, one with an
+// age limit, one behind a quick code, or one that is no longer active.
+func (s *Store) Protected(ctx context.Context, account id.ID) (bool, error) {
+	var open bool
+	err := s.db.Reader().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts a JOIN account_policies p ON p.account_id = a.id
+		WHERE a.id = ? AND a.state = 'active' AND a.role <> 'child' AND p.age_limit = 'none'
+		AND NOT EXISTS (SELECT 1 FROM device_unlocks u WHERE u.account_id = a.id))`, account.Bytes()).Scan(&open)
+	return !open, err
+}
+
 // Targets implements notify.Targets; the phones' keys are sealed with the server's secret key.
 type Targets struct {
 	db  *sqlitedb.DB

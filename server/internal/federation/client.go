@@ -83,7 +83,7 @@ func (s *Service) checkAddress(ctx context.Context, addr string) error {
 // the handshake (ADR 0050, section 1). origin is the address the account
 // reaches this server at, given to the other one when no public address is set.
 func (s *Service) Accept(ctx context.Context, p identity.Principal, codeText, label, origin string) (Link, error) {
-	if err := s.mustLink(ctx, p); err != nil {
+	if err := mustAdmin(p); err != nil {
 		return Link{}, err
 	}
 	c, err := ParseCode(codeText)

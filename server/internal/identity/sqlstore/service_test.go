@@ -69,7 +69,7 @@ func newEnv(t *testing.T) *env {
 	store := sqlstore.New(db).WithBox(box)
 	svc, err := identity.NewService(store, identity.Options{
 		Hasher: identity.NewHasher(fastArgon, 2),
-		Now:    c.now,
+		Now:    c.now, Tickets: box,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,10 +96,23 @@ func (e *env) principal(t *testing.T, g identity.SessionGrant) identity.Principa
 	return p
 }
 
+// passwordOf is the password of the accounts made here.
+func (e *env) passwordOf(t *testing.T, p identity.Principal) string {
+	t.Helper()
+	a, err := e.store.GetAccount(e.ctx, p.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Email == "admin@example.test" {
+		return "correct horse battery"
+	}
+	return "another long password"
+}
+
 // invite creates an account through an invitation, on its own new device.
 func (e *env) invite(t *testing.T, admin identity.Principal, email string, role identity.Role, pol *identity.Policy) identity.SessionGrant {
 	t.Helper()
-	inv, err := e.svc.CreateInvitation(e.ctx, admin, identity.InvitationRequest{Role: role, Policy: pol})
+	inv, err := e.svc.CreateInvitation(e.ctx, admin, identity.InvitationRequest{Role: role, Policy: pol, Password: e.passwordOf(t, admin)})
 	if err != nil {
 		t.Fatal(err)
 	}

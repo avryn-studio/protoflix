@@ -108,10 +108,10 @@ func TestServerFeatures(t *testing.T) {
 		}
 	}
 
-	// The catalogue: only the optional module.
+	// The catalogue: only the optional modules, the translation among them.
 	var list []modules.View
 	decode(call("GET", "/api/v1/admin/modules", ""), 200, &list)
-	if len(list) != 1 || list[0].ID != "test.mod" {
+	if len(list) != 2 || list[0].ID != ai.ModuleID || list[0].State != "disabled" || list[1].ID != "test.mod" {
 		t.Fatalf("catalogue: %+v", list)
 	}
 	for _, id := range []string{"metadata.test", updates.ModuleID} {

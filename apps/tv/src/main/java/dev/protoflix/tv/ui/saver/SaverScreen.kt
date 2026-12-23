@@ -60,6 +60,7 @@ import dev.protoflix.core.screensaver.Backdrop
 import dev.protoflix.core.screensaver.Scene
 import dev.protoflix.core.screensaver.SceneCard
 import dev.protoflix.tv.R
+import dev.protoflix.tv.app
 import dev.protoflix.tv.ui.design.Artwork
 import dev.protoflix.tv.ui.design.ArtWidth
 import dev.protoflix.tv.ui.design.Icon
@@ -90,8 +91,19 @@ import kotlin.random.Random
 
 private val Glass = RoundedCornerShape(28.dp)
 
+/** The one chosen on this TV. */
 @Composable
 fun SaverScreen(scene: Scene?, modifier: Modifier = Modifier) {
+    val store = LocalContext.current.app.store
+    when (remember { store.saver }) {
+        SaverKind.Pictures -> PicturesScreen(scene, modifier)
+        SaverKind.Fireside -> HearthScreen(scene, Hearth.Plain, modifier)
+        SaverKind.Christmas -> HearthScreen(scene, Hearth.Christmas, modifier)
+    }
+}
+
+@Composable
+private fun PicturesScreen(scene: Scene?, modifier: Modifier) {
     val now = rememberNow()
     val minute = now.hour * 60 + now.minute
     val night = scene?.settings?.night?.covers(minute) == true
@@ -126,7 +138,7 @@ fun SaverScreen(scene: Scene?, modifier: Modifier = Modifier) {
 /* Time */
 
 @Composable
-private fun rememberNow(): LocalDateTime {
+internal fun rememberNow(): LocalDateTime {
     var t by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {

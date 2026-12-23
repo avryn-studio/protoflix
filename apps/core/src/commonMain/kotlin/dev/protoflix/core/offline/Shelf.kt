@@ -9,6 +9,7 @@ import dev.protoflix.core.api.Wire
 import dev.protoflix.core.api.askOffline
 import dev.protoflix.core.api.offlineCopy
 import dev.protoflix.core.api.offlineFileUrl
+import dev.protoflix.core.api.offlineTicketUrl
 import dev.protoflix.core.api.removeOffline
 import dev.protoflix.core.api.sendOfflineProgress
 import kotlinx.coroutines.CancellationException
@@ -28,8 +29,11 @@ import kotlin.time.Instant
  * closed and shows its progress in the notifications.
  */
 interface Keeper {
-    /** Starts fetching [url] with the session's [token] into a file named [name]; the system's id of the fetch. */
-    fun fetch(url: String, token: String, name: String, title: String): Long
+    /**
+     * Starts fetching [url] into a file named [name]; the system's id of the fetch. [token]: the session's, for a
+     * server too old to give an address that opens this file alone; null otherwise.
+     */
+    fun fetch(url: String, token: String?, name: String, title: String): Long
 
     fun status(fetch: Long): Fetch
 
@@ -220,9 +224,14 @@ class Shelf(
                         continue
                     }
                     val name = k.copyId + "." + extension(k.container)
+                    val ticket = try {
+                        api.offlineTicketUrl(k.copyId)
+                    } catch (_: ApiError) {
+                        continue // Asked again at the next look.
+                    }
                     val fetch = try {
                         withContext(Dispatchers.Default) {
-                            keeper.fetch(api.offlineFileUrl(k.copyId), token, name, listOfNotNull(k.seriesTitle, k.title).joinToString(" · "))
+                            keeper.fetch(ticket ?: api.offlineFileUrl(k.copyId), token.takeIf { ticket == null }, name, listOfNotNull(k.seriesTitle, k.title).joinToString(" · "))
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -294,6 +303,21 @@ class Shelf(
                 write(state.value)
             }
         }
+    }
+
+    /**
+     * The same server answers at another address, [to]: its copies go with it, for every account. Left under the old
+     * one, they would no longer be shown, and [dropOthers] would delete them. A fetch under way starts again: its
+     * address, held by the system, is the old one.
+     */
+    suspend fun follow(from: String, to: String) = lock.withLock {
+        if (from == to) return@withLock
+        forget = forget.map { if (it.server == from) it.copy(server = to) else it }
+        write(state.value.map { k ->
+            if (k.server != from) return@map k
+            if (k.state == Kept.FETCHING) k.fetch?.let { runCatching { keeper.cancel(it) } }
+            if (k.state == Kept.FETCHING) k.copy(server = to, state = Kept.PREPARING, fetch = null, waiting = null) else k.copy(server = to)
+        })
     }
 
     /** Every copy kept from [server], for every account: the person left that server. The server keeps its own. */

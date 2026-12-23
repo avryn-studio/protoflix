@@ -121,6 +121,11 @@
   padding-top: var(--sp-10);
 }
 
+.askHint {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
 .error {
   font-size: var(--fs-sm);
   color: var(--danger);

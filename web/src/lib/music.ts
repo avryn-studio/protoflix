@@ -118,6 +118,14 @@ export const musicSearchResource = resource<[string], MusicSearch>({
   fresh: 60_000,
 })
 
+/** What the home's tile shows: how many albums, and the newest three. */
+export const musicTileResource = resource<[], { total: number; items: ApiAlbum[] }>({
+  name: 'music.tile',
+  fetch: (_, signal) => api<Page<ApiAlbum>>('/api/v1/music/albums?limit=3', { signal }).then((r) => ({ total: r.total ?? r.items.length, items: r.items })), // i18n-ignore: API path
+  fresh: 60_000,
+  events: { 'catalog.changed': 'signal' },
+})
+
 /** Whether this server has any music for this account: the music entry shows only then. */
 export const musicCountResource = resource<[], number>({
   name: 'music.count',

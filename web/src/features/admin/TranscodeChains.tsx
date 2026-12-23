@@ -8,7 +8,7 @@ import { IconButton } from '../../design/primitives/IconButton'
 import { Segmented } from '../../design/primitives/Segmented'
 import { Switch } from '../../design/primitives/Switch'
 import { formatBytes, formatNumber, t } from '../../i18n'
-import styles from './LiveServerPage.module.css'
+import styles from './server/parts.module.css'
 import own from './TranscodeChains.module.css'
 import { refreshTranscoding } from './transcodeRefresh'
 import {

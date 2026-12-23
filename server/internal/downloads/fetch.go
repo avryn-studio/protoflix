@@ -112,10 +112,11 @@ func (s *Service) handleFetch(ctx context.Context, l jobs.Lease, prog jobs.Progr
 	if errors.As(err, &je) && !je.Retryable {
 		return nil, s.fail(ctx, d, je.Code, je.Message)
 	}
-	if errors.Is(err, syscall.EROFS) {
+	if errors.Is(err, syscall.EROFS) || writeRefused(err) && s.cannotFile(ctx, &d) != nil {
 		// The library's folder is read-only for the server (the unit's
 		// ProtectSystem=strict without ReadWritePaths= for it, a disk
-		// mounted read-only): another try changes nothing (audit V1, 10.1).
+		// mounted read-only) or not its own: another try changes nothing
+		// (audit V1, 10.1).
 		s.log.WarnContext(ctx, "download: the library's folder is read-only for the server", slog.Any("error", err))
 		return nil, s.fail(ctx, d, "library_read_only", "Le serveur ne peut pas écrire dans le dossier de la bibliothèque : il est en lecture seule pour lui.")
 	}
@@ -286,6 +287,9 @@ func (s *Service) save(ctx context.Context, d Download) error {
 
 // run takes a download from its source to the library.
 func (s *Service) run(ctx context.Context, d *Download, prog jobs.Progress, _ bool) error {
+	if err := s.cannotFile(ctx, d); err != nil {
+		return err
+	}
 	if d.Route == "client" {
 		return s.runClient(ctx, d, prog)
 	}
@@ -515,7 +519,9 @@ func (s *Service) firstAnswer(ctx context.Context, req *http.Request) (*http.Res
 		default:
 			return resp, nil
 		}
-		if s.gateOf(resp.Request.URL.String()).busy() == 0 {
+		gate := s.gateOf(resp.Request.URL.String()) // only asked a question: left at once
+		gate.leave()
+		if gate.busy() == 0 {
 			return resp, nil
 		}
 		resp.Body.Close()

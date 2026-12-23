@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameOf, kindOf, screenOf, wherePattern } from './clientErrors'
+import { frameOf, isSkippedTransition, kindOf, screenOf, wherePattern } from './clientErrors'
 
 describe('client errors', () => {
   it('sends the screen as a pattern, never its values', () => {
@@ -23,6 +23,12 @@ describe('client errors', () => {
     const firefox = 'render@http://192.168.1.20:8096/assets/TitlePage-Q2.js:4:17\n'
     expect(frameOf(firefox)).toBe('assets/TitlePage-Q2.js:4:17')
     expect(frameOf('at eval (eval at <anonymous>)')).toBe('')
+  })
+
+  it('says nothing of a page transition the next click cut short', () => {
+    expect(isSkippedTransition(new DOMException('Transition was skipped', 'AbortError'))).toBe(true)
+    expect(isSkippedTransition(new DOMException('The operation was aborted.', 'AbortError'))).toBe(false)
+    expect(isSkippedTransition(new TypeError('transition is undefined'))).toBe(false)
   })
 
   it('names the screen by its declared route, not by its address', () => {

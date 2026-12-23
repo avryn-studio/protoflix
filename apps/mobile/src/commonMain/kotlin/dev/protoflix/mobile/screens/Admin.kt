@@ -2,6 +2,7 @@ package dev.protoflix.mobile.screens
 
 import dev.protoflix.mobile.res.admin_invite_qr
 import dev.protoflix.mobile.ui.reasonLine
+import dev.protoflix.core.api.PASSWORD_REQUIRED
 import dev.protoflix.core.api.WelcomeCheck
 import dev.protoflix.core.api.welcomeChecks
 import dev.protoflix.mobile.res.admin_account_link
@@ -159,6 +160,9 @@ import dev.protoflix.mobile.res.job_failed
 import dev.protoflix.mobile.res.job_queued
 import dev.protoflix.mobile.res.job_retry_wait
 import dev.protoflix.mobile.res.job_running
+import dev.protoflix.mobile.res.account_password_current
+import dev.protoflix.mobile.res.admin_invite_admin
+import dev.protoflix.mobile.res.admin_password_lead
 import dev.protoflix.mobile.res.role_admin
 import dev.protoflix.mobile.res.role_admin_short
 import dev.protoflix.mobile.res.role_adult
@@ -212,6 +216,9 @@ private class AdminData(
     val checks: List<WelcomeCheck> = emptyList(),
 )
 
+/** An action the server does only with the administrator's own password, given again (audit 2026-12, D4). */
+private class Asked(val action: String, val run: suspend (String) -> Unit)
+
 /** A question waiting for its answer before an action. */
 private class Pending(val title: String, val detail: String?, val action: String, val run: suspend () -> String?)
 
@@ -237,6 +244,7 @@ fun AdminScreen() {
     var invitation by remember { mutableStateOf<Invitation?>(null) }
     // A code for a forgotten password, given once by the server (ADR 0056): for whom, and the code.
     var resetCode by remember { mutableStateOf<Pair<String, dev.protoflix.core.api.PasswordResetIssued>?>(null) }
+    var asked by remember { mutableStateOf<Asked?>(null) }
     val scope = rememberCoroutineScope()
 
     // The page is read when it opens, after an action, and when the server says something changed (its event
@@ -309,9 +317,22 @@ fun AdminScreen() {
         }
     }
 
+    /** Runs an action, and again with the password when the server asks for it. */
+    fun actAs(action: String, run: suspend (String?) -> Unit) = act {
+        try {
+            run(null)
+        } catch (e: ApiError) {
+            if (e.code != PASSWORD_REQUIRED) throw e
+            asked = Asked(action) { run(it) }
+        }
+        null
+    }
+
     Box(Modifier.fillMaxSize()) {
         val d = data
         val list = rememberLazyListState()
+        val inviteAction = stringResource(Res.string.admin_invite_admin)
+        val resetAction = stringResource(Res.string.admin_reset_create)
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), list, contentPadding = PaddingValues(bottom = Tok.Sp10)) {
             item(key = "head") { Header(d?.server) }
             if (d == null) {
@@ -342,8 +363,8 @@ fun AdminScreen() {
             })
             accounts(
                 d.accounts, d.checks, self = account?.id,
-                onInvite = { role -> act { invitation = api.invite(role); null } },
-                onReset = { a -> act { resetCode = a.display_name.ifEmpty { a.email.orEmpty() } to api.createPasswordReset(a.id); null } },
+                onInvite = { role -> actAs(inviteAction) { invitation = api.invite(role, it) } },
+                onReset = { a -> actAs(resetAction) { resetCode = a.display_name.ifEmpty { a.email.orEmpty() } to api.createPasswordReset(a.id, it) } },
             ) { a ->
                 val name = a.display_name.ifEmpty { a.email.orEmpty() }
                 pending = Pending(getString(Res.string.admin_account_delete), getString(Res.string.admin_account_delete_detail, name), getString(Res.string.admin_account_delete)) {
@@ -367,6 +388,7 @@ fun AdminScreen() {
                 }
             })
         }
+        asked?.let { a -> PasswordSheet(a) { asked = null; reload++ } }
         invitation?.let { InvitationSheet(it) { invitation = null } }
         resetCode?.let { (who, issued) -> ResetCodeSheet(who, issued) { resetCode = null } }
         pending?.let { p -> Confirm(p.title, p.detail, p.action, onConfirm = { act(p.run) }, onDismiss = { pending = null }) }
@@ -795,6 +817,41 @@ private fun ResetCodeSheet(who: String, issued: dev.protoflix.core.api.PasswordR
         Spacer(Modifier.height(Tok.Sp5))
         val message = if (link != null) stringResource(Res.string.admin_reset_message_link, code, link) else stringResource(Res.string.admin_reset_message, code)
         Button(stringResource(Res.string.admin_reset_share), { platform.share(message) }, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast)
+    }
+}
+
+/** The administrator's own password, before what opens the server's administration. A wrong one keeps the sheet. */
+@Composable
+private fun PasswordSheet(asked: Asked, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val submit: () -> Unit = {
+        if (password.isNotEmpty() && !busy) {
+            busy = true; error = null
+            scope.launch {
+                try {
+                    asked.run(password)
+                    onClose()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    password = ""
+                    error = actionError(e)
+                }
+                busy = false
+            }
+        }
+    }
+    BottomSheet(onClose) {
+        T(asked.action, Type.Heading)
+        Spacer(Modifier.height(Tok.Sp2))
+        T(stringResource(Res.string.admin_password_lead), Type.Body, Tok.TextSecondary)
+        Spacer(Modifier.height(Tok.Sp4))
+        Field(stringResource(Res.string.account_password_current), password, { password = it; error = null }, keyboard = KeyboardType.Password, password = true, ime = ImeAction.Done, onDone = submit, error = error)
+        Spacer(Modifier.height(Tok.Sp4))
+        Button(stringResource(Res.string.admin_unlock_action), submit, Modifier.fillMaxWidth(), kind = ButtonKind.Contrast, enabled = password.isNotEmpty(), busy = busy)
     }
 }
 

@@ -134,7 +134,7 @@ func (s *Service) ListAccounts(ctx context.Context, p Principal) ([]AccountSumma
 		if err != nil {
 			return nil, err
 		}
-		sf, err := s.secondFactorOn(ctx, a.ID)
+		sf, err := s.HasSecondFactor(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -148,6 +148,8 @@ func (s *Service) ListAccounts(ctx context.Context, p Principal) ([]AccountSumma
 type AccountChange struct {
 	Role  *Role
 	State *AccountState
+	// Password is the caller's, asked to make somebody an administrator.
+	Password string
 }
 
 // UpdateAccount changes an account's role or state. The last active
@@ -167,11 +169,25 @@ func (s *Service) UpdateAccount(ctx context.Context, p Principal, target id.ID, 
 	if err := v.err(); err != nil {
 		return Account{}, err
 	}
+	promotes := func(acc Account) bool { return ch.Role != nil && *ch.Role == RoleAdmin && acc.Role != RoleAdmin }
+	before, err := s.store.GetAccount(ctx, target)
+	if err != nil {
+		return Account{}, err
+	}
+	confirmed := promotes(before)
+	if confirmed {
+		if err := s.confirmOwnPassword(ctx, p, ch.Password); err != nil {
+			return Account{}, err
+		}
+	}
 	var out Account
-	err := s.store.Atomic(ctx, func(st Store) error {
+	err = s.store.Atomic(ctx, func(st Store) error {
 		acc, err := st.GetAccount(ctx, target)
 		if err != nil {
 			return err
+		}
+		if promotes(acc) && !confirmed {
+			return ErrPasswordAgain // demoted meanwhile
 		}
 		if err := ownerOnlyForAdmins(ctx, st, p, acc); err != nil {
 			return err
@@ -210,6 +226,15 @@ func (s *Service) UpdateAccount(ctx context.Context, p Principal, target id.ID, 
 			}
 			pol.LiveTVAllowed = false // the admin may open it again, knowingly
 			if err := st.PutPolicy(ctx, target, pol, now); err != nil {
+				return err
+			}
+		}
+		if wasActiveAdmin && !staysActiveAdmin {
+			// No way back left behind: neither an invitation nor a code for somebody else's account.
+			if err := st.RevokeInvitationsBy(ctx, target, now); err != nil {
+				return err
+			}
+			if err := st.DeletePasswordResetsBy(ctx, target); err != nil {
 				return err
 			}
 		}
@@ -330,6 +355,8 @@ type InvitationRequest struct {
 	Role   Role
 	Policy *Policy // nil: DefaultPolicy(Role)
 	Note   string
+	// Password is the caller's, asked to invite an administrator.
+	Password string
 }
 
 // CreateInvitation issues a single-use invitation. The returned Code is
@@ -355,6 +382,11 @@ func (s *Service) CreateInvitation(ctx context.Context, p Principal, req Invitat
 			return Invitation{}, err
 		}
 		if err := childHasAgeLimit(req.Role, pol); err != nil {
+			return Invitation{}, err
+		}
+	}
+	if req.Role == RoleAdmin {
+		if err := s.confirmOwnPassword(ctx, p, req.Password); err != nil {
 			return Invitation{}, err
 		}
 	}

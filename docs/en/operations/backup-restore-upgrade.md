@@ -1,18 +1,21 @@
-<!-- translated from docs/operations/backup-restore-upgrade.md sha256:4b1684eff55c371fbda3ca57ca3efc4dde2ae9ba4244f7b2afb69742c1bca78f -->
+<!-- translated from docs/operations/backup-restore-upgrade.md sha256:5c84ca7db4fabb2d6a7fabd8e6687e633c467fbc529fec42cf826655f6f96dc1 -->
 
 # Backup, restore and upgrades
 
-> Status as of 2026-11-05 (batch 1b): **the database is covered**. `protoflix backup create`, `backup verify`, `backup restore`, `migrate up` and `migrate status` are implemented and tested (integration tests on a real SQLite file, on Windows and on Linux with `-race`). The archive of the rest of `DATA_DIR`, the `manifest.json` and scheduling remain **planned** (phase 6). A procedure is only valid once it has been **tested end to end**.
+> Status as of 2026-12-21: there are two kinds of backup. **The encrypted off-site backup** (§2, ADR 0070) takes the database, the keys, the modules and their data, by itself every day, and restores onto a new machine. **The copy of the database** (§3, `protoflix backup create`) stays local, in clear, and holds only the database. Both are tested end to end; a trial restore of your own remains the only real check.
 
 ## 1. What is backed up
+
+This table is for the encrypted backup. The copy of the database takes only the first line.
 
 | Item | Included | Method |
 |---|---|---|
 | SQLite database `protoflix.db` (catalogue, manual corrections, accounts, devices, progress, "My list", history, jobs, audit) | **Yes** | consistent hot copy through `VACUUM INTO` or SQLite's online backup API |
-| Private libraries of accounts (`PRIVATE_DIR`) | **To be decided**: potentially large volume; proposed: excluded by default like media, with an option to include them | separate archive if included |
-| Rest of `DATA_DIR` (encryption key for secrets, original artwork, local configuration, subtitles kept in `subtitles/`), **excluding** `protoflix.db`, `-wal`, `-shm` and `backups/` | **Yes** | file archive |
-| Encryption key `DATA_DIR/protoflix.key` | **Yes, to be copied with the database**: `protoflix backup create` currently copies only the database, so back this file up yourself until the `DATA_DIR` archive exists. Without it, the secrets sealed in the database (Freebox token, debrider tokens, IPTV addresses, second factors, push keys) are lost. The server then refuses to start and says how many secrets are affected: put the key back from its backup, or start once with `PROTOFLIX_NEW_SECRETS_KEY=1` to go on with a new key and enter those secrets again. To change the key (suspected leak): `protoflix secrets rotate`, server stopped (see `docs/en/security/secrets-and-privacy.md` §2). | manual copy, permissions 600 |
-| Configuration file and secrets files | **Yes**, separately and protected | encrypted copy by the administrator |
+| Private libraries of accounts (`PRIVATE_DIR`) | **No**, like media | copy by the administrator |
+| Rest of `DATA_DIR`: keys, kept subtitles, studio blueprints | **Yes** | encrypted archive; without `backups/`, caches, logs, downloads, exports, updates |
+| Modules: programs, state and data (`DATA_DIR/modules/`) | **Yes** | encrypted archive; without torrents in progress |
+| Encryption key `DATA_DIR/protoflix.key` | **Yes** in the encrypted backup. `protoflix backup create` does not take it: copy it yourself then. Without it, the secrets sealed in the database are lost. The server then refuses to start and says how many secrets are affected: put the key back from its backup, or start once with `PROTOFLIX_NEW_SECRETS_KEY=1` to go on with a new key. The Freebox must then be paired again, and the debrider tokens, the TMDB key, the Home Assistant token and the modules' secrets entered again. Phones must also register again for notifications. Two-factor authentication can no longer be read: the account gets `second_factor_unreadable`, and an administrator removes it with `protoflix account reset-password`. Keep `push-install.key` too: without it, links between servers and notifications must be set up again. To change the key (suspected leak): `protoflix secrets rotate`, server stopped (see `docs/en/security/secrets-and-privacy.md` §2). | encrypted archive |
+| Configuration file (`/etc/protoflix/protoflix.env`) and secrets files outside `DATA_DIR` | **No**: copy them separately, protected | encrypted copy by the administrator |
 | `CACHE_DIR`, `TRANSCODE_DIR` | No | regenerable |
 | **Original media** | **No** | The administrator's responsibility (their volume makes an application-level backup unrealistic). ProtoFlix never claims to back them up. |
 
@@ -20,7 +23,68 @@ Backups contain private data of accounts (history, "My list", possibly private l
 
 The encryption key for secrets (`DATA_DIR`) and the database must be restored **together**; without the key, the secrets stored in the database (provider API keys) cannot be recovered and must be entered again.
 
-## 2. Backup
+## 2. Encrypted off-site backup
+
+Admin › Server › Off-site backup. Nothing leaves the machine in clear: the server only has the key that closes, not the one that opens.
+
+1. **Create the recovery key** and keep it away from the server (password manager, paper in a safe place). **Key lost, backups unreadable**: nobody can recover it. "Check my key" tells whether the one you kept is the right one.
+2. **Add a destination**, a folder or S3 storage. The server makes a write test there before saving it.
+3. Choose the schedule: every day or every week, 4 a.m. by default, on the machine's clock. A server that is off at that moment catches up when it starts.
+
+Each destination keeps its last 7 copies by default. Old ones are deleted only after a success, and only this server's. A failure is tried again twice, 15 minutes apart; then the administrator is told, and the page gives the reason. The server's disk needs about twice the size of the database.
+
+**Folder** (plugged-in disk, share already mounted). The server puts a marker file `.protoflix-backup-…` there: do not delete it. When it is missing, the disk is not there, and nothing is written in its place. With the Linux package, the service writes only in its own folders (`ProtectSystem=strict`): open this one for it, for example `/mnt/backup`.
+
+```bash
+sudo systemctl edit protoflix.service
+```
+
+```ini
+[Service]
+ReadWritePaths=-/mnt/backup
+```
+
+```bash
+sudo chown protoflix: /mnt/backup && sudo systemctl restart protoflix.service
+```
+
+With Docker, mount the folder in the container (`- /mnt/backup:/backup`) and choose `/backup`.
+
+**S3 storage**. Create an access key for this bucket only, with four rights: list, read, write, delete (`s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, plus `s3:AbortMultipartUpload` at Amazon). HTTPS is required, except towards the home network. Whoever holds the server holds this key and can delete the copies: turn on the bucket's **versioning**, or its object lock, with a rule that deletes old versions after 30 days for instance.
+
+**Changing the key**: the new one applies to the next backups. Keep the old one as long as copies made with it exist.
+
+**Checking a copy**, with the key, without restoring anything:
+
+```bash
+protoflix backup verify protoflix-….pfbackup
+```
+
+### Restoring onto a new machine
+
+1. Install the same version of ProtoFlix, or a newer one, then stop the service (`sudo systemctl stop protoflix.service`).
+2. Put `/etc/protoflix/protoflix.env` back from your copy, and the media **at the same paths**.
+3. Get the `.pfbackup` file: from the disk, or from the S3 storage. The first command lists the copies, the second downloads the latest. The access keys are asked for, or read from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
+```bash
+protoflix backup fetch -s3 https://storage-address/bucket/folder -region my-region
+```
+
+```bash
+protoflix backup fetch -s3 https://storage-address/bucket/folder -region my-region -o /tmp latest
+```
+
+4. Restore under the service account, which must be able to read the file. The key is asked for (or read with `-key-file`), never given as an argument.
+
+```bash
+sudo -u protoflix protoflix backup restore /tmp/protoflix-….pfbackup
+```
+
+   The whole copy is read and checked before anything changes. A wrong key or a damaged file touches nothing. What was there is kept in `DATA_DIR/before-restore-<date>/` (last 3 restores).
+
+5. Start the service. **Do not run the old server and the new one together**: they have the same identity.
+
+## 3. Copy of the database
 
 Command: `protoflix backup create [-o <file>]`, by default `DATA_DIR/backups/protoflix-<timestamp>.db`. It works **with the service running**: it opens its own connection, and in WAL mode reading does not block the server.
 
@@ -28,11 +92,6 @@ Command: `protoflix backup create [-o <file>]`, by default `DATA_DIR/backups/pro
 
 - `protoflix-<timestamp>.db`: consistent copy of the database through `VACUUM INTO`. It is compact, without `-wal` or `-shm` files, with `0600` permissions, and checked by `PRAGMA integrity_check` before being declared successful. An existing destination is never overwritten.
 - `protoflix backup verify <file>` checks the integrity of a backup at any time.
-
-**Planned** (phase 6):
-
-- `protoflix-<timestamp>-data.tar.zst`: the rest of `DATA_DIR` (excluding the database and `backups/`);
-- `manifest.json`: server version, schema version, embedded SQLite version, SHA-256 checksums of the files.
 
 **Never copy `protoflix.db` by hand while the service is running**, and never copy or delete `protoflix.db-wal` or `protoflix.db-shm` separately: in WAL mode, committed transactions may exist only in the `-wal`, and a partial copy gives an inconsistent or corrupt database. For a manual backup without the command, you must **stop the service** and then copy `protoflix.db`, `-wal` and `-shm` together.
 
@@ -46,9 +105,9 @@ sqlite3 /var/lib/protoflix/protoflix.db "VACUUM INTO '/var/backups/protoflix/pro
 tar --zstd -cf protoflix-data.tar.zst -C /var/lib/protoflix --exclude='./protoflix.db*' --exclude='./backups' .
 ```
 
-Recommendations: a scheduled daily backup (systemd timer or internal job), a retention of 7 daily and 4 weekly backups, and a copy off the machine. Local backups in `DATA_DIR/backups/` do not protect against losing the disk. The backup does not stop the service: `VACUUM INTO` reads a consistent snapshot, and concurrent writes wait at most for the duration of the copy, to be measured on the reference library. The `DATA_DIR` archive may contain an artwork file that is being written, with no consequence for consistency, because it can be downloaded again.
+Local backups in `DATA_DIR/backups/` do not protect against losing the disk: the encrypted backup (§2) is made for that. The backup does not stop the service: `VACUUM INTO` reads a consistent snapshot, and concurrent writes wait at most for the duration of the copy, to be measured on the reference library. The `DATA_DIR` archive may contain an artwork file that is being written, with no consequence for consistency, because it can be downloaded again.
 
-## 3. Restore
+### Restoring a copy of the database
 
 Procedure:
 
@@ -120,4 +179,4 @@ Still to do:
 
 One-click or automatic updating (ADR 0027) only runs a version signed by the project, verified by the binary already installed. The module that contacts the source is disabled by default (`secrets-and-privacy.md` §7).
 
-The only exception to downloading code, and at the administrator's request: external modules (ADR 0024), signed, confined in their own process and outside the binary. They never modify the server. Their data is in `DATA_DIR/modules/` and **is not yet included in `protoflix backup`**: back it up with `DATA_DIR`.
+The only exception to downloading code, and at the administrator's request: external modules (ADR 0024), signed, confined in their own process and outside the binary. They never modify the server. Their data is in `DATA_DIR/modules/` and goes in the encrypted backup (§2), not in `protoflix backup create`.

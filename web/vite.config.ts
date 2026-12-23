@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -74,12 +74,42 @@ function mapsApart(): Plugin {
   }
 }
 
+/** In French, a space before « : ; ! ? % » » and after « « » keeps its sign: a line never starts with a lone mark. */
+export const keepSigns = (s: string) => s.replace(/ (?=[»:;!?%](?![\p{L}\p{N}]))|(?<=«) /gu, '\u00a0')
+
+/*
+ * The French texts are written with ordinary spaces, easy to type and to search
+ * for; the browser receives unbreakable ones where typography asks for them.
+ * Only inside strings, one character for one: source maps stay true. The unit
+ * tests read the texts as written.
+ */
+function frenchSpaces(): Plugin {
+  return {
+    name: 'protoflix:french-spaces',
+    enforce: 'post',
+    transform(code, id) {
+      if (!/[\\/]src[\\/]i18n[\\/]fr[\\/]\w+\.ts$/.test(id)) return null
+      let out = code
+      const walk = (n: unknown): void => {
+        if (Array.isArray(n)) return n.forEach(walk)
+        if (!n || typeof n !== 'object') return
+        const { type, start, end, value } = n as { type?: string; start: number; end: number; value?: unknown }
+        if ((type === 'Literal' && typeof value === 'string') || type === 'TemplateElement') {
+          out = out.slice(0, start) + keepSigns(out.slice(start, end)) + out.slice(end)
+        } else Object.values(n).forEach(walk)
+      }
+      walk(this.parse(code).body)
+      return { code: out, map: null }
+    },
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
   const open = process.env.VITE_DEMO === 'open'
   const demo = open || (process.env.VITE_DEMO ? process.env.VITE_DEMO === 'true' : command === 'serve' || mode === 'test')
   return {
     base: open ? '/essayer/' : '/',
-    plugins: [react(), ...(open ? [demoData('open', ['media', 'medias'])] : demo ? [] : [demoData('none', ['media', 'open', 'medias']), mapsApart()])],
+    plugins: [react(), ...(mode === 'test' ? [] : [frenchSpaces()]), ...(open ? [demoData('open', ['media', 'medias'])] : demo ? [] : [demoData('none', ['media', 'open', 'medias']), mapsApart()])],
     // A production build makes its source maps, kept out of dist/ (mapsApart).
     build: { sourcemap: open || demo ? false : 'hidden' },
     define: { 'import.meta.env.VITE_DEMO': JSON.stringify(String(demo)), 'import.meta.env.VITE_DEMO_OPEN': JSON.stringify(String(open)) },
@@ -87,6 +117,8 @@ export default defineConfig(({ command, mode }) => {
     // origin for the browser, so session cookies and CSRF work as in production.
     // PROTOFLIX_API_TARGET points the proxy elsewhere (the end-to-end tests' own server).
     server: {
+      // A second work copy may borrow the first one's packages (a link): their fonts are served too.
+      fs: { allow: ['..', realpathSync(resolve(import.meta.dirname, 'node_modules'))] },
       proxy: { '/api': { target: process.env.PROTOFLIX_API_TARGET ?? 'http://127.0.0.1:8096', ws: false } },
     },
     // Unit tests read every dictionary, the console's included (fetched with /admin in the app).

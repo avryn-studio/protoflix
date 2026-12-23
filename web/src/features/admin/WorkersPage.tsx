@@ -9,7 +9,6 @@ import { TextInput } from '../../design/primitives/Field'
 import { toast } from '../../design/primitives/toast'
 import { formatDate, formatRelative, t } from '../../i18n'
 import { ApiError } from '../../lib/api'
-import { pageTitle } from '../../lib/title'
 import { copyText } from './errorReports'
 import styles from './WorkersPage.module.css'
 import { workersApi, workersResource } from './workers'
@@ -26,12 +25,6 @@ export function WorkersPage() {
   const tw = t.server.workers
   const probe = optional(useResource(workersResource))
   const [enrolled, setEnrolled] = useState<Enrolled | null>(null)
-  // Reached under Serveur (serveur/workers), like the guardian: the tab's title comes after the server page's.
-  const title = t.shell.nav.adminPage(tw.title)
-  useEffect(() => {
-    const later = setTimeout(() => (document.title = pageTitle(title)))
-    return () => clearTimeout(later)
-  }, [title])
 
   return (
     <>

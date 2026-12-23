@@ -9,6 +9,17 @@ import android.util.Log
 import java.net.Inet6Address
 import java.net.InetAddress
 
+/** Looks for servers until the function it returns is called. The apps' own is [lookForServers]; a test gives another. */
+typealias ServerFinder = (onFound: (FoundServer) -> Unit) -> () -> Unit
+
+/** A [ServerSearch] started and stopped from any thread. */
+fun lookForServers(context: Context, onFound: (FoundServer) -> Unit): () -> Unit {
+    val main = Handler(Looper.getMainLooper())
+    lateinit var search: ServerSearch
+    main.post { search = ServerSearch(context, onFound).also { it.start() } }
+    return { main.post { search.stop() } }
+}
+
 /**
  * Servers announcing themselves on the local network, through Android's NSD, until [stop]. Nothing found is no error:
  * the address can still be typed, which remote servers always need anyway. [onFound] runs on the main thread.

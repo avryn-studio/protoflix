@@ -237,3 +237,35 @@ func TestPhonesRegisterForPush(t *testing.T) {
 		t.Fatalf("after unregistering: %+v", mine)
 	}
 }
+
+// The accounts whose titles stay in the house (outside.Options.Protected).
+func TestProtectedAccounts(t *testing.T) {
+	ctx := context.Background()
+	_, db := newService(t, notify.Options{})
+	st := sqlstore.New(db)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Writer().ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := `INSERT INTO account_policies (account_id, age_limit, updated_at) VALUES (?, ?, 0)`
+	adult, child, limited, coded, off, bare := account(t, db), account(t, db), account(t, db), account(t, db), account(t, db), account(t, db)
+	for _, a := range []id.ID{adult, child, coded, off} {
+		exec(policy, a.Bytes(), "none")
+	}
+	exec(policy, limited.Bytes(), "12")
+	exec(`UPDATE accounts SET role = 'child' WHERE id = ?`, child.Bytes())
+	exec(`UPDATE accounts SET state = 'disabled' WHERE id = ?`, off.Bytes())
+	dev := id.New()
+	exec(`INSERT INTO devices (id, secret_hash, name, client, created_at, last_seen_at, last_network) VALUES (?, randomblob(32), 'TV', 'tv', 0, 0, 'local')`, dev.Bytes())
+	exec(`INSERT INTO device_unlocks (account_id, device_id, quick_code_hash, failed_attempts, updated_at) VALUES (?, ?, '$argon2id$x', 0, 0)`, coded.Bytes(), dev.Bytes())
+	for who, c := range map[string]struct {
+		account id.ID
+		want    bool
+	}{"adult": {adult, false}, "child": {child, true}, "age limit": {limited, true}, "quick code": {coded, true}, "disabled": {off, true}, "no policy": {bare, true}, "unknown": {id.New(), true}} {
+		if got, err := st.Protected(ctx, c.account); err != nil || got != c.want {
+			t.Errorf("%s: %v, %v", who, got, err)
+		}
+	}
+}

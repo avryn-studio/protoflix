@@ -16,12 +16,16 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"protoflix/server/internal/events"
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/remote/androidtv"
 )
 
 const (
@@ -56,6 +60,7 @@ var (
 	ErrInvalid     = func(msg string) *Error { return newErr(http.StatusUnprocessableEntity, "validation_failed", msg) }
 	ErrRateLimited = newErr(http.StatusTooManyRequests, "rate_limited", "Too many commands")
 	ErrSelf        = newErr(http.StatusUnprocessableEntity, "validation_failed", "A device cannot drive itself")
+	ErrTVTooOld    = newErr(http.StatusConflict, "tv_too_old", "ProtoFlix on this TV must be updated to play with your own account")
 	ErrRefused     = newErr(http.StatusForbidden, "refused", "This TV refused; ask again later")
 )
 
@@ -78,7 +83,24 @@ type Store interface {
 	Revoke(ctx context.Context, device, account, by id.ID) (bool, error)
 	Grants(ctx context.Context, device, by id.ID) ([]Grant, error)
 	DeviceName(ctx context.Context, device id.ID) (string, error)
+	// KnownTVs lists the TVs an account is signed in on, or is accepted on.
+	KnownTVs(ctx context.Context, account id.ID, since time.Time) ([]KnownTV, error)
 }
+
+// KnownTV is a TV an account has the use of, on or off.
+type KnownTV struct {
+	Device      id.ID
+	Name        string
+	AccountName string
+	SameAccount bool
+	SeenAt      time.Time
+}
+
+// knownFor: a TV not seen for this long is no longer offered as "off".
+const knownFor = 60 * 24 * time.Hour
+
+// AsMe, in a play command's As: with the sender's own account, not the TV's.
+const AsMe = "me"
 
 // Command is what a phone asks a TV to do. Only the fields of its type are set.
 type Command struct {
@@ -94,7 +116,22 @@ type Command struct {
 	Level      *int     `json:"level,omitempty"`
 	Step       string   `json:"step,omitempty"`
 	Key        string   `json:"key,omitempty"`
+	// As, for play: "me" plays with the sender's account (resume point, history); empty or "tv",
+	// with the account signed in on the TV.
+	As string `json:"as,omitempty"`
+	// UpNext, for play: a series sent without choosing an episode. The server sends the one the TV's
+	// account is at; item_id, the sender's, is played when there is none.
+	UpNext bool `json:"up_next,omitempty"`
+	// Text, for text: the whole content of the field open on the TV, or what to search when none is;
+	// Submit, its Enter. Passed on, never kept nor logged.
+	Text   *string `json:"text,omitempty"`
+	Submit bool    `json:"submit,omitempty"`
+	// System, for key, text and listen: to the TV itself, whatever app is in front (system.go).
+	System bool `json:"system,omitempty"`
 }
+
+// maxText bounds what a phone types on a TV, in characters.
+const maxText = 500
 
 var (
 	publicID = regexp.MustCompile(`^[a-z]{3}_[0-9A-Z]{26}$`)
@@ -113,6 +150,9 @@ func (c Command) Validate() error {
 		}
 		if c.ParentID != "" && !publicID.MatchString(c.ParentID) {
 			return ErrInvalid("play: invalid parent_id")
+		}
+		if c.As != "" && c.As != "tv" && c.As != AsMe {
+			return ErrInvalid("play: as is tv or me")
 		}
 		if c.PositionMs != nil && *c.PositionMs < 0 {
 			return ErrInvalid("position_ms: must be positive")
@@ -154,9 +194,23 @@ func (c Command) Validate() error {
 		if c.Step != "" && !steps[c.Step] {
 			return ErrInvalid("volume: step is up, down, mute or unmute")
 		}
+	case "listen":
+		if !c.System {
+			return ErrInvalid("listen: only with system")
+		}
 	case "key":
+		if c.System {
+			if _, ok := androidtv.Keys[c.Key]; !ok {
+				return ErrInvalid("key: unknown key")
+			}
+			return nil
+		}
 		if !keys[c.Key] {
 			return ErrInvalid("key: unknown key")
+		}
+	case "text":
+		if c.Text == nil || utf8.RuneCountInString(*c.Text) > maxText || strings.ContainsFunc(*c.Text, unicode.IsControl) {
+			return ErrInvalid("text: up to 500 characters on one line expected")
 		}
 	default:
 		if !simple[c.Type] {
@@ -180,6 +234,8 @@ type Delivered struct {
 	At   time.Time `json:"at"`
 	From From      `json:"from"`
 	Command
+	// Pass, with play: the TV plays this title as the sender, showing it at each request (pass.go).
+	Pass string `json:"pass,omitempty"`
 }
 
 // Request is the remote.request event: another account asks to drive the TV.
@@ -198,14 +254,28 @@ type Answer struct {
 
 // Target is a TV as a phone sees it.
 type Target struct {
-	DeviceID    string          `json:"device_id"`
-	Name        string          `json:"name"`
-	AccountName string          `json:"account_name"`
-	SameAccount bool            `json:"same_account"`
-	Allowed     bool            `json:"allowed"`
-	CanLaunch   bool            `json:"can_launch"`
-	State       json.RawMessage `json:"state,omitempty"`
-	SeenAt      time.Time       `json:"seen_at"`
+	DeviceID    string `json:"device_id"`
+	Name        string `json:"name"`
+	AccountName string `json:"account_name"`
+	SameAccount bool   `json:"same_account"`
+	Allowed     bool   `json:"allowed"`
+	CanLaunch   bool   `json:"can_launch"`
+	// AsMe: this TV can play with the caller's own account (a play command's `as`).
+	AsMe bool `json:"as_me,omitempty"`
+	// UpNext: the server knows a play command's `up_next`, and this TV is signed in to another account.
+	UpNext bool `json:"up_next,omitempty"`
+	// Keyboard: this TV takes what a phone types (`text`), and so does this server.
+	Keyboard bool `json:"keyboard,omitempty"`
+	// System: "paired", the whole TV can be driven (`system` of a command); "available", after a pairing.
+	System string `json:"system,omitempty"`
+	// SystemTyping: in the app in front there, a field waits for text; known while the link is open.
+	SystemTyping bool `json:"system_typing,omitempty"`
+	// SystemSearch: no field there, but a text sent with `submit` opens the search of this app, by its name.
+	SystemSearch string `json:"system_search,omitempty"`
+	// Offline: known, but not announced now: off, or away from the server. Listed on request only.
+	Offline bool            `json:"offline,omitempty"`
+	State   json.RawMessage `json:"state,omitempty"`
+	SeenAt  time.Time       `json:"seen_at"`
 }
 
 // StateEvent is the remote.state event: a TV's state changed, or it left (State null, Gone).
@@ -234,6 +304,7 @@ type tv struct {
 type pending struct {
 	device  id.ID
 	account id.ID
+	sender  identity.Principal
 	from    From
 	cmd     Command
 	expires time.Time
@@ -250,6 +321,10 @@ type Service struct {
 	bus   *events.Bus
 	log   *slog.Logger
 	now   func() time.Time
+	// passes: nil until LendTitles; titles then play as the TV's account only.
+	passes *passes
+	// system: nil until DriveSystem; only ProtoFlix is then driven on a TV.
+	system *system
 
 	mu       sync.Mutex
 	tvs      map[id.ID]*tv
@@ -315,6 +390,7 @@ func (s *Service) Announce(ctx context.Context, p identity.Principal, a Announce
 	t.seenAt = now
 	s.publishStateLocked(t, false)
 	s.mu.Unlock()
+	s.system.moved(ctx, p.DeviceID, abilities(a.State).Address)
 	return nil
 }
 
@@ -353,9 +429,13 @@ func (s *Service) targetLocked(t *tv, account id.ID) Target {
 	same := t.account == account
 	allowed := same || t.granted[account]
 	out := Target{DeviceID: id.Encode(id.Device, t.device), Name: t.name, AccountName: t.accountName,
-		SameAccount: same, Allowed: allowed, CanLaunch: t.canLaunch, SeenAt: t.seenAt}
+		SameAccount: same, Allowed: allowed, CanLaunch: t.canLaunch, SeenAt: t.seenAt, UpNext: !same && s.passes != nil}
 	if allowed {
 		out.State = t.state
+		can := abilities(t.state)
+		out.AsMe, out.Keyboard = !same && s.passes != nil && can.Passes, can.Keyboard
+		state, field := s.system.of(t.device, can.Address)
+		out.System, out.SystemTyping, out.SystemSearch = state, field.Open, field.Search
 	}
 	return out
 }
@@ -401,6 +481,50 @@ func (s *Service) Targets(p identity.Principal) []Target {
 	return out
 }
 
+// Known lists the caller's TVs: those Targets gives, then those that are off.
+func (s *Service) Known(ctx context.Context, p identity.Principal) ([]Target, error) {
+	known, err := s.store.KnownTVs(ctx, p.AccountID, s.now().Add(-knownFor))
+	if err != nil {
+		return nil, err
+	}
+	out := s.Targets(p)
+	here := map[string]bool{id.Encode(id.Device, p.DeviceID): true}
+	// A TV reinstalled or signed in again is a new device: its old self stays known under the same name, forever off.
+	// Only the last one seen is given, unless the old one is paired, hence still able to turn the TV on.
+	type label struct {
+		name, account string
+		same          bool
+	}
+	last := map[label]time.Time{}
+	for _, k := range known {
+		l := label{k.Name, k.AccountName, k.SameAccount}
+		if k.SeenAt.After(last[l]) {
+			last[l] = k.SeenAt
+		}
+	}
+	live := map[label]bool{}
+	for _, t := range out {
+		here[t.DeviceID] = true
+		live[label{t.Name, t.AccountName, t.SameAccount}] = true
+	}
+	for _, k := range known {
+		dev := id.Encode(id.Device, k.Device)
+		if here[dev] {
+			continue
+		}
+		l := label{k.Name, k.AccountName, k.SameAccount}
+		if paired, _ := s.system.of(k.Device, ""); paired == "" && (live[l] || k.SeenAt.Before(last[l])) {
+			continue
+		}
+		off := Target{DeviceID: dev, Name: k.Name, AccountName: k.AccountName, SameAccount: k.SameAccount,
+			Allowed: true, Offline: true, SeenAt: k.SeenAt}
+		state, field := s.system.of(k.Device, "") // turned on from the phone, or driven though ProtoFlix is closed
+		off.System, off.SystemTyping, off.SystemSearch = state, field.Open, field.Search
+		out = append(out, off)
+	}
+	return out, nil
+}
+
 // Drivable gives the account signed in on a TV the caller may drive, now
 // announced: "Écouter sur…" sends the music there (ADR 0057).
 func (s *Service) Drivable(p identity.Principal, device id.ID) (account id.ID, name string, ok bool) {
@@ -429,6 +553,12 @@ func (s *Service) Send(ctx context.Context, p identity.Principal, device id.ID, 
 	if device == p.DeviceID {
 		return SendResult{}, ErrSelf
 	}
+	if cmd.System {
+		return s.sendSystem(ctx, p, device, cmd)
+	}
+	if opens(cmd) {
+		s.bringFront(ctx, p, device)
+	}
 	name, err := s.store.DeviceName(ctx, p.DeviceID)
 	if err != nil {
 		return SendResult{}, err
@@ -438,18 +568,39 @@ func (s *Service) Send(ctx context.Context, p identity.Principal, device id.ID, 
 	now := s.now().UTC()
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !s.allowRateLocked(p.AccountID, now) {
+		s.mu.Unlock()
 		return SendResult{}, ErrRateLimited
 	}
 	s.pruneLocked(now)
 	t := s.tvs[device]
 	if t == nil {
+		s.mu.Unlock()
 		return SendResult{}, ErrUnreachable
+	}
+	owner, lends := t.account, (t.account == p.AccountID || t.granted[p.AccountID]) && abilities(t.state).Passes
+	s.mu.Unlock()
+	asked := cmd // what a request holds: settled when the TV accepts
+	if cmd, err = s.goOn(ctx, owner, cmd); err != nil {
+		return SendResult{}, err
+	}
+	var pass string
+	if lends { // reads the catalogue: never under the lock
+		if pass, err = s.lend(ctx, device, owner, p, cmd); err != nil {
+			return SendResult{}, err
+		}
+	} else if cmd.As == AsMe && owner != p.AccountID && s.granted(device, p.AccountID) {
+		return SendResult{}, ErrTVTooOld
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t = s.tvs[device]; t == nil || t.account != owner {
+		return SendResult{}, ErrUnreachable // it left, or changed account, meanwhile
 	}
 	cmdID := token()
 	if t.account == p.AccountID || t.granted[p.AccountID] {
-		s.deliverLocked(device, Delivered{ID: cmdID, At: now, From: from, Command: cmd})
+		s.deliverLocked(device, Delivered{ID: cmdID, At: now, From: from, Command: cmd, Pass: pass})
 		return SendResult{Status: "sent", ID: cmdID}, nil
 	}
 	if until, ok := s.refused[[2]id.ID{device, p.AccountID}]; ok && now.Before(until) {
@@ -458,18 +609,26 @@ func (s *Service) Send(ctx context.Context, p identity.Principal, device id.ID, 
 	// Another account: one request per account and TV, holding the last command.
 	for rid, r := range s.requests {
 		if r.device == device && r.account == p.AccountID {
-			r.cmd, r.from = cmd, from
+			r.cmd, r.from, r.sender = asked, from, p
 			return SendResult{Status: "pending", ID: cmdID, RequestID: rid}, nil
 		}
 	}
 	rid := token()
-	r := &pending{device: device, account: p.AccountID, from: from, cmd: cmd, expires: now.Add(RequestTTL)}
+	r := &pending{device: device, account: p.AccountID, sender: p, from: from, cmd: asked, expires: now.Add(RequestTTL)}
 	s.requests[rid] = r
 	if s.bus != nil {
 		dev := device
 		s.bus.Publish("remote", "request", Request{ID: rid, From: from, ExpiresAt: r.expires}, events.Audience{Device: &dev})
 	}
 	return SendResult{Status: "pending", ID: cmdID, RequestID: rid}, nil
+}
+
+// granted: the account signed in on the TV has accepted this one.
+func (s *Service) granted(device, account id.ID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.tvs[device]
+	return t != nil && t.granted[account]
 }
 
 func (s *Service) deliverLocked(device id.ID, d Delivered) {
@@ -508,11 +667,21 @@ func (s *Service) Answer(ctx context.Context, p identity.Principal, requestID st
 		return ErrNoRequest
 	}
 	delete(s.requests, requestID)
+	t := s.tvs[p.DeviceID]
+	lends := t != nil && t.account == p.AccountID && abilities(t.state).Passes
 	s.mu.Unlock()
 
+	var pass string
+	var notLent error
 	if accept {
 		if err := s.store.Grant(ctx, p.DeviceID, r.account, p.AccountID, now); err != nil {
 			return err
+		}
+		if next, err := s.goOn(ctx, p.AccountID, r.cmd); err == nil {
+			r.cmd = next
+		}
+		if lends {
+			pass, notLent = s.lend(ctx, p.DeviceID, p.AccountID, r.sender, r.cmd)
 		}
 	}
 	s.mu.Lock()
@@ -522,7 +691,12 @@ func (s *Service) Answer(ctx context.Context, p identity.Principal, requestID st
 			t.granted[r.account] = true
 			s.publishStateLocked(t, false)
 		}
-		s.deliverLocked(p.DeviceID, Delivered{ID: token(), At: now, From: r.from, Command: r.cmd})
+		// Accepted, but the title held is not for this TV: the account may drive it, nothing starts.
+		if notLent == nil {
+			s.deliverLocked(p.DeviceID, Delivered{ID: token(), At: now, From: r.from, Command: r.cmd, Pass: pass})
+		} else {
+			s.log.InfoContext(ctx, "remote: title held not played", slog.Any("error", notLent))
+		}
 	} else if len(s.refused) < 4096 {
 		s.refused[[2]id.ID{p.DeviceID, r.account}] = now.Add(RefusedFor)
 	}
@@ -532,6 +706,17 @@ func (s *Service) Answer(ctx context.Context, p identity.Principal, requestID st
 			events.Audience{Account: &acc})
 	}
 	return nil
+}
+
+// Welcome lifts the calling TV's refusals: its viewer is adding someone, who may ask again at once.
+func (s *Service) Welcome(p identity.Principal) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.refused {
+		if k[0] == p.DeviceID {
+			delete(s.refused, k)
+		}
+	}
 }
 
 // Grants lists the other accounts the calling TV has accepted.

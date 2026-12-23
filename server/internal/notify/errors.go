@@ -108,8 +108,9 @@ func (s *Service) checkErrors(ctx context.Context) {
 	}
 	r.last = now
 	r.mu.Unlock()
+	count, others := strconv.Itoa(top.rise), strconv.Itoa(len(up)-1)
 	s.add(ctx, Notification{Kind: ErrorsRepeated, Params: map[string]string{
-		"component": top.g.Component, "message": top.g.Message, "count": strconv.Itoa(top.rise),
-		"others": strconv.Itoa(len(up) - 1), "group": top.g.ID,
-	}, Key: "errors:" + top.g.ID + ":" + now.UTC().Format("2006010215")})
+		"component": top.g.Component, "message": top.g.Message, "count": count, "others": others, "group": top.g.ID,
+	}, Key: "errors:" + top.g.ID + ":" + now.UTC().Format("2006010215"),
+		Outside: map[string]string{"component": top.g.Component, "message": top.g.Message, "count": count, "others": others}})
 }

@@ -10,6 +10,7 @@ import type { AdminEntry } from './adminIndex'
 import { browseItems, featured } from '../../data/mock'
 import { titlePath } from '../../lib/routes'
 import { api } from '../../lib/api'
+import { useActiveModules } from '../../lib/catalog'
 import { toPoster, toSummary, useOnServer } from '../../lib/library'
 import type { ApiItem } from '../../lib/library'
 import { mediaSrc } from '../../lib/media'
@@ -381,6 +382,7 @@ function AdminSearch({ closing, onClose, onClosed }: Props) {
   const jobs = useResourceIf(onServer, jobsResource).data
   const plays = useResourceIf(onServer, adminSessionsResource).data
   const accounts = useResourceIf(onServer, accountsResource).data
+  const mods = [...useActiveModules()].join(' ')
   const live = useMemo(
     () => (onServer ? { libraries: libs ?? [], jobs: jobs ?? [], sessions: (plays ?? []).map(toSessionView), accounts: accounts ?? [] } : null),
     [onServer, libs, jobs, plays, accounts],
@@ -388,9 +390,10 @@ function AdminSearch({ closing, onClose, onClosed }: Props) {
   const results = useMemo(() => {
     const f = fold(q)
     if (!f) return []
-    const index = live ? [...sectionEntries, ...serverEntries(live)] : [...sectionEntries, ...demoEntries(), ...memberEntries()]
+    const sections = sectionEntries.filter((e) => !e.module || (live && mods.split(' ').includes(e.module)))
+    const index = live ? [...sections, ...serverEntries(live)] : [...sections, ...demoEntries(), ...memberEntries()]
     return index.filter((e) => fold(e.title).includes(f) || fold(e.meta).includes(f)).slice(0, 8)
-  }, [q, live])
+  }, [q, live, mods])
 
   // Group in index order, keeping one flat order for the keyboard.
   const groups = useMemo(() => {

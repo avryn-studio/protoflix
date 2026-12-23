@@ -1,24 +1,18 @@
-/* « Mon compte › Vos données »: the archive of the account's data. */
-.wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
+/* « Mon compte › Mes données »: the archive being made. */
 .state {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0;
+  gap: var(--sp-3);
   font-size: var(--fs-sm);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: color-mix(in oklab, var(--hue) 70%, white);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
@@ -32,37 +26,4 @@
   .dot {
     animation: none;
   }
-}
-
-.ready {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-}
-
-.readyText {
-  display: flex;
-  flex: 1 1 200px;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.readyTitle {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-.form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ask {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
 }

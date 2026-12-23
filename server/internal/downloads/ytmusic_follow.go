@@ -8,6 +8,7 @@ import (
 
 	"protoflix/server/internal/downloads/ytmusicwire"
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/platform/guard"
 	"protoflix/server/internal/platform/id"
 )
 
@@ -134,13 +135,13 @@ func (s *Service) FollowPlaylist(ctx context.Context, p identity.Principal, page
 	if err := s.follows.PutFollow(ctx, r); err != nil {
 		return Follow{}, err
 	}
-	go func() {
+	go guard.Do(s.log, "first sync of a followed playlist", func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 		defer cancel()
 		if _, err := s.syncFollow(ctx, p, r, &pg); err != nil {
 			s.log.WarnContext(ctx, "ytmusic: first sync of a followed playlist", "error", err)
 		}
-	}()
+	})
 	return r.Follow, nil
 }
 

@@ -8,7 +8,6 @@ import { Dialog } from '../../design/primitives/Dialog'
 import { toast } from '../../design/primitives/toast'
 import { formatDate, formatRelative, t } from '../../i18n'
 import { ApiError } from '../../lib/api'
-import { pageTitle } from '../../lib/title'
 import styles from './ErrorsPage.module.css'
 import { copyText, diagnosticApi, diagnosticName, diagnosticText, errorReportsApi, loggingApi, loggingResource, pendingReportsResource, recentErrorsResource, reportText } from './errorReports'
 import type { DiagnosticBundle as DiagnosticBundleData, ErrorGroup, ErrorReport, RecentErrors } from './errorReports'
@@ -23,18 +22,9 @@ export function ErrorsPage() {
   const reference = (params.get('reference') ?? '').trim().toLowerCase()
   const valid = /^[0-9a-z._-]{8,64}$/.test(reference)
   const probe = optional(useResource(recentErrorsResource, valid ? reference : ''))
-  // Reached under Serveur (serveur/erreurs), like the guardian: the tab's title comes after the server page's.
-  const title = t.shell.nav.adminPage(te.title)
-  useEffect(() => {
-    const later = setTimeout(() => (document.title = pageTitle(title)))
-    return () => clearTimeout(later)
-  }, [title])
   return (
     <>
       <PageHeader title={te.title} description={te.description} />
-      <ReportSetting />
-      <LevelSetting />
-      <DiagnosticBundle />
       <ReferenceSearch
         value={params.get('reference') ?? ''}
         onChange={(v) => setParams(v ? { reference: v } : {}, { replace: true })}
@@ -43,7 +33,17 @@ export function ErrorsPage() {
       {probe.state === 'loading' && <p className={styles.wait}>{te.reading}</p>}
       {probe.state === 'missing' && <p className={styles.wait}>{te.missing}</p>}
       {probe.state === 'failed' && <p className={styles.wait}>{te.failed}</p>}
-      {probe.state === 'ok' && <Groups data={probe.data} filtered={valid} />}
+      {/* Another reference: other lines, opened or not as they are found. */}
+      {probe.state === 'ok' && <Groups key={valid ? reference : ''} data={probe.data} filtered={valid} />}
+      {/* What is read first, then what is chosen once. */}
+      <div className={styles.settings}>
+        <h2>{t.server.area.journalTitle}</h2>
+        <div className={styles.settingRows}>
+          <ReportSetting />
+          <LevelSetting />
+          <DiagnosticBundle />
+        </div>
+      </div>
     </>
   )
 }
@@ -102,9 +102,9 @@ function LevelSetting() {
   return (
     <section className={styles.setting} aria-labelledby="log-level-setting">
       <div className={styles.settingText}>
-        <h2 id="log-level-setting" className={styles.settingTitle}>
+        <h3 id="log-level-setting" className={styles.settingTitle}>
           {te.levelTitle}
-        </h2>
+        </h3>
         <p>{te.levelText}</p>
         {st.until && <p className={styles.muted}>{te.levelUntil(formatDate(st.until, { hour: '2-digit', minute: '2-digit' }))}</p>}
       </div>
@@ -154,9 +154,9 @@ function DiagnosticBundle() {
   return (
     <section className={styles.setting} aria-labelledby="diagnostic-bundle">
       <div className={styles.settingText}>
-        <h2 id="diagnostic-bundle" className={styles.settingTitle}>
+        <h3 id="diagnostic-bundle" className={styles.settingTitle}>
           {te.diagnosticTitle}
-        </h2>
+        </h3>
         <p>{te.diagnosticText}</p>
       </div>
       <div className={styles.diagnosticActions}>
@@ -204,9 +204,9 @@ function ReportSetting() {
   return (
     <section className={styles.setting} aria-labelledby="error-reports-setting">
       <div className={styles.settingText}>
-        <h2 id="error-reports-setting" className={styles.settingTitle}>
+        <h3 id="error-reports-setting" className={styles.settingTitle}>
           {te.settingTitle}
-        </h2>
+        </h3>
         <p>{reception ? te.sendingText(reception) : te.sendingUnavailable}</p>
         {askSending && (
           <div className={styles.autoConfirm}>

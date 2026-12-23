@@ -177,12 +177,13 @@ object MusicPlayback {
         controller?.release()
         controller = null
         album = null
+        MusicKeys.release()
         MusicService.hide()
     }
 
     /** A track changed or the music paused: the notification says it. */
     internal fun changed() {
-        app?.let { MusicService.show(it) }
+        app?.let { MusicService.show(it); MusicKeys.update(it) }
     }
 
     /* The server's queue (ADR 0057), driven by core's ServerQueue as on the phone: what follows is the server's to say,
@@ -211,7 +212,7 @@ object MusicPlayback {
      * plays, with the screen to open. When the server keeps no queues or refuses, [fallback] plays as before.
      */
     fun startServer(
-        context: Context, api: Api, key: String, kind: String, id: String, start: String? = null, song: PlaySong? = null,
+        context: Context, api: Api, key: String, kind: String, id: String, start: String? = null, song: PlaySong? = null, shuffle: Boolean? = null,
         onStart: (String) -> Unit, fallback: () -> Unit,
     ) {
         app = context.applicationContext
@@ -221,7 +222,7 @@ object MusicPlayback {
             if (!ServerQueue.keepsQueues(api, key)) { fallback(); return@launch }
             val q = ServerQueue(api, scope) { Instant.now().toString() }
             val first = try {
-                q.start(kind, id, start, song)
+                q.start(kind, id, start, song, shuffle)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -325,7 +326,7 @@ object MusicPlayback {
         c.repeatOne(server?.settings?.repeat == "one")
         if (item.passing && !item.ready && video != null) {
             // The server brings the next passing song itself; one not there yet is waited for, never two asked at once.
-            c.hold()
+            c.hold(track)
             scope.launch {
                 try {
                     api.ytPass(video)
@@ -459,6 +460,27 @@ object MusicPlayback {
         if (!sleepAtEnd) return false
         sleepAtEnd = false
         return true
+    }
+
+    /** A song chosen among those yet to come, played at once. */
+    fun serverJump(itemId: String) {
+        sq?.jump(itemId, controller?.player?.currentPosition ?: 0)?.let { playItem(it) }
+    }
+
+    /** Songs of the library put right after the one playing, or at the end of those added by hand. */
+    fun serverAdd(trackIds: List<String>, next: Boolean, done: (Boolean) -> Unit) {
+        val q = sq ?: return done(false)
+        scope.launch {
+            val ok = try {
+                q.add(trackIds, next)
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            done(ok)
+        }
     }
 
     /** Takes a song yet to come out of the queue (lot 3). */

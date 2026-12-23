@@ -1,0 +1,284 @@
+/* Gestion › Contrôle qualité (ADR 0072). */
+.note {
+  margin-top: 16px;
+  padding: 18px 22px;
+  border-radius: var(--r-xl);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.muted {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.path {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+/* ---------- The band ---------- */
+.band {
+  --tone: var(--success);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 36px;
+  padding: 24px 28px;
+  border-radius: var(--r-xl);
+  background:
+    radial-gradient(60% 160% at 0% 0%, color-mix(in oklab, var(--tone) 14%, transparent), transparent 70%),
+    var(--surface-1);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 28%, var(--border-subtle));
+}
+
+.band[data-tone='found'] {
+  --tone: var(--warning);
+}
+
+.band[data-tone='first'],
+.band[data-tone='empty'] {
+  --tone: var(--info);
+}
+
+.bandIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  color: var(--tone);
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+}
+
+.bandTitle {
+  font-size: var(--fs-xl);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.bandText {
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* ---------- Sections ---------- */
+.section {
+  min-width: 0;
+  margin-bottom: 36px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 14px;
+}
+
+.sectionHead h2,
+.kind h2 {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sectionHead p {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 22px 24px;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.card > button {
+  justify-self: start;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 24px;
+  margin: 0;
+}
+
+.facts dt {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+/* ---------- Findings ---------- */
+.kind {
+  margin-top: 28px;
+}
+
+.kind > p {
+  max-width: 78ch;
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+}
+
+.count {
+  margin-left: 4px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.list,
+.copies,
+.files {
+  display: grid;
+  /* A long path is cut, never wider than the page. */
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list {
+  margin: 14px 0 10px;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.finding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 20px;
+  align-items: start;
+  padding: 16px 20px;
+  font-size: var(--fs-sm);
+}
+
+.finding + .finding {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+/* Copies of a film differ at the end of their names: whole, on as many lines as they need. */
+.main code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.copies {
+  gap: 8px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 12px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+/* ---------- Reading a file whole ---------- */
+.files {
+  gap: 14px;
+}
+
+.files > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 20px;
+  align-items: center;
+  font-size: var(--fs-sm);
+}
+
+.meter {
+  width: 160px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  color: var(--text-muted);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: var(--text);
+  background: none;
+}
+
+@media (width <= 720px) {
+  .band {
+    padding: 18px;
+  }
+
+  .finding,
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}

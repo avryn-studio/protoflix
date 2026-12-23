@@ -80,6 +80,8 @@ Passer un compte en **Enfant** lui pose la limite **−10 ans**, coupe son accè
 
 Chaque compte peut avoir un espace privé pour ses photos, vidéos et musique. Vous fixez l'**Espace alloué** (**Aucun** par défaut), pas le contenu : vous ne le voyez pas.
 
+Avec l'application Android, les nouvelles photos du téléphone peuvent s'y copier toutes seules : **Ma bibliothèque** → **Sauvegarde des photos**, puis choisissez les albums. Rien n'est supprimé du téléphone.
+
 ### Connexion et téléchargements
 
 - **Autoriser le code rapide** : 4 chiffres au lieu du mot de passe, choisis par la personne sur chacun de ses appareils. Il ne sert qu'à la maison, et après 5 erreurs le mot de passe est demandé.

@@ -561,7 +561,14 @@ data class HistoryEntry(val item: Item, val parent_id: String? = null, val paren
 
 /** The account's own space: present once something was sent to it. */
 @Serializable
-data class MyLibrary(val library_id: String? = null, val used_bytes: Long = 0)
+data class MyLibrary(
+    val library_id: String? = null,
+    val used_bytes: Long = 0,
+    /** 0: the administrator gives this account no space. */
+    val quota_bytes: Long = 0,
+    /** The announced size of the uploads under way. */
+    val reserved_bytes: Long = 0,
+)
 
 @Serializable
 data class Photo(
@@ -574,6 +581,9 @@ data class Photo(
     val camera: String? = null,
     val thumbnail_url: String = "",
     val created_at: String = "",
+    val size_bytes: Long = 0,
+    /** The original file, as it was sent. */
+    val url: String = "",
 ) {
     /** The server's straightened copy, at one of the two widths it makes. */
     fun thumbnail(width: Int): String = thumbnail_url + (if ('?' in thumbnail_url) "&" else "?") + "width=$width"

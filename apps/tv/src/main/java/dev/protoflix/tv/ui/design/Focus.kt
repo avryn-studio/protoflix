@@ -26,6 +26,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import android.view.KeyEvent as NativeKey
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -120,6 +124,10 @@ fun Modifier.tvPress(
     grow: Float = 1.04f,
     enabled: Boolean = true,
     onFocus: (() -> Unit)? = null,
+    /** OK held: more to do with this element. */
+    onHold: (() -> Unit)? = null,
+    /** The remote's play key on this element, while nothing plays (a song that plays takes it for itself). */
+    onPlay: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier {
     val fx = LocalEffects.current
@@ -137,7 +145,47 @@ fun Modifier.tvPress(
         .zIndex(if (focused) 1f else 0f)
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .focusRing({ focused }, radius)
+        .then(if (enabled && (onHold != null || onPlay != null)) Modifier.heldKeys(onHold, onPlay, onClick) else Modifier)
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+}
+
+/** How many repeats of a key held down make a long press: about half a second on a remote. */
+private const val HOLD_REPEATS = 1
+
+/** OK told apart from OK held: the short press acts when the key comes up, the long one while it is still down. */
+@Composable
+private fun Modifier.heldKeys(onHold: (() -> Unit)?, onPlay: (() -> Unit)?, onClick: () -> Unit): Modifier {
+    // 0: up, 1: down, 2: held and done.
+    val press = remember { intArrayOf(0) }
+    return onFocusChanged { if (!it.hasFocus) press[0] = 0 }.onPreviewKeyEvent { e ->
+        val k = e.nativeKeyEvent
+        when (k.keyCode) {
+            NativeKey.KEYCODE_DPAD_CENTER, NativeKey.KEYCODE_ENTER, NativeKey.KEYCODE_NUMPAD_ENTER -> {
+                if (onHold == null) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) {
+                    if (k.repeatCount == 0) press[0] = 1
+                    else if (press[0] == 1 && k.repeatCount >= HOLD_REPEATS) { press[0] = 2; onHold() }
+                } else if (press[0] != 0) {
+                    val short = press[0] == 1
+                    press[0] = 0
+                    if (short) onClick()
+                }
+                true
+            }
+            // The menu key some remotes have, and OK held on the phone's remote.
+            NativeKey.KEYCODE_MENU -> {
+                if (onHold == null) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown && k.repeatCount == 0) onHold()
+                true
+            }
+            NativeKey.KEYCODE_MEDIA_PLAY, NativeKey.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                if (onPlay == null) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown && k.repeatCount == 0) onPlay()
+                true
+            }
+            else -> false
+        }
+    }
 }
 
 /**

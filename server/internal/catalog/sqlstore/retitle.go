@@ -40,7 +40,8 @@ func (s *Store) RetitleFromFileNames(ctx context.Context, now time.Time) (int, e
 }
 
 // retitleVersion changes when the reading of file names learns something the titles kept must follow.
-const retitleVersion = 1
+// 2: characters written as a web page does (« L&#039;inspecteur »), and « le film » aside.
+const retitleVersion = 2
 
 func (s *Store) retitle(ctx context.Context, now time.Time) (int, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `SELECT mv.item_id, mv.value, f.rel_path
@@ -78,6 +79,8 @@ ORDER BY mv.item_id, f.rel_path`)
 		dir := path.Base(path.Dir(rel))
 		var title string
 		switch {
+		case naming.Unescape(old) != old:
+			title = naming.Shown(parsed)
 		// Dashes alone, the old reading kept the whole name of the file or its folder.
 		case !strings.Contains(old, " ") && strings.Count(old, "-") >= 2 && (old == base || old == dir):
 			title = naming.Shown(parsed)
@@ -94,6 +97,14 @@ ORDER BY mv.item_id, f.rel_path`)
 		return 0, err
 	}
 	ms := now.UnixMilli()
+	// What nothing was found for is asked again now, not in a month: the search learnt too.
+	if err := s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE media_items SET provider_checked_at = NULL
+WHERE parent_id IS NULL AND kind = 'movie' AND match_state IN ('unmatched', 'pending_review')`)
+		return err
+	}); err != nil {
+		return 0, err
+	}
 	for _, c := range changes {
 		v, _ := json.Marshal(c.title)
 		err := s.db.WithTx(ctx, func(tx *sql.Tx) error {

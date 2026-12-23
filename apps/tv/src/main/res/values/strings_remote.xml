@@ -22,4 +22,8 @@
     <string name="remote_settings_wake">Wake the TV from its screen saver</string>
     <string name="remote_settings_wake_on">Allowed: a title sent from the phone wakes the TV.</string>
     <string name="remote_settings_wake_off">Needs the “Turn screen on” access, often missing on TVs. Over ADB: appops set dev.protoflix.tv TURN_SCREEN_ON allow</string>
+    <string name="remote_played_as">Playing with %1$s’s profile</string>
+    <string name="remote_settings_add">Add a person</string>
+    <string name="remote_settings_add_detail">They will be able to send titles to this TV from their phone.</string>
+    <string name="remote_settings_add_steps">On their phone, with their own account: open a title in ProtoFlix, tap “Play on…” and choose this TV. Then answer “Accept” here. Once is enough.</string>
 </resources>

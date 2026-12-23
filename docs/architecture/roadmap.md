@@ -89,7 +89,7 @@ Le cœur, la base, l'exploitation.
 
 | Point | Ce que c'est | État | Priorité | Source |
 |---|---|---|---|---|
-| Suite de tests rouge sur main | internal/archtest échoue : internal/welcome importe database/sql hors d'un sqlstore (depuis c7b114bf). Dérive sqlc et 9 avertissements staticcheck. | À faire | H | Sessions Admin et historique |
+| Suite de tests rouge sur main | internal/archtest échoue : internal/welcome importe database/sql hors d'un sqlstore (depuis c7b114bf). Dérive sqlc et 9 avertissements staticcheck. | Fait, vérifié le 2026-12-21 | H | Sessions Admin et historique |
 | Performances (zone 13) | Grille à ~640 ms pour 50 000 titres (cache), musique (count, LIKE, N+1), index des personnes, import d'un serveur lié relu à chaque démarrage, plus de 32 766 variables SQLite sur 200 longues séries. | À faire | H | Audit 13.1 |
 | Recherche texte sur /items | Le web lit tout un type par pages de 200 pour chercher un titre ; un paramètre q côté serveur. | À faire | H | Session web |
 | Une purge commune des tables | Sessions, audit, événements, fichiers supprimés ne sont jamais élagués. | À faire | M | Audit 1.3, 13.1 |
@@ -180,7 +180,7 @@ Identification, personnes, sagas.
 | Recherche plus riche | Sagas et genres dans les résultats, fragments de noms de personnes. | À faire | M | Session catalogue |
 | Sagas : films absents | Proposer de les télécharger ou de les mettre en liste d'envies. | À faire | B | Session catalogue |
 | Choix du dossier | Disques montés avec nom et taille au lieu de /srv, /mnt. | À faire | B | Session catalogue |
-| Corrections de la gestion à revoir à l'écran | Cartes en attente au chargement des bibliothèques, raison dans le choix du dossier ; serveur neuf sans clé TMDB. | À vérifier | H | Session catalogue |
+| Corrections de la gestion à revoir à l'écran | Cartes en attente au chargement des bibliothèques, raison dans le choix du dossier ; serveur neuf sans clé TMDB (réglé par l'ADR 0074 dès que le propriétaire aura créé la clé du projet). | À vérifier | H | Session catalogue |
 
 ### Musique et YouTube Music
 
@@ -203,14 +203,14 @@ Acquisition, système de modules, modules proposés.
 |---|---|---|---|---|
 | Lecture synchronisée (décidée) | Regarder ensemble, chacun sur son appareil, chez soi ou entre serveurs liés ; caler navigateur et ExoPlayer à moins d'une seconde. Demande un ADR. | À faire | H | Session modules |
 | « Prévenez-moi quand il arrive » (décidé) | Un titre absent se met en attente, notification push à son arrivée ; s'appuie sur Ma liste et l'ADR 0034. Petit effort. | À faire | M | Session modules |
-| « Conseillé par un proche » (décidé) | Envoyer un titre à un autre compte avec un mot ; il apparaît en tête de son accueil. Petit effort. | À faire | M | Session modules |
-| Sauvegarde des photos du téléphone (décidé) | L'app copie seule ses nouvelles photos dans l'espace privé (HEIC déjà lu). Effort moyen. | À faire | M | Session modules, ADR 0018, 0047 |
+| « Conseillé par un proche » (décidé) | Envoyer un titre à un autre compte avec un mot ; il apparaît en tête de son accueil. Petit effort. | Fait le 2026-12-21 sur le serveur et le site ; reste la TV et le téléphone | M | Session modules |
+| Sauvegarde des photos du téléphone (décidé) | L'app copie seule ses nouvelles photos dans l'espace privé (HEIC déjà lu). Effort moyen. | Fait le 2026-12-21 (Android) ; reste un essai sur un vrai téléphone | M | Session modules, ADR 0018, 0047 |
 | Accessibilité (décidé) | Audiodescription, sous-titres pour sourds et malentendants, taille des sous-titres, en préférences du compte suivies par tous les appareils. Petit à moyen effort. | À faire | M | Session modules, identity/preferences.go |
 | Recherche vocale sur la TV (décidé) | Écrite le 2026-12-12 (branche claude/tv-voix, rien de commité) : le bouton micro, par la reconnaissance vocale d'Android TV. Reste l'essai sur la TV de référence, dont la télécommande n'a peut-être pas de micro. | À vérifier | M | Session apps |
-| Sauvegarde chiffrée hors site (décidé) | Vers un disque, S3 ou le serveur d'un proche ; données des modules comprises. | À faire | H | Session modules, ADR 0024 |
+| Sauvegarde chiffrée hors site (décidé) | Vers un disque, S3 ou le serveur d'un proche ; données des modules comprises. | Fait le 2026-12-21 vers un dossier ou un S3 (ADR 0070) ; reste le serveur d'un proche et un essai sur un vrai S3 | H | Session modules, ADR 0024 |
 | Accès distant des applis sans réglage de box (décidé) | Reprendre le rendez-vous et le perçage de l'ADR 0052 pour le téléphone et la TV. Fait : jeton tiré du secret d'appareil, QUIC percé vers la clé épinglée, HTTP dans chaque flux, transport dans `core` (ADR 0067). Pas de relais pour l'instant (décision du propriétaire, 2026-12-11). Essai en 4G fait le 2026-12-11 : voie ouverte en 1,5 à 1,8 s par IPv6, 38 à 47 Mbit/s, film et musique lus. TV essayée le même soir : voie en 1,4 s, film lu en continu. IPv4 seule : voie en 1,7 à 1,9 s à travers le CGNAT et la box. | Fait | H | ADR 0067 |
 | Migration depuis Plex (décidé) | Fait le 2026-12-11 : Plex par l'API locale (vus et positions du propriétaire et, sur accord, des amis par plex.tv ; vus datés des utilisateurs gérés), métadonnées verrouillées pour Jellyfin, Emby et Plex. Restent : essai sur un vrai Plex (N100), positions des utilisateurs gérés Plex (base SQLite), playlists vidéo et collections (changement de modèle), création des comptes. | En cours | M | ADR 0031 |
-| Webhooks et ntfy (décidé) | Discord, Telegram, Home Assistant. | À faire | B | ADR 0034 |
+| Webhooks et ntfy (décidé) | Discord, Telegram, Home Assistant. | Fait le 2026-12-21 | B | ADR 0034 |
 | Priorité à la lecture (décidé) | Fusionnée le 2026-12-12 (a9ec49cd, ADR 0068) : téléchargements, envois et tâches lourdes laissent la place à qui regarde. Ligne imitée de 40 Mbit/s, au calme : 15 coupures par essai sans la règle, aucune avec. Reste l'essai avec un vrai lecteur, une vraie ligne et un torrent. | À vérifier | M | ADR 0068 |
 | Système de modules | Quotas, version disponible montrée, éditeur essayé par un agent neuf et corrigé, BitTorrent et le moteur des modules décrits publiés le 2026-12-12, puis BitTorrent 1.1.0 le même jour (séquence 2, code de 2a6a3eb4 : débit réglable en cours de téléchargement). Le service de soumission attend la 2.0 ; la suite de l'éditeur est dans `docs/design/plan-editeur-ergonomie.md`. | Fait | M | ADR 0024, 0038, 0039 |
 | Téléchargements | Image dès l'ajout, formulaire d'album pré-rempli ; le téléphone ne répond ni à « Film ou série ? » ni à « Quel album ? ». | À faire | M | Session téléchargements |
@@ -236,7 +236,7 @@ Récupération, historique, espace privé, gestion.
 |---|---|---|---|---|
 | Double facteur pour les administrateurs | TOTP, avec récupération par la commande sur la machine ; à essayer sur le téléphone. | À faire | M | Session récupération, ADR 0060 |
 | Mot de passe oublié dans les apps | La TV et le téléphone renvoient au web ; lien aussi sur la vue du code rapide ; codes d'admin perdus au redémarrage. | À faire | M | ADR 0056 |
-| Retirer de l'historique retire aussi de « Reprendre » | Décidé le 2026-12-01 : la reprise de l'œuvre est effacée avec son entrée d'historique. Changement serveur confié à la session historique. | À faire | M | Revue V1 3.2 |
+| Retirer de l'historique retire aussi de « Reprendre » | Décidé le 2026-12-01 : la reprise de l'œuvre est effacée avec son entrée d'historique. Vérifié le 2026-12-22 : déjà fait dans le serveur (`RemoveFromHistory`), avec ses essais. | Fait | M | Revue V1 3.2 |
 | Quota de l'espace privé | Les fichiers posés à la main le dépassent sans refus. | À faire | B | Session historique |
 | Administration | Événement à la suppression d'un échec, noms de pairs nettoyés, nom transmis sans redémarrage, purge configurable, codes d'erreur stables. | À faire | B | Session Admin V1 |
 | À vérifier | reset-password sur un vrai paquet Debian et sous Docker ; video_kept avec un jeton admin ; suppression de fichiers privés sous Linux. | À vérifier | M | Sessions récupération, admin, historique |
@@ -264,7 +264,14 @@ Le site du serveur.
 | Musique sur la file du serveur | Voir Musique, lot 2. | À faire | H | Session web |
 | Pages de gestion en anglais, lecteur d'écran | Jamais vérifiées avec un admin en anglais ni NVDA. | À vérifier | H | revue-v1.md |
 | Une mise en page « ta collection » | Adaptée à une petite bibliothèque ; prévision de lecture mise en avant ; cadrage par focus_x et dominant_color. | À faire | M | DESIGN_PLAN.md §1 |
-| « Ma bibliothèque » affiche 0 o | La cause est côté serveur. | À faire | M | revue-v1.md 3.4 |
+| « Ma bibliothèque » affiche 0 o | Le compte ne regardait que le dossier actuel des espaces privés, alors que la bibliothèque pointait encore vers l'ancien quand les données avaient changé de place. Corrigé le 2026-12-22, d'après la lecture du code : le cas n'a pas pu être reproduit sur le Pixel, dont l'espace privé est vide. | Fait | M | revue-v1.md 3.4 |
+| Un titre voulu qui arrive se fait savoir | Codé le 2026-12-22 : serveur, cloche du site, téléphone. | Fait | M | Demande du 2026-12-21 |
+| TMDB intégré, sans clé à créer | Codé le 2026-12-22 (ADR 0074). Il manque la clé TMDB du projet, à créer par le propriétaire ; sans elle, `publish.sh` refuse de publier. | En attente de la clé | M | Demande du 2026-12-21 |
+| Bibliothèques présentées avec leurs propres affiches | Codé le 2026-12-22. | Fait | S | Demande du 2026-12-21 |
+| Traduction des sous-titres par IA en module | Codé le 2026-12-22 (note dans l'ADR 0069). | Fait | S | Demande du 2026-12-21 |
+| Page Compte refaite | Codée le 2026-12-22. L'activation de la double authentification n'a pas été rejouée jusqu'au bout dans le navigateur. | Fait | M | Demande du 2026-12-21 |
+| Page Serveur repensée, liens entre serveurs dans l'administration | Codée le 2026-12-22. L'API accepte encore ces actions d'un adulte autorisé qui n'est pas administrateur. | Fait | M | Demande du 2026-12-21 |
+| Livres : bibliothèque et lecteur | Codé le 2026-12-22 (ADR 0073) pour les EPUB. Le lecteur PDF attend l'accord du propriétaire sur PDF.js. | En cours | M | Demande du 2026-12-21 |
 | Gains de la zone 13 à confirmer sur le Pixel | Accueil 81 → 22 Ko, musique 1 813 → 74 composants. | À vérifier | B | Session web |
 
 ### Site protoflix.club

@@ -352,9 +352,12 @@ private fun FieldView(f: SurfaceField, value: JsonElement?, set: (JsonElement) -
             f.help?.let { T(it, Type.Small, Tok.TextMuted, maxLines = 2) }
             // The field takes focus itself, so OK opens the TV's keyboard; the ring is the app's.
             var focused by remember { mutableStateOf(false) }
+            val type: (String) -> Unit = { set(JsonPrimitive(it.take(f.max_length ?: 200))) }
+            // Plain text only: a type this app does not know may be a secret.
+            if (f.type == "text") dev.protoflix.tv.remote.PhoneTyping.Offer(f.label, prim?.contentOrNull.orEmpty(), active = focused, set = type)
             BasicTextField(
                 prim?.contentOrNull.orEmpty(),
-                { set(JsonPrimitive(it.take(f.max_length ?: 200))) },
+                type,
                 Modifier
                     .fillMaxWidth()
                     .onFocusChanged { focused = it.isFocused }

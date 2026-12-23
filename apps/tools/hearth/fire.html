@@ -1,0 +1,78 @@
+<!doctype html><meta charset="utf-8"><title>Hearth: fire</title>
+<style>body{margin:0;background:#000;color:#ccc;font:14px system-ui}canvas{width:100vw;display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// The TV's fire with the TV's own shaders (apps/tv/src/main/res/raw), to look at and tune on a computer.
+const say = t => fetch('/save/log.txt', { method: 'POST', body: t });
+addEventListener('error', e => say('error ' + e.message)); addEventListener('unhandledrejection', e => say('error ' + e.reason));
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const W = num('w', 1280), H = Math.round(W * 9 / 16), ASPECT = 16 / 9;
+const c = document.getElementById('c'); c.width = W; c.height = H;
+const gl = c.getContext('webgl2', { alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+if (!gl.getExtension('EXT_color_buffer_float')) gl.getExtension('EXT_color_buffer_half_float');
+const text = n => fetch('raw/' + n).then(r => r.text());
+async function prog(v, f) {
+  const p = gl.createProgram();
+  for (const [t, n] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, await text(n)); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(n + ' ' + gl.getShaderInfoLog(o)); gl.attachShader(p, o); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(f + ' ' + gl.getProgramInfoLog(p));
+  return p;
+}
+const [glow, room, spark, written] = await Promise.all([['fire_full_vert.glsl', 'fire_glow_frag.glsl'], ['fire_room_vert.glsl', 'fire_room_frag.glsl'], ['fire_spark_vert.glsl', 'fire_spark_frag.glsl'], ['fire_text_vert.glsl', 'fire_text_frag.glsl']].map(a => prog(...a)));
+function target(w, h) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB10_A2, w, h);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { t, f, w, h };
+}
+const pair = (w, h) => { const p = [target(w, h), target(w, h)]; return { get now() { return p[0]; }, get next() { return p[1]; }, swap() { p.reverse(); } }; };
+// Grey pictures of the bake, joined four by four: left middle right embers / albedo glow / front polish.
+async function pixels(n) { const i = new Image(); i.src = 'out/' + (q.has('noel') ? 'n_' : '') + n + '.png'; await i.decode(); const k = new OffscreenCanvas(i.width, i.height), x = k.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height); }
+async function joined(...names) {
+  const im = await Promise.all(names.map(pixels)), { width: w, height: h } = im[0], out = new Uint8Array(w * h * 4), rgb = names[0] === 'albedo';
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = (y * w + x) * 4, b = ((h - 1 - y) * w + x) * 4; if (rgb) { for (let k = 0; k < 3; k++) out[b + k] = im[0].data[a + k]; out[b + 3] = im[1].data[a]; } else for (let k = 0; k < 4; k++) out[b + k] = im[k] ? im[k].data[a] : 0; }
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return t;
+}
+const light = await joined('left', 'middle', 'right', 'embers'), high = await joined('lefthigh', 'middlehigh', 'righthigh', 'lamps'), stone = await joined('albedo', 'glow'), polish = await joined('polish', ...(q.has('noel') ? ['halo'] : []));   // &noel: the hearth dressed for Christmas
+const G = pair(96, 64);
+// Where gas.html looks: a window of 1.76 × 1.36 m among the logs (camera of bake.frag).
+const k = 2.62 / 4.66, FRAME = [0.5 - 1.76 * k / 2 / ASPECT, 0.5 + (0.03 - 0.545) * k, 1.76 * k / ASPECT, 1.36 * k];
+const flame = gl.createTexture(); let shown = -1;
+gl.bindTexture(gl.TEXTURE_2D, flame); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+// A busy computer sometimes refuses a connection: asked again, a little later each time.
+async function sure(u, how, left = 8) { try { return await fetch(u, how); } catch (e) { if (!left) throw e; await new Promise(r => setTimeout(r, 300 * (9 - left))); return sure(u, how, left - 1); } }
+async function frame(n) { const u = 'out/' + (q.get('film') || 'g') + String(n).padStart(5, '0') + '.png', b = await (await sure(u)).blob(), i = await createImageBitmap(b, { imageOrientation: 'flipY' }); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, flame); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i); i.close(); }
+function pass(p, to, set) { gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.f : null); gl.viewport(0, 0, to ? to.w : W, to ? to.h : H); let unit = 0;
+  const u = n => gl.getUniformLocation(p, n);
+  for (const [n, v] of Object.entries(set)) { if (v instanceof WebGLTexture) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(u(n), unit++); } else if (typeof v === 'boolean') gl.uniform1i(u(n), v); else if (typeof v === 'number') gl.uniform1f(u(n), v); else gl['uniform' + v.length + 'fv'](u(n), v); }
+}
+const draw = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
+gl.disable(gl.BLEND);
+let lampEmbers = 1;
+// The time as HearthScreen.kt writes it (&time=21:47&line=lun. 22 déc. · 4°), in Geist copied to out/; none when still=1.
+const font = new FontFace('Geist', 'url(out/geist_regular.ttf)'); await font.load(); document.fonts.add(font);
+const written_ = (w, h, draw) => { const k = document.createElement('canvas'), x = k.getContext('2d'); k.width = w; k.height = h; x.fillStyle = '#fff'; x.textAlign = 'center'; draw(x);
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, k);
+  for (const [n, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, n, v);
+  return t; };
+const words = written_(340, 116, x => { x.font = '62px Geist'; x.letterSpacing = '-1.2px'; x.fillText(q.get('time') || '21:47', 170, 66); x.font = '21px Geist'; x.letterSpacing = '0.6px'; x.fillText(q.get('line') || 'lun. 22 déc. · 4°', 170, 102); });
+// &music=Title · Artist : what plays, as HearthScreen.kt writes it.
+const song = q.has('music') && written_(1200, 40, x => { x.font = '22px Geist'; x.letterSpacing = '0.66px'; x.fillText(q.get('music'), 600, 28); });
+function paint(t) {
+  pass(glow, G.next, { uFrom: flame, uTurn: [0, 0, 1, 1], uStride: [1 / 96, 0], uFirst: true }); draw(); G.swap();
+  for (const s of [[0, 1 / 64], [2.2 / 96, 0], [0, 2.2 / 64]]) { pass(glow, G.next, { uFrom: G.now.t, uTurn: [0, 0, 1, 1], uStride: s, uFirst: false }); draw(); G.swap(); }
+  const view = [0.012, 0.012, 0.976, 0.976];
+  pass(room, null, { uGlow: G.now.t, uLight: light, uHigh: high, uLamps: q.has('noel') ? num('lamps', 0.3) : 0, uStone: stone, uPolish: polish, uFlame: flame, uTurn: [0, 0, 1, 1], uView: view, uFrame: FRAME, uEmbers: lampEmbers, uTime: t, uDim: num('dim', 1) }); draw();
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  pass(spark, null, { uTime: t, uAspect: ASPECT, uView: view, uFrame: FRAME, uDim: 1 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 28);
+  if (!q.has('still')) { pass(written, null, { uGlow: G.now.t, uText: words, uBox: [0.082, 0.45, 340 / 1920, 116 / 1080], uDim: 0.62 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (song) { pass(written, null, { uGlow: G.now.t, uText: song, uBox: [0.5, 1 - 0.958, 1200 / 1920, 40 / 1080], uDim: 0.46 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }
+  gl.disable(gl.BLEND);
+}
+const e = gl.getError(); if (e) await say('error gl ' + e);
+// ?n=60&every=1&from=0 : that many of the frames filmed by gas.html (or &film=h&loop=1178: out/h*.png, unpacked from the TV's film), set in the hearth, to out/f0000.jpg…
+let sent = []; const every = num('every', 1);
+for (let i = 0; i < num('n', 1); i++) { await frame((num('from', 0) + i * every) % num('loop', 1e9)); paint(20 + i * every / 30); const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); sent.push(sure('/save/f' + String(i).padStart(4, '0') + '.jpg', { method: 'POST', body: b })); if (sent.length > 8) { await Promise.all(sent); sent = []; } }
+await Promise.all(sent); await say('done gl ' + gl.getError());
+</script>

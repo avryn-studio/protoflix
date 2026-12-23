@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -48,7 +49,7 @@ type pendingPairing struct {
 	remote   bool
 	expires  time.Time
 	approved id.ID
-	quick    bool // approved by a session opened by quick code
+	by       voucher
 }
 
 type pairingBook struct {
@@ -107,10 +108,7 @@ func (s *Service) StartPairing(ctx context.Context, dev DeviceInfo, meta Request
 	if err := validateDevice(&dev); err != nil {
 		return Pairing{}, err
 	}
-	address := ipKey(meta)
-	if wait := s.throttle.Allow(address); wait > 0 {
-		return Pairing{}, rateLimited(wait)
-	}
+	address := ipKey(meta) // for the count below; asking for a code guesses nothing, so mistyped passwords do not stop it
 	now := s.clock()
 	b := &s.pairings
 	b.mu.Lock()
@@ -142,6 +140,33 @@ func (s *Service) StartPairing(ctx context.Context, dev DeviceInfo, meta Request
 	return Pairing{Code: code, PollToken: token, ExpiresAt: p.expires}, nil
 }
 
+// WaitingDevice is what asks for an account: its name as it gives it, and whether it asks from outside.
+type WaitingDevice struct {
+	Name   string
+	Remote bool
+}
+
+// LookupPairing says which device shows a code, before the account is given to it: the code may have come
+// in a link somebody else sent (audit 2026-12). Wrong codes count as in ApprovePairing.
+func (s *Service) LookupPairing(ctx context.Context, p Principal, code string) (WaitingDevice, error) {
+	key := "pairing:" + p.AccountID.String()
+	wait, release := s.throttle.Begin(key)
+	if wait > 0 {
+		return WaitingDevice{}, rateLimited(wait)
+	}
+	defer release()
+	b := &s.pairings
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.prune(s.clock())
+	found := b.byCode[normalizePairingCode(code)]
+	if found == nil || found.approved != id.Nil {
+		s.fail(ctx, "pairing", key)
+		return WaitingDevice{}, ErrNotFound
+	}
+	return WaitingDevice{Name: found.device.Name, Remote: found.remote}, nil
+}
+
 // ApprovePairing gives the signed-in account to the device showing the code, and says which device.
 // Wrong codes count against the account: guessing one would hand an account to a stranger's set.
 func (s *Service) ApprovePairing(ctx context.Context, p Principal, code string, meta RequestMeta) (DeviceInfo, error) {
@@ -151,6 +176,10 @@ func (s *Service) ApprovePairing(ctx context.Context, p Principal, code string, 
 		return DeviceInfo{}, rateLimited(wait)
 	}
 	defer release()
+	by, err := s.vouch(ctx, p)
+	if err != nil {
+		return DeviceInfo{}, err
+	}
 	now := s.clock()
 	b := &s.pairings
 	b.mu.Lock()
@@ -161,7 +190,7 @@ func (s *Service) ApprovePairing(ctx context.Context, p Principal, code string, 
 		s.fail(ctx, "pairing", keys...)
 		return DeviceInfo{}, ErrNotFound
 	}
-	found.approved, found.quick = p.AccountID, p.QuickUnlocked
+	found.approved, found.by = p.AccountID, by
 	s.throttle.Succeed(keys[0])
 	return found.device, nil
 }
@@ -186,6 +215,9 @@ func (s *Service) PollPairing(ctx context.Context, pollToken, deviceSecret strin
 	b.remove(found)
 	b.mu.Unlock()
 
-	grant, err = s.deviceSession(ctx, found.approved, found.quick, found.device, deviceSecret, meta, now)
+	grant, err = s.deviceSession(ctx, found.approved, found.by, found.device, deviceSecret, meta, now)
+	if errors.Is(err, ErrVouchEnded) {
+		err = ErrNotFound // for the device, a code like any other that ran out
+	}
 	return grant, false, err
 }

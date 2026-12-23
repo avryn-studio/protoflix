@@ -31,14 +31,14 @@
 }
 
 .mode:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent));
+  outline: 2px solid var(--tone-mark);
   outline-offset: 2px;
 }
 
 .mode[data-on],
 .custom {
-  background: color-mix(in oklab, var(--surface-1) 90%, var(--accent));
-  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 60%, transparent);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 2px var(--tone-mark);
 }
 
 .custom {
@@ -54,11 +54,13 @@
 
 .chosen {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
   font-size: var(--fs-xs);
   font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent);
+  color: var(--success);
+  composes: pop from '../../design/motion.module.css';
 }
 
 .modeText {
@@ -70,8 +72,8 @@
 .figures {
   display: grid;
   gap: var(--sp-1);
-  margin-top: auto;
-  padding-top: var(--sp-3);
+  margin: auto 0 0;
+  padding: var(--sp-3) 0 0;
   list-style: none;
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
@@ -94,13 +96,40 @@
 }
 
 .detail > summary {
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   width: fit-content;
-  font-weight: 650;
+  min-height: 44px;
+  padding-right: var(--sp-3);
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+
+.detail > summary::-webkit-details-marker {
+  display: none;
+}
+
+.detail > summary svg {
+  color: var(--text-muted);
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.detail[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.detail > .note {
+  margin: 0 0 var(--sp-4);
+}
+
+.detail > section {
+  margin-top: var(--sp-8);
 }
 
 .detail > summary:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent));
+  outline: 2px solid var(--tone-mark);
   outline-offset: 2px;
   border-radius: var(--r-sm);
 }

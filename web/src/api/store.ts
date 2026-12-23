@@ -70,6 +70,9 @@ type Entry = {
   inflight?: Promise<void>
   gc?: ReturnType<typeof setTimeout>
   poll?: ReturnType<typeof setInterval>
+  /** When its last read left, and whether the open stream has followed it since. */
+  readAt?: number
+  followed?: boolean
 }
 
 const EMPTY: Snapshot<never> = { data: undefined, error: undefined, status: 'idle', fetching: false, at: 0 }
@@ -87,7 +90,7 @@ type Env = {
   reopenMs: number
   /** First wait before a stream the browser gave up on is opened again; it doubles up to STREAM_RETRY_MAX_MS. */
   retryMs: number
-  streamUrl: (topics: string[]) => string
+  streamUrl: (topics: string[], missedMs: number) => string
 }
 
 /**
@@ -115,7 +118,7 @@ const env: Env = {
   reopenMs: 300,
   retryMs: 3_000,
   // i18n-ignore: API path
-  streamUrl: (topics) => `/api/v1/events?topics=${topics.map(encodeURIComponent).join(',')}`,
+  streamUrl: (topics, missedMs) => `/api/v1/events?topics=${topics.map(encodeURIComponent).join(',')}&missed_ms=${missedMs}`,
 }
 
 /** For tests only: replace parts of the environment. */
@@ -164,6 +167,7 @@ function load(e: Entry): Promise<void> {
   if (e.inflight) return e.inflight
   const ctrl = new AbortController()
   e.ctrl = ctrl
+  e.readAt = env.now()
   set(e, { fetching: true, status: e.snap.data === undefined ? 'loading' : e.snap.status })
   const p = e.def
     .fetch(e.args, ctrl.signal)
@@ -240,6 +244,7 @@ function subscribe(e: Entry, fn: () => void) {
   return () => {
     e.subs.delete(fn)
     if (e.subs.size > 0) return
+    e.followed = false
     stopPoll(e)
     stream.refresh()
     // Kept a while for an instant way back, then freed (and its read cancelled).
@@ -265,6 +270,21 @@ function wantedTopics(): string[] {
     for (const ev of Object.keys(e.def.events ?? {})) t.add(topicOf(ev))
   }
   return [...t].sort()
+}
+
+/** The time a new stream takes to reach the server, roughly: added to what it may have missed. */
+const STREAM_TRAVEL_MS = 2_000
+
+/**
+ * How long ago the oldest read not followed by a stream left. The server says « resync » if something
+ * changed since: otherwise a change between a page's read and its stream would never show.
+ */
+function missedMs(): number {
+  let from = env.now()
+  for (const e of entries.values()) {
+    if (e.subs.size > 0 && !e.followed && e.readAt !== undefined && Object.keys(e.def.events ?? {}).length > 0) from = Math.min(from, e.readAt)
+  }
+  return env.now() - from + STREAM_TRAVEL_MS
 }
 
 /** A server away for long is asked once a minute at most. */
@@ -314,13 +334,14 @@ const stream = {
       this.setState('off')
       return
     }
-    const es = new env.EventSource(env.streamUrl(topics), { withCredentials: true })
+    const es = new env.EventSource(env.streamUrl(topics, missedMs()), { withCredentials: true })
     this.source = es
     this.setState('reconnecting')
     es.onopen = () => {
       // A new source tells nothing of what it missed: what it would have changed is read again.
       if (this.refused) resyncTopics(topics)
       this.refused = 0
+      for (const e of entries.values()) if (e.subs.size > 0 && Object.keys(e.def.events ?? {}).some((ev) => topics.includes(topicOf(ev)))) e.followed = true
       this.setState('connected')
     }
     es.onerror = () => {

@@ -5,15 +5,18 @@ import { errorText } from '../../api/errors'
 import { passwordResetApi } from '../../lib/accounts'
 import type { PasswordResetCode as Code } from '../../lib/accounts'
 import { formatDate, t } from '../../i18n'
+import { PasswordAsk } from './PasswordAsk'
 import styles from './PasswordResetCode.module.css'
 
 /**
  * A member who forgot their password (ADR 0056): the administrator creates a one-time code and gives it to
- * them, with the link that opens it. Shown once: the server keeps only its hash.
+ * them, with the link that opens it. Shown once: the server keeps only its hash. For another administrator,
+ * the caller's password first.
  */
-export function PasswordResetCode({ accountId, name }: { accountId: string; name: string }) {
+export function PasswordResetCode({ accountId, name, admin }: { accountId: string; name: string; admin: boolean }) {
   const [code, setCode] = useState<Code | null>(null)
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState<'' | 'yes' | 'failed'>('')
   const tu = t.manage.users
@@ -35,6 +38,22 @@ export function PasswordResetCode({ accountId, name }: { accountId: string; name
       .writeText(message)
       .then(() => setCopied('yes'))
       .catch(() => setCopied('failed'))
+
+  if (asking)
+    return (
+      <PasswordAsk
+        why={tu.resetAdminAsk(name)}
+        action={tu.resetCreate}
+        onCancel={() => setAsking(false)}
+        run={(password) =>
+          passwordResetApi.create(accountId, password).then((c) => {
+            setCode(c)
+            setCopied('')
+            setAsking(false)
+          })
+        }
+      />
+    )
 
   return (
     <div className={styles.box}>
@@ -64,7 +83,7 @@ export function PasswordResetCode({ accountId, name }: { accountId: string; name
             {copied === 'yes' ? tu.resetCopied : copied === 'failed' ? tu.resetCopyFailed : tu.resetCopy}
           </Button>
         )}
-        <Button variant="secondary" size="sm" onClick={create} disabled={busy}>
+        <Button variant="secondary" size="sm" onClick={admin ? () => setAsking(true) : create} disabled={busy}>
           <KeyRound size={15} aria-hidden="true" />
           {code ? tu.resetAgain : tu.resetCreate}
         </Button>

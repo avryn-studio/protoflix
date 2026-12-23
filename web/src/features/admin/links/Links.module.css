@@ -1,0 +1,495 @@
+/* Gestion › Serveur › Liens entre serveurs (ADR 0050). */
+.muted {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.warning {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--warning);
+}
+
+.under {
+  max-width: 68ch;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.actions a {
+  text-decoration: none;
+}
+
+.heading {
+  margin-bottom: var(--sp-4);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.fingerprint {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The links ---------- */
+.links {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.linkItem {
+  composes: rise from '../../../design/motion.module.css';
+}
+
+.links li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.linkRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-5);
+  padding: var(--sp-5);
+  text-decoration: none;
+  color: var(--text);
+  transition: background-color var(--dur-fast);
+}
+
+.linkRow:hover {
+  background: rgb(255 255 255 / 0.035);
+}
+
+.linkRow:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: -2px;
+  border-radius: var(--r-xl);
+}
+
+.go {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  color: var(--text-muted);
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.linkRow:hover .go {
+  color: var(--text);
+  transform: translateX(3px);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--success);
+}
+
+.health::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.health:is([data-health='down'], [data-health='dead'], [data-health='revoked']) {
+  color: var(--warning);
+}
+
+.health[data-health='suspended'] {
+  color: var(--text-muted);
+}
+
+/* ---------- The cable between the two servers ---------- */
+.cable {
+  --wire: color-mix(in oklab, var(--success) 70%, transparent);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.cable:is([data-health='down'], [data-health='dead'], [data-health='revoked']) {
+  --wire: var(--warning);
+}
+
+.cable[data-health='suspended'] {
+  --wire: var(--text-dim);
+}
+
+.end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.end svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.end > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.end[data-here] {
+  color: var(--text-secondary);
+}
+
+.end b {
+  font-weight: 600;
+}
+
+.wire {
+  flex: 1 1 36px;
+  min-width: 36px;
+  max-width: 180px;
+  height: 8px;
+  overflow: visible;
+}
+
+.wire path {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.line {
+  stroke: var(--wire);
+  transition: stroke var(--dur-slow);
+}
+
+.cable:not([data-health='ok']) .line {
+  stroke-dasharray: 3 7;
+}
+
+.flow {
+  stroke: var(--text);
+  stroke-dasharray: 10 26;
+  animation: run 900ms linear infinite;
+}
+
+@keyframes run {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+.cable[data-large] {
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.cable[data-large] .wire {
+  max-width: none;
+}
+
+/* ---------- A link's page ---------- */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 44px;
+  margin: -12px 0 var(--sp-1) -5px;
+  padding-right: var(--sp-3);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  text-decoration: none;
+  color: var(--text-secondary);
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.back:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+}
+
+.top {
+  margin-bottom: var(--sp-10);
+}
+
+.top h1 {
+  margin-bottom: var(--sp-6);
+  font-size: var(--fs-2xl);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.standing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4) var(--sp-8);
+  margin-top: var(--sp-5);
+}
+
+.standing > div {
+  flex: 1 1 300px;
+  max-width: 76ch;
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.standing > div > p:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.titles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--sp-2) var(--sp-6);
+  margin: var(--sp-4) 0 var(--sp-1);
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  composes: fade from '../../../design/motion.module.css';
+}
+
+.titles a {
+  text-underline-offset: 3px;
+  color: var(--text-secondary);
+}
+
+.titles a:hover {
+  color: var(--text);
+}
+
+.number {
+  display: block;
+  width: 88px;
+}
+
+.itemShare {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.found {
+  display: grid;
+  gap: var(--sp-1);
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.found li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 48px;
+}
+
+/* ---------- Making a link ---------- */
+.panel {
+  margin-bottom: var(--sp-10);
+  padding: var(--sp-6);
+  border-radius: var(--r-xl);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  composes: pop from '../../../design/motion.module.css';
+}
+
+.panel > header {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.panel h2 {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  outline: none;
+}
+
+.close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px 0 0;
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+
+.close:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.stack,
+.code {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.stack {
+  max-width: 720px;
+}
+
+.code {
+  composes: rise from '../../../design/motion.module.css';
+}
+
+.codeText,
+.message {
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--surface-1);
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.message {
+  font-family: inherit;
+}
+
+.codeText {
+  font-family: var(--font-mono);
+}
+
+.codeText:focus-visible,
+.message:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 1px;
+}
+
+/* How another server reaches this one. */
+.reach {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.reach > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.reach[data-tone='ok'] > svg {
+  color: var(--success);
+}
+
+.reach[data-tone='warn'] > svg {
+  color: var(--warning);
+}
+
+.reach > :last-child {
+  max-width: 76ch;
+}
+
+.reach p + p {
+  margin-top: var(--sp-1);
+}
+
+.more > summary {
+  width: fit-content;
+  padding: var(--sp-2) 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--text-secondary);
+}
+
+.more > summary:focus-visible {
+  outline: 2px solid var(--tone-mark);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.dialog {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-8);
+}
+
+.dialog h2 {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+}
+
+@media (max-width: 1000px) {
+  .back {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .cable[data-large],
+  .panel,
+  .linkRow {
+    padding: var(--sp-4);
+  }
+
+  .stack .actions > * {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow {
+    animation: none;
+  }
+}

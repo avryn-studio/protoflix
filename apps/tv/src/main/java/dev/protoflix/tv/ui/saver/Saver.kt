@@ -8,6 +8,15 @@ import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.ApiError
 import dev.protoflix.core.screensaver.Backdrop
 import dev.protoflix.core.screensaver.Scene
+import dev.protoflix.tv.ui.player.MusicKeys
+
+/** The screen savers one can choose from, on each TV. */
+enum class SaverKind {
+    Pictures, Fireside, Christmas;
+
+    /** One of the fires: chosen on this TV, needing nothing from the server. */
+    val fire get() = this != Pictures
+}
 
 /**
  * The screen saver's state for the whole app (ADR 0043): the scene the server gave, when the last key came, and
@@ -15,6 +24,13 @@ import dev.protoflix.core.screensaver.Scene
  * for the preview and for the Android screen saver, but the app then never starts it by itself.
  */
 object Saver {
+    /**
+     * Minutes without a key before the app shows it by itself; 0: never. The module decides. Without it, only a
+     * fireside starts alone, after five minutes: someone chose it on this TV, and it needs nothing from the server.
+     */
+    fun idleMinutes(kind: SaverKind, moduleOn: Boolean, scene: Scene?): Int =
+        if (moduleOn) scene?.settings?.idle_min ?: 0 else if (kind.fire) 5 else 0
+
     var showing by mutableStateOf(false)
     var scene by mutableStateOf<Scene?>(null)
         private set
@@ -42,6 +58,8 @@ object Saver {
         when (event.keyCode) {
             android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_MUTE -> return false
         }
+        // The music goes on behind: its keys drive it, and the screen saver stays.
+        if (showing && MusicKeys.overSaver(event)) return true
         if (showing) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                 showing = false

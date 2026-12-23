@@ -6,8 +6,8 @@
 // spaced to stay well under TMDB's rate limits. Images are fetched by the
 // server and cached: clients never contact TMDB.
 //
-// Attribution required by TMDB: "This product uses the TMDB API but is not
-// endorsed or certified by TMDB."
+// Attribution required by TMDB: the constant Attribution, in the words of its
+// terms of use.
 package tmdb
 
 import (
@@ -35,7 +35,7 @@ const (
 )
 
 // Attribution must be shown wherever TMDB data is used.
-const Attribution = "This product uses the TMDB API but is not endorsed or certified by TMDB."
+const Attribution = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
 
 // Options configure a Client.
 type Options struct {
@@ -306,7 +306,13 @@ func (c *Client) Details(ctx context.Context, kind metadata.Kind, id string) (me
 			} `json:"crew"`
 		} `json:"credits"`
 		CreatedBy []tmdbPerson `json:"created_by"`
-		Saga      *struct {
+		Seasons   []struct {
+			Number   int    `json:"season_number"`
+			Name     string `json:"name"`
+			Episodes int    `json:"episode_count"`
+			AirDate  string `json:"air_date"`
+		} `json:"seasons"`
+		Saga *struct {
 			ID           int64  `json:"id"`
 			Name         string `json:"name"`
 			PosterPath   string `json:"poster_path"`
@@ -332,6 +338,11 @@ func (c *Client) Details(ctx context.Context, kind metadata.Kind, id string) (me
 		Overview: r.Overview, IDs: map[string]string{}}
 	for _, g := range r.Genres {
 		d.Genres = append(d.Genres, c.localGenre(g.Name))
+	}
+	for _, s := range r.Seasons {
+		if s.Number >= 0 && len(d.Seasons) < maxSeasons {
+			d.Seasons = append(d.Seasons, metadata.SeasonRef{Number: s.Number, Title: s.Name, Episodes: max(s.Episodes, 0), Year: year(s.AirDate)})
+		}
 	}
 	certs := map[string]string{}
 	for _, rd := range r.ReleaseDates.Results {
@@ -466,6 +477,7 @@ func (c *Client) localRole(role string) string {
 // What a work keeps of its credits: who a viewer looks for, not the whole crew.
 const (
 	maxActors    = 20
+	maxSeasons   = 200
 	maxDirectors = 5
 	maxWriters   = 5
 )

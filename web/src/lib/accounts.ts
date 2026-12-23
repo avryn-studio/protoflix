@@ -49,7 +49,7 @@ type InvitationView = {
   accepted_at: string | null
 }
 
-type LibraryRef = { id: string; name: string; kind: 'movies' | 'series' | 'music' | 'personal' | 'private' }
+type LibraryRef = { id: string; name: string; kind: 'movies' | 'series' | 'music' | 'books' | 'personal' | 'private' }
 
 
 
@@ -106,7 +106,8 @@ export const passwordResetApi = {
   redeem: (code: string, password: string) =>
     api('/api/v1/auth/password-resets/redeem', { method: 'POST', body: { code, password, device: device(), session_mode: 'cookie' } }),
   /** An administrator's: a code for a member, to give them. A new one replaces the last. */
-  create: (accountId: string) => api<PasswordResetCode>(`/api/v1/accounts/${encodeURIComponent(accountId)}/password-resets`, { method: 'POST' }),
+  create: (accountId: string, password?: string) =>
+    api<PasswordResetCode>(`/api/v1/accounts/${encodeURIComponent(accountId)}/password-resets`, { method: 'POST', ...(password ? { body: { password } } : {}) }),
 }
 
 /* ---------- Invitations (public side) ---------- */
@@ -186,6 +187,8 @@ export type AdminAccounts = {
   libraries: LibraryRef[]
   error: string
   update: (id: string, patch: Partial<Member>) => void
+  /** Makes somebody an administrator, with the caller's own password. */
+  promote: (id: string, password: string) => Promise<void>
   setDisabled: (id: string, disabled: boolean) => void
   /** Creates an invitation; resolves with its link (shown once by the server). */
   invite: (label: string, role: Role) => Promise<string>
@@ -266,6 +269,11 @@ export function useAdminAccounts(): AdminAccounts | null {
         calls.push(api(`/api/v1/accounts/${id}/policy`, { method: 'PUT', body: policy }))
       }
       run(Promise.all(calls))
+    },
+    promote: async (id, password) => {
+      setError('')
+      await api(`/api/v1/accounts/${id}`, { method: 'PATCH', body: { role: 'admin', password } })
+      await load().catch((e) => setError(errorText(e, 'accounts')))
     },
     setDisabled: (id, disabled) => run(api(`/api/v1/accounts/${id}`, { method: 'PATCH', body: { state: disabled ? 'disabled' : 'active' } })),
     invite: async (label, role) => {

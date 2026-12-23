@@ -17,6 +17,17 @@ class OpeningsTest {
         assertEquals(Route.Player("ep-7", "series_3", fromStart = false), Openings.player(o))
     }
 
+    /** « Le titre que vous attendiez est arrivé », touched. */
+    @Test
+    fun aTitleThatArrivedOpensItsPage() {
+        assertEquals(Route.Title("itm_1a"), Openings.titleOf(Openings.title("itm_1a")!!))
+        assertNull(Openings.title("../admin"))
+        assertNull(Openings.titleOf("title/a/b"))
+        assertNull(Openings.titleOf("play/a"))
+        assertNull(Openings.titleOf("title/"))
+        assertNull(Openings.titleOf("server"))
+    }
+
     @Test
     fun otherOpeningsAreNoPlayer() {
         assertNull(Openings.player("downloads"))

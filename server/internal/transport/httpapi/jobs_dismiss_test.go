@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"protoflix/server/internal/jobs"
 	"protoflix/server/internal/platform/id"
@@ -62,4 +65,28 @@ func TestDismissFailedJobRoutes(t *testing.T) {
 		t.Fatalf("all: %s", r.Body)
 	}
 	expect(t, e.do(req{method: "GET", path: "/api/v1/jobs/" + id.Encode(id.Job, queued.ID), header: admin}), http.StatusOK, "")
+}
+
+// A page left open holds an event stream for minutes: the server that stops ends it at once, or the
+// stop waits for its whole delay and cuts what was still going on (audit 2026-12).
+func TestAStoppingServerEndsTheEventStreams(t *testing.T) {
+	e := newJobsEnv(t)
+	admin, _, _, _ := e.tokens()
+	srv := httptest.NewServer(e.h)
+	defer srv.Close()
+	r, _ := http.NewRequestWithContext(t.Context(), "GET", srv.URL+"/api/v1/events", nil)
+	r.Header.Set("Authorization", admin["Authorization"])
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	ended := make(chan struct{})
+	go func() { _, _ = io.Copy(io.Discard, resp.Body); close(ended) }()
+	close(e.closing)
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream is still open")
+	}
 }

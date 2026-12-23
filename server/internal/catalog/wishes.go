@@ -23,6 +23,10 @@ type Wish struct {
 	AddedAt    time.Time
 	// ItemID: a work with this id, held now and visible to the account.
 	ItemID *id.ID
+	// Told: the account was told of its arrival.
+	Told bool
+	// Here: a file of that work can be played now; it is not still arriving, nor on a disk that is away.
+	Here bool
 }
 
 // WishView is a wish in the API (Wish in the contract).
@@ -76,7 +80,7 @@ func (s *Service) AddWish(ctx context.Context, p identity.Principal, collectionI
 	if err != nil {
 		return err
 	}
-	parts, err := s.store.SagaParts(ctx, collectionID, q)
+	parts, err := s.sagaParts(ctx, collectionID, q)
 	if err != nil {
 		return err
 	}
@@ -95,8 +99,21 @@ func (s *Service) AddWish(ctx context.Context, p identity.Principal, collectionI
 		if n >= wishesAtMost {
 			return ErrTooManyWishes
 		}
-		return s.store.AddWish(ctx, p.AccountID, Wish{Provider: provider, ExternalID: pt.ExternalID, Title: pt.Title, Year: pt.Year,
-			CollectionID: &collectionID, AddedAt: time.Now().UTC()})
+		now := time.Now().UTC()
+		if err := s.store.AddWish(ctx, p.AccountID, Wish{Provider: provider, ExternalID: pt.ExternalID, Title: pt.Title, Year: pt.Year,
+			CollectionID: &collectionID, AddedAt: now}); err != nil || pt.ItemID == nil {
+			return err
+		}
+		list, err := s.store.WishesOf(ctx, p.AccountID, q)
+		if err != nil {
+			return err
+		}
+		for _, w := range list {
+			if w.Provider == provider && w.ExternalID == pt.ExternalID && w.Here {
+				return s.store.WishTold(ctx, p.AccountID, provider, pt.ExternalID, now) // here already: no arrival to tell
+			}
+		}
+		return nil
 	}
 	return ErrNotWishable
 }
@@ -140,4 +157,38 @@ func (s *Service) Wishes(ctx context.Context, p identity.Principal) ([]WishView,
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// Wishers lists the accounts still waiting for a wish.
+func (s *Service) Wishers(ctx context.Context) ([]id.ID, error) { return s.store.Wishers(ctx) }
+
+// ArrivedWish is a wish that just came true.
+type ArrivedWish struct {
+	Wish   Wish
+	ItemID id.ID
+}
+
+// TellArrived calls tell once for each of p's wishes with a work p can now
+// see, and never again for the same wish once tell took it.
+func (s *Service) TellArrived(ctx context.Context, p identity.Principal, tell func(ArrivedWish) error) error {
+	q, err := s.scoped(ctx, p, Query{})
+	if err != nil {
+		return err
+	}
+	list, err := s.store.WishesOf(ctx, p.AccountID, q)
+	if err != nil {
+		return err
+	}
+	for _, w := range list {
+		if w.Told || w.ItemID == nil || !w.Here {
+			continue
+		}
+		if err := tell(ArrivedWish{Wish: w, ItemID: *w.ItemID}); err != nil {
+			return err
+		}
+		if err := s.store.WishTold(ctx, p.AccountID, w.Provider, w.ExternalID, time.Now().UTC()); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -8,6 +8,7 @@ import { continueResource } from '../../api/resources/me'
 import { ROW } from '../../api/resources/catalog'
 import { useResource, useResourceIf } from '../../api/store'
 import { tvLineupResource } from '../../lib/livetv'
+import { musicTileResource, toAlbum } from '../../lib/music'
 import type { HomeCatalogue } from '../../lib/library'
 import { EmptyHome } from './EmptyHome'
 import type { LiveTiles } from './CategoryTiles'
@@ -15,6 +16,7 @@ import { useAmbient } from '../../lib/ambient'
 import { loadConsoleText, t } from '../../i18n'
 import { useServerSession } from '../../lib/serverSession'
 import { CategoryTiles } from './CategoryTiles'
+import { Advised } from './Advised'
 import { ContinueWatching } from './ContinueWatching'
 import { Hero } from './Hero'
 import { RecentlyAdded } from './RecentlyAdded'
@@ -50,6 +52,7 @@ function ServerHome({ c }: { c: HomeCatalogue }) {
     .sort((a, b) => a.number - b.number)
     .slice(0, 3)
     .map((c) => ({ id: c.id, logo: c.logo! }))
+  const music = useResource(musicTileResource).data
   // Films and episodes alike, the latest activity first.
   const started = (useResource(continueResource).data ?? []).map(fromContinue)
   if (c.counts.movies + c.counts.series + c.counts.personal === 0) return <EmptyHome />
@@ -90,6 +93,7 @@ function ServerHome({ c }: { c: HomeCatalogue }) {
         stills: c.series.map(toSummary).map((s) => s.backdrop).filter((p): p is string => !!p),
         tv,
         logos,
+        music: music && { total: music.total, albums: music.items.map(toAlbum) },
       }}
     />
   )
@@ -132,6 +136,8 @@ function Home({
     <div className={styles.page} style={{ '--ambient': ambient } as CSSProperties}>
       <Hero items={featured} onActiveChange={onActiveChange} />
       <div className={styles.below}>
+        {/* On a server only: the demo has no other account to hear from. */}
+        {tiles && <Advised />}
         {admin && (
           <Suspense fallback={null}>
             <FirstStepsStrip />

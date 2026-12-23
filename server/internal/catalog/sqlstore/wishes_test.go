@@ -53,10 +53,36 @@ func TestWishesFromASaga(t *testing.T) {
 	if err != nil || cv.Parts[1].ID != "693134" || !cv.Parts[1].Wished || cv.Parts[2].Wished || cv.Parts[0].Wished {
 		t.Fatalf("saga parts: %+v, %v", cv.Parts, err)
 	}
+	// Under an age limit, a work that is not here has no known age: not named, not wished (audit 2026-12, D7).
+	kid := e.account(identity.Age16)
+	kid.AccountID = me.AccountID
+	if cv, err := e.svc.GetCollection(e.ctx, kid, saga); err == nil {
+		for _, p := range cv.Parts {
+			if p.ItemID == nil {
+				t.Errorf("a limited account reads %q, which is not here", p.Title)
+			}
+		}
+	} else {
+		t.Fatal(err)
+	}
+	if err := e.svc.AddWish(e.ctx, kid, saga, "693134"); !errors.Is(err, catalog.ErrNotWishable) {
+		t.Errorf("a limited account wishes a work it may not see: %v", err)
+	}
 	// Another account has its own wishes.
 	other := e.account(identity.AgeNone)
 	if list, err := e.svc.Wishes(e.ctx, other); err != nil || len(list) != 0 {
 		t.Fatalf("other account: %+v, %v", list, err)
+	}
+
+	arrivals := func(p identity.Principal) (out []string) {
+		t.Helper()
+		if err := e.svc.TellArrived(e.ctx, p, func(w catalog.ArrivedWish) error { out = append(out, w.Wish.Title); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if who, err := e.svc.Wishers(e.ctx); err != nil || len(who) != 1 || who[0] != me.AccountID || len(arrivals(me)) != 0 {
+		t.Fatalf("still waiting: %v, %v", who, err)
 	}
 
 	// The work arrives: the wish leads to it, and the saga no longer offers it.
@@ -72,6 +98,25 @@ SELECT id, library_id, 'tmdb', '693134' FROM media_items WHERE title = 'Dune Par
 		t.Fatalf("held part still wished: %+v", cv.Parts[1])
 	}
 
+	// Told where the account sees it, once; a failed telling is tried again.
+	blind := me
+	blind.Policy = identity.Policy{AgeLimit: identity.AgeNone}
+	if got := arrivals(blind); len(got) != 0 {
+		t.Fatalf("told of a work out of sight: %v", got)
+	}
+	if err := e.svc.TellArrived(e.ctx, me, func(catalog.ArrivedWish) error { return errors.New("no") }); err == nil {
+		t.Fatal("the failure is lost")
+	}
+	if got := arrivals(me); len(got) != 1 || got[0] != "Dune : Deuxième partie" {
+		t.Fatalf("arrival: %v", got)
+	}
+	if got := arrivals(me); len(got) != 0 {
+		t.Fatalf("told twice: %v", got)
+	}
+	if who, _ := e.svc.Wishers(e.ctx); len(who) != 0 {
+		t.Fatalf("still waiting: %v", who)
+	}
+
 	// Removed; a malformed id changes nothing and says so.
 	if err := e.svc.RemoveWish(e.ctx, me, "tmdb-693134"); err != nil {
 		t.Fatal(err)
@@ -83,7 +128,7 @@ SELECT id, library_id, 'tmdb', '693134' FROM media_items WHERE title = 'Dune Par
 		t.Fatalf("malformed id: %v", err)
 	}
 	// A saga the account cannot see: nothing to wish from.
-	kid := identity.Principal{AccountID: id.New(), Role: identity.RoleChild, Policy: identity.Policy{AllLibraries: true, AgeLimit: identity.Age10}}
+	kid = identity.Principal{AccountID: id.New(), Role: identity.RoleChild, Policy: identity.Policy{AllLibraries: true, AgeLimit: identity.Age10}}
 	if err := e.svc.AddWish(e.ctx, kid, saga, "693134"); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("hidden saga: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"protoflix/server/internal/books"
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/jobs"
 	"protoflix/server/internal/library"
@@ -199,7 +200,7 @@ var abortMessages = map[string]string{
 
 // scanHandlers run scans and the daily reconciliation (local: they read
 // the disks and write the catalogue).
-func scanHandlers(libs *library.Service, sc *scanner.Scanner, q *jobs.Queue, analysis bool) []jobs.HandlerSpec {
+func scanHandlers(libs *library.Service, sc *scanner.Scanner, q *jobs.Queue, shelf *books.Service, analysis bool) []jobs.HandlerSpec {
 	if libs == nil || sc == nil {
 		return nil
 	}
@@ -214,14 +215,21 @@ func scanHandlers(libs *library.Service, sc *scanner.Scanner, q *jobs.Queue, ana
 				if err != nil {
 					return nil, jobs.Permanent("bad_payload", err)
 				}
-				src, err := libs.Source(ctx, srcID)
+				lib, src, err := libs.LibraryOf(ctx, srcID)
 				if err != nil {
 					return nil, jobs.Permanent("source_gone", err) // removed meanwhile
+				}
+				keep := scanner.Indexable
+				switch lib.Kind {
+				case library.Books:
+					keep = scanner.IndexableBook
+				case library.Private:
+					keep = scanner.IndexableAny
 				}
 				// An account's own folder is no mount point: files gone from it,
 				// all of them at once included, were removed (by hand, outside the app).
 				force := in.Force || libs.IsPrivateSource(ctx, src)
-				run, err := sc.Scan(ctx, scanner.SourceInfo{ID: src.ID, Root: src.Root}, in.Full, force, nil)
+				run, err := sc.Scan(ctx, scanner.SourceInfo{ID: src.ID, Root: src.Root, Keep: keep}, in.Full, force, nil)
 				if errors.Is(err, scanner.ErrSourceOffline) {
 					return nil, jobs.Permanent("source_offline", err) // the next reconciliation retries
 				}
@@ -242,6 +250,19 @@ func scanHandlers(libs *library.Service, sc *scanner.Scanner, q *jobs.Queue, ana
 				}
 				if c := run.Counters; c.New+c.Changed+c.Moved+c.Missing+c.Deleted > 0 {
 					libs.CatalogChanged(src.LibraryID)
+				}
+				if lib.Kind == library.Books || lib.Kind == library.Private {
+					// Before the analysis and the identification below: they must not see the books.
+					n, err := shelf.Claim(ctx, src.ID)
+					if err != nil {
+						return nil, err
+					}
+					if n > 0 {
+						_, _ = enqueueBooks(ctx, q, src)
+					}
+				}
+				if lib.Kind == library.Books {
+					return json.Marshal(map[string]any{"run": id.Encode(id.Job, run.ID), "counters": run.Counters, "errors": run.Errors})
 				}
 				_, _ = enqueueIdentify(ctx, q, src)
 				if analysis {

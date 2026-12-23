@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/blueprint"
+	"protoflix/server/internal/books/translate"
 	"protoflix/server/internal/catalog"
 	catsqlstore "protoflix/server/internal/catalog/sqlstore"
 	"protoflix/server/internal/downloads"
@@ -39,7 +40,11 @@ import (
 	"protoflix/server/internal/platform/yield"
 	"protoflix/server/internal/playback"
 	playbacksqlstore "protoflix/server/internal/playback/sqlstore"
+	"protoflix/server/internal/quality"
+	"protoflix/server/internal/requests"
+	reqsqlstore "protoflix/server/internal/requests/sqlstore"
 	"protoflix/server/internal/screensaver"
+	"protoflix/server/internal/sqlitedb"
 	"protoflix/server/internal/subtitles"
 	"protoflix/server/internal/subtitles/ai"
 	"protoflix/server/internal/surfaces"
@@ -54,7 +59,8 @@ import (
 const (
 	jobMatch    = "metadata.match"
 	jobMatchAll = "metadata.match_all"
-	// matchAllEvery: unmatched items are asked again after 30 days; the
+	// matchAllEvery: unmatched items are asked again after 30 days, matched
+	// ones after five months (catalog.RefreshAfter); the
 	// daily pass only picks those due.
 	matchAllEvery = 24 * time.Hour
 )
@@ -83,14 +89,19 @@ type metadataParts struct {
 	subtitles *subtitles.Service
 	// translations makes tracks with a model (ADR 0069), nil without libraries.
 	translations *ai.Service
+	// books translates books with the same models (ADR 0076), nil without libraries.
+	books *translate.Service
 	// external are the modules that run as separate programs (ADR 0024).
 	external []*external.Module
 	// subjects are the modules' pseudonyms for accounts (ADR 0030).
 	subjects *subject.Keys
 	doctor   *playback.Doctor
 	welcome  *welcome.Service
+	quality  *quality.Service // quality control of the library (ADR 0072)
 	// together is synced playback (ADR 0064); it reads the catalogue once there is one.
 	together *together.Service
+	// requests is the « Demandes » module (ADR 0071), completed once there is a catalogue.
+	requests *requests.Service
 	meet     *meetSwitch // the meeting point of linked servers (ADR 0052)
 	// screensaver makes the TV screensaver's scenes (ADR 0043).
 	screensaver *screensaver.Service
@@ -107,6 +118,18 @@ type metadataParts struct {
 	log        *slog.Logger
 }
 
+// serverLanguage reads the server's language, "" when it cannot.
+func serverLanguage(db *sqlitedb.DB) func() string {
+	ids := idsqlstore.New(db)
+	return func() string {
+		l, err := ids.GetDefaultLocale(context.Background())
+		if err != nil {
+			return ""
+		}
+		return l
+	}
+}
+
 // newMetadata prepares the modules (ADR 0022) with TMDB (ADR 0016).
 func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *coordinatorDB, bus *events.Bus,
 	q *jobs.Queue, libs *library.Service, catDB *catsqlstore.Store, tv *livetv.Service, pace *yield.Controller) (*metadataParts, error) {
@@ -118,12 +141,15 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 	if err != nil {
 		return nil, fmt.Errorf("secrets key: %w", err)
 	}
-	m := &metadataParts{brainzWake: make(chan struct{}, 1), secret: key, tmdb: &tmdb.Module{}, matcher: catalog.NewMatcher(catDB, log.With(slog.String("component", "metadata")))}
+	m := &metadataParts{brainzWake: make(chan struct{}, 1), secret: key, tmdb: &tmdb.Module{BuiltInKey: buildinfo.TMDBKey, ServerLanguage: serverLanguage(cdb.db)}, matcher: catalog.NewMatcher(catDB, log.With(slog.String("component", "metadata")))}
 	m.tv = tv
 	m.box = box
 	m.subtitles = subtitles.NewService(subtitles.NewStore(filepath.Join(cfg.DataDir, "subtitles")))
 	m.videos, m.log = catDB, log.With(slog.String("component", "metadata"))
 	m.tmdb.OnConfigured = func(enabled bool) {
+		if m.mods != nil {
+			m.mods.Recheck(context.WithoutCancel(ctx), requests.ModuleID) // it works with this source, or waits for one
+		}
 		if enabled {
 			// Newly enabled or reconfigured: match every library now.
 			if _, _, err := q.Enqueue(context.WithoutCancel(ctx), jobs.EnqueueRequest{Type: jobMatchAll,
@@ -145,7 +171,7 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 	if libs != nil && q != nil {
 		q.SetPrivacy(jobPrivacy(libs, m.downloads))
 		q.SetHeld(func(kind string) bool {
-			return (kind == jobPreviews || kind == jobMarkers || kind == jobAnalyse || kind == jobSubtitleLines || kind == jobSubtitleTranslate) && !pace.Heavy().Open()
+			return (kind == jobPreviews || kind == jobMarkers || kind == jobAnalyse || kind == jobSubtitleLines || kind == jobSubtitleTranslate || kind == jobBookTranslate || kind == jobQualityCheck || kind == jobQualityRead) && !pace.Heavy().Open()
 		})
 	}
 	if libs != nil && q != nil {
@@ -154,7 +180,13 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 			o.Engine = ffmpeg.Engine{Path: cfg.FFmpegPath}
 		}
 		m.translations = ai.New(o)
-		mods = append(mods, &ai.Module{S: m.translations})
+		mods = append(mods, &ai.Module{S: m.translations, OnConfigured: func() {
+			if m.mods != nil {
+				m.mods.Recheck(context.WithoutCancel(ctx), translate.ModuleID) // the same keys
+			}
+		}})
+		m.books = newBookTranslations(cfg, cdb.db, q, libs, m.translations, log)
+		mods = append(mods, &translate.Module{S: m.books})
 	}
 	mods = append(mods, &livetv.FreeboxModule{S: tv}, &livetv.IPTVModule{S: tv})
 	if m.downloads != nil {
@@ -177,10 +209,16 @@ func newMetadata(ctx context.Context, cfg config.Config, log *slog.Logger, cdb *
 	mods = append(mods, m.brainz)
 	m.doctor = playback.NewDoctor(playbacksqlstore.New(cdb.db))
 	mods = append(mods, m.doctor.Module())
+	if libs != nil && q != nil {
+		m.quality = newQuality(cfg, cdb.db, q, bus, log)
+		mods = append(mods, &quality.Module{S: m.quality})
+	}
 	m.welcome = welcome.New(welcomesqlstore.New(cdb.db))
 	mods = append(mods, &welcome.Module{S: m.welcome})
 	m.together = together.New(nil, bus, log.With(slog.String("component", "together")))
 	mods = append(mods, &together.Module{S: m.together})
+	m.requests = requests.New(requests.Options{Store: reqsqlstore.New(cdb.db), Source: m.titleSource})
+	mods = append(mods, &requests.Module{S: m.requests})
 	m.screensaver = screensaver.New(screensaver.Options{Log: log.With(slog.String("component", "screensaver"))})
 	mods = append(mods, &screensaver.Module{S: m.screensaver})
 	m.updates = newUpdates(cfg, log)
@@ -387,16 +425,24 @@ func (m *metadataParts) closeExternal() {
 }
 
 // provider returns the provider of a source tag, nil when unusable: the TMDB
-// built in when it is set up, else the module that takes its role.
+// with the administrator's key, else the module that takes its role, else the
+// TMDB that works by itself (ADR 0074).
 func (m *metadataParts) provider(source string) metadata.Provider {
 	if source != "provider:tmdb" {
 		return nil
 	}
-	if c := m.tmdb.Provider(); c != nil {
+	m.tmdb.Follow()
+	c := m.tmdb.Provider()
+	// A module installed to take its role was chosen; the one that works by
+	// itself was not.
+	if c != nil && !m.tmdb.ByDefault() {
 		return c
 	}
 	if p, _ := m.graph.get(); p != nil {
 		return p
+	}
+	if c != nil {
+		return c
 	}
 	return nil
 }
@@ -492,6 +538,9 @@ func (m *metadataParts) handlers(libs *library.Service, q *jobs.Queue) []jobs.Ha
 				}
 				if err := m.matcher.PurgeUnused(ctx); err != nil {
 					return nil, err
+				}
+				if gone := m.cache.ForgetOld(); gone > 0 {
+					m.log.InfoContext(ctx, "metadata: images kept for six months removed", slog.Int("images", gone))
 				}
 				return json.Marshal(map[string]int{"libraries": n})
 			}},

@@ -5,7 +5,7 @@ import { at, mutate, useResource } from '../../api/store'
 import { Switch } from '../../design/primitives/Switch'
 import { toast } from '../../design/primitives/toast'
 import { t } from '../../i18n'
-import styles from './LiveServerPage.module.css'
+import { Row } from './server/parts'
 
 /**
  * « Priorité à la lecture » (ADR 0068): downloads and heavy tasks give way to
@@ -27,19 +27,8 @@ export function PlaybackFirstSetting() {
   }
 
   return (
-    <section className={styles.section}>
-      <label className={styles.setting}>
-        <span>
-          <b>{tk.title}</b>
-          <small>{tk.text}</small>
-        </span>
-        <Switch checked={set.data.playback_first} onChange={change} />
-      </label>
-      {error && (
-        <p className={styles.wait} role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    <Row title={tk.title} hint={tk.text} error={error} asLabel>
+      <Switch checked={set.data.playback_first} onChange={change} />
+    </Row>
   )
 }

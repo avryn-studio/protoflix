@@ -40,3 +40,26 @@ func TestRetitleFromFileNames(t *testing.T) {
 		t.Fatalf("second run: %d, %v", n, err)
 	}
 }
+
+// A title kept with a web page's codes is read again after the update, and what
+// nothing was found for is asked again.
+func TestRetitleUndoesTheCodesOfAWebPage(t *testing.T) {
+	e := newEnv(t)
+	e.write("Films", "L&#039;inspecteur Harry (1971).mkv", "h")
+	e.write("Films", "La Quatrieme Dimension (1983).mkv", "q")
+	e.sync("Films")
+	old := "L&#039;inspecteur Harry"
+	e.sql(`UPDATE metadata_values SET value = json_quote(?) WHERE field = 'title' AND source = 'filename' AND json_extract(value, '$') = ?`, old, "L'inspecteur Harry")
+	e.sql(`UPDATE media_items SET title = ? WHERE title = ?`, old, "L'inspecteur Harry")
+	e.sql(`UPDATE media_items SET provider_checked_at = 1, match_state = 'unmatched'`)
+	if n, err := e.store.RetitleFromFileNames(e.ctx, time.Now()); err != nil || n != 1 {
+		t.Fatalf("retitled %d, %v", n, err)
+	}
+	if _, ok := e.byTitle()["L'inspecteur Harry"]; !ok {
+		t.Errorf("titles: %v", e.byTitle())
+	}
+	var waiting int
+	if err := e.db.Reader().QueryRowContext(e.ctx, `SELECT count(*) FROM media_items WHERE provider_checked_at IS NULL`).Scan(&waiting); err != nil || waiting != 2 {
+		t.Fatalf("asked again: %d, %v", waiting, err)
+	}
+}

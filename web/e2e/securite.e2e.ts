@@ -26,7 +26,7 @@ test.afterAll(async () => {
 
 /** A new account through an invitation, signed in in this page's browser (cookie session). */
 async function join(page: Page, role: 'admin' | 'child', policy?: Record<string, unknown>) {
-  const inv = await admin.post('/api/v1/invitations', { data: { role, ...(policy ? { policy } : {}) }, headers: { 'X-CSRF-Token': csrf } })
+  const inv = await admin.post('/api/v1/invitations', { data: { role, ...(role === 'admin' ? { password: process.env.E2E_ADMIN_PASSWORD } : {}), ...(policy ? { policy } : {}) }, headers: { 'X-CSRF-Token': csrf } })
   expect(inv.status(), await inv.text()).toBe(201)
   const { code } = (await inv.json()) as { code: string }
   const password = randomBytes(12).toString('base64url')

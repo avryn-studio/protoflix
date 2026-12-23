@@ -22,4 +22,8 @@
     <string name="remote_settings_wake">Réveiller la TV de son économiseur</string>
     <string name="remote_settings_wake_on">Autorisé : un titre envoyé du téléphone réveille la TV.</string>
     <string name="remote_settings_wake_off">Demande l’accès « Allumer l’écran », souvent absent des TV. Par ADB : appops set dev.protoflix.tv TURN_SCREEN_ON allow</string>
+    <string name="remote_played_as">Lecture avec le profil de %1$s</string>
+    <string name="remote_settings_add">Ajouter une personne</string>
+    <string name="remote_settings_add_detail">Elle pourra envoyer des titres sur cette TV depuis son téléphone.</string>
+    <string name="remote_settings_add_steps">Sur son téléphone, avec son compte : ouvrir un titre dans ProtoFlix, toucher « Lire sur… » et choisir cette TV. Répondez ensuite « Accepter » ici. Une seule fois suffit.</string>
 </resources>

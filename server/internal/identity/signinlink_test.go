@@ -9,10 +9,15 @@ import (
 	"protoflix/server/internal/platform/id"
 )
 
+// oneAccount is a store that knows the accounts, and nothing else.
+type oneAccount struct{ Store }
+
+func (oneAccount) GetAccount(_ context.Context, a id.ID) (Account, error) { return Account{ID: a}, nil }
+
 func TestSignInLinksExpireAndStaySaid(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	s, err := NewService(nil, Options{Now: func() time.Time { return now }})
+	s, err := NewService(oneAccount{}, Options{Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +54,7 @@ func TestSignInLinksExpireAndStaySaid(t *testing.T) {
 func TestAnAccountKeepsAFewSignInLinks(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	s, _ := NewService(nil, Options{Now: func() time.Time { return now }})
+	s, _ := NewService(oneAccount{}, Options{Now: func() time.Time { return now }})
 	p := Principal{AccountID: id.New()}
 	var first SignInLink
 	for i := 0; i < maxSignInLinksOwned+3; i++ {

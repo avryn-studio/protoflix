@@ -46,8 +46,11 @@ const (
 	// Requests of any kind per address, counted before a signature is checked: checking costs, and
 	// every valid one is remembered against replays (audit V1, 6.4).
 	addrPerMinute = 600
-	// maxSeen bounds the signatures remembered: beyond, sends wait for older ones to expire.
-	maxSeen = 200_000
+	// maxSeen bounds the signatures remembered: beyond, sends wait for older ones to expire. Handles made
+	// less than a day ago share half of it: whoever fills it with handles of their own does not stop the
+	// phones already there (audit 2026-12).
+	maxSeen    = 200_000
+	newHandles = 24 * time.Hour
 	// maxBuckets bounds the counters; expired ones go first.
 	maxBuckets   = 100_000
 	signedPrefix = "protoflix-relay-v1\n"
@@ -74,6 +77,7 @@ type Relay struct {
 	seen     map[[32]byte]time.Time // signatures already used, against replays
 	sweptAt  time.Time
 	bucketAt time.Time
+	maxSeen  int
 }
 
 // NewRelay returns a relay over store, delivering through platforms ("fcm", later "apns").
@@ -81,7 +85,7 @@ func NewRelay(store *Store, platforms map[string]Platform, log *slog.Logger) *Re
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Relay{store: store, platforms: platforms, log: log, now: time.Now, buckets: map[string]*bucket{}, seen: map[[32]byte]time.Time{}}
+	return &Relay{store: store, platforms: platforms, log: log, now: time.Now, buckets: map[string]*bucket{}, seen: map[[32]byte]time.Time{}, maxSeen: maxSeen}
 }
 
 // Handler routes /v1/handles, /v1/send and /healthz.
@@ -142,7 +146,7 @@ func (r *Relay) send(w http.ResponseWriter, req *http.Request) {
 		fail(w, http.StatusRequestEntityTooLarge, "too_large")
 		return
 	}
-	install, ok := r.verify(req, body)
+	install, sig, ok := r.verify(req, body)
 	if !ok {
 		fail(w, http.StatusUnauthorized, "bad_signature")
 		return
@@ -177,6 +181,11 @@ func (r *Relay) send(w http.ResponseWriter, req *http.Request) {
 		fail(w, http.StatusInternalServerError, "internal")
 		return
 	}
+	// Remembered only now: a signature for a handle that is not its writer's leaves nothing here.
+	if !r.remember(sig, r.now().Sub(target.Created) < newHandles) {
+		fail(w, http.StatusUnauthorized, "bad_signature")
+		return
+	}
 	err = r.platforms[target.Platform].Send(req.Context(), target.Token, in.Payload)
 	if errors.Is(err, ErrGone) {
 		_ = r.store.Drop(in.Handle)
@@ -192,33 +201,44 @@ func (r *Relay) send(w http.ResponseWriter, req *http.Request) {
 }
 
 // verify checks the installation's signature over the time and the body, the
-// time against the clock, and that this very signature was never used.
-func (r *Relay) verify(req *http.Request, body []byte) (ed25519.PublicKey, bool) {
+// time against the clock, and that this very signature was never used; remember keeps it.
+func (r *Relay) verify(req *http.Request, body []byte) (install ed25519.PublicKey, seen [32]byte, ok bool) {
 	key, err := base64.StdEncoding.DecodeString(req.Header.Get("X-Protoflix-Install"))
 	if err != nil || len(key) != ed25519.PublicKeySize {
-		return nil, false
+		return nil, seen, false
 	}
 	sig, err := base64.StdEncoding.DecodeString(req.Header.Get("X-Protoflix-Signature"))
 	if err != nil || len(sig) != ed25519.SignatureSize {
-		return nil, false
+		return nil, seen, false
 	}
 	stamp := req.Header.Get("X-Protoflix-Time")
 	secs, err := strconv.ParseInt(stamp, 10, 64)
 	if err != nil {
-		return nil, false
+		return nil, seen, false
 	}
 	now := r.now()
 	if d := now.Sub(time.Unix(secs, 0)); d > clockSkew || d < -clockSkew {
-		return nil, false
+		return nil, seen, false
 	}
 	if !ed25519.Verify(key, SignedBytes(stamp, body), sig) {
-		return nil, false
+		return nil, seen, false
 	}
+	h := sha256.Sum256(sig)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	h := sha256.Sum256(sig)
 	if _, used := r.seen[h]; used {
-		return nil, false
+		return nil, h, false
+	}
+	return key, h, true
+}
+
+// remember keeps a signature against replays: false when it was used meanwhile, or when there is no room.
+func (r *Relay) remember(h [32]byte, fresh bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.now()
+	if _, used := r.seen[h]; used {
+		return false
 	}
 	// Swept at most every 30 s, not at each send under the lock every request takes (audit V1, 6.4).
 	// Older than the skew cannot pass the clock check anyway.
@@ -230,11 +250,11 @@ func (r *Relay) verify(req *http.Request, body []byte) (ed25519.PublicKey, bool)
 			}
 		}
 	}
-	if len(r.seen) >= maxSeen {
-		return nil, false
+	if len(r.seen) >= r.maxSeen || fresh && len(r.seen) >= r.maxSeen/2 {
+		return false
 	}
 	r.seen[h] = now
-	return key, true
+	return true
 }
 
 // SignedBytes is what an installation signs: a fixed prefix, the time, the body.

@@ -69,16 +69,16 @@ The **Jobs** page shows everything the server does in the background: scans, ana
 
 ## Metadata sources
 
-Without a metadata source, ProtoFlix already identifies your titles offline, from file names, folders and NFO files. Sources add what your files do not say: overviews, genres, posters, covers. They are at the bottom of the **Libraries** page, in the **Metadata sources** section, and each stays off until you turn it on.
+Without a metadata source, ProtoFlix already identifies your titles offline, from file names, folders and NFO files. Sources add what your files do not say: overviews, genres, posters, covers. TMDB is built in; MusicBrainz is turned on at the bottom of the **Libraries** page, in the **Metadata sources** section.
 
-- **TMDB (movies and series)** needs your own key, free, created on the TMDB website. Paste it into **TMDB API key**, choose the **Details language**, then turn the source on. NFO files still come first. With the YouTube trailers setting, nothing is loaded from YouTube until a viewer has accepted it.
+- **TMDB (movies and series)** is built into ProtoFlix: nothing to set, no key to give. Details are in the server's language. NFO files still come first. A trailer is loaded from YouTube only once the viewer has accepted it. Its panel shows in the section only when it is off, or in trouble. Only a version built from the sources, which has no key, asks for yours.
 - MusicBrainz is free and needs no key. It fills in albums whose files do not say everything (a cover, a year), one album per second at most.
 
-What leaves the server: only information about works (title, year, identifiers), never about accounts or what they watch. Music in "My library" is never sent to MusicBrainz. Each source lists the addresses it contacts under **What it contacts when on**: `api.themoviedb.org` and `image.tmdb.org` for TMDB, `musicbrainz.org` and `coverartarchive.org` for MusicBrainz. Images are cached on the server.
+What leaves the server: only information about works (title, year, identifiers), never about accounts or what they watch. Music in "My library" is never sent to MusicBrainz. The server contacts `api.themoviedb.org` and `image.tmdb.org` for TMDB, `musicbrainz.org` and `coverartarchive.org` for MusicBrainz. Images are cached on the server. TMDB's details and images are asked again every five months; what you corrected does not change.
 
-**Forget the settings…** erases a source's settings, key included (turn it off first). Details and images already fetched stay.
+**Forget the settings…** erases a source's settings (turn it off first). Details and images already fetched stay.
 
-![The Metadata sources section with TMDB and MusicBrainz](../../captures/bibliotheques-sources-metadonnees.webp "Metadata sources")
+![The Metadata sources section with MusicBrainz](../../captures/bibliotheques-sources-metadonnees.webp "Metadata sources")
 
 ## Fixing a title recognised wrongly
 

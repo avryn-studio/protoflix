@@ -35,11 +35,17 @@ interface Platform {
     /** Sending a film to a Cast receiver of the network; null where the platform cannot. */
     val casting: dev.protoflix.mobile.cast.Casting? get() = null
 
+    /** What this phone drives on a TV, kept at hand outside the app; null takes it away. */
+    fun castNotice(n: dev.protoflix.mobile.remote.CastNotice?) {}
+
     /** The music that plays in the background, with the system's controls; null where the platform has none yet. */
     val music: MusicPlayer?
 
     /** Installs a newer version of the app from the server (step 9); null where the platform's store does it. */
     val installer: AppInstaller?
+
+    /** Copies the phone's new photos to the account's own space; null where the platform cannot yet (iOS). */
+    val photos: PhotoBackups? get() = null
 
     /** Keeps files on the device for offline copies: Android's download manager. */
     val keeper: Keeper

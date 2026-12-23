@@ -9,6 +9,7 @@ import type { FolderListing, PathTest } from '../../lib/serverAdmin'
 import styles from './FolderPicker.module.css'
 import { formatBytes, t } from '../../i18n'
 import { filesystemLabel } from './filesystem'
+import { CopyButton } from './ui'
 
 
 type Props = {
@@ -213,6 +214,34 @@ function diskLine(e: Entry): string {
   return parts.join(' · ')
 }
 
+/** Readable, but closed to downloads: said now rather than at the end of the first one. */
+export function WriteNotice({ test }: { test: PathTest }) {
+  const tf = t.manage.folders
+  const how = test.write_docker
+    ? test.write_problem === 'read_only'
+      ? tf.writeDockerReadOnly
+      : tf.writeDockerDenied(test.write_account ?? '')
+    : test.write_fix
+      ? tf.writeFix
+      : tf.writeDenied(test.write_account ?? '')
+  return (
+    <div className={styles.write} role="note">
+      <p>
+        <AlertTriangle size={15} aria-hidden="true" />
+        <span>
+          <b>{tf.writeTitle}</b> {tf.writeText} {how}
+        </span>
+      </p>
+      {test.write_fix && (
+        <div className={styles.fix}>
+          <code>{test.write_fix}</code>
+          <CopyButton text={test.write_fix} label={tf.writeCopy} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Verdict({ path, test, testing }: { path: string; test: PathTest | null; testing: boolean }) {
   const tf = t.manage.folders
   if (!path) return <p className={styles.verdict}>{tf.openHint}</p>
@@ -224,13 +253,16 @@ function Verdict({ path, test, testing }: { path: string; test: PathTest | null;
     )
   if (!test) return <p className={styles.verdict} />
   return test.usable ? (
-    <p className={styles.verdict} data-ok>
-      <CircleCheck size={15} aria-hidden="true" />
-      <span>
-        <b>{folderName(test.path) || test.path}</b>
-        {tf.readable(filesystemLabel(test.filesystem), tf.entries(test.entries_sampled))}
-      </span>
-    </p>
+    <>
+      <p className={styles.verdict} data-ok>
+        <CircleCheck size={15} aria-hidden="true" />
+        <span>
+          <b>{folderName(test.path) || test.path}</b>
+          {tf.readable(filesystemLabel(test.filesystem), tf.entries(test.entries_sampled))}
+        </span>
+      </p>
+      {test.write_problem && <WriteNotice test={test} />}
+    </>
   ) : (
     <p className={styles.verdict} data-bad>
       <AlertTriangle size={15} aria-hidden="true" />

@@ -20,15 +20,33 @@ func (a *remoteAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/remote/devices", a.authed(a.handleTargets))
 	mux.HandleFunc("PUT /api/v1/remote/devices/current", a.authed(a.handleAnnounce))
 	mux.HandleFunc("DELETE /api/v1/remote/devices/current", a.authed(a.handleLeave))
+	mux.HandleFunc("DELETE /api/v1/remote/devices/current/refusals", a.authed(a.handleWelcome))
 	mux.HandleFunc("GET /api/v1/remote/devices/current/grants", a.authed(a.handleGrants))
 	mux.HandleFunc("DELETE /api/v1/remote/devices/current/grants/{accountId}", a.authed(a.handleRevoke))
 	mux.HandleFunc("POST /api/v1/remote/devices/{deviceId}/commands", a.authed(a.handleCommand))
+	mux.HandleFunc("POST /api/v1/remote/devices/{deviceId}/system", a.authed(a.handlePair))
+	mux.HandleFunc("PUT /api/v1/remote/devices/{deviceId}/system", a.authed(a.handlePairCode))
+	mux.HandleFunc("DELETE /api/v1/remote/devices/{deviceId}/system", a.authed(a.handleUnpair))
 	mux.HandleFunc("POST /api/v1/remote/requests/{requestId}", a.authed(a.handleAnswer))
 }
 
 func (a *remoteAPI) handleTargets(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	writeJSON(w, http.StatusOK, a.svc.Targets(p))
+	if r.URL.Query().Get("known") != "true" {
+		writeJSON(w, http.StatusOK, a.svc.Targets(p))
+		return
+	}
+	ts, err := a.svc.Known(r.Context(), p)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ts)
+}
+
+func (a *remoteAPI) handleWelcome(w http.ResponseWriter, _ *http.Request, p identity.Principal) {
+	a.svc.Welcome(p)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type announceJSON struct {
@@ -99,6 +117,37 @@ func (a *remoteAPI) handleCommand(w http.ResponseWriter, r *http.Request, p iden
 		return
 	}
 	writeJSON(w, http.StatusAccepted, res)
+}
+
+// handlePair makes the TV show a code, to drive all its apps and not only ProtoFlix.
+func (a *remoteAPI) handlePair(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	a.onSystem(w, r, func(dev id.ID) error { return a.svc.PairSystem(r.Context(), p, dev) })
+}
+
+func (a *remoteAPI) handlePairCode(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	a.onSystem(w, r, func(dev id.ID) error { return a.svc.FinishSystem(r.Context(), p, dev, in.Code) })
+}
+
+func (a *remoteAPI) handleUnpair(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	a.onSystem(w, r, func(dev id.ID) error { return a.svc.ForgetSystem(r.Context(), p, dev) })
+}
+
+func (a *remoteAPI) onSystem(w http.ResponseWriter, r *http.Request, do func(id.ID) error) {
+	dev, ok := pathID(w, r, "deviceId", id.Device)
+	if !ok {
+		return
+	}
+	if err := do(dev); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type answerJSON struct {

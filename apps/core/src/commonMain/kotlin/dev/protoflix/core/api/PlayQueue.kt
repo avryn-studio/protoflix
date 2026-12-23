@@ -207,6 +207,12 @@ suspend fun Api.queueTracks(trackIds: List<String>, next: Boolean): PlayQueue {
     return call("POST", "/api/v1/music/queue/items", body.toString(), PlayQueue.serializer())!!
 }
 
+@Serializable
+private data class LikedSongs(val items: List<PlayQueueItem> = emptyList())
+
+/** The songs this account likes, the latest first. */
+suspend fun Api.likedSongs(limit: Int = 20): List<PlayQueueItem> = get("/api/v1/music/liked?limit=$limit", LikedSongs.serializer()).items
+
 /** « J'aime », or « Pas ce titre » ([action] `like`, `unlike`, `not_this`, `undo_not_this`) for a song of the queue. */
 suspend fun Api.musicFeedback(action: String, item: PlayQueueItem) {
     val body: JsonObject = buildJsonObject {

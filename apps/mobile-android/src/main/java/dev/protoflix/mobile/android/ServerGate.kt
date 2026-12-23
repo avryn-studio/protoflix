@@ -12,13 +12,15 @@ import dev.protoflix.core.api.originOf
 import dev.protoflix.core.discovery.ProofWindow
 import dev.protoflix.core.discovery.ServerIdentity
 import dev.protoflix.core.discovery.ServerIdentity.Check
-import dev.protoflix.core.discovery.ServerSearch
+import dev.protoflix.core.discovery.ServerFinder
+import dev.protoflix.core.discovery.lookForServers
 import dev.protoflix.mobile.ServerPin
 import dev.protoflix.mobile.Session
 import dev.protoflix.mobile.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -44,16 +46,18 @@ import java.io.IOException
  * A key that changed on purpose (ADR 0066) is not a change of server: when the server's signed succession leads from the
  * pinned key to the one it proves, the new key is pinned and the requests go on, signed in, with nothing on screen.
  *
- * What it does not stop: a man in the middle relaying to the real server over plain HTTP. HTTPS remains the fix.
+ * What it does not stop: a man in the middle relaying to the real server over plain HTTP. HTTPS remains the fix, so a
+ * server known over HTTPS is never followed to a plain HTTP address without the person's agreement ([Session.moved]).
  */
 class ServerGate(
     private val context: Context,
     private val settings: () -> Settings,
     private val session: () -> Session,
     private val bare: OkHttpClient,
+    private val find: ServerFinder = { lookForServers(context, it) },
+    private val onMain: (() -> Unit) -> Unit = { Handler(Looper.getMainLooper()).post(it) },
 ) : Interceptor {
     private val lock = Any()
-    private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -66,7 +70,8 @@ class ServerGate(
 
     /** [origin] on the phone's network of the moment. */
     private fun here(origin: String?) = origin?.let { "$it|${runCatching { networks?.activeNetwork }.getOrNull()}" }
-    @Volatile private var failedAt = 0L
+    /** The origin that last failed its proof, and when. */
+    @Volatile private var failed: Pair<String, Long>? = null
     @Volatile private var lookingSince = 0L
 
     /** Another network: the address may now lead somewhere else (also caught at the next request, see [here]). */
@@ -74,8 +79,12 @@ class ServerGate(
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
         runCatching {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = window.lose()
-                override fun onLost(network: Network) = window.lose()
+                override fun onAvailable(network: Network) = moved()
+                override fun onLost(network: Network) = moved()
+                private fun moved() {
+                    window.lose()
+                    onMain { session().askAgain() }
+                }
             })
         }.onFailure { Log.w("ProtoFlix", "network changes not watched", it) }
     }
@@ -101,6 +110,7 @@ class ServerGate(
     /** The server at [origin] proved itself, on the network of the moment. */
     private fun markProven(origin: String?) {
         here(origin)?.let(window::proven)
+        if (session().offered != null) onMain { session().stopAsking() }
     }
 
     /** The app's client: this gate, then the window over every connection to the saved server. */
@@ -118,7 +128,7 @@ class ServerGate(
     private fun prove(server: String, origin: String) {
         if (session().changed) throw NotTheSameServer()
         // Refused or unreachable a moment ago: the requests waiting behind fail at once rather than each asking again.
-        if (System.currentTimeMillis() - failedAt < RETRY_AFTER_MS) throw ServerNotProven()
+        failed?.let { (at, since) -> if (at == origin && System.currentTimeMillis() - since < RETRY_AFTER_MS) throw ServerNotProven() }
         val pinned = ServerPin.read(settings(), server)
         when (val check = runBlocking { ServerIdentity.check(probe(server), pinned) }) {
             is Check.Same -> markProven(origin)
@@ -135,14 +145,14 @@ class ServerGate(
             }
             is Check.Changed, Check.BadProof -> {
                 Log.w("ProtoFlix", "server at the saved address is not the pinned one: $check")
-                failedAt = System.currentTimeMillis()
-                main.post { session().changed = true }
+                failed = origin to System.currentTimeMillis()
+                onMain { session().changed = true }
                 pinned?.let { look(server, it) }
                 throw NotTheSameServer()
             }
             is Check.Unreachable -> {
                 Log.w("ProtoFlix", "server not proven: unreachable", check.cause)
-                failedAt = System.currentTimeMillis()
+                failed = origin to System.currentTimeMillis()
                 pinned?.let { look(server, it) }
                 throw ServerNotProven(check.cause)
             }
@@ -153,39 +163,43 @@ class ServerGate(
      * The server may only have changed address (a new lease): looked for on the local network by the fingerprint it
      * announces, proven again there, and followed. Once a minute at most, for 15 seconds. A few servers announcing
      * another fingerprint are asked too: one whose key rotated (ADR 0066) announces its new key, and only its signed
-     * succession from the pinned one can tell; it is then pinned at its new address.
+     * succession from the pinned one can tell; it is then pinned at its new address. The HTTPS address left for a
+     * plain HTTP one is tried too, and gone back to when the server proves itself there.
      */
     private fun look(server: String, pinned: String) {
         val fp = ServerIdentity.fingerprint(pinned) ?: return
         val now = System.currentTimeMillis()
         if (now - lookingSince < LOOK_EVERY_MS) return
         lookingSince = now
-        main.post {
-            lateinit var search: ServerSearch
+        session().secure?.let { scope.launch { follow(server, pinned, it) {} } }
+        onMain {
             var others = 0
-            search = ServerSearch(context) { found ->
-                if (originOf(found.url) == originOf(server)) return@ServerSearch
-                if (found.fp != fp && others++ >= MAX_OTHERS) return@ServerSearch
-                scope.launch {
-                    val check = ServerIdentity.check(probe(found.url), pinned)
-                    if (check !is Check.Same && check !is Check.Succeeded) return@launch
-                    main.post {
-                        search.stop()
-                        if (settings()["server"] != server) return@post
-                        Log.i("ProtoFlix", "pinned server followed to its new address")
-                        session().moved(found.url)
-                        if (check is Check.Succeeded) {
-                            Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
-                            ServerPin.write(settings(), found.url, check.key)
-                        }
-                        failedAt = 0
-                        markProven(originOf(found.url))
-                        session().changed = false
-                    }
-                }
+            var stop = {}
+            stop = find { found ->
+                if (originOf(found.url) == originOf(server)) return@find
+                if (found.fp != fp && others++ >= MAX_OTHERS) return@find
+                scope.launch { follow(server, pinned, found.url) { stop() } }
             }
-            search.start()
-            main.postDelayed({ search.stop() }, LOOK_FOR_MS)
+            scope.launch { delay(LOOK_FOR_MS); stop() }
+        }
+    }
+
+    /** Moves from [server] to [to] once the [pinned] server proved itself there; [onProven] first, on the main thread. */
+    private suspend fun follow(server: String, pinned: String, to: String, onProven: () -> Unit) {
+        val check = ServerIdentity.check(probe(to), pinned)
+        if (check !is Check.Same && check !is Check.Succeeded) return
+        onMain {
+            onProven()
+            if (settings()["server"] != server) return@onMain
+            if (!session().moved(to)) return@onMain
+            Log.i("ProtoFlix", "pinned server followed to its new address")
+            if (check is Check.Succeeded) {
+                Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
+                ServerPin.write(settings(), to, check.key)
+            }
+            failed = null
+            markProven(originOf(to))
+            session().changed = false
         }
     }
 

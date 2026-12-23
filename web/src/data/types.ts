@@ -88,7 +88,7 @@ export type LibrarySource = {
 export type Library = {
   id: string
   name: string
-  kind: 'movies' | 'series' | 'music' | 'personal'
+  kind: 'movies' | 'series' | 'music' | 'books' | 'personal'
   itemCount: number
   fileCount: number
   sizeBytes: number

@@ -2,12 +2,17 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"time"
 
 	"protoflix/server/internal/events"
 	"protoflix/server/internal/guardian"
+	"protoflix/server/internal/identity"
 	"protoflix/server/internal/installkey"
 	"protoflix/server/internal/notify"
+	"protoflix/server/internal/notify/outside"
 	nstore "protoflix/server/internal/notify/sqlstore"
 	"protoflix/server/internal/platform/config"
 	"protoflix/server/internal/platform/logging"
@@ -17,22 +22,39 @@ import (
 
 // newNotify wires the notifications (ADR 0034) to what they follow: the event
 // bus, the guardian's open alerts, and the updates' offer; and, with a relay
-// set (PROTOFLIX_PUSH_RELAY), to the phones registered for push.
-func newNotify(cfg config.Config, db *sqlitedb.DB, bus *events.Bus, guard *guardian.Service, meta *metadataParts, log *slog.Logger) (*notify.Service, error) {
+// set (PROTOFLIX_PUSH_RELAY), to the phones registered for push. The second
+// service sends to the administrator's own destinations (Discord, webhooks…).
+func newNotify(cfg config.Config, db *sqlitedb.DB, bus *events.Bus, guard *guardian.Service, meta *metadataParts, ids *identity.Service, log *slog.Logger) (*notify.Service, *outside.Service, error) {
 	log = log.With(slog.String("component", "notify"))
 	o := notify.Options{Store: nstore.New(db), Bus: bus, Logger: log}
+	key, err := secretbox.LoadOrCreateKey(cfg.DataDir)
+	if err != nil && !errors.Is(err, secretbox.ErrKeyExposed) {
+		return nil, nil, err
+	}
+	box, err := secretbox.New(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	var notes *notify.Service
+	out := outside.New(outside.Options{Store: nstore.NewDestinations(db, box), Events: notify.OutsideKinds, Logger: log,
+		Locale: func(ctx context.Context) string {
+			l, _ := ids.DefaultLocale(ctx)
+			return l
+		},
+		Protected: nstore.New(db).Protected,
+		OnSetAside: func(ctx context.Context, d outside.Destination) {
+			err := notes.Add(ctx, notify.Notification{Kind: notify.DestinationSetAside,
+				Params: map[string]string{"name": d.Name, "service": string(d.Kind), "reason": d.ErrorCode},
+				Key:    fmt.Sprintf("destination:%s:%d", d.ID, time.Now().UnixMilli())})
+			if err != nil {
+				log.WarnContext(ctx, "notify outside: destination set aside, administrators not told", slog.Any("error", err))
+			}
+		}})
+	o.Outside = out.Tell
 	if cfg.PushRelay != "" {
-		key, err := secretbox.LoadOrCreateKey(cfg.DataDir)
-		if err != nil {
-			return nil, err
-		}
-		box, err := secretbox.New(key)
-		if err != nil {
-			return nil, err
-		}
 		install, err := notify.LoadOrCreateInstallKey(cfg.DataDir)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		o.Targets = nstore.NewTargets(db, box)
 		o.Pusher = notify.NewPusher(cfg.PushRelay, install, o.Targets, log)
@@ -73,5 +95,6 @@ func newNotify(cfg config.Config, db *sqlitedb.DB, bus *events.Bus, guard *guard
 			return out
 		}
 	}
-	return notify.New(o), nil
+	notes = notify.New(o)
+	return notes, out, nil
 }

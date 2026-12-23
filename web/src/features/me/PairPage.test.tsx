@@ -66,11 +66,18 @@ describe('/appareil', () => {
     expect(screen.getByRole('heading', { name: tp.confirmTitle })).toBeTruthy()
     expect(screen.getByRole('img', { name: tp.codeLabel('JFJJ-BBRY') })).toBeTruthy()
     expect(screen.getByText(tp.confirmAs('Camille'))).toBeTruthy()
-    // Nothing is sent before the person says yes.
-    expect(calls).toHaveLength(0)
+    // The device is named, and nothing is given before the person says yes.
+    expect(await screen.findByText(tp.asks('TV du salon'))).toBeTruthy()
+    expect(calls.map((c) => c.path)).toEqual(['/api/v1/me/pairings/lookup'])
     fireEvent.click(screen.getByRole('button', { name: tp.confirm }))
     expect(await screen.findByRole('heading', { name: tp.doneTitle('TV du salon') })).toBeTruthy()
-    expect(calls).toEqual([{ path: '/api/v1/me/pairings', method: 'POST', body: { code: 'JFJJ-BBRY' } }])
+    expect(calls.slice(1)).toEqual([{ path: '/api/v1/me/pairings', method: 'POST', body: { code: 'JFJJ-BBRY' } }])
+  })
+
+  it('says when the device asks from outside the home (audit 2026-12)', async () => {
+    answer = () => ({ device_name: 'TV du salon', remote: true })
+    open('/appareil?code=JFJJ-BBRY')
+    expect((await screen.findByRole('status')).textContent).toContain(tp.asksRemote)
   })
 
   it('an expired code goes back to typing, saying why', async () => {
@@ -78,7 +85,6 @@ describe('/appareil', () => {
       throw new ApiError(404, 'not_found', 'Not found')
     }
     open('/appareil?code=JFJJBBRY')
-    fireEvent.click(screen.getByRole('button', { name: tp.confirm }))
     expect((await screen.findByRole('alert')).textContent).toBe(tp.unknown)
     expect(screen.getByRole('heading', { name: tp.title })).toBeTruthy()
   })

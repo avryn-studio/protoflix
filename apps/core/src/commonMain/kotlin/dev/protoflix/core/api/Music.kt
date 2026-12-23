@@ -114,6 +114,9 @@ data class PlaylistList(val items: List<Playlist> = emptyList())
 @Serializable
 data class AlbumPage(val items: List<Album> = emptyList(), val next_cursor: String? = null, val total: Int = 0)
 
+@Serializable
+data class ArtistPage(val items: List<MusicArtist> = emptyList(), val next_cursor: String? = null, val total: Int = 0)
+
 /** The disc's number is said only when an album has more than one. */
 fun trackLabel(t: MusicTrack, discs: Int): String = buildString {
     if (discs > 1) append(t.disc).append('.')

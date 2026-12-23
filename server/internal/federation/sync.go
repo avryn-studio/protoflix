@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/platform/guard"
 	"protoflix/server/internal/platform/id"
 )
 
@@ -214,7 +215,7 @@ func (s *Service) syncNow(linkID id.ID) {
 	if err != nil {
 		return
 	}
-	_ = s.Sync(ctx, l)
+	guard.Do(s.log, "federation sync", func() { _ = s.Sync(ctx, l) })
 }
 
 // endInterrupted marks failed the copies a stop of this server cut: nothing takes them up again, and

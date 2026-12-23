@@ -10,6 +10,7 @@ import dev.protoflix.tv.data.screenOfDeepLink
 import dev.protoflix.tv.ui.AppRoot
 import dev.protoflix.tv.ui.DeepLinks
 import dev.protoflix.tv.ui.RootFocus
+import dev.protoflix.tv.ui.player.MusicKeys
 import dev.protoflix.tv.ui.saver.Saver
 
 class MainActivity : ComponentActivity() {
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (Saver.key(event)) return true
+        if (MusicKeys.pauses(event)) return true
         // A key with nothing focused in the app goes nowhere: focus is put back on the page instead.
         if (event.action == KeyEvent.ACTION_DOWN && !RootFocus.has && RootFocus.restore()) return true
         return super.dispatchKeyEvent(event)

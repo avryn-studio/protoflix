@@ -8,6 +8,7 @@ package httpapi
 
 import (
 	"protoflix/server/internal/accountexport"
+	"protoflix/server/internal/advice"
 	"protoflix/server/internal/installkey"
 
 	"context"
@@ -26,7 +27,10 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"protoflix/server/internal/backup"
 	"protoflix/server/internal/blueprint/studio"
+	"protoflix/server/internal/books"
+	"protoflix/server/internal/books/translate"
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/diagnostic"
 	"protoflix/server/internal/discovery"
@@ -44,13 +48,16 @@ import (
 	modstore "protoflix/server/internal/modules/store"
 	"protoflix/server/internal/musicplayer"
 	"protoflix/server/internal/notify"
+	"protoflix/server/internal/notify/outside"
 	"protoflix/server/internal/offline"
 	"protoflix/server/internal/platform/apierror"
 	"protoflix/server/internal/platform/buildinfo"
 	"protoflix/server/internal/platform/logging"
 	"protoflix/server/internal/playback"
 	"protoflix/server/internal/privatespace"
+	"protoflix/server/internal/quality"
 	"protoflix/server/internal/remote"
+	"protoflix/server/internal/requests"
 	"protoflix/server/internal/screensaver"
 	"protoflix/server/internal/subtitles"
 	"protoflix/server/internal/subtitles/ai"
@@ -106,6 +113,8 @@ type Options struct {
 	// Jobs and Events enable /api/v1/jobs and /api/v1/events (need Identity).
 	Jobs   *jobs.Queue
 	Events *events.Bus
+	// Closing is closed when the server stops: the event streams end, which a shutdown waits for.
+	Closing <-chan struct{}
 	// LiveTV enables /api/v1/tv (ADR 0021; needs Identity).
 	LiveTV *livetv.Service
 	// Libraries enables /api/v1/libraries (needs Identity).
@@ -114,6 +123,10 @@ type Options struct {
 	Catalog *catalog.Service
 	// Private enables « Ma bibliothèque » (ADR 0018).
 	Private *privatespace.Service
+	// Books enables /api/v1/books (ADR 0073).
+	Books *books.Service
+	// BookTranslations enables /api/v1/books/{id}/translations (ADR 0076).
+	BookTranslations *translate.Service
 	// Artwork is the image cache served by /api/v1/artwork.
 	Artwork *catalog.ArtworkCache
 	// Updates enables /api/v1/admin/updates (ADR 0027).
@@ -164,13 +177,23 @@ type Options struct {
 	// Guardian enables /api/v1/admin/guardian (ADR 0032); GuardianVerify
 	// queues a checksum pass now.
 	Guardian *guardian.Service
+	// Quality enables /api/v1/admin/quality (ADR 0072).
+	Quality *quality.Service
+	// Backup enables /api/v1/admin/backup (ADR 0070).
+	Backup *backup.Service
 	// Welcome enables the welcome of friends and family (ADR 0040).
 	Welcome *welcome.Service
+	// Advice enables titles advised between accounts.
+	Advice *advice.Service
+	// Requests enables the titles asked to the administrators (ADR 0071).
+	Requests *requests.Service
 	// Together enables synced playback (ADR 0064).
 	Together       *together.Service
 	GuardianVerify func(ctx context.Context) (string, error)
 	// Notify enables /api/v1/me/notifications (ADR 0034).
 	Notify *notify.Service
+	// NotifyOutside enables /api/v1/admin/notification-destinations (ADR 0034).
+	NotifyOutside *outside.Service
 	// Offline enables /api/v1/me/offline (mobile plan, step 7).
 	Offline *offline.Service
 	// Screensaver enables /api/v1/screensaver/scene (ADR 0043).
@@ -205,7 +228,7 @@ func NewHandler(o Options) http.Handler {
 	var auth *authAPI
 	if o.Identity != nil {
 		auth = &authAPI{svc: o.Identity, log: o.Logger, proxies: o.TrustedProxies, localNets: o.LocalNetworks, notLocal: o.NotLocal, plainFromOutside: o.PlainPasswordFromOutside,
-			allowedOrigins: map[string]bool{}}
+			allowedOrigins: map[string]bool{}, casts: o.Remote}
 		for _, origin := range o.AllowedOrigins {
 			auth.allowedOrigins[origin] = true
 		}
@@ -214,7 +237,7 @@ func NewHandler(o Options) http.Handler {
 			(&jobsAPI{authAPI: auth, q: o.Jobs}).register(mux)
 		}
 		if o.Events != nil {
-			(&eventsAPI{authAPI: auth, bus: o.Events}).register(mux)
+			(&eventsAPI{authAPI: auth, bus: o.Events, closing: o.Closing}).register(mux)
 		}
 		if o.LiveTV != nil {
 			auth.registerLiveTV(mux, o.LiveTV)
@@ -228,6 +251,9 @@ func NewHandler(o Options) http.Handler {
 		if o.Private != nil {
 			(&privateAPI{authAPI: auth, svc: o.Private}).register(mux)
 			auth.privateUsage = o.Private.Usage
+		}
+		if o.Books != nil {
+			(&booksAPI{authAPI: auth, svc: o.Books}).register(mux)
 		}
 		if o.Playback != nil {
 			(&playbackAPI{authAPI: auth, svc: o.Playback}).register(mux)
@@ -266,6 +292,9 @@ func NewHandler(o Options) http.Handler {
 		if o.Translations != nil && o.Modules != nil {
 			(&translationsAPI{authAPI: auth, svc: o.Translations, mods: o.Modules}).register(mux)
 		}
+		if o.Books != nil && o.BookTranslations != nil {
+			(&bookTranslationsAPI{authAPI: auth, svc: o.BookTranslations}).register(mux)
+		}
 		if o.Subtitles != nil {
 			(&subtitlesAPI{authAPI: auth, svc: o.Subtitles}).register(mux)
 		}
@@ -299,8 +328,23 @@ func NewHandler(o Options) http.Handler {
 		if o.Guardian != nil {
 			(&guardianAPI{authAPI: auth, svc: o.Guardian, verify: o.GuardianVerify}).register(mux)
 		}
+		if o.Quality != nil {
+			(&qualityAPI{guardianAPI{authAPI: auth}, o.Quality}).register(mux)
+		}
+		if o.Backup != nil {
+			(&backupAPI{guardianAPI{authAPI: auth}, o.Backup}).register(mux)
+		}
 		if o.Notify != nil {
 			(&notifyAPI{authAPI: auth, svc: o.Notify}).register(mux)
+		}
+		if o.Advice != nil {
+			(&adviceAPI{authAPI: auth, svc: o.Advice}).register(mux)
+		}
+		if o.Requests != nil {
+			(&requestsAPI{authAPI: auth, svc: o.Requests, cache: o.Artwork}).register(mux)
+		}
+		if o.NotifyOutside != nil {
+			(&notifyOutsideAPI{authAPI: auth, svc: o.NotifyOutside}).register(mux)
 		}
 		if o.Offline != nil {
 			(&offlineAPI{authAPI: auth, svc: o.Offline}).register(mux)

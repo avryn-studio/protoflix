@@ -47,6 +47,7 @@ function shared(): Record<string, Entry> {
     resources_exhausted: { text: m.resourcesExhausted, retry: true },
     session_limit_reached: { text: m.sessionLimitReached, retry: false },
     module_unavailable: { text: m.moduleUnavailable, retry: false },
+    password_required: { text: m.passwordRequired, retry: false },
     confirmation_required: { text: m.confirmationRequired, retry: false },
     storage_offline: { text: m.storageOffline, retry: true },
     library_read_only: { text: m.libraryReadOnly, retry: false },

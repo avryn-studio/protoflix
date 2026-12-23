@@ -15,7 +15,7 @@ class OkHttpTransport(private val client: OkHttpClient) : Http {
     override suspend fun open(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
         val type = (request.headers["Content-Type"] ?: "application/json").toMediaType()
         val body = request.body?.toRequestBody(type)
-            ?: if (request.method == "GET" || request.method == "DELETE") null else ByteArray(0).toRequestBody(type)
+            ?: if (request.method == "GET" || request.method == "HEAD" || request.method == "DELETE") null else ByteArray(0).toRequestBody(type)
         val built = Request.Builder().url(request.url).apply {
             for ((name, value) in request.headers) if (name != "Content-Type") header(name, value)
             method(request.method, body)

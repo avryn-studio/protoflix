@@ -2,6 +2,7 @@ package transcoding_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/platform/id"
+	"protoflix/server/internal/playback"
 	"protoflix/server/internal/transcoding"
 )
 
@@ -66,10 +68,15 @@ func TestOverlappingSeeksKeepTheNewestOutput(t *testing.T) {
 		}
 		var wg sync.WaitGroup
 		wg.Add(1)
-		go func() { defer wg.Done(); _ = m.Start(context.Background(), sid, spec) }() // seek A, slow
+		var errA error
+		go func() { defer wg.Done(); errA = m.Start(context.Background(), sid, spec) }() // seek A, slow
 		time.Sleep(50 * time.Millisecond)
 		errB := m.Start(context.Background(), sid, spec) // seek B
 		wg.Wait()
+		// Replaced, not broken: and not the code of an administrator's stop, which the player would show.
+		if !errors.Is(errA, transcoding.ErrStopped) || transcoding.ErrStopped.Code == playback.ErrStopped.Code {
+			t.Fatalf("seek A: %v (%s), want ErrStopped with a code of its own", errA, transcoding.ErrStopped.Code)
+		}
 		_, ok := m.File(sid, transcoding.PlaylistName)
 		if errB == nil && !ok {
 			lost++

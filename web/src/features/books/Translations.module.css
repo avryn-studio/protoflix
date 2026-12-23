@@ -1,0 +1,126 @@
+.list {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.what {
+  display: grid;
+  flex: 1 1 300px;
+  gap: 2px;
+}
+
+.what > span:first-of-type {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tools {
+  display: flex;
+  gap: 4px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.note {
+  max-width: 62ch;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.error {
+  max-width: 62ch;
+  margin-top: 12px;
+  color: var(--danger);
+}
+
+.count {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.count > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.count dt {
+  color: var(--text-muted);
+}
+
+.count dd {
+  margin: 0;
+}
+
+/* The original and its translations, over the reader: seen with its bars, on their own line. */
+.swap {
+  position: fixed;
+  z-index: calc(var(--z-overlay) + 1);
+  bottom: max(6px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  color: white;
+  mix-blend-mode: difference;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+main[data-bars] + .swap,
+.swap:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+.swap select {
+  max-width: 34vw;
+  min-height: 32px;
+  border: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.swap option {
+  color: black;
+  background: white;
+}
+
+.swap select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* No room beside the page count: above the slider, under the last line. */
+@media (max-width: 1260px) {
+  .swap {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 76px);
+  }
+}
+
+/* The voice has the foot of the page to itself. */
+main[data-aloud] + .swap {
+  visibility: hidden;
+}

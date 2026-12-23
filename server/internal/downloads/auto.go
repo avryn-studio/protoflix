@@ -102,7 +102,7 @@ func pickLibrary(all []library.Library, kind library.Kind, may func(library.Libr
 	sort.SliceStable(all, func(i, j int) bool { return all[i].CreatedAt.Before(all[j].CreatedAt) })
 	var fallback *library.Library
 	for i, l := range all {
-		if l.Kind == library.Private || !may(l) {
+		if l.Kind == library.Private || l.Kind == library.Books || !may(l) {
 			continue
 		}
 		if l.Kind == kind {

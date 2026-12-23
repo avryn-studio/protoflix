@@ -11,9 +11,6 @@ export type Translations = S['SubtitleTranslations']
 export type TranslationItem = Translations['items'][number]
 export type TranslationAsk = { source: 'burned' | 'track'; track_id?: string; from?: string; language: string }
 
-/** Where the settings are, on the libraries' page. */
-export const ANCHOR = 'traduction-sous-titres' // i18n-ignore: anchor
-
 const path = (id: string) => `/api/v1/items/${encodeURIComponent(id)}/subtitles/translations`
 
 export const translationsResource = resource<[string], Translations>({

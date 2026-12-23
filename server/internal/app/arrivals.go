@@ -53,8 +53,8 @@ func (a *arrivals) Declare(ctx context.Context, n downloads.ArrivalNote) error {
 	if err != nil {
 		return err
 	}
-	if lib.Kind == library.Music {
-		return nil // played whole, and its tags are read at the end
+	if lib.Kind == library.Music || lib.Kind == library.Books {
+		return nil // used whole, and its tags are read at the end
 	}
 	if _, err := a.store.DeclareArrival(ctx, catalog.Arrival{DownloadID: n.DownloadID, SourceID: src.ID, RelPath: rel, Name: n.Name,
 		TMDB: n.TMDB, Total: n.Total, Done: n.Done, RateBps: n.RateBps}, a.now()); err != nil {

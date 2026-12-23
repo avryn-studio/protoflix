@@ -341,6 +341,63 @@ Même TV, même méthode que pour la 0.2.9 (plus haut) : chaque série alterne l
 - La mémoire est du même ordre ; ProtoFlix varie moins d'un essai à l'autre.
 - Une série arrêtée plus tôt, la même après-midi, sur la 0.2.17 (compilée en `speed`, Jellyfin en `speed-profile`) : ProtoFlix 419 à 543 ms, médiane 423 sur 5 essais ; Jellyfin 421 à 583 ms, médiane 473 sur 4 essais (la série a été arrêtée par la mise à jour). Les deux plus lents qu'une heure plus tard : la TV varie d'une heure à l'autre (voir la note sur sa vitesse), d'où des séries toujours en alternance.
 
+## Le feu de cheminée (2026-12-22, 23 h 07)
+
+TV de référence (HYUNDAI 4K, Mali-G31, Android 14), application finale 1.1.1 (code 23) plus le feu, effets « Auto (Équilibré) », économiseur ouvert depuis les réglages, une seule série.
+
+| | Feu de cheminée |
+|---|---|
+| Images par seconde, sur 53 s (une boucle de 45 s comprise) | 29,98 (la vidéo est à 30) |
+| Écart entre deux images : médian, 95 %, 99 %, le plus long | 33,4 / 50,0 / 66,8 / 67,3 ms |
+| Processeur de l'application | 28 % d'un cœur sur quatre, soit 7 % en tout |
+| Mémoire (PSS) | 91 Mo |
+
+Relevé : `dumpsys SurfaceFlinger --latency` sur la surface de l'économiseur toutes les 2 s, et `/proc/<pid>/stat` au début et à la fin. La vidéo passe par le décodeur de la TV (`OMX.realtek.video.decoder`). La sortie par une touche rend le décodeur et la surface. La température n'est pas lisible par ADB sur cette TV.
+
+Même soir, 23 h 27 à 23 h 31, sur 18 s chaque fois : lancé par l'économiseur d'Android (`DreamActivity`), 30,0 images par seconde ; ouvert depuis les réglages avec un morceau en lecture et son titre sous l'âtre (commit 296fbb51), 29,0 images par seconde. L'écart le plus long est de 67 ms dans les deux cas.
+
+Vers minuit, textes éclaircis pour la nuit (même TV, même éclairage de nuit, couleurs lues sur une capture) : l'heure passe de (58, 36, 20) à (84, 53, 28), le titre du morceau de (42, 26, 14) à (63, 39, 21), sur un fond de (6, 3, 1). Au même essai, son coupé, les touches de la musique passent par une session de média : sur l'accueil d'Android, pause, lecture, suivant et lecture/pause agissent ; dans l'application, pause et lecture sur la page Musique, lecture/pause sur l'accueil sans ouvrir le film ; devant le feu, lecture, pause et suivant sans le quitter, et une autre touche le quitte. Devant le même feu lancé par Android lui-même (après 300 s sans touche, musique en pause), lecture, suivant et pause agissent aussi, et l'écran de veille reste.
+
+### Lumières refaites et feu de Noël (2026-12-23, 9 h 22 à 9 h 38)
+
+Même TV, effets « Auto (Équilibré) ». Release signée construite depuis `acac6879` plus la branche `claude/feu-de-noel` (non enregistrée ce jour-là), APK de 19 593 779 octets contre 15 666 431 pour celle d'avant. Une seule série.
+
+| | Ancien feu | Feu normal | Feu de Noël, avec musique |
+|---|---|---|---|
+| Images par seconde, une fois établi | 30,00 sur 58 s | 30,01 sur 24 s | 30,00 sur 50 s (une boucle de 44 s comprise) |
+| Écart entre deux images : médian, 95 %, 99 %, le plus long | 33,4 / 33,8 / 66,8 / 67,5 ms | 33,3 / 66,8 / 67,1 / 67,5 ms | 33,3 / 66,7 / 67,0 / 67,2 ms |
+| Processeur de l'application, en part d'un cœur sur quatre | 25 % | 28 % | 42 % (musique comprise) |
+| Mémoire (PSS) | 63 Mo | 99 Mo | 112 Mo (musique comprise) |
+| Taille de dessin, une fois établi | 1280×720 | 1280×720 | 1280×720 |
+
+**Aucun des trois ne tient la pleine taille.** À l'ouverture, le feu normal est dessiné en 1920×1080 à environ 23 images par seconde ; après 6 s, `Pace` le passe en 1280×720 et il revient à 30, avec un arrêt d'image de 0,45 s dans la série. L'ancien feu était déjà en 1280×720 au moment du relevé. Le feu de Noël descend lui aussi après environ 6 s, avec un arrêt de 0,27 s. La taille de dessin n'avait pas été relevée le 22 décembre.
+
+Limites : l'ancien feu tournait depuis un moment dans l'application, les deux autres ont été ouverts depuis les réglages. Le feu de Noël sans musique n'a pas de relevé complet : la TV a été utilisée pendant la mesure. Relevé : comme ci-dessus, plus la taille des tampons dans `dumpsys SurfaceFlinger`.
+
+**Cadence corrigée (même jour, 9 h 38 à 9 h 51).** Le propriétaire voyait le feu saccader malgré la moyenne de 30 : seules 61 % des images duraient deux rafraîchissements de l'écran, les autres un, trois ou quatre. Chaque image porte depuis son heure d'affichage (`eglPresentationTimeANDROID`), le film suit le rythme de l'écran (59,94 Hz), et le dessin lit l'image du décodeur sans la recopier.
+
+| | Avant (Noël, avec musique) | Feu de Noël, dès l'ouverture | Feu normal, une fois établi |
+|---|---|---|---|
+| Images de durée irrégulière | 39,3 % sur 28 s | **0,4 %** sur 45 s | **0,3 %** sur 44 s |
+| Images par seconde | 29,99 | 29,86 (attente de 0,28 s à l'allumage comprise) | 30,00 |
+| Écart entre deux images : 95 %, 99 % | 66,7 / 67,0 ms | 33,7 / 33,8 ms | 33,7 / 33,8 ms |
+| Processeur, en part d'un cœur sur quatre | 42 % (musique comprise) | 32 % | 28 % |
+| Mémoire (PSS) | 112 Mo (musique comprise) | 112 Mo | 105 Mo |
+
+La taille reste 1280×720 : au premier lancement, le feu de Noël fait environ 20 images par seconde en 1920×1080 et environ 25 en 1600×900 (relevé alourdi par la mesure elle-même). La TV retient la taille : à l'ouverture suivante, pas de changement de taille ni de saccade. La cadence avec musique n'a pas été remesurée après la correction.
+
+**Avec musique, remesurée** (2026-12-23, 12 h 05, même TV, application 1.2.0 de la version 1.5.0, morceau Opus lancé depuis un album, son coupé, une série) : 1 310 intervalles sur 43,7 s, 30,01 images par seconde, **1,8 %** de durée irrégulière (39,3 % avant la correction), 95 % à 33,7 ms, 99 % à 33,8 ms, pire 50 ms. Processeur 38 % d'un cœur et mémoire 106 Mo (PSS), musique comprise.
+
+## La musique refaite pour la télécommande (2026-12-23, 12 h 45 à 13 h 16)
+
+Parcours à la télécommande (touches envoyées par ADB, captures d'écran), TV Hyundai 4K, application 1.2.0 d'essai signée, serveur du Pixel 6 en 1.4.3~essai6, son coupé.
+
+- **Vu bon** : les quatre rubriques, la recherche dans la musique seule, la page d'un artiste et celle d'un album (le bouton Lecture n'est plus coupé à gauche), le menu d'OK maintenu et de la touche Menu, « Lire ensuite », la ligne du titre (3 appuis = 30 s), le choix d'un titre à venir, les paroles absentes, la file d'attente, la minuterie (menu ouvert seulement), le repos après 12 s et le réveil par une flèche, l'arrêt, le raccourci du menu de gauche.
+- **Corrigé en route** : Retour dans le petit menu quittait le lecteur ; un titre YouTube pas encore arrivé laissait affiché le nom du précédent ; le focus revenait sur la ligne du titre après un menu ou la file ; remonter dans la page tombait sur « Recherche » ; le menu de gauche s'ouvrait sur « Recherche » au lieu de la page en cours.
+- **Pas essayé** : des paroles synchronisées ou à faire défiler (aucun titre essayé n'en avait), l'arrêt réel de la minuterie, une liste de lecture (le compte n'en a pas), un serveur sans file d'attente.
+
+Page Musique, 23 décembre vers 0 h 40, même TV, son coupé : ouverte depuis le menu avec un morceau en pause, elle montre la barre « En cours » et le bouton lecture sélectionné ; OK lance, droite puis OK passe au suivant ; la barre reste en place en descendant dans les albums ; un album regardé puis quitté rend la même place ; un album lancé puis deux Retour rendent la page sur le bouton pause.
+
 ## Refaire les mesures
 
 ```bash

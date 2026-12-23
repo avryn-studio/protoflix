@@ -43,3 +43,21 @@ func TestWhenOneCandidateNeedsNoOneToChooseIt(t *testing.T) {
 		}
 	}
 }
+
+// "La Quatrieme Dimension (1983)" is "La Quatrième Dimension, le film" at the
+// provider; a work of exactly the file's name keeps the first place.
+func TestLeFilmAsideIsTheSameName(t *testing.T) {
+	film := metadata.Candidate{ID: "15301", Title: "La Quatrième Dimension, le film", OriginalTitle: "Twilight Zone: The Movie", Year: 1983}
+	for _, name := range []string{"La Quatrieme Dimension", "Twilight Zone"} {
+		if c, ok := Best(name, 1983, []metadata.Candidate{{ID: "1", Title: "La Quatrième Porte", Year: 1983}, film}); !ok || c.ID != film.ID {
+			t.Errorf("%s: %+v, %v", name, c, ok)
+		}
+	}
+	exact := metadata.Candidate{ID: "2", Title: "La Quatrième Dimension", Year: 1983}
+	if c, ok := Best("La Quatrieme Dimension", 1983, []metadata.Candidate{film, exact}); !ok || c.ID != exact.ID {
+		t.Errorf("the exact name: %+v, %v", c, ok)
+	}
+	if similarity("Le Film", "The Movie") == filmAside {
+		t.Error("a title that is only « le film » was emptied")
+	}
+}

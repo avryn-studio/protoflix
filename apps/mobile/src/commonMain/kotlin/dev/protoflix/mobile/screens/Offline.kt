@@ -544,7 +544,7 @@ fun OfflineSettings() {
 
 /** A line with a switch drawn as the house's pills: white when on. */
 @Composable
-private fun Toggle(label: String, lead: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(label: String, lead: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Spacer(Modifier.height(Tok.Sp3))
     Row(
         Modifier.fillMaxWidth().clip(Tok.RLg).clickable(role = Role.Switch, onClickLabel = label) { onChange(!on) }.padding(vertical = Tok.Sp2),

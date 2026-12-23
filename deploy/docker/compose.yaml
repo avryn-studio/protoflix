@@ -33,6 +33,8 @@ services:
   server:
     <<: *image
     restart: unless-stopped
+    # The server gives what it does 15 s to end; Docker would kill it after 10.
+    stop_grace_period: 30s
     # Bounded: every request writes a line, each video segment too (audit V1, 7.3).
     logging:
       driver: json-file

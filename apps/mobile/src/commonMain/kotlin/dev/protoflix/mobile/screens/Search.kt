@@ -162,7 +162,7 @@ fun SearchScreen() {
                             settings[RECENT] = recent.joinToString("\n")
                         }
                     }
-                    Results(state.value.first, state.value.second)
+                    Results(state.value.first, state.value.second, settled, rememberRequestsOn())
                 }
             }
         }
@@ -170,11 +170,12 @@ fun SearchScreen() {
 }
 
 @Composable
-private fun Results(found: SearchResults, music: MusicSearch?) {
+private fun Results(found: SearchResults, music: MusicSearch?, query: String, requests: Boolean) {
     val items = found.items
     val catalog = found.people.isNotEmpty() || found.sagas.isNotEmpty() || found.genres.isNotEmpty()
     if (items.isEmpty() && !catalog && (music == null || music.isEmpty)) {
         T(stringResource(Res.string.search_none), Type.Body, Tok.TextMuted, Modifier.padding(horizontal = Tok.Gutter))
+        if (requests) AskLink(query, Modifier.padding(horizontal = Tok.Gutter))
         return
     }
     val gone = deletedTitles()
@@ -189,6 +190,7 @@ private fun Results(found: SearchResults, music: MusicSearch?) {
         if (music != null && !music.isEmpty) item(key = "music", span = { GridItemSpan(maxLineSpan) }) { MusicResults(music) }
         // Keyed: a title deleted from the results leaves without the grid losing its place (audit V1, zone 13).
         items(items.without(gone).distinctBy { it.id }, key = { it.id }) { PosterCard(it, subtitle = it.year?.toString()) }
+        if (requests) item(key = "ask", span = { GridItemSpan(maxLineSpan) }) { AskLink(query) }
     }
 }
 

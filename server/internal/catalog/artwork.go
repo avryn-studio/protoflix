@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"protoflix/server/internal/identity"
@@ -58,6 +60,13 @@ type ArtworkCache struct {
 	// MaxBytes bounds the folder, the least recently written going first;
 	// default 2 GiB. A server may be a phone with little room.
 	MaxBytes int64
+
+	mu sync.Mutex // one image put in its place at a time
+
+	renewing sync.Map      // base → time.Time: old images asked again lately
+	turn     chan struct{} // two renewals at once, the rest wait for another request
+	turnOnce sync.Once
+	reached  atomic.Int64 // when a provider last gave an image, in Unix milliseconds
 }
 
 const defaultArtworkBudget = 2 << 30
@@ -99,13 +108,14 @@ func (s *Service) ArtworkAt(ctx context.Context, p identity.Principal, cache *Ar
 		size = providerSize(a.Kind, width)
 		base += "-" + size
 	}
-	if img, ok := cachedImage(base); ok {
-		s.noteTone(ctx, a, img.Path)
-		return img, nil
-	}
 	var prov metadata.Provider
 	if cache.Provider != nil {
 		prov = cache.Provider(a.Source)
+	}
+	if img, ok := cachedImage(base); ok {
+		cache.renew(ctx, prov, a.Path, size, base, img)
+		s.noteTone(ctx, a, img.Path)
+		return img, nil
 	}
 	if prov == nil {
 		return Image{}, ErrNotFound
@@ -148,6 +158,7 @@ func (cache *ArtworkCache) Preview(ctx context.Context, provider, path, kind str
 	sum := sha256.Sum256([]byte(provider + "|" + path + "|" + size))
 	base := filepath.Join(cache.Dir, "preview-"+hex.EncodeToString(sum[:16]))
 	if img, ok := cachedImage(base); ok {
+		cache.renew(ctx, prov, path, size, base, img)
 		return img, nil
 	}
 	return cache.fetch(ctx, prov, path, size, base)
@@ -193,10 +204,68 @@ func (cache *ArtworkCache) fetch(ctx context.Context, prov metadata.Provider, pa
 	if err != nil {
 		return Image{}, err
 	}
+	cache.reached.Store(time.Now().UnixMilli())
 	return cache.put(data, ct, base)
 }
 
-// put writes an image into the cache.
+// renewAgain: an old image a provider did not give again is asked for after this.
+const renewAgain = time.Hour
+
+func tooOld(path string, limit time.Duration) bool {
+	st, err := os.Stat(path)
+	return err == nil && time.Since(st.ModTime()) > limit
+}
+
+// renew asks again, behind the page that shows it, for an image kept for
+// RefreshAfter. The one in the cache is served meanwhile, and stays when the
+// provider is away.
+func (cache *ArtworkCache) renew(ctx context.Context, prov metadata.Provider, path, size, base string, img Image) {
+	if prov == nil || !tooOld(img.Path, RefreshAfter) {
+		return
+	}
+	if at, ok := cache.renewing.Load(base); ok && time.Since(at.(time.Time)) < renewAgain {
+		return
+	}
+	cache.turnOnce.Do(func() { cache.turn = make(chan struct{}, 2) })
+	select {
+	case cache.turn <- struct{}{}:
+	default:
+		return
+	}
+	cache.renewing.Store(base, time.Now())
+	go func() {
+		defer func() { <-cache.turn }()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		if _, err := cache.fetch(ctx, prov, path, size, base); err == nil {
+			cache.renewing.Delete(base)
+		}
+	}()
+}
+
+// ForgetOld removes the images kept for KeptAtMost: nobody asked for them, or
+// they would have been renewed. Not while the providers are out of reach, when
+// a library would lose its images for nothing.
+func (cache *ArtworkCache) ForgetOld() int {
+	if cache == nil || time.Since(time.UnixMilli(cache.reached.Load())) > 48*time.Hour {
+		return 0
+	}
+	entries, err := os.ReadDir(cache.Dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if p := filepath.Join(cache.Dir, e.Name()); !e.IsDir() && tooOld(p, KeptAtMost) && os.Remove(p) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// put writes an image into the cache. A recent one already there is kept: two pages
+// asking for it together both fetch it, and Windows refuses to open the first
+// one's file while the second's replaces it.
 func (cache *ArtworkCache) put(data []byte, ct, base string) (Image, error) {
 	ext, ok := artworkExt[strings.ToLower(ct)]
 	if !ok {
@@ -215,9 +284,22 @@ func (cache *ArtworkCache) put(data []byte, ct, base string) (Image, error) {
 		os.Remove(tmp.Name())
 		return Image{}, fmt.Errorf("artwork cache: %w", errors.Join(werr, cerr))
 	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	old, had := cachedImage(base)
+	if had && !tooOld(old.Path, RefreshAfter) {
+		os.Remove(tmp.Name())
+		return old, nil
+	}
 	if err := os.Rename(tmp.Name(), base+ext); err != nil {
 		os.Remove(tmp.Name())
+		if had { // being read, on Windows: next time
+			return old, nil
+		}
 		return Image{}, fmt.Errorf("artwork cache: %w", err)
+	}
+	if had && old.Path != base+ext {
+		os.Remove(old.Path)
 	}
 	cache.evict(base + ext)
 	return Image{Path: base + ext, ContentType: ct}, nil

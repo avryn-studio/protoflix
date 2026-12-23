@@ -3,6 +3,7 @@
     <string name="share_label">Télécharger avec ProtoFlix</string>
     <string name="channel_server">Serveur</string>
     <string name="channel_downloads">Téléchargements</string>
+    <string name="channel_wishes">Titres voulus</string>
     <string name="n_guardian_critical">Alerte grave sur le serveur</string>
     <string name="n_guardian_warning">Alerte sur le serveur</string>
     <string name="n_g_corrupted">Un fichier est corrompu.</string>
@@ -23,7 +24,23 @@
     <string name="n_app_update">Nouvelle version de l’app</string>
     <string name="n_app_update_text">ProtoFlix %1$s est disponible : touchez pour l’installer.</string>
     <string name="n_download_done">Téléchargement terminé</string>
+    <string name="n_wish_arrived">Un titre que vous vouliez est arrivé</string>
     <string name="n_download_failed">Téléchargement échoué</string>
+    <string name="channel_requests">Demandes</string>
+    <string name="n_request_new">Nouvelle demande</string>
+    <string name="n_request_new_text">%1$s, demandé par %2$s</string>
+    <string name="n_request_accepted">Votre demande est acceptée</string>
+    <string name="n_request_refused">Votre demande est refusée</string>
+    <string name="n_title_arrived">Le titre que vous attendiez est arrivé</string>
+    <string name="n_request_season">%1$s, saison %2$d</string>
+    <string name="n_request_specials">%1$s, épisodes spéciaux</string>
+    <string name="channel_photos">Sauvegarde des photos</string>
+    <string name="n_photos_title">Sauvegarde des photos arrêtée</string>
+    <string name="n_photos_quota">Votre espace privé sur le serveur est plein.</string>
+    <string name="n_photos_disk">Le disque du serveur est plein.</string>
+    <string name="n_photos_no_space">Votre compte n’a plus d’espace privé sur le serveur.</string>
+    <string name="n_photos_no_access">ProtoFlix ne peut plus voir les photos de ce téléphone.</string>
+    <string name="n_photos_signed_out">Reconnectez-vous à ProtoFlix pour continuer.</string>
     <string name="music_recent">Écouté récemment</string>
     <string name="music_playlists">Mes listes</string>
     <string name="music_albums">Albums</string>
@@ -42,4 +59,10 @@
     <string name="widget_play">Lecture</string>
     <string name="widget_pause">Pause</string>
     <string name="widget_next">Suivant</string>
+    <string name="channel_cast">Lecture sur une TV</string>
+    <string name="n_cast_on">Sur %1$s</string>
+    <string name="n_cast_remote">Télécommande</string>
+    <string name="n_cast_pause">Pause</string>
+    <string name="n_cast_play">Lecture</string>
+    <string name="n_cast_stop">Arrêter</string>
 </resources>

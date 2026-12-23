@@ -24,13 +24,13 @@ type playbackAPI struct {
 }
 
 func (a *playbackAPI) register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/v1/playback/plan-preview", a.authed(a.handlePreview))
+	mux.HandleFunc("POST /api/v1/playback/plan-preview", a.lent(nil, a.handlePreview))
 	mux.HandleFunc("GET /api/v1/playback/bandwidth-test", a.authed(a.handleBandwidthTest))
-	mux.HandleFunc("POST /api/v1/playback/sessions", a.authed(a.handleStart))
-	mux.HandleFunc("GET /api/v1/playback/sessions/{sessionId}", a.authed(a.handleGet))
-	mux.HandleFunc("DELETE /api/v1/playback/sessions/{sessionId}", a.authed(a.handleStop))
-	mux.HandleFunc("PUT /api/v1/playback/sessions/{sessionId}/progress", a.authed(a.handleProgress))
-	mux.HandleFunc("GET /api/v1/playback/sessions/{sessionId}/diagnosis", a.authed(a.handleDiagnosis))
+	mux.HandleFunc("POST /api/v1/playback/sessions", a.lent(nil, a.handleStart))
+	mux.HandleFunc("GET /api/v1/playback/sessions/{sessionId}", a.lent(a.sessionItem, a.handleGet))
+	mux.HandleFunc("DELETE /api/v1/playback/sessions/{sessionId}", a.lent(a.sessionItem, a.handleStop))
+	mux.HandleFunc("PUT /api/v1/playback/sessions/{sessionId}/progress", a.lent(a.sessionItem, a.handleProgress))
+	mux.HandleFunc("GET /api/v1/playback/sessions/{sessionId}/diagnosis", a.lent(a.sessionItem, a.handleDiagnosis))
 	// The media URL carries its own token: players cannot always send a
 	// header or a cookie (ADR 0009). The access log records the route
 	// pattern only, never the token.
@@ -46,7 +46,7 @@ func (a *playbackAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("OPTIONS /api/v1/media/s/{playbackToken}/file", mediaPreflight)
 	mux.HandleFunc("OPTIONS /api/v1/media/s/{playbackToken}/hls/{name}", mediaPreflight)
 	mux.HandleFunc("OPTIONS /api/v1/media/s/{playbackToken}/subtitles/{name}", mediaPreflight)
-	mux.HandleFunc("PATCH /api/v1/playback/sessions/{sessionId}", a.authed(a.handleChange))
+	mux.HandleFunc("PATCH /api/v1/playback/sessions/{sessionId}", a.lent(a.sessionItem, a.handleChange))
 	mux.HandleFunc("GET /api/v1/admin/sessions", a.authed(a.handleLive))
 	mux.HandleFunc("GET /api/v1/admin/sessions/history", a.authed(a.handleSessionHistory))
 	mux.HandleFunc("DELETE /api/v1/admin/sessions/history", a.authed(a.handleEmptyHistory))
@@ -103,6 +103,15 @@ func (a *playbackAPI) handleBandwidthTest(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// sessionItem is what the session of the address plays, for a title lent to a TV.
+func (a *playbackAPI) sessionItem(r *http.Request, p identity.Principal) (id.ID, error) {
+	sid, err := id.Decode(id.Session, r.PathValue("sessionId"))
+	if err != nil {
+		return id.ID{}, playback.ErrNotFound
+	}
+	return a.svc.SessionItem(r.Context(), p, sid)
+}
+
 type capsIn struct {
 	Profile    string   `json:"profile"`
 	Containers []string `json:"containers"`
@@ -145,6 +154,9 @@ func (a *playbackAPI) request(w http.ResponseWriter, r *http.Request) (playback.
 	itemID, err := id.Decode(id.Item, in.ItemID)
 	if err != nil {
 		writeProblem(w, r, badRequest("item_id: malformed"))
+		return playback.Request{}, false
+	}
+	if !a.lentItem(w, r, itemID) {
 		return playback.Request{}, false
 	}
 	out := playback.Request{ItemID: itemID, StartPositionMs: max(0, in.StartPositionMs), AudioTrackID: in.AudioTrackID,

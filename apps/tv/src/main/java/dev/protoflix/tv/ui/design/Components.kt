@@ -122,23 +122,14 @@ fun IconButton(
 /** A technical badge, as on the web: gold for 4K, a hairline for the rest. Only what the file really has. */
 @Composable
 fun TechBadge(value: String) {
-    val gold = value == "2160p"
+    val gold = value == dev.protoflix.core.BADGE_4K
     Box(
         Modifier
             .clip(Tok.RSm)
             .background(if (gold) Tok.Gold.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.25f))
             .border(1.5.dp, if (gold) Tok.Gold.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f), Tok.RSm)
             .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) { T(badgeLabel(value), Type.Badge, if (gold) Tok.Gold else Tok.Text, maxLines = 1) }
-}
-
-private fun badgeLabel(v: String) = when (v) {
-    "2160p" -> "4K UHD"
-    "hdr10" -> "HDR10"
-    "hlg" -> "HLG"
-    "dolby_vision" -> "Dolby Vision"
-    "dolby_atmos" -> "Dolby Atmos"
-    else -> v
+    ) { T(value, Type.Badge, if (gold) Tok.Gold else Tok.Text, maxLines = 1) }
 }
 
 @Composable
@@ -146,7 +137,7 @@ fun BadgeRow(badges: List<String>, modifier: Modifier = Modifier) {
     if (badges.isEmpty()) return
     // A file labelled 2160p needs no 1080p, and order follows the web's (definition, range, sound).
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (b in badges.take(5)) TechBadge(b)
+        for (b in dev.protoflix.core.badgeLabels(badges).take(5)) TechBadge(b)
     }
 }
 

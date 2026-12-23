@@ -31,19 +31,47 @@ import (
 var (
 	cudaCache  atomic.Pointer[string]
 	cudaWarmed sync.Once
+	cudaFilled = make(chan struct{}) // closed once warmCUDACache is done
 )
 
 // cudaCacheDir is where a run's copy goes, under its folder (its $HOME when
 // confined, and CUDA_CACHE_PATH otherwise).
 const cudaCacheDir = ".nv/ComputeCache"
 
-// warmCUDACache compiles the CUDA filters into a cache of its own. Not
-// confined, on purpose: FFmpeg reads no file, only a picture it draws, and the
-// cache is then only copied. About 6 s on the RTX 3050, in the background.
-func (e Engine) warmCUDACache() {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+// fillCUDACache fills the cache on the first call; another waits for it, no
+// longer than ctx: a server that stops does not wait for the driver.
+func (e Engine) fillCUDACache(ctx context.Context) {
+	first := false
+	cudaWarmed.Do(func() { first = true })
+	if first {
+		defer close(cudaFilled)
+		e.warmCUDACache(ctx)
+		return
+	}
+	select {
+	case <-cudaFilled:
+	case <-ctx.Done():
+	}
+}
+
+// warmCUDACache compiles the CUDA filters into a cache of its own, before the
+// self-tests that load them: each compiled them again (7 to 14 s a try on an
+// RTX 4060 laptop, 42 s in all), and the last ones, tones and subtitles on the
+// card, failed for want of time (2026-12-22). Not confined, on purpose: FFmpeg
+// reads no file, only a picture it draws, and the cache is then only copied.
+// Kept in CacheDir, the next start finds it filled; the driver compiles again
+// by itself what its own update made stale.
+func (e Engine) warmCUDACache(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	dir, err := os.MkdirTemp("", "protoflix-cuda-")
+	var dir string
+	var err error
+	if e.CacheDir != "" {
+		dir = filepath.Join(e.CacheDir, "cuda")
+		err = os.MkdirAll(dir, 0o700)
+	} else {
+		dir, err = os.MkdirTemp("", "protoflix-cuda-")
+	}
 	if err != nil {
 		return
 	}
@@ -51,21 +79,32 @@ func (e Engine) warmCUDACache() {
 		cmd := exec.CommandContext(ctx, e.Path, "-nostdin", "-hide_banner", "-loglevel", "error",
 			"-init_hw_device", "cuda=cu", "-filter_hw_device", "cu", "-f", "lavfi", "-i", "color=s=64x64", "-frames:v", "1",
 			"-vf", vf, "-f", "null", "-")
-		cmd.Env = []string{"CUDA_CACHE_PATH=" + dir}
+		cmd.Env = append(environment(), "CUDA_CACHE_PATH="+dir)
 		return cmd.Run()
 	}
-	if run("format=nv12,hwupload,scale_cuda=32:32:format=nv12") != nil {
-		_ = os.RemoveAll(dir)
+	// scale_cuda first: the others load it too, and would compile it again.
+	plain := run("format=nv12,hwupload,scale_cuda=32:32:format=nv12")
+	if plain == nil {
+		together(
+			// The tone filter's module too, where this FFmpeg has it.
+			func() {
+				_ = run("format=p010le,hwupload,scale_cuda=32:32:format=p010le,tonemap_protoflix_cuda=dynamic=1")
+			},
+			// And picture subtitles drawn on the card (cardburn.go), in the
+			// shape they run. Without it, the first picture of a playback with
+			// PGS came after 7 s instead of 0.5 s (RTX 3050, 2026-12-10).
+			func() {
+				_ = run("format=yuv420p,hwupload,scale_cuda=32:32:format=yuv420p:interp_algo=lanczos,split[a][b];[a][b]overlay_cuda")
+			},
+		)
+	}
+	if plain != nil {
+		if e.CacheDir == "" {
+			_ = os.RemoveAll(dir)
+		}
 		return
 	}
-	// The tone filter's module too, where this FFmpeg has it.
-	_ = run("format=p010le,hwupload,scale_cuda=32:32:format=p010le,tonemap_protoflix_cuda=dynamic=1")
-	// And picture subtitles drawn on the card (cardburn.go), in the shape they
-	// run: the driver keeps scale_cuda once per pixel format and scaler, and
-	// the overlay apart. Without it, the first picture of a playback with PGS
-	// came after 7 s instead of 0.5 s (RTX 3050, 2026-12-10).
-	_ = run("format=yuv420p,hwupload,scale_cuda=32:32:format=yuv420p:interp_algo=lanczos,split[a][b];[a][b]overlay_cuda")
-	if old := cudaCache.Swap(&dir); old != nil {
+	if old := cudaCache.Swap(&dir); old != nil && *old != dir && e.CacheDir == "" {
 		_ = os.RemoveAll(*old)
 	}
 }

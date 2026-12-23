@@ -3,6 +3,7 @@ package dev.protoflix.tv.ui.screens
 import dev.protoflix.core.api.sendWelcomeSpeed
 import dev.protoflix.core.api.measureLink
 import dev.protoflix.core.api.WelcomeSpeed
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,8 @@ import dev.protoflix.tv.ui.design.LocalEffects
 import dev.protoflix.tv.ui.design.SettingRow
 import dev.protoflix.tv.ui.design.Switch
 import dev.protoflix.tv.ui.design.T
+import dev.protoflix.tv.ui.design.TMDB_NOTICE
+import dev.protoflix.tv.ui.design.TmdbLogo
 import dev.protoflix.tv.ui.design.Tok
 import dev.protoflix.tv.ui.design.Type
 import dev.protoflix.core.playback.DeviceCaps
@@ -123,16 +127,7 @@ private fun LazyListScope.displaySection() {
             }
         }
     }
-    item(key = "saver") {
-        val api = LocalSession.current.api
-        val scope = rememberCoroutineScope()
-        SettingRow(stringResource(R.string.saver_preview), detail = stringResource(R.string.saver_preview_detail), key = "saver:preview") {
-            scope.launch {
-                api?.let { dev.protoflix.tv.ui.saver.Saver.load(it, force = true) }
-                dev.protoflix.tv.ui.saver.Saver.showing = true
-            }
-        }
-    }
+    item(key = "saver") { dev.protoflix.tv.ui.saver.SaverSettings() }
     effectRow(R.string.fx_dissolves, R.string.fx_dissolves_detail, "dissolves", { it.dissolves }) { e, v -> e.copy(dissolves = v) }
     effectRow(R.string.fx_drift, R.string.fx_drift_detail, "drift", { it.drift }) { e, v -> e.copy(drift = v) }
     effectRow(R.string.fx_ambient, R.string.fx_ambient_detail, "ambient", { it.ambient }) { e, v -> e.copy(ambient = v) }
@@ -353,6 +348,9 @@ private fun LazyListScope.aboutSection() {
             T(stringResource(R.string.about_video, caps.videoSummary), Type.Small, Tok.TextSecondary)
             T(stringResource(R.string.about_audio, caps.audioSummary), Type.Small, Tok.TextSecondary)
             T(stringResource(R.string.about_hdr, caps.hdrSummary), Type.Small, Tok.TextSecondary)
+            T(stringResource(R.string.about_tmdb), Type.Small, Tok.TextMuted, Modifier.padding(top = 20.dp))
+            Image(rememberVectorPainter(TmdbLogo), "TMDB", Modifier.height(16.dp))
+            T(TMDB_NOTICE, Type.Small, Tok.TextMuted)
         }
     }
 }

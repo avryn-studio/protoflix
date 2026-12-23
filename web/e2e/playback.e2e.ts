@@ -39,8 +39,14 @@ async function showControls(page: Page) {
 /** The <video> really moves forward (not only a number on screen). */
 async function expectPlaying(page: Page) {
   const video = page.locator('video')
-  const t0 = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(t0 + 1.5)
+  // Counted from the lowest time seen: a restart elsewhere may replace the stream meanwhile, whose clock starts again.
+  let low = Infinity
+  const moved = async () => {
+    const t = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    low = Math.min(low, t)
+    return t - low
+  }
+  await expect.poll(moved, { timeout: 30_000 }).toBeGreaterThan(1.5)
 }
 
 test('lecture directe : un MP4 H.264 + AAC est lu tel quel', async ({ page }) => {
@@ -97,6 +103,31 @@ test('saut : plus loin que la partie produite, la lecture repart à la position 
   await expect.poll(() => position(page), { timeout: 30_000 }).toBeGreaterThan(60)
   await expectPlaying(page)
   expect(await position(page)).toBeLessThan(90)
+})
+
+test('sauts en rafale : la lecture va au dernier endroit demandé, sans message, et film en pause aussi', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('protoflix.hevc.failed', '1'))
+  const refused: number[] = []
+  page.on('response', (r) => {
+    if (r.request().method() === 'PATCH' && /\/playback\/sessions\//.test(r.url()) && !r.ok()) refused.push(r.status())
+  })
+  await play(page, 'Essai Conversion', '?t=0') // from the start, whatever the scenario before left
+  await expectPlaying(page)
+  const from = await position(page)
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight')
+  await expect.poll(() => position(page), { timeout: 30_000 }).toBeGreaterThan(from + 55)
+  await expectPlaying(page)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // Paused, every press counts too, even while the server restarts: more than enough of them for the start.
+  await page.keyboard.press('Space')
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  for (let i = 0; i < 14; i++) await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => position(page), { timeout: 30_000 }).toBe(0)
+  await page.keyboard.press('Space')
+  await expectPlaying(page)
+  expect(await position(page)).toBeLessThan(30)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(refused).toEqual([])
 })
 
 test('sous-titres : une piste texte s’affiche sur l’horloge du lecteur', async ({ page }) => {
@@ -169,7 +200,7 @@ test('qualité automatique : les signaux portent la mesure, et un conseil du ser
   expect(asked.quality).toBe('auto')
   expect(asked.capabilities.max_bitrate_bps).toBe(2_000_000)
   expect(asked.start_position_ms).toBeGreaterThan(0)
-  await expect(page.getByText(/Connexion plus lente : qualité réduite/)).toBeVisible()
+  await expect(page.getByText(/Connexion plus lente\s: qualité réduite/)).toBeVisible()
   await expectPlaying(page)
 
   // The heartbeats while it plays carry what is held ahead, and the segments' speed once two came.

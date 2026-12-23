@@ -27,7 +27,7 @@ func (a *authAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/me", a.authed(a.handleMe))
 	mux.HandleFunc("PATCH /api/v1/me", a.authed(a.handlePatchMe))
 	mux.HandleFunc("PUT /api/v1/me/password", a.withPassword(a.authed(a.handlePassword)))
-	mux.HandleFunc("GET /api/v1/me/preferences", a.authed(a.handleGetPreferences))
+	mux.HandleFunc("GET /api/v1/me/preferences", a.lent(nil, a.handleGetPreferences))
 	mux.HandleFunc("PUT /api/v1/me/preferences", a.authed(a.handlePutPreferences))
 	mux.HandleFunc("PUT /api/v1/admin/server/default-locale", a.authed(a.handleDefaultLocale))
 	mux.HandleFunc("PUT /api/v1/admin/server/name", a.authed(a.handleServerName))
@@ -319,7 +319,7 @@ func (a *authAPI) handleMe(w http.ResponseWriter, r *http.Request, p identity.Pr
 		return
 	}
 	if a.privateUsage != nil {
-		me.PrivateUsageBytes = a.privateUsage(p.AccountID)
+		me.PrivateUsageBytes = a.privateUsage(r.Context(), p.AccountID)
 	}
 	writeJSON(w, http.StatusOK, me)
 }
@@ -512,7 +512,7 @@ func (a *authAPI) handleListAccounts(w http.ResponseWriter, r *http.Request, p i
 			Color: s.Color, Role: string(s.Role), State: string(s.State), LastActiveAt: s.LastActiveAt,
 			DeviceCount: s.DeviceCount, PrivateQuotaBytes: s.PrivateQuotaBytes, Owner: s.Owner, SecondFactor: s.SecondFactor}
 		if a.privateUsage != nil {
-			j.PrivateUsageBytes = a.privateUsage(s.ID)
+			j.PrivateUsageBytes = a.privateUsage(r.Context(), s.ID)
 		}
 		if s.LastDeviceName != "" {
 			name := s.LastDeviceName
@@ -543,11 +543,13 @@ func (a *authAPI) handlePatchAccount(w http.ResponseWriter, r *http.Request, p i
 	var in struct {
 		Role  *identity.Role         `json:"role"`
 		State *identity.AccountState `json:"state"`
+		// Password is the caller's, to make somebody an administrator.
+		Password string `json:"password"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	acc, err := a.svc.UpdateAccount(r.Context(), p, target, identity.AccountChange{Role: in.Role, State: in.State})
+	acc, err := a.svc.UpdateAccount(r.Context(), p, target, identity.AccountChange{Role: in.Role, State: in.State, Password: in.Password})
 	if err != nil {
 		a.writeError(w, r, err)
 		return
@@ -643,11 +645,13 @@ func (a *authAPI) handleCreateInvitation(w http.ResponseWriter, r *http.Request,
 		Role   identity.Role `json:"role"`
 		Policy *policyJSON   `json:"policy"`
 		Note   string        `json:"note"`
+		// Password is the caller's, to invite an administrator.
+		Password string `json:"password"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	req := identity.InvitationRequest{Role: in.Role, Note: in.Note}
+	req := identity.InvitationRequest{Role: in.Role, Note: in.Note, Password: in.Password}
 	if in.Policy != nil {
 		if in.Policy.LiveTVAllowed == nil {
 			tv := identity.DefaultPolicy(in.Role).LiveTVAllowed

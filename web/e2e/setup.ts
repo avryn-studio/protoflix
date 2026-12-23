@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { request } from '@playwright/test'
 import { albums, fixtures, makeFixtures, makeMusic } from './media.ts'
+import { overlay } from './films.ts'
 import { API_PORT, BASE_URL, STATE, STATE_DIR } from './env.ts'
 
 /*
@@ -52,7 +53,7 @@ export default async function setup() {
   let bin = process.env.E2E_SERVER_BIN ?? ''
   if (!bin) {
     bin = join(STATE_DIR, process.platform === 'win32' ? 'protoflix.exe' : 'protoflix')
-    execFileSync('go', ['build', '-o', bin, './cmd/protoflix'], { cwd: join(root, 'server'), stdio: 'inherit' })
+    execFileSync('go', ['build', '-overlay', overlay(), '-o', bin, './cmd/protoflix'], { cwd: join(root, 'server'), stdio: 'inherit' })
   }
   const data = mkdtempSync(join(tmpdir(), 'protoflix-e2e-'))
   // The code asked to create the first administrator: fixed for this run instead of read from the logs.
@@ -68,6 +69,8 @@ export default async function setup() {
       PROTOFLIX_FFMPEG_PATH: tool('ffmpeg'),
       PROTOFLIX_FFPROBE_PATH: tool('ffprobe'),
       PROTOFLIX_SETUP_TOKEN: setupToken,
+      // serveur.e2e.ts links two servers of this machine.
+      PROTOFLIX_FEDERATION_LOOPBACK: 'true',
     },
     stdio: ['ignore', 'inherit', 'inherit'],
   })
@@ -84,6 +87,7 @@ export default async function setup() {
 
   // A first administrator; its password exists only for this run.
   const password = randomBytes(18).toString('base64url')
+  process.env.E2E_ADMIN_PASSWORD = password // for the scenarios that invite an administrator: the server asks for it again
   const setupRes = await api.post('/api/v1/setup', {
     data: { setup_token: setupToken, email: 'e2e@protoflix.test', password, display_name: 'Essais', device: { name: 'Playwright', client: 'protoflix-web' } },
   })

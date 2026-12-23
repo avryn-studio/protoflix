@@ -1,5 +1,6 @@
 package dev.protoflix.tv.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +43,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.protoflix.core.api.Item
+import dev.protoflix.core.api.TitleRequest
 import dev.protoflix.tv.R
+import dev.protoflix.tv.data.ServerModules
 import dev.protoflix.tv.ui.Load
 import dev.protoflix.tv.ui.LocalEntry
 import dev.protoflix.tv.ui.LocalNav
@@ -225,12 +229,28 @@ fun BrowseScreen(kind: String, genre: String? = null) {
 fun MyListScreen() {
     val entry = LocalEntry.current
     var tab by remember { mutableStateOf(entry.memo["tab"] as? String ?: "list") }
-    Column(Modifier.fillMaxSize().background(Tok.Bg)) {
-        Row(Modifier.padding(start = Tok.PageStart, top = 40.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Choice(tab == "list", stringResource(R.string.nav_my_list), key = "mylist:list") { tab = "list"; entry.memo["tab"] = "list" }
-            Choice(tab == "history", stringResource(R.string.history_title), key = "mylist:history") { tab = "history"; entry.memo["tab"] = "history" }
+    val nav = LocalNav.current
+    var request by remember { mutableStateOf<TitleRequest?>(null) }
+    var requestsChanged by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(Tok.Bg)) {
+            Row(Modifier.padding(start = Tok.PageStart, top = 40.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Choice(tab == "list", stringResource(R.string.nav_my_list), key = "mylist:list") { tab = "list"; entry.memo["tab"] = "list" }
+                Choice(tab == "history", stringResource(R.string.history_title), key = "mylist:history") { tab = "history"; entry.memo["tab"] = "history" }
+                if (ServerModules.requests) Choice(tab == "requests", stringResource(R.string.req_mine), key = "mylist:requests") { tab = "requests"; entry.memo["tab"] = "requests" }
+            }
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    tab == "history" -> HistoryGrid()
+                    tab == "requests" && ServerModules.requests -> MyRequestsList(requestsChanged) { request = it }
+                    else -> MyListGrid()
+                }
+            }
         }
-        Box(Modifier.fillMaxSize()) { if (tab == "history") HistoryGrid() else MyListGrid() }
+        request?.let { r ->
+            BackHandler { request = null }
+            SidePanel { RequestPanel(r, onGone = { request = null; requestsChanged++ }, onOpen = { id -> request = null; nav.push(Screen.Title(id)) }) }
+        }
     }
 }
 

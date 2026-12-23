@@ -177,7 +177,7 @@ fun PlayerScreen(args: Screen.Player) {
     val fx = LocalEffects.current
     val scope = rememberCoroutineScope()
     val store = context.app.store
-    val controller = remember(args) { PlaybackController(context, session.api!!, store, scope) }
+    val controller = remember(args) { PlaybackController(context, session.api!!.lent(args.pass), store, scope) }
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -196,7 +196,7 @@ fun PlayerScreen(args: Screen.Player) {
         togetherFollower(
             dev.protoflix.core.together.TogetherCalls(session.api!!), controller, args.parentId,
             notify = { n -> togetherLine = togetherNoticeText(context, n); togetherSerial++ },
-            goTo = { m, at -> nav.replace(Screen.Player(m.item_id, m.title_id.takeIf { it != m.item_id }, fromStart = false, atMs = at, chained = true)) },
+            goTo = { m, at -> nav.replace(Screen.Player(m.item_id, m.title_id.takeIf { it != m.item_id }, fromStart = false, atMs = at, chained = true, pass = args.pass)) },
         )
     }
     LaunchedEffect(follower) { follower.run(this) }
@@ -276,7 +276,7 @@ fun PlayerScreen(args: Screen.Player) {
     val next = controller.nextEpisode
     // Asked at the very moment, not at the last drawing: nothing is drawn while the app is away.
     val due = { deadline > 0L && System.currentTimeMillis() >= deadline && !lifecycle.away }
-    val goNext = { next?.let { n -> nav.replace(Screen.Player(n.id, args.parentId, fromStart = true, chained = true)) }; Unit }
+    val goNext = { next?.let { n -> nav.replace(Screen.Player(n.id, args.parentId, fromStart = true, chained = true, pass = args.pass)) }; Unit }
     val offering = phase is PlaybackController.Phase.Playing && pictured && !controls && panel == null &&
         controller.marker?.kind == "credits" && next != null && !watchCredits
     val cardUp = offering || (phase is PlaybackController.Phase.Ended && next != null)
@@ -424,9 +424,9 @@ fun PlayerScreen(args: Screen.Player) {
                 SidePanel {
                     when (p) {
                         Panel.Tracks -> TracksPanel(controller)
-                        Panel.Plan -> PlanPanel(controller)
+                        Panel.Plan -> PlanPanel(controller, args.pass)
                         Panel.Together -> TogetherPanel(follower)
-                        Panel.Episodes -> EpisodesPanel(controller) { id -> nav.replace(Screen.Player(id, args.parentId, fromStart = false)) }
+                        Panel.Episodes -> EpisodesPanel(controller) { id -> nav.replace(Screen.Player(id, args.parentId, fromStart = false, pass = args.pass)) }
                     }
                 }
             }
@@ -1177,7 +1177,7 @@ internal fun subsErrorText(e: Throwable): Int = when ((e as? ApiError)?.code) {
 /** "Une lecture expliquée": what is sent, and why. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun PlanPanel(c: PlaybackController) {
+private fun PlanPanel(c: PlaybackController, pass: String?) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val s = c.session
@@ -1210,14 +1210,14 @@ private fun PlanPanel(c: PlaybackController) {
         val audio = c.player.audioFormat
         if (audio != null) T(playedAudioName(audio.sampleMimeType, audio.channelCount), Type.Numbers, Tok.TextMuted)
         if (s.support == "experimental") T(stringResource(R.string.plan_experimental), Type.Small, Tok.TextMuted)
-        Doctor(s.id)
+        Doctor(s.id, pass)
     }
 }
 
 /** « Pourquoi ça saccade ? » (ADR 0040): the server's doctor, asked on demand; nothing when its module is off. */
 @Composable
-private fun Doctor(sessionId: String) {
-    val api = LocalSession.current.api ?: return
+private fun Doctor(sessionId: String, pass: String?) {
+    val api = LocalSession.current.api?.lent(pass) ?: return
     var asked by remember(sessionId) { mutableStateOf(false) }
     var found by remember(sessionId) { mutableStateOf<PlaybackDiagnosis?>(null) }
     var off by remember(sessionId) { mutableStateOf(false) }

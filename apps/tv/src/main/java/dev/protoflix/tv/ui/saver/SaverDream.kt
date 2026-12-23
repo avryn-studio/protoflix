@@ -3,6 +3,7 @@ package dev.protoflix.tv.ui.saver
 import android.content.Context
 import android.os.PowerManager
 import android.service.dreams.DreamService
+import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import dev.protoflix.tv.app
 import dev.protoflix.tv.ui.Look
 import dev.protoflix.tv.ui.design.LocalEffects
 import dev.protoflix.tv.ui.design.LocalServerBase
+import dev.protoflix.tv.ui.player.MusicKeys
 import kotlinx.coroutines.delay
 
 /**
@@ -79,6 +81,9 @@ class SaverDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner, View
         }
         setContentView(view)
     }
+
+    /** The music's keys drive it, as over the app's own screen saver; any other wakes the TV. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = MusicKeys.overSaver(event) || super.dispatchKeyEvent(event)
 
     override fun onDreamingStarted() {
         super.onDreamingStarted()

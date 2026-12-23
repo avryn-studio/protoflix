@@ -307,6 +307,7 @@ var ssePing = 25 * time.Second
 type eventsAPI struct {
 	*authAPI
 	bus     *events.Bus
+	closing <-chan struct{}
 	streams streamCount
 }
 
@@ -375,6 +376,17 @@ func (a *eventsAPI) handleEvents(w http.ResponseWriter, r *http.Request, p ident
 		}
 		after = v
 	}
+	// A page reads its data, then opens its stream: it says how long ago it read, to be told to read again
+	// if something changed in between.
+	var missed time.Duration
+	if q := r.URL.Query().Get("missed_ms"); q != "" && after == 0 {
+		v, err := strconv.ParseUint(q, 10, 32)
+		if err != nil {
+			writeProblem(w, r, badRequest("missed_ms: expected an integer"))
+			return
+		}
+		missed = min(time.Duration(v)*time.Millisecond, 10*time.Minute)
+	}
 
 	release, ok := a.streams.take(p.AccountID)
 	if !ok {
@@ -396,6 +408,11 @@ func (a *eventsAPI) handleEvents(w http.ResponseWriter, r *http.Request, p ident
 
 	sub, replay, resync := a.bus.Subscribe(after)
 	defer sub.Close()
+	if missed > 0 && a.bus.Missed(missed, func(ev events.Event) bool {
+		return (len(topics) == 0 || topics[ev.Topic]) && allowed(p, ev.Audience)
+	}) {
+		resync = true
+	}
 
 	send := func(ev events.Event) bool {
 		if len(topics) > 0 && !topics[ev.Topic] {
@@ -424,6 +441,10 @@ func (a *eventsAPI) handleEvents(w http.ResponseWriter, r *http.Request, p ident
 			return
 		}
 	}
+	// Where the stream stands, without an event: a client cut before its first
+	// one would otherwise come back without a Last-Event-ID and miss what was
+	// sent meanwhile (a command for a TV, ADR 0044).
+	_, _ = fmt.Fprintf(w, "id: %d\n\n", sub.Seq)
 	if rc.Flush() != nil {
 		return
 	}
@@ -438,6 +459,8 @@ func (a *eventsAPI) handleEvents(w http.ResponseWriter, r *http.Request, p ident
 			return
 		case <-deadline.C:
 			return
+		case <-a.closing:
+			return // the server stops: it must not wait for a page left open
 		case <-ping.C:
 			// Rights can change during a long stream: read them again, and
 			// stop if the session or the account is gone.

@@ -49,6 +49,12 @@ suspend fun Api.redeemPasswordReset(code: String, password: String, device: Devi
         LoginResponse.serializer(), device = true,
     )!!
 
-/** An administrator's code for another account: it replaces that account's previous one. Kept in memory: a restart cancels it. */
-suspend fun Api.createPasswordReset(accountId: String): PasswordResetIssued =
-    call("POST", "/api/v1/accounts/${esc(accountId)}/password-resets", null, PasswordResetIssued.serializer())!!
+@Serializable
+private data class ResetAsk(val password: String)
+
+/**
+ * An administrator's code for another account: it replaces that account's previous one. Kept in memory: a restart
+ * cancels it. [password]: the caller's own, asked for an administrator's account ([PASSWORD_REQUIRED]).
+ */
+suspend fun Api.createPasswordReset(accountId: String, password: String? = null): PasswordResetIssued =
+    call("POST", "/api/v1/accounts/${esc(accountId)}/password-resets", password?.let { Wire.encodeToString(ResetAsk.serializer(), ResetAsk(it)) }, PasswordResetIssued.serializer())!!

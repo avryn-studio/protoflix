@@ -242,6 +242,12 @@ func (e *env) fetch(link string, attempt int) (Download, error) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	return e.again(d, attempt)
+}
+
+// again runs the job of a download already added.
+func (e *env) again(d Download, attempt int) (Download, error) {
+	e.t.Helper()
 	pl, _ := json.Marshal(fetchPayload{DownloadID: id.Encode(id.Download, d.ID)})
 	_, herr := e.s.handleFetch(e.ctx, jobs.Lease{Payload: pl, Attempt: attempt, MaxAttempts: 8}, func(float64) {})
 	return e.store.rows[d.ID], herr

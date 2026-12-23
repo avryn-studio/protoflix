@@ -43,6 +43,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.protoflix.core.remote.DeliveredCommand
 import dev.protoflix.core.remote.RemoteState
 import dev.protoflix.tv.R
+import dev.protoflix.tv.remote.PhoneTyping
 import dev.protoflix.tv.remote.RemoteHub
 import dev.protoflix.tv.remote.RemoteService
 import dev.protoflix.tv.ui.LocalNav
@@ -89,11 +90,13 @@ fun RemoteReceiver() {
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             RemoteHub.front++
+            RemoteHub.changed()
             try {
                 RemoteHub.pendingLaunch?.let { RemoteHub.pendingLaunch = null; run(it, nav, activity) }
                 RemoteHub.commands.collect { run(it, nav, activity) }
             } finally {
                 RemoteHub.front--
+                RemoteHub.changed()
             }
         }
     }
@@ -111,7 +114,7 @@ private fun run(c: DeliveredCommand, nav: Nav, activity: Activity?) {
         "play" -> {
             val id = c.item_id ?: return
             nav.reset()
-            nav.push(Screen.Player(id, c.parent_id, atMs = c.position_ms))
+            nav.push(Screen.Player(id, c.parent_id, atMs = c.position_ms, pass = c.pass))
         }
         "play_channel" -> {
             val id = c.channel_id ?: return
@@ -124,6 +127,15 @@ private fun run(c: DeliveredCommand, nav: Nav, activity: Activity?) {
             nav.push(Screen.MusicPlayer(id, c.index ?: 0, playlist = id.startsWith("pll_")))
         }
         "key" -> key(c.key ?: return, nav, activity)
+        "text" -> {
+            val text = c.text ?: return
+            // Into the field that is open; without one, only once confirmed, a search.
+            if (PhoneTyping.type(text, c.submit == true) || c.submit != true || text.isBlank()) return
+            if (nav.current.screen.let { it is Screen.Player || it is Screen.LivePlayer || it is Screen.Clip }) nav.reset()
+            nav.tab(Screen.Search)
+            nav.current.memo["query"] = text
+            nav.current.memo["confirmed"] = true
+        }
         else -> {
             if (RemoteHub.player?.handle(c) == true) return
             if (RemoteHub.music(c)) return
@@ -219,7 +231,7 @@ private fun RemoteBanner() {
     Box(Modifier.fillMaxSize().padding(top = 40.dp, end = 56.dp), contentAlignment = Alignment.TopEnd) {
         AnimatedVisibility(shown && from != null, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.clip(Tok.RPill).background(Tok.FloatBg.copy(alpha = 0.92f)).padding(horizontal = 28.dp, vertical = 14.dp)) {
-                T(stringResource(R.string.remote_driven_by, from?.label ?: ""), Type.Label, Tok.TextSecondary)
+                T(if (RemoteHub.bannerLent) stringResource(R.string.remote_played_as, from?.account_name ?: "") else stringResource(R.string.remote_driven_by, from?.label ?: ""), Type.Label, Tok.TextSecondary)
             }
         }
     }

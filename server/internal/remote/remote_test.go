@@ -16,6 +16,7 @@ import (
 type fakeStore struct {
 	grants map[[2]id.ID]id.ID
 	names  map[id.ID]string
+	known  []KnownTV
 }
 
 func newFake() *fakeStore { return &fakeStore{grants: map[[2]id.ID]id.ID{}, names: map[id.ID]string{}} }
@@ -50,6 +51,9 @@ func (f *fakeStore) Grants(_ context.Context, d, by id.ID) ([]Grant, error) {
 		}
 	}
 	return out, nil
+}
+func (f *fakeStore) KnownTVs(context.Context, id.ID, time.Time) ([]KnownTV, error) {
+	return f.known, nil
 }
 func (f *fakeStore) DeviceName(_ context.Context, d id.ID) (string, error) { return f.names[d], nil }
 

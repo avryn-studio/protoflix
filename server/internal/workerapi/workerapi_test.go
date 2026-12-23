@@ -23,6 +23,7 @@ type bench struct {
 	store *memStore
 	key   ed25519.PrivateKey
 	url   string
+	dir   string // where the workers' files arrive
 
 	mu      sync.Mutex
 	applied map[id.ID]string // job → what the uploaded file held
@@ -51,8 +52,8 @@ func newBench(t *testing.T, prepare func(context.Context, json.RawMessage, []str
 		t.Fatal(err)
 	}
 	_, key, _ := ed25519.GenerateKey(nil)
-	b := &bench{queue: q, store: &memStore{}, key: key, applied: map[id.ID]string{}}
-	srv := NewServer(Options{Queue: q, Store: b.store, Key: key, Dir: filepath.Join(t.TempDir(), "up"), Kinds: map[string]Kind{
+	b := &bench{queue: q, store: &memStore{}, key: key, applied: map[id.ID]string{}, dir: filepath.Join(t.TempDir(), "up")}
+	srv := NewServer(Options{Queue: q, Store: b.store, Key: key, Dir: b.dir, Kinds: map[string]Kind{
 		"convert": {
 			Prepare: prepare,
 			Apply: func(_ context.Context, j jobs.Job, _ json.RawMessage, output string) (json.RawMessage, error) {

@@ -25,9 +25,10 @@ dist-ssr
 *.sw?
 
 # End-to-end tests: built server, signed-in state, generated films, reports
-e2e/.state/
+e2e/.state*/
 e2e/.media/
 e2e/.music/
+e2e/.books*/
 test-results/
 playwright-report/
 

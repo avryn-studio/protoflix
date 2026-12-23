@@ -30,12 +30,13 @@ Le service de soumission devient **le service du site**, `pfclub` (`server/cmd/p
 - **Mot de passe.**
   - Il fait 10 caractères au moins et est haché en Argon2id, avec le `Hasher` du serveur (`identity`).
   - Il est refusé s'il vaut l'adresse ou le nom.
-  - Le changer ferme les autres sessions.
+  - Il se choisit après avoir ouvert le lien de vérification, jamais dans le formulaire d'inscription *(depuis le 2026-12-22, audit D2)* : `POST /api/account/verify` prend `{token, password}`, et répond `password_required`, sans user le lien, quand le mot de passe manque.
+  - Le changer ferme les autres sessions et propose de révoquer les jetons d'API (`revoke_tokens`) ; le courriel dit s'il en reste *(jetons : depuis le 2026-12-22, audit D3)*. Une réinitialisation, elle, les révoque toujours.
 - **Lien par courriel**, en secours : une connexion par un lien valable 15 minutes et utilisable une fois. Le même mécanisme sert à l'oubli du mot de passe.
 - **Double authentification TOTP** (RFC 6238, SHA-1, 6 chiffres, 30 s, une période de tolérance, un code jamais accepté deux fois) :
   - **facultative** pour un membre ;
   - **obligatoire** pour tout compte qui tient une permission de l'équipe : sans elle, la gestion refuse et dit pourquoi ;
-  - une fois active, elle s'applique aussi à la connexion par lien ;
+  - une fois active, elle s'applique aussi à la connexion par lien, et au changement d'adresse, qui demande un code en plus du mot de passe *(depuis le 2026-12-22, audit D3)* ;
   - **10 codes de secours** à usage unique, hachés, montrés une seule fois.
 - **Sessions.**
   - Cookie `__Host-pf_session`, `HttpOnly`, `Secure`, `SameSite=Strict`, opaque. La base n'en garde que l'empreinte SHA-256.
@@ -171,7 +172,7 @@ Le site (`/compte/`, `/gestion/`) se construit à part, sur cette API.
 
 - **`server/internal/club`** : les comptes, les sessions, la double authentification, les rôles, les jetons, les suivis, les avis, les signalements, le journal et l'API JSON. Les migrations sont embarquées ; la base est `club.db`, en WAL.
   - Les liens de vérification, de connexion et d'oubli, les cookies, les défis TOTP et les jetons ne sont gardés que par leur empreinte SHA-256. Les codes de secours le sont par un HMAC sous la clé du service, et le secret TOTP est chiffré en AES-GCM avec cette clé, lié au compte.
-  - À l'inscription, le mot de passe et le nom voyagent avec le lien de vérification et ne s'appliquent qu'en le suivant : qui inscrit l'adresse d'un autre n'obtient rien.
+  - À l'inscription, le nom voyage avec le lien de vérification et ne s'applique qu'en le suivant. Jusqu'au 2026-12-22, le mot de passe voyageait aussi : deux inscriptions sur la même adresse envoyaient deux liens à son titulaire, et suivre le mauvais donnait le compte à l'autre personne.
   - Le journal refuse toute modification (déclencheur SQLite) ; le ménage n'en retire que ce qui a plus d'un an.
   - Les règles contre l'élévation de privilèges, l'expiration des sessions, l'en-tête `Origin`, les limites et les vecteurs de la RFC 6238 ont leurs tests.
 - **`server/internal/submissions`** : les soumissions passent dans la même base. Un auteur est un compte qui a accepté les conditions ; les pages HTML du service et le jeton unique du relecteur sont retirés. Les routes `/api/review/submissions…` restent, avec les mêmes réponses, ouvertes par un jeton personnel ou une session de l'équipe.

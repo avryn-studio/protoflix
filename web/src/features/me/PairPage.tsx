@@ -1,5 +1,5 @@
 import { Check, Smartphone, Tv } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { errorText } from '../../api/errors'
@@ -27,8 +27,25 @@ export function PairPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [device, setDevice] = useState<string | null>(null)
+  // Who shows this code: the link may come from somebody else's screen.
+  const [waiting, setWaiting] = useState<{ device_name: string; remote: boolean } | null>(null)
   const me = useMe()
   const tp = t.account.pair
+
+  useEffect(() => {
+    if (!pairCodeComplete(linked)) return
+    let left = false
+    api<{ device_name: string; remote: boolean }>('/api/v1/me/pairings/lookup', { method: 'POST', body: { code: linked } })
+      .then((d) => !left && setWaiting(d))
+      .catch((err) => {
+        if (left || !(err instanceof ApiError && err.status === 404)) return // the question stands without the name
+        setError(t.account.pair.unknown)
+        setConfirming(false)
+      })
+    return () => {
+      left = true
+    }
+  }, [linked])
 
   const approve = async () => {
     if (!pairCodeComplete(code)) return setError(tp.short)
@@ -91,6 +108,12 @@ export function PairPage() {
             {tp.confirmTitle}
           </h1>
           <p className={styles.lead}>{tp.confirmLead}</p>
+          {waiting && (
+            <p className={styles.lead} role="status">
+              {tp.asks(waiting.device_name)}
+              {waiting.remote && ` ${tp.asksRemote}`}
+            </p>
+          )}
           {/* The code as the TV writes it, sign by sign: compared at a glance. */}
           <p className={styles.tiles} role="img" aria-label={tp.codeLabel(code)}>
             {code.split('').map((c, i) =>

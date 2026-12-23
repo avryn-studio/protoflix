@@ -4,13 +4,13 @@ import type { ServerDevice } from '../../lib/accounts'
 
 /*
  * The administrator's first steps, after the server is installed: what makes it
- * useful to the household. Each step is done by what the server reports, never
- * by a box ticked here; the optional ones (an online service, other people) can
+ * useful to the household (posters and summaries come by themselves, ADR 0074). Each step is done by what the server reports, never
+ * by a box ticked here; the optional ones (a device, other people) can
  * also be set aside. The list goes away once everything is done or set aside,
  * or when the administrator hides it.
  */
 
-export type StepId = 'account' | 'library' | 'metadata' | 'device' | 'people'
+export type StepId = 'account' | 'library' | 'device' | 'people'
 
 /** done: the server sees it; skipped: an optional step set aside here, until it is done. */
 export type Step = { id: StepId; done: boolean; skipped: boolean; optional: boolean; to: string; alt?: string }
@@ -19,8 +19,6 @@ export type Step = { id: StepId; done: boolean; skipped: boolean; optional: bool
 export type SetupFacts = {
   /** Shared libraries (an account's own « Ma bibliothèque » does not count). */
   libraries: number
-  /** TMDB's state, as the metadata sources say it; null when not read. */
-  tmdb: string | null
   /** The clients this account is signed in on. */
   clients: string[]
   accounts: number
@@ -34,7 +32,6 @@ const WEB = 'protoflix-web' // i18n-ignore: client id
 const ROUTES: Record<StepId, string> = {
   account: '/compte',
   library: '/admin/bibliotheques',
-  metadata: '/admin/bibliotheques#sources-metadonnees',
   device: '/appareil',
   people: '/admin/utilisateurs',
 }
@@ -49,13 +46,12 @@ export function firstSteps(f: SetupFacts, skipped: readonly StepId[] = []): Step
   return [
     step('account', true),
     step('library', f.libraries > 0),
-    step('metadata', f.tmdb === 'enabled', true),
     { ...step('device', f.clients.some((c) => c !== WEB), true), alt: PHONE },
     step('people', f.accounts > 1 || f.invitations > 0, true),
   ]
 }
 
-/** The facts the list reads besides the libraries and the metadata sources, which have their own resources. */
+/** The facts the list reads besides the libraries, which have their own resource. */
 export const setupFactsResource = resource<[], Pick<SetupFacts, 'clients' | 'accounts' | 'invitations'>>({
   name: 'admin-first-steps',
   fetch: async (_, signal) => {

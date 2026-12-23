@@ -129,8 +129,49 @@ func TestAClimbLeavesTheCurrentLimit(t *testing.T) {
 			break
 		}
 	}
-	if got == nil || got.MaxBitrateBps != 2e6 {
+	if got == nil || got.MaxBitrateBps <= 12e5 {
 		t.Fatalf("advice: %+v", got)
+	}
+}
+
+// A link forty times the file's rate: straight to the file, not one step a
+// minute; one that carries the next step only takes that one.
+func TestAFastLinkClimbsAtOnce(t *testing.T) {
+	climb := func(throughput int64) *Advice {
+		s := newAdaptSim()
+		for range 30 {
+			if a := s.beat(834560, 5001111, true, Observation{ThroughputBps: throughput, BufferMs: 30000}); a != nil {
+				return a
+			}
+		}
+		return nil
+	}
+	if a := climb(207e6); a == nil || a.Direction != "up" || a.MaxBitrateBps != 0 {
+		t.Fatalf("fast link: %+v", a)
+	}
+	if a := climb(9e6); a == nil || a.MaxBitrateBps != 2e6 {
+		t.Fatalf("modest link: %+v", a)
+	}
+}
+
+// Told to play without a limit: the next session's is an old measure, for a
+// minute and for that title only.
+func TestAnOldLimitIsNotTakenUpAgain(t *testing.T) {
+	s := newAdaptSim()
+	for range 30 {
+		if s.beat(2e6, 5e6, true, Observation{ThroughputBps: 200e6, BufferMs: 30000}) != nil {
+			break
+		}
+	}
+	if !s.a.lifted(s.k, s.now.Add(time.Second)) {
+		t.Fatal("the limit is taken up again")
+	}
+	if s.a.lifted(s.k, s.now.Add(2*adviceFollowed)) || s.a.lifted(adaptKey{s.k.account, s.k.device, id.New()}, s.now) {
+		t.Fatal("a limit the device measured since, or for another title, is dropped")
+	}
+	s.a.started(s.k, s.now)
+	if s.a.lifted(s.k, s.now) {
+		t.Fatal("still lifted once followed")
 	}
 }
 

@@ -51,7 +51,7 @@ export function onUnauthenticated(f: () => void) {
 /** Calls the API and decodes JSON; throws ApiError for problem responses and network failures. */
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> } = {},
+  init: { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string>; /** Outlives the page. */ keepalive?: boolean } = {},
 ): Promise<T> {
   const method = init.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json', ...init.headers }
@@ -62,6 +62,7 @@ export async function api<T>(
   try {
     res = await fetch(path, {
       method,
+      keepalive: init.keepalive,
       headers,
       credentials: 'include',
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

@@ -28,8 +28,9 @@ type Recent struct {
 	seq     uint64
 }
 
-// OnNew sets f, called with each group as it first appears (outside the
-// store's lock: f may log). One callback; a later call replaces it.
+// OnNew sets f, called with each group at its first counted line (see
+// Group.Counted: requests their client gave up tell nobody), outside the
+// store's lock: f may log. One callback; a later call replaces it.
 func (s *Recent) OnNew(f func(Group)) {
 	s.mu.Lock()
 	s.onNew = f
@@ -135,8 +136,7 @@ func (s *Recent) add(r slog.Record, loggerAttrs []slog.Attr, prefix string, gone
 	key := level + "\x00" + component + "\x00" + r.Message + "\x00" + src
 	s.mu.Lock()
 	g := s.groups[key]
-	fresh := g == nil
-	if fresh {
+	if g == nil {
 		if len(s.groups) >= s.max {
 			s.evict()
 		}
@@ -159,7 +159,7 @@ func (s *Recent) add(r slog.Record, loggerAttrs []slog.Attr, prefix string, gone
 	}
 	var notify func(Group)
 	var copied Group
-	if fresh && s.onNew != nil {
+	if !gone && g.Counted == 1 && s.onNew != nil {
 		notify, copied = s.onNew, *g
 		copied.Samples = append([]Sample(nil), g.Samples...)
 	}

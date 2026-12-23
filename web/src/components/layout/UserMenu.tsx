@@ -1,10 +1,11 @@
-import { Bookmark, ChevronRight, History, Link2, LogOut, Settings, SkipForward, SlidersHorizontal, Tv, User, Users } from 'lucide-react'
+import { Bookmark, ChevronRight, Hand, History, LogOut, Settings, SkipForward, SlidersHorizontal, Tv, User, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { roleLabel, signOut, useCurrentMember } from '../../lib/household'
 import { audioLabel, setPref, subtitleLabel, useMyList, usePrefs } from '../../lib/account'
 import { useMe } from '../../lib/serverSession'
+import { useActiveModules } from '../../lib/catalog'
 import { t } from '../../i18n'
 import styles from './UserMenu.module.css'
 import { Switch } from '../../design/primitives/Switch'
@@ -32,6 +33,7 @@ export function UserMenu({ close }: { close: () => void }) {
   const { count: listed } = useMyList()
   const me = useCurrentMember()
   const serverMe = useMe()
+  const active = useActiveModules()
   // Switching keeps this account remembered on the device; signing out forgets it here.
   const leave = (forget: boolean) => {
     signOut(forget).then(() => go('/connexion'))
@@ -41,8 +43,9 @@ export function UserMenu({ close }: { close: () => void }) {
     // Signing a TV in from the phone or computer at hand: its code is typed here (/appareil).
     ...(serverMe ? [{ icon: Tv, label: t.shell.userMenu.connectTv, to: '/appareil' }] : []),
     { icon: Bookmark, label: t.shell.nav.myList, count: String(listed), to: '/ma-liste' },
+    // i18n-ignore: module id
+    ...(serverMe && active.has('requests') ? [{ icon: Hand, label: t.shell.nav.requests, to: '/demandes' }] : []),
     { icon: History, label: t.shell.nav.history, to: '/historique' },
-    { icon: Link2, label: t.shell.userMenu.links, to: '/liens' },
     {
       icon: SlidersHorizontal,
       label: t.shell.userMenu.playback,

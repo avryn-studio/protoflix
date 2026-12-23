@@ -39,6 +39,9 @@ object ServerModules {
     /** Subtitles found online, by their module. */
     val subtitlesOnline: Boolean? get() = has(OPENSUBTITLES)
 
+    /** Asking the administrator for a title (ADR 0071). */
+    val requests: Boolean get() = has(dev.protoflix.core.api.REQUESTS_MODULE) == true
+
     const val FREEBOX = "livetv.freebox"
     const val OPENSUBTITLES = "subtitles.opensubtitles"
 }

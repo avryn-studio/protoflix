@@ -18,18 +18,21 @@
 # Web and server are built on the machine's own platform, the server
 # cross-compiled: an arm64 image is then quick to build (only its last stage
 # runs emulated).
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS web
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run -s build && rm -rf dist/media
 
-FROM --platform=$BUILDPLATFORM golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 WORKDIR /src
 COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server/ ./
+# Our FFmpeg has every filter the server asks for, or the build stops here.
+COPY engine/ffmpeg/components.sh /engine/ffmpeg/components.sh
+RUN go test -count=1 -run '^TestEngineFilters$' ./internal/transcoding/ffmpeg
 ARG VERSION=dev
 ARG COMMIT=
 # The release keys and source (ADR 0027), as deploy/package/build.sh takes
@@ -38,18 +41,22 @@ ARG UPDATE_KEYS=
 ARG UPDATE_URL=
 ARG UPDATE_ALLOW_LOCAL=
 ARG TARGETARCH
+# The project's TMDB key (ADR 0074) comes as a build secret, never an ARG: it
+# is then in the binary alone, not in the image's history. None: the server
+# asks its administrator for one.
 # CGO_ENABLED=0: the SQLite driver is pure Go (ADR 0019), the binary is static.
 # protoflix-engine, the small launcher of the engines, is built with the same
 # settings: the server uses it only when it reports the same build.
-RUN for p in protoflix protoflix-engine; do CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
-    -ldflags "-s -w -X protoflix/server/internal/platform/buildinfo.Version=${VERSION} -X protoflix/server/internal/platform/buildinfo.Commit=${COMMIT} -X protoflix/server/internal/platform/buildinfo.UpdateKeys=${UPDATE_KEYS} -X protoflix/server/internal/platform/buildinfo.UpdateURL=${UPDATE_URL} -X protoflix/server/internal/platform/buildinfo.UpdateAllowLocal=${UPDATE_ALLOW_LOCAL}" \
+RUN --mount=type=secret,id=tmdb TMDB_KEY=$(cat /run/secrets/tmdb 2>/dev/null || true); \
+    for p in protoflix protoflix-engine; do CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
+    -ldflags "-s -w -X protoflix/server/internal/platform/buildinfo.Version=${VERSION} -X protoflix/server/internal/platform/buildinfo.Commit=${COMMIT} -X protoflix/server/internal/platform/buildinfo.UpdateKeys=${UPDATE_KEYS} -X protoflix/server/internal/platform/buildinfo.UpdateURL=${UPDATE_URL} -X protoflix/server/internal/platform/buildinfo.UpdateAllowLocal=${UPDATE_ALLOW_LOCAL} -X protoflix/server/internal/platform/buildinfo.TMDBKey=${TMDB_KEY}" \
     -o /out/$p ./cmd/$p || exit 1; done
 
 # ProtoFlix's FFmpeg, the very one the packages carry (ADR 0041): built on
 # Debian 12, with its libraries beside it, by deploy/package/ffmpeg.sh's steps.
 # The same packages as deploy/package/ffmpeg.sh (tools, then libraries): keep
 # the two lists alike. dav1d and x264 are built by build.sh (meson, ninja).
-FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS ffmpeg
+FROM debian:12-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS ffmpeg
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends  \
       build-essential nasm pkg-config curl ca-certificates xz-utils bzip2 gnupg gpgv patch patchelf  \
       cmake meson ninja-build clang glslang-tools file binutils  \
@@ -69,7 +76,7 @@ COPY --from=ffmpeg /bundle /${TARGETARCH}
 # Debian 13: its VA drivers know the newer Intel graphics, and FFmpeg's
 # bundle, built on 12, runs on it. Measured on OVH under Debian 12's Docker
 # (2026-11-10): the same speed as 12.
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # What ProtoFlix's FFmpeg takes from the system (engine/ffmpeg/bundle.sh), the
 # VA drivers, Intel (iHD) and AMD (Mesa), for a card handed to the container,
 # and fonts for the subtitles drawn on the picture. Intel's from non-free: the

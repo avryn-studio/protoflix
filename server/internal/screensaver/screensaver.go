@@ -9,6 +9,7 @@ package screensaver
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -131,6 +132,7 @@ type Service struct {
 
 type pool struct {
 	background string
+	rights     string // what the account might see then: a pool never outlives them
 	at         time.Time
 	items      []Backdrop
 }
@@ -235,7 +237,7 @@ func (s *Service) Scene(ctx context.Context, p identity.Principal, lang string) 
 
 // backdrops returns the account's pool, made again each hour.
 func (s *Service) backdrops(ctx context.Context, p identity.Principal, c config) []Backdrop {
-	now := s.now()
+	now, rights := s.now(), fmt.Sprintf("%s %+v", p.Role, p.Policy)
 	s.mu.Lock()
 	pl, ok := s.pools[p.AccountID]
 	s.mu.Unlock()
@@ -243,7 +245,7 @@ func (s *Service) backdrops(ctx context.Context, p identity.Principal, c config)
 	if ok && len(pl.items) == 0 {
 		ttl = tonightTTL // nothing yet (a library being matched): look again sooner
 	}
-	if ok && pl.background == c.background && now.Sub(pl.at) < ttl {
+	if ok && pl.background == c.background && pl.rights == rights && now.Sub(pl.at) < ttl {
 		return pl.items
 	}
 	var films, photos []Backdrop
@@ -261,7 +263,7 @@ func (s *Service) backdrops(ctx context.Context, p identity.Principal, c config)
 		items = s.libraryBackdrops(ctx, p) // no photo yet: better the films than nothing
 	}
 	s.mu.Lock()
-	s.pools[p.AccountID] = pool{background: c.background, at: now, items: items}
+	s.pools[p.AccountID] = pool{background: c.background, rights: rights, at: now, items: items}
 	s.mu.Unlock()
 	return items
 }

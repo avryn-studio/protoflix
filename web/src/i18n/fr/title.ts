@@ -234,6 +234,19 @@ const title = {
     chosenBadge: 'Choisie',
     shownBadge: 'Affichée',
   },
+  /** « Conseiller à un proche » (AdviseTitle) : envoyer ce titre à un autre compte du serveur. */
+  advise: {
+    button: 'Conseiller à un proche',
+    title: (name: string) => `Conseiller « ${name} »`,
+    text: 'Le titre apparaît en tête de l’accueil de cette personne, si son compte y a accès.',
+    to: 'À qui ?',
+    note: 'Un mot (facultatif)',
+    placeholder: 'Pourquoi ce titre lui plairait',
+    left: (n: number) => `${count('fr', n, 'caractère restant', 'caractères restants')}`,
+    send: 'Envoyer',
+    sent: (title: string, name: string) => `« ${title} » est envoyé à ${name}.`,
+    tooMany: 'Vous avez déjà envoyé 30 conseils en 24 heures. Réessayez demain.',
+  },
   /** Supprimer un film du serveur (DeleteTitle), pour un administrateur. */
   remove: {
     button: 'Supprimer le film',

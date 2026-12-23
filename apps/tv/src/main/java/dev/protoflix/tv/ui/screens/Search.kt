@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +42,8 @@ import dev.protoflix.core.api.Album
 import dev.protoflix.core.api.Item
 import dev.protoflix.core.api.MusicSearch
 import dev.protoflix.tv.R
+import dev.protoflix.tv.data.ServerModules
+import dev.protoflix.tv.ui.design.Button
 import dev.protoflix.tv.ui.Load
 import dev.protoflix.tv.ui.LocalEntry
 import dev.protoflix.tv.ui.LocalNav
@@ -64,9 +67,12 @@ import kotlinx.coroutines.delay
 
 private val LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".map { it.toString() }
 
-/** Searching with a remote: a keyboard that is always there, the results appearing beside it as letters come. */
+/**
+ * Searching with a remote: a keyboard that is always there, the results appearing beside it as letters come.
+ * [musicOnly]: from the music page, its artists, albums and songs alone.
+ */
 @Composable
-fun SearchScreen() {
+fun SearchScreen(musicOnly: Boolean = false) {
     val session = LocalSession.current
     val nav = LocalNav.current
     val entry = LocalEntry.current
@@ -76,14 +82,25 @@ fun SearchScreen() {
     var searched by remember { mutableStateOf(false) }
     var music by remember { mutableStateOf(entry.keep<MusicSearch?>("music") { null }) }
     var finds by remember { mutableStateOf(entry.keep("found") { SearchResults() }) }
-    val recent by rememberLoad("search:recent") { session.api!!.items(sort = "added_desc", limit = 20).items.filter { it.kind == "movie" || it.kind == "series" } }
+    // Confirmed from a phone: the first title found takes the focus, OK is all that is left to press.
+    var confirmed by remember { mutableStateOf(entry.memo.remove("confirmed") == true) }
+    var foundFor by remember { mutableStateOf("") }
+    LaunchedEffect(confirmed, foundFor) {
+        if (!confirmed || foundFor != query) return@LaunchedEffect
+        confirmed = false
+        val first = results.firstOrNull() ?: return@LaunchedEffect
+        repeat(2) { withFrameNanos { } } // the grid is drawn first
+        entry.focus.requesters["item:${first.id}"]?.let { runCatching { it.requestFocus() } }
+    }
+    val act = rememberMusicActions()
+    val recent by rememberLoad("search:recent:$musicOnly") { if (musicOnly) emptyList() else session.api!!.items(sort = "added_desc", limit = 20).items.filter { it.kind == "movie" || it.kind == "series" } }
 
     LaunchedEffect(query) {
         entry.memo["query"] = query
         if (query.length < 2) { results = emptyList(); music = null; finds = SearchResults(); searched = false; return@LaunchedEffect }
         delay(260)
         try {
-            val page = session.api!!.search(query)
+            val page = if (musicOnly) SearchResults() else session.api!!.search(query)
             results = page.items.filter { it.kind == "movie" || it.kind == "series" || it.kind == "personal_video" }
             finds = page.copy(items = emptyList())
             entry.memo["results"] = results
@@ -94,6 +111,7 @@ fun SearchScreen() {
             music = if (hasMusic) runCatching { api.musicSearch(query) }.getOrNull()?.takeIf { !it.isEmpty } else null
             entry.memo["music"] = music
             failed = null
+            foundFor = query
         } catch (e: Exception) {
             failed = e
         }
@@ -108,11 +126,11 @@ fun SearchScreen() {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Icon(Icons.Search, 28.dp, Tok.TextMuted)
-                if (query.isEmpty()) T(stringResource(R.string.search_hint), Type.Title, Tok.TextDim, maxLines = 1)
+                if (query.isEmpty()) T(stringResource(if (musicOnly) R.string.music_search_hint else R.string.search_hint), Type.Title, Tok.TextDim, maxLines = 1)
                 else T(query, Type.Title, maxLines = 1)
             }
             Box(Modifier.height(28.dp))
-            RemoteKeyboard(query) { query = it }
+            RemoteKeyboard(query, onDone = { confirmed = true }) { query = it }
         }
         Box(Modifier.padding(start = 48.dp).fillMaxHeight()) {
             val error = failed
@@ -132,9 +150,20 @@ fun SearchScreen() {
                     itemsIndexed(results, key = { _, it -> it.id }) { _, item ->
                         PosterCard(item, "item:${item.id}", onFocus = {}) { nav.push(Screen.Title(item.id)) }
                     }
-                    music?.let { found -> musicResults(found, onOpen = { nav.push(it) }) }
+                    music?.let { found -> musicResults(found, act, onOpen = { nav.push(it) }) }
+                    // The title looked for may still be missing: the last line leads to asking for it.
+                    if (searched && !musicOnly && ServerModules.requests) item(key = "ask", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(Modifier.padding(top = 12.dp)) {
+                            Button(stringResource(R.string.req_ask_this), icon = Icons.Hand, key = "ask") { nav.push(Screen.Ask(query.trim())) }
+                        }
+                    }
                 }
-                searched -> EmptyState(Icons.Search, stringResource(R.string.search_none, query))
+                searched -> EmptyState(
+                    Icons.Search, stringResource(R.string.search_none, query),
+                    action = if (musicOnly || !ServerModules.requests) null else {
+                        { Button(stringResource(R.string.req_ask_this), icon = Icons.Hand, key = "ask") { nav.push(Screen.Ask(query.trim())) } }
+                    },
+                )
                 // Before any letter, something to watch rather than an empty half of the screen.
                 query.length < 2 -> (recent as? Load.Ready)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
                     Column {
@@ -162,7 +191,8 @@ private fun Modifier.fillMaxWidth500() = this.width(500.dp)
 
 /** The keyboard that is always on screen, letters and digits as a remote reaches them: the search's, and a module's. */
 @Composable
-internal fun RemoteKeyboard(query: String, onChange: (String) -> Unit) {
+internal fun RemoteKeyboard(query: String, onDone: () -> Unit = {}, onChange: (String) -> Unit) {
+    dev.protoflix.tv.remote.PhoneTyping.Offer(stringResource(R.string.search_hint), query, onDone = onDone, set = onChange)
     Column {
         for (row in LETTERS.chunked(6)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.liftFocus().padding(bottom = 8.dp)) {
@@ -246,7 +276,7 @@ private fun LazyGridScope.catalogFinds(found: SearchResults, onOpen: (Screen) ->
 }
 
 /** The music found, under the films: artists, albums, then tracks, each tune playing its album from itself. */
-private fun LazyGridScope.musicResults(found: MusicSearch, onOpen: (Screen) -> Unit) {
+private fun LazyGridScope.musicResults(found: MusicSearch, act: MusicActions, onOpen: (Screen) -> Unit) {
     if (found.artists.isNotEmpty()) {
         item(key = "m:artists:title", span = { GridItemSpan(maxLineSpan) }) { MusicHeading(R.string.music_artists_found) }
         item(key = "m:artists", span = { GridItemSpan(maxLineSpan) }) {
@@ -281,7 +311,9 @@ private fun LazyGridScope.musicResults(found: MusicSearch, onOpen: (Screen) -> U
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .tvPress("m:track:${t.id}", radius = 12.dp, grow = 1.01f, enabled = t.available) { onOpen(Screen.MusicPlayer(t.album_id, 0, trackId = t.id)) }
+                        .tvPress("m:track:${t.id}", radius = 12.dp, grow = 1.01f, enabled = t.available, onHold = { act.songMenu(t, t.cover_url) { onOpen(Screen.MusicPlayer(t.album_id, 0, trackId = t.id)) } }) {
+                            onOpen(Screen.MusicPlayer(t.album_id, 0, trackId = t.id))
+                        }
                         .clip(Tok.RMd)
                         .background(Tok.Surface2)
                         .padding(horizontal = 16.dp, vertical = 12.dp),

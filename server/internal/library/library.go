@@ -17,8 +17,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -44,9 +46,13 @@ const (
 	// list of libraries shows it to anyone else, administrators included.
 	Private  Kind = "private"
 	Personal Kind = "personal"
+	// Books: EPUB and PDF, read here (ADR 0073).
+	Books Kind = "books"
 )
 
-func (k Kind) valid() bool { return k == Movies || k == Series || k == Music || k == Personal }
+func (k Kind) valid() bool {
+	return k == Movies || k == Series || k == Music || k == Personal || k == Books
+}
 
 // Source is a directory of a library.
 type Source struct {
@@ -96,6 +102,9 @@ type Store interface {
 	AllSources(ctx context.Context) ([]Source, error)
 	DeleteSource(ctx context.Context, libraryID, sourceID id.ID) (bool, error)
 	UpdateSourceState(ctx context.Context, s Source) error
+	// MoveSource gives a source another folder, its files kept as they are
+	// in the catalogue.
+	MoveSource(ctx context.Context, sourceID id.ID, root string) error
 	CountLibraries(ctx context.Context, ids []id.ID) (int, error)
 	// FileStats returns present files and bytes per library.
 	FileStats(ctx context.Context) (map[id.ID]Stats, error)
@@ -146,6 +155,7 @@ var (
 	ErrForbidden  = &Error{"forbidden", http.StatusForbidden, "not allowed"}
 	ErrNameTaken  = &Error{"conflict", http.StatusConflict, "a library already has this name"}
 	ErrConfirm    = &Error{"confirmation_required", http.StatusPreconditionRequired, "this deletion must be confirmed"}
+	ErrReadOnly   = &Error{"library_read_only", http.StatusConflict, "the server may not write to this library's folder"}
 	ErrLastSource = &Error{"conflict", http.StatusConflict, "a library needs at least one source; delete the library instead"}
 )
 
@@ -173,6 +183,8 @@ type Service struct {
 	changePending map[id.ID]bool
 	// changeHeard: told at once of every change, before the event (catalogue totals).
 	changeHeard func(libraryID id.ID)
+
+	counts keptCounts
 }
 
 // Options configures a Service.
@@ -312,6 +324,8 @@ type PathCheck struct {
 	// ProblemCode is its stable form, for clients to translate.
 	Problem     string
 	ProblemCode string
+	// Write: whether downloads could be filed there; it never refuses a folder.
+	Write WriteCheck
 }
 
 // TestPath validates and probes a folder before it is added (admin).
@@ -319,7 +333,12 @@ func (s *Service) TestPath(ctx context.Context, p identity.Principal, path strin
 	if !p.IsAdmin() {
 		return PathCheck{}, ErrForbidden
 	}
-	return s.checkRoot(ctx, path, nil)
+	pc, err := s.checkRoot(ctx, path, nil)
+	// Also for a folder a library already has: opening it to downloads asks how.
+	if err == nil && (pc.Problem == "" || pc.ProblemCode == ReasonOverlapsSource) {
+		pc.Write = writeCheck(pc.Path, pc.Check.Filesystem.Kind)
+	}
+	return pc, err
 }
 
 func (s *Service) checkRoot(ctx context.Context, path string, alsoNew []string) (PathCheck, error) {
@@ -372,7 +391,7 @@ func (s *Service) Create(ctx context.Context, p identity.Principal, name string,
 		return Library{}, err
 	}
 	if !kind.valid() {
-		return Library{}, invalid("kind", "expected movies, series, music or personal")
+		return Library{}, invalid("kind", "expected movies, series, music, books or personal")
 	}
 	if len(paths) == 0 || len(paths) > 32 {
 		return Library{}, invalid("paths", "1 to 32 folders")
@@ -515,15 +534,43 @@ func (s *Service) PrivateOf(ctx context.Context, account id.ID) (Library, Source
 	return l, l.Sources[0], true, nil
 }
 
-// EnsurePrivate returns an account's own library, created on its first upload.
+// EnsurePrivate returns an account's own library, created on its first
+// upload, and its source at root. The private spaces may have moved (another
+// setting, a data directory copied elsewhere): the source follows when its
+// folder is gone, and is kept beside a new one while it is there.
 func (s *Service) EnsurePrivate(ctx context.Context, account id.ID, root string) (Library, Source, error) {
-	if l, src, ok, err := s.PrivateOf(ctx, account); err != nil || ok {
-		return l, src, err
+	l, _, _, err := s.PrivateOf(ctx, account)
+	if err != nil {
+		return Library{}, Source{}, err
 	}
 	now := s.clock()
-	l := Library{ID: id.New(), Name: "private:" + account.String(), Kind: Private, CreatedAt: now}
+	if l.ID != id.Nil {
+		for _, src := range l.Sources {
+			if storage.Overlaps(src.Root, root) { // the same, whatever the case on Windows
+				return l, src, nil
+			}
+		}
+		for _, src := range l.Sources {
+			if _, err := os.Stat(src.Root); !errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err := s.store.MoveSource(ctx, src.ID, root); err != nil {
+				return Library{}, Source{}, err
+			}
+			s.log.InfoContext(ctx, "library: a private space follows its folder", slog.String("library_id", l.ID.String()))
+			src.Root = root
+			return l, src, nil
+		}
+		src := Source{ID: id.New(), LibraryID: l.ID, Root: root, State: storage.Online, StateSince: now, LastSeenOnline: &now}
+		if err := s.store.CreateSource(ctx, src, now); err != nil {
+			return Library{}, Source{}, err
+		}
+		l.Sources = append(l.Sources, src)
+		return l, src, nil
+	}
+	l = Library{ID: id.New(), Name: "private:" + account.String(), Kind: Private, CreatedAt: now}
 	src := Source{ID: id.New(), LibraryID: l.ID, Root: root, State: storage.Online, StateSince: now, LastSeenOnline: &now}
-	err := s.store.Atomic(ctx, func(st Store) error {
+	err = s.store.Atomic(ctx, func(st Store) error {
 		if err := st.CreatePrivateLibrary(ctx, l, account); err != nil {
 			return err
 		}
@@ -574,7 +621,15 @@ func (s *Service) Stats(ctx context.Context) (map[id.ID]Stats, error) { return s
 
 // ItemCounts counts the works per library under an age limit.
 func (s *Service) ItemCounts(ctx context.Context, ageLimit int64) (map[id.ID]Counts, error) {
-	return s.store.ItemCounts(ctx, ageLimit)
+	kept, gen, ok := s.counts.get(ageLimit)
+	if ok {
+		return kept, nil
+	}
+	counts, err := s.store.ItemCounts(ctx, ageLimit)
+	if err == nil {
+		s.counts.put(ageLimit, counts, gen)
+	}
+	return counts, err
 }
 
 func sourceFromCheck(libraryID id.ID, pc PathCheck, now time.Time) Source {
@@ -692,6 +747,24 @@ func (s *Service) SetPreviewsEnabled(ctx context.Context, p identity.Principal, 
 	return lib, nil
 }
 
+// downloadsFit refuses to open to downloads a library whose folder the server
+// may not write to: each of them would stop on it.
+func (s *Service) downloadsFit(ctx context.Context, libraryID id.ID) error {
+	lib, err := s.store.GetLibrary(ctx, libraryID)
+	if err != nil {
+		return nil // unknown: told by what follows
+	}
+	for _, src := range lib.Sources {
+		if src.State == storage.Online { // the one downloads are filed in
+			if writeCheck(src.Root, fsinfo.Uncertain).Problem != "" {
+				return ErrReadOnly
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
 // SetAcceptsDownloads opens or closes a library to downloads (admin).
 func (s *Service) SetAcceptsDownloads(ctx context.Context, p identity.Principal, libraryID id.ID, accepts bool) (Library, error) {
 	if !p.IsAdmin() {
@@ -699,6 +772,14 @@ func (s *Service) SetAcceptsDownloads(ctx context.Context, p identity.Principal,
 	}
 	if err := s.closedTo(ctx, p, libraryID); err != nil {
 		return Library{}, err
+	}
+	if accepts {
+		if l, err := s.store.GetLibrary(ctx, libraryID); err == nil && l.Kind == Books {
+			return Library{}, invalid("accepts_downloads", "a library of books takes no download")
+		}
+		if err := s.downloadsFit(ctx, libraryID); err != nil {
+			return Library{}, err
+		}
 	}
 	ok, err := s.store.SetAcceptsDownloads(ctx, libraryID, accepts, s.clock())
 	if err != nil {

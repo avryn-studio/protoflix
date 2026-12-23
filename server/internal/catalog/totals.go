@@ -12,7 +12,7 @@ import (
 // net, should a change ever be made without saying so.
 const totalsKeep = 10 * time.Minute
 
-// totalCache keeps the count of a list until the catalogue changes (audit V1 13.1).
+// keptCache keeps the count of a list until the catalogue changes (audit V1 13.1).
 // Counting a grid of 50 000 titles costs about 640 ms, on every first page. A cache of
 // 30 s was tried, then removed: it gave a wrong total just after a scan. This one is
 // forgotten as soon as a library says it changed (ForgetTotals), before the event
@@ -20,14 +20,20 @@ const totalsKeep = 10 * time.Minute
 //
 // The count depends only on the query (libraries, filters, age limit, works left out),
 // never on who asks, so two accounts with the same view share an entry.
-type totalCache struct {
+//
+// The choices of the filters are kept the same way: about 1 s each time a list was
+// opened, for the same 50 000 titles (audit 2026-12).
+type keptCache[T any] struct {
 	mu  sync.Mutex
 	gen uint64
-	m   map[string]totalEntry
+	m   map[string]keptEntry[T]
 }
 
-type totalEntry struct {
-	n   int
+// keptAtMost bounds the entries: a filter is free text, anyone may send new ones.
+const keptAtMost = 1000
+
+type keptEntry[T any] struct {
+	n   T
 	gen uint64
 	at  time.Time
 }
@@ -77,26 +83,26 @@ func (s *Service) total(ctx context.Context, q Query) (int, error) {
 }
 
 // get returns a kept count, or the generation to count under.
-func (c *totalCache) get(key string) (n int, gen uint64, ok bool) {
+func (c *keptCache[T]) get(key string) (n T, gen uint64, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e, found := c.m[key]; found && e.gen == c.gen && time.Since(e.at) < totalsKeep {
 		return e.n, c.gen, true
 	}
-	return 0, c.gen, false
+	return n, c.gen, false
 }
 
 // put keeps a count made under gen; a change heard meanwhile leaves it out.
-func (c *totalCache) put(key string, n int, gen uint64) {
+func (c *keptCache[T]) put(key string, n T, gen uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.gen != gen {
 		return
 	}
-	if c.m == nil {
-		c.m = map[string]totalEntry{}
+	if c.m == nil || len(c.m) >= keptAtMost {
+		c.m = map[string]keptEntry[T]{}
 	}
-	c.m[key] = totalEntry{n: n, gen: gen, at: time.Now()}
+	c.m[key] = keptEntry[T]{n: n, gen: gen, at: time.Now()}
 }
 
 // musicTotalKey names what the count of a music list depends on ("" for a search).
@@ -119,7 +125,11 @@ func musicTotalKey(list string, q MusicQuery) string {
 
 // ForgetTotals: a catalogue changed; every kept count is dropped.
 func (s *Service) ForgetTotals() {
-	c := &s.totals
+	s.totals.forget()
+	s.facets.forget()
+}
+
+func (c *keptCache[T]) forget() {
 	c.mu.Lock()
 	c.gen++
 	clear(c.m)

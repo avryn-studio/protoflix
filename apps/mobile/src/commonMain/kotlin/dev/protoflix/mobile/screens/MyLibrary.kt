@@ -34,6 +34,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -155,6 +156,9 @@ fun MyLibraryScreen() {
     val space = rememberLoad("mylibrary") { api.myLibrary() }
     val info = (space.state as? Load.Ready)?.value
     val libraryId = info?.library_id
+    // What the backup sends while the page is open shows in the album.
+    val sent = dev.protoflix.mobile.LocalPlatform.current.photos?.status?.collectAsState()?.value?.saved
+    LaunchedEffect(sent) { if (sent != null && album.total != null) runCatching { album.refresh(api) } }
     val videos = rememberLoad("mylibrary:videos:$libraryId") {
         if (libraryId == null) emptyList() else api.items(library = libraryId, sort = "added_desc", limit = 60).items
     }
@@ -205,6 +209,7 @@ fun MyLibraryScreen() {
                     val used = info?.used_bytes?.takeIf { it > 0 }?.let { bytes(it) }
                     T(listOfNotNull(stringResource(Res.string.mylib_private), used).joinToString(" · "), Type.Small, Tok.TextMuted, maxLines = 1)
                 }
+                PhotoBackupRow { nav.open(Route.PhotoBackup) }
             }
         }
         if (nothing) {

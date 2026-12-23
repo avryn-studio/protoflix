@@ -211,6 +211,18 @@ const title: typeof fr = {
     chosenBadge: 'Chosen',
     shownBadge: 'Shown',
   },
+  advise: {
+    button: 'Recommend to someone',
+    title: (name: string) => `Recommend “${name}”`,
+    text: 'The title appears at the top of this person’s home, if their account has access to it.',
+    to: 'To whom?',
+    note: 'A note (optional)',
+    placeholder: 'Why they would like it',
+    left: (n: number) => `${count('en', n, 'character left', 'characters left')}`,
+    send: 'Send',
+    sent: (title: string, name: string) => `“${title}” is sent to ${name}.`,
+    tooMany: 'You have already sent 30 recommendations in 24 hours. Try again tomorrow.',
+  },
   remove: {
     button: 'Delete the film',
     title: (name: string) => `Delete “${name}”?`,

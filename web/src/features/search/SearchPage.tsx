@@ -1,4 +1,4 @@
-import { Search, SearchX } from 'lucide-react'
+import { Hand, Search, SearchX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -17,6 +17,7 @@ import { buttonClass } from '../../design/primitives/buttonClass'
 import { EmptyState } from '../../design/primitives/EmptyState'
 import { Segmented } from '../../design/primitives/Segmented'
 import { Skeleton } from '../../design/primitives/Skeleton'
+import { useActiveModules } from '../../lib/catalog'
 import { artFor, tintFor, toPoster, useOnServer } from '../../lib/library'
 import type { ApiItem } from '../../lib/library'
 import { usePageTitle } from '../../lib/title'
@@ -185,6 +186,7 @@ function Results({
   const kinds = (Object.keys(counts) as (keyof typeof counts)[]).filter((k) => counts[k] > 0)
   const shown = kind === 'all' ? results : results.filter((r) => r.kind === kind)
   const n = results.length
+  const canRequest = useActiveModules().has('requests') // i18n-ignore: module id
 
   if (n === 0 && people.length === 0 && sagas.length === 0 && genres.length === 0) {
     return (
@@ -193,9 +195,13 @@ function Results({
         title={t.catalog.searchPage.none(q)}
         text={t.catalog.searchPage.noneHint}
         action={
-          <Link to="/films" viewTransition className={buttonClass('secondary', 'md')}>
-            {t.catalog.browseFilms}
-          </Link>
+          canRequest ? (
+            <RequestLink q={q} variant="contrast" />
+          ) : (
+            <Link to="/films" viewTransition className={buttonClass('secondary', 'md')}>
+              {t.catalog.browseFilms}
+            </Link>
+          )
         }
       />
     )
@@ -230,7 +236,23 @@ function Results({
         ))}
       </ul>
       {footer && <div className={styles.more}>{footer}</div>}
+      {canRequest && (
+        <div className={styles.more}>
+          <span className={styles.askHint}>{t.catalog.searchPage.requestHint}</span>
+          <RequestLink q={q} variant="secondary" />
+        </div>
+      )}
     </>
+  )
+}
+
+/** To « Demandes » (ADR 0071), with the words already typed. */
+function RequestLink({ q, variant }: { q: string; variant: 'contrast' | 'secondary' }) {
+  return (
+    <Link to={`/demandes?q=${encodeURIComponent(q)}`} viewTransition className={buttonClass(variant, 'md')}>
+      <Hand size={16} aria-hidden="true" />
+      {t.catalog.searchPage.request}
+    </Link>
   )
 }
 

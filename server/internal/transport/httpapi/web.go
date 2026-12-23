@@ -14,12 +14,13 @@ import (
 // is never answered with a page: its 404 stays structured.
 // webCSP allows what the client uses: its own files, images from the server,
 // the covers YouTube Music gives (its image hosts only), video from blobs
-// (HLS), and the trailer player, loaded only after the viewer agrees.
+// (HLS), the trailer player, loaded only after the viewer agrees, and the page books are
+// shown in, which its own policy closes (internal/books/frame).
 // Programme guide images come through the server (livetv Image): any other
 // https image is refused (audit V1, 8.5).
 const webCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
 	"img-src 'self' data: blob: " + ytImageHosts + "; media-src 'self' blob:; worker-src 'self' blob:; " +
-	"frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; " +
+	"frame-src 'self' https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'"
 
 // ytImageHosts are the hosts of YouTube Music's covers and thumbnails, as the

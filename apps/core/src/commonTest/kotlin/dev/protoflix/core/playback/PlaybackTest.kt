@@ -28,18 +28,23 @@ class PlaybackTest {
 
     /** A server that answers by route, and remembers what it was asked. */
     private class Server(val session: String, val detail: String = FILM) : Http {
-        val asked = mutableListOf<Pair<String, String>>()
+        @Volatile var asked: List<Pair<String, String>> = emptyList()
         /** Replaced whole on each request: progress is sent from another thread while a test reads. */
         @Volatile var bodies: List<String> = emptyList()
         /** How long a new session takes to come, as a server converting (virtual time). */
         var sessionDelayMs = 0L
+        /** How long a jump beyond the converted part takes, the same. */
+        var seekDelayMs = 0L
         /** The session given from the second ask on (a server that learnt); the first one otherwise. */
         var later: String? = null
+        /** What the next report of position is answered, once: the server advises once a session. */
+        @Volatile var reply = ""
         private var posts = 0
 
         override suspend fun open(request: HttpRequest): HttpResponse {
             val path = request.url.substringAfter("http://srv").substringBefore('?')
             if (request.method == "POST" && path == "/api/v1/playback/sessions" && sessionDelayMs > 0) delay(sessionDelayMs)
+            if (request.method == "PATCH" && seekDelayMs > 0) delay(seekDelayMs)
             asked += request.method to path
             request.body?.let { bodies = bodies + it.decodeToString() }
             val body = when {
@@ -47,6 +52,7 @@ class PlaybackTest {
                 path == "/api/v1/me/preferences" -> "{}"
                 request.method == "POST" && path == "/api/v1/playback/sessions" -> if (posts++ > 0) later ?: session else session
                 request.method == "PATCH" -> session.replace("\"timeline_offset_ms\":0", "\"timeline_offset_ms\":3600000")
+                path.endsWith("/progress") -> reply.also { reply = "" }
                 else -> ""
             }
             return object : HttpResponse {
@@ -71,7 +77,12 @@ class PlaybackTest {
         override fun holdStart(bufferMs: Long, maxMs: Long) { holds += bufferMs }
         val seeks = mutableListOf<Long>()
         override var listener: MediaPlayer.Listener? = null
-        override fun load(url: String, hls: Boolean, growing: Boolean, startMs: Long) { loads += url to startMs }
+        override fun load(url: String, hls: Boolean, growing: Boolean, startMs: Long) {
+            loads += url to startMs
+            onLoad?.invoke()
+        }
+        /** What happens inside a load, before the new film is there. */
+        var onLoad: (() -> Unit)? = null
         override fun retry() {}
         override var videoDecoder: String? = null
         override var playWhenReady = false
@@ -337,6 +348,27 @@ class PlaybackTest {
         assertEquals(100_000L, player.loads.last().second)
     }
 
+    /** The server slow to restart elsewhere: the stream before fails meanwhile, the film still goes where it was asked. */
+    @Test
+    fun aStreamLostDuringAJumpDoesNotBringTheFilmBack() = runTest {
+        val server = Server(hls).apply { seekDelayMs = 16_000 }
+        val player = Player()
+        val p = playback(server, player)
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        player.knownDurationMs = 120_000
+        player.positionMs = 60_000
+        p.seekTo(3_600_000)
+        advanceTimeBy(5_000) // asked, not answered yet
+        player.listener?.onFailure(MediaPlayer.Failure.Network)
+        advanceTimeBy(60_000)
+        runCurrent()
+        val opened = server.bodies.filter { "start_position_ms" in it }.drop(1)
+        assertTrue(opened.all { "\"start_position_ms\":3600000" in it }, "never back to the place before: $opened")
+        assertTrue(p.phase.value !is Playback.Phase.Failed, "no error: ${p.phase.value}")
+        assertEquals(null, player.loads.drop(1).firstOrNull { it.second == 60_000L })
+    }
+
     @Test
     fun leavingClosesTheSessionWithItsLastPosition() = runTest {
         val server = Server(hls)
@@ -385,6 +417,56 @@ class PlaybackTest {
         val first = server.bodies.first { "capabilities" in it }
         assertTrue("\"max_bitrate_bps\":3000000" in first, first)
         assertEquals(1, probes)
+    }
+
+    /**
+     * The server lifts the limit: the session it asks for has none. The probe's low answer, still kept, came back
+     * instead: a TV went from 1.6 to 2, 4 Mb/s and back to 1.6, reloading every minute for ten minutes (2026-12-21).
+     */
+    @Test
+    fun aLiftedLimitIsNotTheProbeAgain() = runTest {
+        val server = Server(hls)
+        val player = Player(throughput = 200_000_000L)
+        val p = playback(server, player, probe = { 1_638_400L })
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        fun asks() = server.bodies.filter { "capabilities" in it }
+        suspend fun advised(limit: Long, sessions: Int) {
+            server.reply = "{\"adapt\":{\"max_bitrate_bps\":$limit,\"direction\":\"up\",\"reason\":\"throughput_high\"}}"
+            player.listener!!.onPlayingChanged(true)
+            // Reports leave on their own dispatcher: real time, five seconds at most.
+            repeat(250) {
+                if (asks().size < sessions) {
+                    withContext(Dispatchers.Default) { delay(20) }
+                    runCurrent()
+                }
+            }
+            assertEquals(sessions, asks().size)
+        }
+        assertTrue("\"max_bitrate_bps\":1638400" in asks().single())
+        advised(4_000_000, 2)
+        assertTrue("\"max_bitrate_bps\":4000000" in asks().last(), asks().last())
+        advised(0, 3)
+        assertTrue("\"max_bitrate_bps\":0" in asks().last(), asks().last())
+    }
+
+    /** The player stops the former film inside the new one's load: what is told then is where the new one begins. */
+    @Test
+    fun aChangeOfSessionTellsNoOldPlace() = runTest {
+        val server = Server(hls)
+        val player = Player()
+        val p = playback(server, player)
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        player.positionMs = 69_000
+        server.later = hls.replace("\"timeline_offset_ms\":0", "\"timeline_offset_ms\":1114000")
+        val told = mutableListOf<Long>()
+        player.onLoad = { told += p.filmPosition() }
+        p.chooseQuality("original")
+        runCurrent()
+        assertEquals(listOf(69_000L), told)
+        player.positionMs = 0
+        assertEquals(1_114_000L, p.filmPosition())
     }
 
     /** A film picked up again offers to start over; the offer goes with a jump, and a place given by another device makes none. */

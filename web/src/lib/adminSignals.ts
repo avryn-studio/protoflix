@@ -1,6 +1,8 @@
 import { adminModulesResource, jobsResource, librariesResource, serverReportResource } from '../api/resources/admin'
+import { adminRequestsResource } from '../api/resources/requests'
 import { useResourceIf } from '../api/store'
 import { adminSessionsResource } from './adminSessions'
+import { useActiveModules } from './catalog'
 import { useServerSession } from './serverSession'
 
 /*
@@ -19,6 +21,8 @@ export type AdminSignals = {
   toIdentify: number
   modulesSetup: number
   serverDown: boolean
+  /** Titles asked for and not answered; null when « Demandes » is off (no page to show). */
+  requests: number | null
 }
 
 type Report = { engine?: { state: string }; database?: { state: string } }
@@ -31,6 +35,8 @@ export function useAdminSignals(enabled: boolean): AdminSignals | null {
   const libs = useResourceIf(live, librariesResource)
   const mods = useResourceIf(live, adminModulesResource)
   const report = useResourceIf(live, serverReportResource)
+  const asksOn = useActiveModules().has('requests') // i18n-ignore: module id
+  const asks = useResourceIf(live && asksOn, adminRequestsResource)
   if (!live) return null
   const r = report.data as Report | undefined
   return {
@@ -40,6 +46,7 @@ export function useAdminSignals(enabled: boolean): AdminSignals | null {
     toIdentify: (libs.data ?? []).reduce((n, l) => n + (l.admin?.pending_matches ?? 0), 0),
     // Only a module in error: one waiting for optional settings is not a problem to flag.
     modulesSetup: (mods.data ?? []).filter((m) => m.state === 'error').length,
+    requests: asksOn ? (asks.data ?? []).filter((r) => r.state === 'pending').length : null,
     serverDown: report.status === 'error' || r?.database?.state === 'down' || r?.engine?.state === 'broken',
   }
 }

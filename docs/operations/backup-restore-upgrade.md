@@ -1,16 +1,19 @@
 # Sauvegarde, restauration et mises à jour
 
-> Statut au 2026-11-05 (lot 1b) : **la base est couverte**. `protoflix backup create`, `backup verify`, `backup restore`, `migrate up` et `migrate status` sont implémentés et testés (tests d'intégration sur un vrai fichier SQLite, sous Windows et sous Linux avec `-race`). L'archive du reste de `DATA_DIR`, le `manifest.json` et la planification restent **planifiés** (phase 6). Une procédure n'est valide qu'une fois **testée de bout en bout**.
+> Statut au 2026-12-21 : deux sauvegardes existent. **La sauvegarde chiffrée hors site** (§2, ADR 0070) prend la base, les clés, les modules et leurs données, seule et chaque jour, et se restaure sur une machine neuve. **La copie de la base** (§3, `protoflix backup create`) reste locale, en clair, et ne contient que la base. Les deux sont testées de bout en bout ; un essai de restauration chez vous reste le seul vrai contrôle.
 
 ## 1. Ce qui est sauvegardé
+
+Ce tableau vaut pour la sauvegarde chiffrée. La copie de la base ne prend que la première ligne.
 
 | Élément | Inclus | Méthode |
 |---|---|---|
 | Base SQLite `protoflix.db` (catalogue, corrections manuelles, comptes, appareils, progression, « Ma liste », historique, jobs, audit) | **Oui** | copie cohérente à chaud par `VACUUM INTO` ou par l'API de sauvegarde en ligne de SQLite |
-| Bibliothèques privées des comptes (`PRIVATE_DIR`) | **À décider** : volume potentiellement important ; proposé : exclues par défaut comme les médias, avec option d'inclusion | archive séparée si incluse |
-| Reste de `DATA_DIR` (clé de chiffrement des secrets, artwork d'origine, configuration locale, sous-titres gardés dans `subtitles/`), **hors** `protoflix.db`, `-wal`, `-shm` et `backups/` | **Oui** | archive de fichiers |
-| Clé de chiffrement `DATA_DIR/protoflix.key` | **Oui, à copier avec la base** : `protoflix backup create` ne copie aujourd'hui que la base, sauvegardez ce fichier vous-même en attendant l'archive de `DATA_DIR`. Sans lui, les secrets scellés en base sont perdus. Le serveur refuse alors de démarrer et dit combien de secrets sont touchés : remettez la clé depuis sa sauvegarde, ou démarrez une fois avec `PROTOFLIX_NEW_SECRETS_KEY=1` pour repartir avec une clé neuve. Il faut alors réassocier la Freebox, ressaisir les jetons de débrideur, la clé TMDB, le jeton Home Assistant et les secrets des modules. Les téléphones doivent aussi se réinscrire aux notifications. La double authentification ne peut plus être lue : le compte reçoit `second_factor_unreadable`, et un administrateur la retire avec `protoflix account reset-password`. Gardez aussi `push-install.key` : sans elle, les liens entre serveurs et les notifications doivent être refaits. Pour changer de clé (fuite supposée) : `protoflix secrets rotate`, serveur arrêté (voir `docs/security/secrets-and-privacy.md` §2). | copie manuelle, permissions 600 |
-| Fichier de configuration et fichiers de secrets | **Oui**, séparément et protégés | copie chiffrée par l'administrateur |
+| Bibliothèques privées des comptes (`PRIVATE_DIR`) | **Non**, comme les médias | copie par l'administrateur |
+| Reste de `DATA_DIR` : clés, sous-titres gardés, plans du studio | **Oui** | archive chiffrée ; hors `backups/`, caches, journaux, téléchargements, exports, mises à jour |
+| Modules : programmes, état et données (`DATA_DIR/modules/`) | **Oui** | archive chiffrée ; hors torrents en cours |
+| Clé de chiffrement `DATA_DIR/protoflix.key` | **Oui** dans la sauvegarde chiffrée. `protoflix backup create` ne la prend pas : copiez-la alors vous-même. Sans elle, les secrets scellés en base sont perdus. Le serveur refuse alors de démarrer et dit combien de secrets sont touchés : remettez la clé depuis sa sauvegarde, ou démarrez une fois avec `PROTOFLIX_NEW_SECRETS_KEY=1` pour repartir avec une clé neuve. Il faut alors réassocier la Freebox, ressaisir les jetons de débrideur, la clé TMDB, le jeton Home Assistant et les secrets des modules. Les téléphones doivent aussi se réinscrire aux notifications. La double authentification ne peut plus être lue : le compte reçoit `second_factor_unreadable`, et un administrateur la retire avec `protoflix account reset-password`. Gardez aussi `push-install.key` : sans elle, les liens entre serveurs et les notifications doivent être refaits. Pour changer de clé (fuite supposée) : `protoflix secrets rotate`, serveur arrêté (voir `docs/security/secrets-and-privacy.md` §2). | archive chiffrée |
+| Fichier de configuration (`/etc/protoflix/protoflix.env`) et fichiers de secrets hors de `DATA_DIR` | **Non** : à copier à part, protégés | copie chiffrée par l'administrateur |
 | `CACHE_DIR`, `TRANSCODE_DIR` | Non | régénérables |
 | **Médias originaux** | **Non** | Responsabilité de l'administrateur (leur volume rend une sauvegarde applicative irréaliste). ProtoFlix ne prétend jamais les sauvegarder. |
 
@@ -18,7 +21,68 @@ Les sauvegardes contiennent des données privées des comptes (historique, « Ma
 
 La clé de chiffrement des secrets (`DATA_DIR`) et la base doivent être restaurées **ensemble** ; sans la clé, les secrets stockés en base (clés API fournisseurs) sont irrécupérables et doivent être ressaisis.
 
-## 2. Sauvegarde
+## 2. Sauvegarde chiffrée hors site
+
+Gestion › Serveur › Sauvegarde hors site. Rien ne quitte la machine en clair : le serveur n'a que la clé qui ferme, pas celle qui ouvre.
+
+1. **Créer la clé de récupération** et la garder hors du serveur (gestionnaire de mots de passe, papier en lieu sûr). **Clé perdue, sauvegardes illisibles** : personne ne peut la retrouver. « Vérifier ma clé » dit si celle que vous avez gardée est la bonne.
+2. **Ajouter une destination**, dossier ou stockage S3. Le serveur y fait un essai d'écriture avant de l'enregistrer.
+3. Choisir l'horaire : chaque jour ou chaque semaine, 4 h d'office, à l'heure de la machine. Un serveur éteint à ce moment se rattrape au démarrage.
+
+Chaque destination garde ses 7 dernières copies d'office. Les anciennes ne sont effacées qu'après une réussite, et seulement celles de ce serveur. Un échec est réessayé deux fois, à 15 minutes d'écart ; ensuite l'administrateur est averti, et la page donne la raison. Il faut sur le disque du serveur environ deux fois la taille de la base.
+
+**Dossier** (disque branché, partage déjà monté). Le serveur y pose un fichier témoin `.protoflix-backup-…` : ne l'effacez pas. S'il manque, le disque n'est pas là, et rien n'est écrit à sa place. Avec le paquet Linux, le service n'écrit que dans ses propres dossiers (`ProtectSystem=strict`) : ouvrez-lui celui-ci, par exemple `/mnt/sauvegarde`.
+
+```bash
+sudo systemctl edit protoflix.service
+```
+
+```ini
+[Service]
+ReadWritePaths=-/mnt/sauvegarde
+```
+
+```bash
+sudo chown protoflix: /mnt/sauvegarde && sudo systemctl restart protoflix.service
+```
+
+Sous Docker, montez le dossier dans le conteneur (`- /mnt/sauvegarde:/sauvegarde`) et choisissez `/sauvegarde`.
+
+**Stockage S3**. Créez une clé d'accès réservée à ce bucket, avec quatre droits : lister, lire, écrire, effacer (`s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, plus `s3:AbortMultipartUpload` chez Amazon). HTTPS est exigé, sauf vers le réseau de la maison. Qui tient le serveur tient cette clé et peut effacer les copies : activez le **versionnage** du bucket, ou son verrou d'objets, avec une règle qui efface les anciennes versions après 30 jours par exemple.
+
+**Changer de clé** : la nouvelle vaut pour les sauvegardes à venir. Gardez l'ancienne tant que des copies faites avec elle existent.
+
+**Vérifier une copie**, avec la clé, sans rien restaurer :
+
+```bash
+protoflix backup verify protoflix-….pfbackup
+```
+
+### Restaurer sur une machine neuve
+
+1. Installer la même version de ProtoFlix, ou une plus récente, puis arrêter le service (`sudo systemctl stop protoflix.service`).
+2. Remettre `/etc/protoflix/protoflix.env` depuis votre copie, et les médias **aux mêmes chemins**.
+3. Récupérer le fichier `.pfbackup` : sur le disque, ou depuis le stockage S3. La première commande liste les copies, la seconde télécharge la dernière. Les clés d'accès sont demandées, ou lues dans `AWS_ACCESS_KEY_ID` et `AWS_SECRET_ACCESS_KEY`.
+
+```bash
+protoflix backup fetch -s3 https://adresse-du-stockage/bucket/dossier -region ma-region
+```
+
+```bash
+protoflix backup fetch -s3 https://adresse-du-stockage/bucket/dossier -region ma-region -o /tmp latest
+```
+
+4. Restaurer sous le compte du service, qui doit pouvoir lire le fichier. La clé est demandée au clavier (ou lue avec `-key-file`), jamais en argument.
+
+```bash
+sudo -u protoflix protoflix backup restore /tmp/protoflix-….pfbackup
+```
+
+   Toute la copie est lue et vérifiée avant que rien ne change. Une mauvaise clé ou un fichier abîmé ne touchent à rien. Ce qui était là est gardé dans `DATA_DIR/before-restore-<date>/` (3 dernières restaurations).
+
+5. Démarrer le service. **Ne faites pas tourner l'ancien serveur et le nouveau ensemble** : ils ont la même identité.
+
+## 3. Copie de la base
 
 Commande : `protoflix backup create [-o <fichier>]`, par défaut `DATA_DIR/backups/protoflix-<horodatage>.db`. Elle fonctionne **service démarré** : elle ouvre sa propre connexion, et en WAL la lecture ne bloque pas le serveur.
 
@@ -26,11 +90,6 @@ Commande : `protoflix backup create [-o <fichier>]`, par défaut `DATA_DIR/backu
 
 - `protoflix-<horodatage>.db` : copie cohérente de la base par `VACUUM INTO`. Elle est compacte, sans fichiers `-wal` ni `-shm`, en permissions `0600`, et vérifiée par `PRAGMA integrity_check` avant d'être déclarée réussie. Une destination existante n'est jamais écrasée.
 - `protoflix backup verify <fichier>` contrôle l'intégrité d'une sauvegarde à tout moment.
-
-**Planifié** (phase 6) :
-
-- `protoflix-<horodatage>-data.tar.zst` : le reste de `DATA_DIR` (hors base et hors `backups/`) ;
-- `manifest.json` : version du serveur, version du schéma, version de SQLite embarquée, sommes SHA-256 des fichiers.
 
 **Ne jamais copier `protoflix.db` à la main pendant que le service tourne**, et ne jamais copier ni supprimer séparément `protoflix.db-wal` ou `protoflix.db-shm` : en mode WAL, des transactions validées peuvent ne se trouver que dans le `-wal`, et une copie partielle donne une base incohérente ou corrompue. Pour une sauvegarde manuelle sans la commande, il faut **arrêter le service** puis copier `protoflix.db`, `-wal` et `-shm` ensemble.
 
@@ -44,9 +103,9 @@ sqlite3 /var/lib/protoflix/protoflix.db "VACUUM INTO '/var/backups/protoflix/pro
 tar --zstd -cf protoflix-data.tar.zst -C /var/lib/protoflix --exclude='./protoflix.db*' --exclude='./backups' .
 ```
 
-Recommandations : une sauvegarde quotidienne planifiée (timer systemd ou job interne), une rétention de 7 sauvegardes quotidiennes et 4 hebdomadaires, et une copie hors de la machine. Les sauvegardes locales de `DATA_DIR/backups/` ne protègent pas contre la perte du disque. La sauvegarde n'arrête pas le service : `VACUUM INTO` lit un instantané cohérent, et les écritures concurrentes attendent au plus la durée de la copie, à mesurer sur la bibliothèque de référence. L'archive de `DATA_DIR` peut contenir un artwork en cours d'écriture, sans conséquence sur la cohérence, car il peut être téléchargé à nouveau.
+Les sauvegardes locales de `DATA_DIR/backups/` ne protègent pas contre la perte du disque : la sauvegarde chiffrée (§2) est faite pour cela. La sauvegarde n'arrête pas le service : `VACUUM INTO` lit un instantané cohérent, et les écritures concurrentes attendent au plus la durée de la copie, à mesurer sur la bibliothèque de référence. L'archive de `DATA_DIR` peut contenir un artwork en cours d'écriture, sans conséquence sur la cohérence, car il peut être téléchargé à nouveau.
 
-## 3. Restauration
+### Restaurer une copie de la base
 
 Procédure :
 
@@ -118,4 +177,4 @@ Restent à faire :
 
 La mise à jour en un clic ou automatique (ADR 0027) n'exécute qu'une version signée par le projet, vérifiée par le binaire déjà installé. Le module qui contacte la source est désactivé par défaut (`secrets-and-privacy.md` §7).
 
-Seule exception au téléchargement de code, et sur demande de l'administrateur : les modules externes (ADR 0024), signés, confinés dans leur propre processus et hors du binaire. Ils ne modifient jamais le serveur. Leurs données sont dans `DATA_DIR/modules/` et **n'entrent pas encore dans `protoflix backup`** : à sauvegarder avec `DATA_DIR`.
+Seule exception au téléchargement de code, et sur demande de l'administrateur : les modules externes (ADR 0024), signés, confinés dans leur propre processus et hors du binaire. Ils ne modifient jamais le serveur. Leurs données sont dans `DATA_DIR/modules/` et entrent dans la sauvegarde chiffrée (§2), pas dans `protoflix backup create`.

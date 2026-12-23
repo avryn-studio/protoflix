@@ -93,7 +93,9 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
         private set
 
     val current: MusicTrack? get() = tracks.getOrNull(index)
-    val duration: Long get() = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: current?.duration_ms ?: 0
+    /** The song chosen is not here yet: it is named already, and the player still holds the one before. */
+    private var held by mutableStateOf(false)
+    val duration: Long get() = if (held) current?.duration_ms ?: 0 else player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: current?.duration_ms ?: 0
 
     private var session: PlaybackSession? = null
     private var seq = 0L
@@ -147,10 +149,10 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
             var beat = 0
             while (true) {
                 delay(500)
-                position = player.currentPosition.coerceAtLeast(0)
+                if (!held) position = player.currentPosition.coerceAtLeast(0)
                 // Some 30 seconds before the end, the next song is made ready.
                 val d = player.duration
-                if (player.isPlaying && d != C.TIME_UNSET && d - position in 1..READY_BEFORE_MS) getReady()
+                if (!held && player.isPlaying && d != C.TIME_UNSET && d - position in 1..READY_BEFORE_MS) getReady()
                 if (++beat % 20 == 0 && player.isPlaying) {
                     report("playing")
                     MusicPlayback.serverPosition(position)
@@ -175,6 +177,7 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
         val target = (from until tracks.size).firstOrNull { tracks[it].available } ?: return
         dropReady()
         index = target
+        held = false
         setLevel(tracks[target])
         failed = false
         opening?.cancel()
@@ -218,8 +221,14 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
         if (index < tracks.lastIndex) play(index + 1) else endHere()
     }
 
-    /** Waits for the queue's next song, fetched before it plays. */
-    internal fun hold() {
+    /** Waits for the queue's next song, fetched before it plays; [track], when known, is shown at once. */
+    internal fun hold(track: MusicTrack? = null) {
+        if (track != null) {
+            tracks = listOf(track)
+            index = 0
+            position = 0
+            held = true
+        }
         dropReady()
         opening?.cancel()
         player.pause()
@@ -243,12 +252,18 @@ class MusicController(context: Context, private val api: Api, parent: CoroutineS
     }
 
     fun toggle() {
+        if (held) return
         if (player.isPlaying) player.pause() else player.play()
     }
 
-    fun seekBy(deltaMs: Long) {
-        val end = duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-        player.seekTo((player.currentPosition + deltaMs).coerceIn(0, end))
+    fun seekBy(deltaMs: Long) = seekTo(player.currentPosition + deltaMs)
+
+    /** To this place of the song, shown at once. */
+    fun seekTo(ms: Long) {
+        if (held) return
+        val to = ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        player.seekTo(to)
+        position = to
     }
 
     /** Every song as loud as the others, never louder than chosen (ReplayGain, lot 4); within its album, the album's gain. */

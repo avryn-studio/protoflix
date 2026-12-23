@@ -28,7 +28,7 @@
 /* ---------- Banner: the library's own artwork ---------- */
 .banner {
   position: relative;
-  height: 128px;
+  height: 184px;
   overflow: hidden;
   isolation: isolate;
   background:
@@ -148,6 +148,65 @@
 .pending:focus-visible {
   outline: 2px solid var(--tone-mark);
   outline-offset: 2px;
+}
+
+/* A real library: the covers of its own titles, dealt one after the other. */
+.covers {
+  position: absolute;
+  inset: -14px -18px 0;
+  z-index: -2;
+  display: flex;
+  gap: 10px;
+  filter: saturate(0.92) brightness(0.86);
+  transition:
+    transform 1400ms var(--ease-cine),
+    filter 500ms;
+}
+
+.card:hover .covers {
+  transform: translateX(-28px);
+  filter: none;
+}
+
+.covers img {
+  flex: none;
+  height: calc(100% - 6px);
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 9px;
+  background: var(--surface-3);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.45);
+  rotate: calc((var(--n) - 2.5) * 0.9deg);
+  translate: 0 calc(var(--n) * 2px);
+  animation: deal 620ms var(--ease-out) backwards;
+  animation-delay: calc(var(--n) * 45ms);
+}
+
+.covers[data-shape='square'] img {
+  aspect-ratio: 1;
+}
+
+.covers[data-shape='still'] img {
+  aspect-ratio: 16 / 9;
+}
+
+@keyframes deal {
+  from {
+    opacity: 0;
+    translate: 60px 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .covers,
+  .covers img {
+    animation: none;
+    transition: none;
+  }
+
+  .card:hover .covers {
+    transform: none;
+  }
 }
 
 /* ---------- Body ---------- */
@@ -805,9 +864,4 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   align-items: start;
   gap: 16px;
-}
-
-/* What the model made of the sample line. */
-.trial {
-  margin-top: 12px;
 }

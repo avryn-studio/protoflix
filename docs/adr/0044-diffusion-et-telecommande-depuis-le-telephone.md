@@ -121,6 +121,18 @@ Un bandeau discret « Contrôlé par Pixel 9 Pro » quand une commande arrive. I
 - Essayé sur la TV de référence (Android 14) et le Pixel 9 Pro, même compte : depuis la fiche, Interstellar démarre sur la TV au point de reprise du compte ; pause, +30 s, piste audio, volume ± sont suivis en quelques centaines de millisecondes ; ProtoFlix en fond sans l'autorisation d'affichage, le téléphone dit d'ouvrir ProtoFlix ; depuis l'économiseur de ProtoFlix (système), l'envoi ouvre l'application.
 - Pas encore essayé sur les appareils : un autre compte (« Accepter / Refuser »), l'ouverture depuis le fond avec l'autorisation, la musique et les chaînes, les flèches. La demande d'accord et les autorisations sont couvertes par les tests du serveur.
 
+## Amendé le 2026-12-13 : deux personnes sur une TV, et des appuis confirmés
+
+Décidé par le propriétaire : « si la personne utilise son profil, c'est son historique, si non c'est celui de la TV ». Étude : [docs/design/diffusion-tv.md](../design/diffusion-tv.md).
+
+- **Sans rien préciser, la TV lit avec son compte.** Un épisode envoyé par quelqu'un d'autre et vu en entier compte pour le compte de la TV, et « Reprendre » y propose le suivant. La position du téléphone ne part plus avec la commande depuis une fiche, seulement depuis le lecteur : ceci remplace « d'un autre compte, la position du téléphone part ».
+- **Une série envoyée sans choisir d'épisode** (`up_next`) continue où en est le compte de la TV, pas celui de l'envoyeur : le serveur choisit l'épisode.
+- **« Avec mon profil »** (`as: me`) : la TV garde son compte et joue ce titre avec celui de l'envoyeur. Le serveur signe un **laissez-passer** lié à la TV, au compte qui y est connecté, à l'envoyeur et à l'œuvre, valable 12 h. Il n'ouvre que la fiche, la lecture et les préférences de lecture ; ailleurs, la TV reste son compte. Aucun jeton de session ne circule. Rien n'est à remettre en place à la fin.
+- **Un titre que seul l'envoyeur voit** se lit avec son laissez-passer, sauf au-dessus de la limite d'âge du compte de la TV. Ceci remplace « un titre qu'il ne voit pas est refusé ».
+- **L'accord reste nécessaire** : une première fois sur la TV. Le retirer ferme les laissez-passer.
+- **Ajouter une personne** (réglages de la TV) explique les étapes et lève les refus récents. Pas de code QR : la demande nomme déjà la personne, et la TV y répond.
+- **Reçu** : la TV redonne l'identifiant de la dernière commande (`last_command`). Sans réponse en 3 s, le téléphone relit l'état, puis propose de réessayer.
+
 ## Lots
 
 1. **Serveur** : l'audience `Device`, les routes `remote`, les autorisations, la liste des TV joignables, l'OpenAPI, les tests.
@@ -129,3 +141,35 @@ Un bandeau discret « Contrôlé par Pixel 9 Pro » quand une commande arrive. I
 4. **Téléphone** : « Lire sur… », l'écran télécommande, la mini-barre.
 5. **Vérifié sur les vrais appareils** : la TV de référence et le Pixel 9 Pro.
 6. Ensuite : la notification de pilotage sur le téléphone.
+
+## Amendé le 2026-12-13 : toute la TV, et le clavier du téléphone
+
+Demandé par le propriétaire : la télécommande sans diffuser, un bouton « Clavier », et « pas que pour ProtoFlix ».
+
+- **Une app ne peut pas appuyer sur les touches d'une autre.** Les Android TV et Google TV portent un service qui le fait sur le réseau local, celui de l'app Google TV (ports 6466 et 6467). Le serveur s'y associe une fois par TV, avec un code affiché, puis relaie touches et texte. Écartés : un service d'accessibilité dans l'app TV (droits très larges) et ADB (mode développeur).
+- **Dans le serveur, pas dans le téléphone** : une association sert à toute la maison, au web et à iOS. Client écrit à la main (`remote/androidtv`), sans dépendance.
+- **Qui** : les comptes qui peuvent déjà piloter la TV. Seul celui de la TV défait l'association. Tant qu'une demande d'accord est à l'écran, les touches envoyées sont ignorées : on y répond avec la télécommande de la TV.
+- **Sécurité** : la clé est scellée en base (`tv_system_remotes`). Le certificat de la TV est retenu à l'association et exigé ensuite. Un seul essai par code. Le serveur n'appelle que l'adresse privée annoncée par la TV. Le texte n'est ni gardé ni journalisé, et le contenu des champs de la TV n'est jamais donné au téléphone.
+- **Clavier** : en direct dans un champ de texte Android ; dans ProtoFlix, par l'app elle-même (`typing`), jamais dans un champ secret. Le service ne prend pas les lettres une à une (essayé le 2026-12-13 sur une TV Hyundai : flèches, chiffres et effacement passent, lettres et espace non). Dans une app qui dessine son clavier, seule une recherche par lien est possible, faite pour YouTube ; ailleurs le téléphone le dit.
+- **ProtoFlix fermé** (« il faut pouvoir cast même si protoflix est éteint ») : Android n'ouvre pas une app depuis l'arrière-plan. Avant une lecture, « Accueil » ou une recherche, le serveur fait ouvrir `protoflix://open` par ce service, allume la TV si elle se dit éteinte, puis attend au plus 12 s que l'app soit devant (`front`) et à l'écoute (`hears`). Pas encore essayé sur une vraie TV.
+- **Limites** : il faut que le serveur joigne la TV sur le réseau local. Sans ce service (Fire TV, Apple TV, TV d'autres systèmes), la télécommande reste dans ProtoFlix.
+
+## Amendé le 2026-12-23 : une télécommande toujours là, sur un seul écran
+
+Demande du propriétaire : ouvrir la télécommande sans que rien ne joue, et une diffusion plus sûre.
+
+- **Toujours une entrée.** L'icône de l'accueil ne disparaît plus. Les autres pages principales ont un bouton rond
+  au-dessus des onglets, remplacé par la barre quand une TV est pilotée. `Route.Remote` sans TV ouvre la TV pilotée, sinon
+  la dernière (gardée sur le téléphone), sinon une qui joue, sinon la première qui répond.
+- **Sans TV**, la page dit quoi faire, cherche toutes les 4 s et propose « Réessayer ». Une liste qui n'a pas pu être
+  relue garde les TV connues.
+- **Un seul écran.** Les touches sont en bas et ne bougent pas. Le milieu change : ce qui joue, l'association, un message,
+  ou le clavier. Lui seul défile si le texte est très grand. Couchée, la page se coupe en deux.
+- **Les touches partent dans l'ordre**, une à la fois. Une touche gardée n'en demande une autre que lorsque la précédente
+  est partie : rien ne court après le doigt levé. Un échec abandonne celles qui attendent.
+- **Le volume, ProtoFlix fermé** : `volume_up`, `volume_down` et `mute` rejoignent les touches `system`, donc le service de
+  la TV. Le serveur doit être à jour pour ces trois touches.
+- **Envoyer ne change plus de page.** La barre du bas montre l'envoi dès l'appui. Une erreur propose « Réessayer », et
+  « Autre TV » s'il y en a une.
+- **La musique** : un album ou une playlist s'envoie en entier avec `play_music`. Partir d'un titre précis n'est pas
+  possible aujourd'hui : l'index porte sur `item_ids`, et non sur les titres de l'album.

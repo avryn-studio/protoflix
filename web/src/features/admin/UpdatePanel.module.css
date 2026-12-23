@@ -2,27 +2,6 @@
 .section {
   min-width: 0;
   margin-bottom: 36px;
-  scroll-margin-top: calc(var(--topbar-h) + 20px);
-}
-
-.head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-bottom: 14px;
-}
-
-.head h2 {
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.head p {
-  max-width: 72ch;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
 }
 
 .wait {
@@ -451,33 +430,6 @@ button.inline {
 }
 
 /* ---------- Badge beside the version (hero) ---------- */
-.badge {
-  margin-left: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-xs);
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  color: var(--success);
-  background: var(--success-soft);
-  transition: filter var(--dur-fast) var(--ease-out);
-}
-
-.badge:hover {
-  filter: brightness(1.15);
-}
-
-.badge[data-phase='available'],
-.badge[data-phase='downloading'],
-.badge[data-phase='waiting'],
-.badge[data-phase='applying'] {
-  color: var(--info);
-  background: var(--info-soft);
-}
-
 /* ---------- Confirmation: cutting playback ---------- */
 .confirm {
   display: flex;

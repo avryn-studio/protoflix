@@ -8,7 +8,6 @@ import { t } from '../../i18n'
 import { useServerSession } from '../../lib/serverSession'
 import { firstSteps, keepSteps, keptSteps, setupFactsResource, stepsLeft } from './setupSteps'
 import type { Step, StepId } from './setupSteps'
-import { metadataSourcesResource } from './serverFeatures'
 import styles from './FirstSteps.module.css'
 
 /** Where the overview shows the list: the home's strip leads there. */
@@ -26,12 +25,9 @@ function useFirstSteps(where: 'list' | 'strip') {
   const [kept, setKept] = useState(() => (me ? keptSteps(me.id) : {}))
   const off = !!kept.hidden || (where === 'strip' && !!kept.quiet)
   const libs = useResourceIf(admin && !off, librariesResource)
-  const sources = useResourceIf(admin && !off, metadataSourcesResource)
   const facts = useResourceIf(admin && !off, setupFactsResource)
   if (!me || !admin || off || !libs.data || !facts.data) return null
-  // The metadata sources may be unreadable (an older server): that step then waits, said as not done.
-  const tmdb = sources.data?.find((s) => s.id === 'tmdb')?.state ?? null // i18n-ignore: source id
-  const steps = firstSteps({ libraries: libs.data.filter((l) => l.kind !== 'private').length, tmdb, ...facts.data }, kept.skipped)
+  const steps = firstSteps({ libraries: libs.data.filter((l) => l.kind !== 'private').length, ...facts.data }, kept.skipped)
   const left = stepsLeft(steps)
   if (left === 0) return null
   const keep = (change: Parameters<typeof keepSteps>[1]) => {

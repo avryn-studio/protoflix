@@ -240,12 +240,13 @@ func (cache *ArtworkCache) remote(ctx context.Context, source, path, kind string
 	size := providerSize(kind, width)
 	sum := sha256.Sum256([]byte(source + "|" + path + "|" + size))
 	base := filepath.Join(cache.Dir, "remote-"+hex.EncodeToString(sum[:16]))
-	if img, ok := cachedImage(base); ok {
-		return img, nil
-	}
 	var prov metadata.Provider
 	if cache.Provider != nil {
 		prov = cache.Provider(source)
+	}
+	if img, ok := cachedImage(base); ok {
+		cache.renew(ctx, prov, path, size, base, img)
+		return img, nil
 	}
 	if prov == nil {
 		return Image{}, ErrNotFound

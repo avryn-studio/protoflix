@@ -62,6 +62,9 @@ const catalog = {
     more: 'Plus de résultats',
     none: (q: string) => `Aucun résultat pour « ${q} »`,
     noneHint: 'Vérifiez l’orthographe, ou essayez un autre mot du titre ou un genre.',
+    /** The module « Demandes » (ADR 0071): asking for what the server does not have. */
+    request: 'Demander ce titre',
+    requestHint: 'Il n’est pas dans la liste ?',
     /** Only the word, after the count: « résultats ». */
     results: (n: number): string => (n > 1 ? 'résultats' : 'résultat'),
     kind: 'Type',
@@ -136,6 +139,14 @@ const catalog = {
       left: (label: string, left: string) => `${label} · ${left}`,
       resumeRotation: 'Reprendre le défilement',
       pauseRotation: 'Mettre le défilement en pause',
+    },
+    /** Titles other accounts of this server advised (Advised.tsx). */
+    advised: {
+      title: 'Conseillé par un proche',
+      from: (name: string) => `${name} vous conseille`,
+      open: (title: string, name: string) => `${title}, conseillé par ${name}`,
+      dismiss: (title: string) => `Écarter « ${title} »`,
+      dismissed: (title: string) => `« ${title} » est écarté.`,
     },
     continue: {
       title: 'Reprendre la lecture',
@@ -342,7 +353,7 @@ const catalog = {
   /** The private space (MyLibraryPage). */
   myLibrary: {
     title: 'Ma bibliothèque',
-    noSpace: 'Un espace privé pour vos vidéos et votre musique : vous seul le voyez, l’administrateur n’en connaît que la taille. Votre compte n’a pas encore d’espace.',
+    noSpace: 'Un espace privé pour vos photos, vos vidéos, votre musique et vos livres : vous seul le voyez, l’administrateur n’en connaît que la taille. Votre compte n’a pas encore d’espace.',
     used: 'Utilisé',
     quotaNote: 'L’administrateur du serveur fixe l’espace de chaque compte.',
     previous: 'Précédente',
@@ -353,7 +364,7 @@ const catalog = {
     free: (size: string) => `${size} libres`,
     addFiles: 'Ajouter des fichiers',
     fileType: 'Type de fichiers',
-    tabs: { photo: 'Photos', video: 'Vidéos', music: 'Musique' },
+    tabs: { photo: 'Photos', video: 'Vidéos', music: 'Musique', book: 'Livres' },
     justAdded: 'Ajoutées à l’instant',
     today: 'Aujourd’hui',
     recent: 'Récents',
@@ -366,14 +377,15 @@ const catalog = {
     resume: 'Reprendre l’envoi',
     dropTitle: 'Déposez pour ajouter à votre bibliothèque',
     dropText: 'Photos, vidéos et musique · privé',
-    dropServer: 'Photos, vidéos et musique · privé',
+    dropServer: 'Photos, vidéos, musique et livres · privé',
     chooseFiles: 'Choisir des fichiers',
     startTitle: 'Votre espace est vide',
-    startText: 'Ajoutez vos photos, vos vidéos et votre musique. Elles n’apparaissent qu’ici, jamais à l’accueil ni dans la recherche : personne d’autre n’y a accès, administrateur compris.',
+    startText: 'Ajoutez vos photos, vos vidéos, votre musique et vos livres (EPUB ou PDF). Ils n’apparaissent qu’ici, jamais à l’accueil ni dans la recherche : personne d’autre n’y a accès, administrateur compris.',
     quotaGone: 'Votre compte n’a pas d’espace pour de nouveaux envois : vos fichiers restent, mais rien ne peut s’ajouter. L’administrateur fixe l’espace de chaque compte.',
     loadFailed: 'Le serveur n’a pas répondu. Réessayez dans un instant.',
     noVideo: 'Aucune vidéo pour l’instant.',
     noMusic: 'Aucun album pour l’instant.',
+    noBook: 'Aucun livre pour l’instant.',
     noPhoto: 'Aucune photo pour l’instant.',
     /** Cardinal points, for where a photo was taken. */
     compass: { n: 'N', s: 'S', e: 'E', w: 'O' },

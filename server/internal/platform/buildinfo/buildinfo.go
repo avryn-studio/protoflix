@@ -25,6 +25,10 @@ var (
 	// UpdateAllowLocal ("1") lets a source be on the local network, over plain
 	// HTTP: for trying the whole chain, never in a published build.
 	UpdateAllowLocal = ""
+	// TMDBKey is the project's key for the films' and series' records (ADR
+	// 0074). Never in the sources: given when a release is built, empty in any
+	// other build. Whoever has the binary can read it, as in Jellyfin's.
+	TMDBKey = ""
 )
 
 // Info describes the build.

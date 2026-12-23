@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="req_title">Requests</string>
+    <string name="req_ask_this">Request this title</string>
+    <string name="req_not_listed">Not in the list?</string>
+    <string name="req_none">No title found for “%1$s”</string>
+    <string name="req_none_hint">Check the spelling, or try the original title.</string>
+    <string name="req_movie">Movie</string>
+    <string name="req_series">Series</string>
+    <string name="req_season">Season %1$d</string>
+    <string name="req_specials">Specials</string>
+    <string name="req_whole">The whole series</string>
+    <string name="req_here">Already on the server</string>
+    <string name="req_open">See its page</string>
+    <string name="req_send">Send the request</string>
+    <string name="req_text">The server’s administrators receive your request. Other accounts do not see it.</string>
+    <string name="req_choose">Choose what you are requesting.</string>
+    <string name="req_nothing">Everything that can be requested already is, or is already here.</string>
+    <string name="req_sent">Your request is sent.</string>
+    <string name="req_mine">My requests</string>
+    <string name="req_mine_empty">You have not requested anything</string>
+    <string name="req_mine_empty_text">Search for a title: if it is not on the server, you can request it.</string>
+    <string name="req_pending">Waiting</string>
+    <string name="req_accepted">Accepted</string>
+    <string name="req_refused">Refused</string>
+    <string name="req_arrived">Arrived</string>
+    <string name="req_reason">Answer: %1$s</string>
+    <string name="req_withdraw">Withdraw my request</string>
+    <string name="req_forget">Remove from the list</string>
+    <string name="req_e_here">This title is already on the server.</string>
+    <string name="req_e_limit">Too many of your requests are waiting for an answer. Wait for one, or withdraw one.</string>
+    <string name="req_e_refused">This title was refused to you less than 30 days ago. You can request it again after that.</string>
+    <string name="req_e_source_off">This server has no source of movies and series yet. Its administrator sets one up in the metadata sources.</string>
+    <string name="req_e_source_fails">The source of movies and series does not answer. Try again in a moment.</string>
+    <string name="req_e_too_many">Too many searches or requests at once. Try again a little later.</string>
+    <string name="req_e_gone">This title or request no longer exists.</string>
+    <string name="req_e_off">Requests are not open on this server.</string>
+    <string name="req_search">Look for a title to request</string>
+    <string name="req_note">A note (optional)</string>
+    <string name="req_your_note">Your note: %1$s</string>
+    <string name="req_withdraw_text">Your request for “%1$s” is withdrawn. Administrators will no longer see it from you.</string>
+    <string name="req_ask">Request</string>
+    <string name="req_ask_season">Request a season</string>
+</resources>

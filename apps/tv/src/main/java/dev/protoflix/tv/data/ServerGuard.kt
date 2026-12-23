@@ -9,18 +9,18 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.protoflix.core.api.Api
 import dev.protoflix.core.discovery.FoundServer
 import dev.protoflix.core.discovery.ServerIdentity
 import dev.protoflix.core.discovery.ServerIdentity.Check
-import dev.protoflix.core.discovery.ServerSearch
+import dev.protoflix.core.discovery.ServerFinder
+import dev.protoflix.core.discovery.lookForServers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the check of the remembered server stands. */
@@ -51,9 +51,17 @@ enum class Trust {
  * to the one it now proves, the TV pins the new one and carries on, signed in, with nothing to show.
  *
  * Limit: this stops a device that took the address. It does not stop a man in the middle relaying to the real server
- * over plain HTTP: HTTPS does.
+ * over plain HTTP: HTTPS does, so a server known over HTTPS is never followed to a plain HTTP address without the
+ * viewer's agreement ([Session.moveTo]).
  */
-class ServerGuard(private val context: Context, private val session: Session, private val store: Store, private val scope: CoroutineScope) {
+class ServerGuard(
+    private val context: Context,
+    private val session: Session,
+    private val store: Store,
+    private val scope: CoroutineScope,
+    private val find: ServerFinder = { lookForServers(context, it) },
+    private val probe: (String) -> Api = ::probeApi,
+) {
     var trust by mutableStateOf(Trust.Checking)
         private set
 
@@ -97,26 +105,40 @@ class ServerGuard(private val context: Context, private val session: Session, pr
         session.server?.let { store.pin(it, null) }
         // The secret this TV held for the old server is not handed to the new one.
         store.deviceSecret = null
+        store.secure = null
+        session.askAgain()
         session.signedOut()
         recheck()
     }
 
+    /** The viewer agrees to the plain HTTP address offered. The server proves itself there again before anything is sent. */
+    fun agreeToMove() {
+        session.moveTo(session.offered ?: return, agreed = true)
+        recheck(force = true)
+    }
+
+    /** "Try again", from the screen of a changed server. */
+    fun retry() {
+        session.askAgain()
+        recheck(force = true)
+    }
+
     /** Checks again whenever the TV joins another network (Wi-Fi to Ethernet, another access point). */
     fun watchNetwork() {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
-        session.network = { runCatching { cm.activeNetwork }.getOrNull() }
         session.onNetworkMoved = { main.post { recheck() } }
         proofOrigin = { session.server }
         proveNow = ::proveNow
         // A broken connection to the server: checked again before anything else is sent.
         Proof.onLost = { main.post { recheck() } }
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        session.network = { runCatching { cm.activeNetwork }.getOrNull() }
         runCatching {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     main.post {
                         val before = lastNetwork
                         lastNetwork = network
-                        if (before != null && before != network) recheck(force = true)
+                        if (before != null && before != network) retry()
                     }
                 }
             })
@@ -129,7 +151,7 @@ class ServerGuard(private val context: Context, private val session: Session, pr
             val pinned = store.pinnedKey(server)
             // The proof holds for the network it was made on (Session.stillValid).
             val net = session.network()
-            val result = ServerIdentity.check(probeApi(server), pinned)
+            val result = ServerIdentity.check(probe(server), pinned)
             if (session.server != server) return
             when (result) {
                 is Check.Same -> {
@@ -176,7 +198,7 @@ class ServerGuard(private val context: Context, private val session: Session, pr
         val server = session.server ?: return false
         val pinned = store.pinnedKey(server)
         val net = session.network()
-        val ok = when (val r = runBlocking { ServerIdentity.check(probeApi(server), pinned) }) {
+        val ok = when (val r = runBlocking { ServerIdentity.check(probe(server), pinned) }) {
             is Check.Same -> true.also { trusted(server, r.key, net) }
             is Check.Succeeded -> true.also { store.pin(server, r.key); trusted(server, r.key, net) }
             is Check.NotPinned -> true.also {
@@ -191,6 +213,7 @@ class ServerGuard(private val context: Context, private val session: Session, pr
 
     private fun trusted(server: String, key: String?, net: Any?) {
         Proof.proven(server)
+        session.stopAsking()
         proven = key?.let { server to it }
         session.verifiedOn = net
         session.verified = server
@@ -202,36 +225,43 @@ class ServerGuard(private val context: Context, private val session: Session, pr
      * Looks on the local network for the server holding [pinned], or a key that succeeded it (ADR 0066), and moves to
      * its address once it proved it there. Besides the announcement with the pinned fingerprint, a few other ProtoFlix
      * servers found are asked too: a server whose key rotated announces the new key's fingerprint, and only its
-     * signed succession can tell. False when none is found.
+     * signed succession can tell. The HTTPS address left for a plain HTTP one is tried first. False when none is
+     * found, or when the viewer must agree first.
      */
     private suspend fun follow(from: String, pinned: String): Boolean {
+        store.secure?.let { https ->
+            val proof = ServerIdentity.check(probe(https), pinned)
+            if (proof is Check.Same || proof is Check.Succeeded) return move(from, https, proof)
+        }
+        if (session.asked) return false
         val fp = ServerIdentity.fingerprint(pinned) ?: return false
         val found = Channel<FoundServer>(Channel.UNLIMITED)
-        val search = withContext(Dispatchers.Main) {
-            ServerSearch(context) { s -> if (s.url != from) found.trySend(s) }.also { it.start() }
-        }
+        val stop = find { s -> if (s.url != from) found.trySend(s) }
         val moved = try {
             withTimeoutOrNull(SEARCH_MS + CHECK_MS) {
                 var others = 0
                 for (next in found) {
                     // Another fingerprint may be a key that succeeded the pinned one: a few of them are asked too.
                     if (next.fp != fp && others++ >= MAX_OTHERS) continue
-                    val proof = ServerIdentity.check(probeApi(next.url), pinned)
+                    val proof = ServerIdentity.check(probe(next.url), pinned)
                     if (proof is Check.Same || proof is Check.Succeeded) return@withTimeoutOrNull next to proof
                 }
                 null
             }
         } finally {
             found.close()
-            withContext(Dispatchers.Main) { search.stop() }
+            stop()
         }
         val (server, proof) = moved ?: return false
-        if (session.server != from) return false
+        return move(from, server.url, proof)
+    }
+
+    private fun move(from: String, to: String, proof: Check): Boolean {
+        if (session.server != from || !session.moveTo(to)) return false
         Log.i("ProtoFlix", "server followed to its new address")
-        session.moveTo(server.url)
         if (proof is Check.Succeeded) {
             Log.i("ProtoFlix", "server key succeeded by a signed rotation: new key pinned")
-            store.pin(server.url, proof.key)
+            store.pin(to, proof.key)
         }
         return true
     }

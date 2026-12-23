@@ -1,255 +1,127 @@
-import { Check, CircleAlert, CircleX, Cpu, Database, Film, HardDrive, MemoryStick, MonitorCog, Server } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-import type { CSSProperties } from 'react'
-import { health } from '../../data/mock'
-import type { ServerHealth } from '../../data/types'
-import { formatNumber, t } from '../../i18n'
-import { useTicker } from '../../lib/motion'
+import { ChevronLeft } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { ComponentType } from 'react'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import { Skeleton } from '../../design/primitives/Skeleton'
+import { t } from '../../i18n'
 import { useServerSession } from '../../lib/serverSession'
-import { useParams } from 'react-router-dom'
-import { GuardianPage } from './GuardianPage'
-import { ErrorsPage } from './ErrorsPage'
-import { WorkersPage } from './WorkersPage'
-import { LiveServerPage } from './LiveServerPage'
-import styles from './ServerPage.module.css'
-import { supportMeta } from './status'
-import { Meter, PageHeader, Pill } from './ui'
+import { pageTitle } from '../../lib/title'
+import { AreaMenu } from './server/AreaMenu'
+import { ServerMap } from './server/ServerMap'
+import { routeOf, sectionOf, SERVER_ROUTE } from './server/sections'
+import type { SectionId } from './server/sections'
+import styles from './server/ServerArea.module.css'
+import { useArea } from './server/useArea'
+import { UPDATES_ANCHOR } from './updates'
 
+/*
+ * Gestion › Serveur: the map of the server (what runs in it, what it is tied
+ * to, how each part is doing), then one page per section beside a menu that
+ * keeps them all at hand. Each section, and each link, has its own address.
+ */
 
-/** Small, bounded drift around the reported value so the gauges read as live. */
-function drift(base: number, tick: number, seed: number, spread = 0.06) {
-  const v = base + Math.sin(tick * 0.9 + seed) * spread + Math.sin(tick * 2.3 + seed * 3) * spread * 0.4
-  return Math.max(0.02, Math.min(0.98, v))
+const DemoServerPage = lazy(() => import('./DemoServerPage').then((m) => ({ default: m.DemoServerPage })))
+
+type Page = ComponentType<{ rest: string }>
+
+const loaders: Record<SectionId, () => Promise<Page>> = {
+  general: () => import('./server/GeneralPage').then((m) => m.GeneralPage),
+  playback: () => import('./server/PlaybackPage').then((m) => m.PlaybackPage),
+  conversion: () => import('./server/ConversionPage').then((m) => m.ConversionPage),
+  storage: () => import('./server/StoragePage').then((m) => m.StoragePage),
+  guardian: () => import('./GuardianPage').then((m) => m.GuardianPage),
+  quality: () => import('../quality/QualityPage').then((m) => m.QualityPage),
+  updates: () => import('./server/UpdatesPage').then((m) => m.UpdatesPage),
+  errors: () => import('./ErrorsPage').then((m) => m.ErrorsPage),
+  links: () => import('./links/LinksPage').then((m) => m.LinksPage),
+  backup: () => import('./BackupPage').then((m) => m.BackupPage),
+  notifications: () => import('./NotificationDestinationsPage').then((m) => m.NotificationDestinationsPage),
+  workers: () => import('./WorkersPage').then((m) => m.WorkersPage),
 }
 
-function Gauge({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  order,
-}: {
-  icon: LucideIcon
-  label: string
-  value: number
-  detail: string
-  order: number
-}) {
-  const pct = Math.round(value * 100)
-  const tone = pct >= 90 ? 'danger' : pct >= 75 ? 'warning' : 'ok'
-  const r = 34
-  const c = 2 * Math.PI * r
-  return (
-    <div className={styles.gauge} data-tone={tone} style={{ '--i': order } as CSSProperties}>
-      <svg className={styles.ring} viewBox="0 0 80 80" aria-hidden="true">
-        <circle className={styles.ringTrack} cx="40" cy="40" r={r} />
-        <circle className={styles.ringFill} cx="40" cy="40" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - value)} />
-      </svg>
-      <span className={styles.ringValue}>
-        <span className="tabular">{pct}</span>
-        <small>%</small>
-      </span>
-      <div className={styles.gaugeText}>
-        <span className={styles.gaugeLabel}>
-          <Icon size={14} aria-hidden="true" />
-          {label}
-        </span>
-        <span className={styles.gaugeDetail}>{detail}</span>
-      </div>
-    </div>
-  )
+/** Fetched ahead: a section already there opens in place, without a flash of its placeholder. */
+const ready: Partial<Record<SectionId, Page>> = {}
+const load = (id: SectionId) => loaders[id]().then((page) => (ready[id] = page))
+const pages = Object.fromEntries((Object.keys(loaders) as SectionId[]).map((id) => [id, lazy(() => load(id).then((page) => ({ default: page })))])) as unknown as Record<SectionId, Page>
+
+function SectionBody({ id, rest }: { id: SectionId; rest: string }) {
+  // Chosen once: the page must not be mounted again when its code arrives.
+  const [Body] = useState<Page>(() => ready[id] ?? pages[id])
+  return <Body rest={rest} />
 }
 
-const depIcon: Record<ServerHealth['dependencies'][number]['state'], LucideIcon> = {
-  ok: Check,
-  degraded: CircleAlert,
-  down: CircleX,
-}
-
-/** The server page: measured facts on a real server, the demo otherwise. */
 export function ServerPage() {
   const session = useServerSession()
-  const sub = useParams()['*']
   const live = session.state === 'signed_in' && session.me.role === 'admin'
-  // Gestion › Serveur › Gardien de la bibliothèque (ADR 0032): a real server's only.
-  if (sub === 'gardien' && live) return <GuardianPage />
-  // Gestion › Serveur › Erreurs récentes (ADR 0053): a real server's only.
-  if (sub === 'erreurs' && live) return <ErrorsPage />
-  // Gestion › Serveur › Workers distants (ADR 0020): a real server's only.
-  if (sub === 'workers' && live) return <WorkersPage />
-  return live ? <LiveServerPage /> : <DemoServerPage />
+  const splat = useParams()['*']
+  const { hash } = useLocation()
+  if (!live)
+    return (
+      <Suspense fallback={null}>
+        <DemoServerPage />
+      </Suspense>
+    )
+  // The address the updates had before they got a page.
+  if (!splat && hash === `#${UPDATES_ANCHOR}`) return <Navigate to={routeOf('updates')} replace />
+  return <LiveArea splat={splat} />
 }
 
-function DemoServerPage() {
-  const tick = useTicker(2000)
-  const cpu = drift(health.cpu.load, tick, 1)
-  const mem = drift(health.memory.usedGb / health.memory.totalGb, tick, 4, 0.015)
-  const gpu = health.gpu ? drift(health.gpu.load, tick, 7, 0.08) : 0
-  const issues = health.dependencies.filter((d) => d.state !== 'ok').length
-  const tm = t.server.machine
-  const td = tm.demo
-  const gb = t.units.bytes[3]
+function LiveArea({ splat }: { splat?: string }) {
+  const at = sectionOf(splat)
+  const area = useArea()
+  const ta = t.server.area
+  const id = at?.id ?? null
 
-  const facts: [string, string][] = [
-    [tm.build, health.build],
-    [tm.mediaEngine, `FFmpeg ${health.ffmpeg}`],
-    [tm.database, health.database],
-  ]
+  // The tab's title: the route sets the server page's as it mounts, the section's comes after it.
+  const title = t.shell.nav.adminPage(id ? ta.sections[id].title : t.shell.nav.server)
+  useEffect(() => {
+    const later = setTimeout(() => (document.title = pageTitle(title)))
+    return () => clearTimeout(later)
+  }, [title])
 
+  // The other sections' code comes while nothing else happens: opening one is then immediate.
+  useEffect(() => {
+    const all = () => (Object.keys(loaders) as SectionId[]).forEach((s) => void load(s).catch(() => undefined))
+    if (typeof requestIdleCallback !== 'function') {
+      const later = setTimeout(all, 1500)
+      return () => clearTimeout(later)
+    }
+    const idle = requestIdleCallback(all, { timeout: 4000 })
+    return () => cancelIdleCallback(idle)
+  }, [])
+
+  // The keyboard follows: into the section opened from the map, back to its place on it afterwards.
+  const content = useRef<HTMLDivElement>(null)
+  const before = useRef(id)
+  const [from, setFrom] = useState<SectionId | null>(null)
+  if (id && from !== id) setFrom(id)
+  useEffect(() => {
+    const was = before.current
+    before.current = id
+    if (was === null && id) content.current?.focus({ preventScroll: true })
+  }, [id])
+
+  if (!at) return <ServerMap area={area} from={from} />
   return (
-    <>
-      <PageHeader
-        title={tm.title}
-        description={td.description}
-      />
-
-      {/* Identity and live load, side by side. */}
-      <section className={styles.identity} aria-label={td.identity}>
-        <div className={styles.who}>
-          <span className={styles.machine} aria-hidden="true">
-            <Server size={26} strokeWidth={1.5} />
-            <span className={styles.pulse} />
-          </span>
-          <div className={styles.whoText}>
-            <p className={styles.version}>
-              {t.common.brand} <span className="tabular">{health.version}</span>
-            </p>
-            <p className={styles.uptime}>
-              <span className={styles.liveDot} aria-hidden="true" />
-              {tm.upSince(health.uptime)}
-            </p>
-          </div>
-          <dl className={styles.facts}>
-            {facts.map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-
-        <div className={styles.gauges}>
-          <Gauge icon={Cpu} label={tm.processor} value={cpu} detail={td.cores(health.cpu.model, health.cpu.cores)} order={0} />
-          <Gauge
-            icon={MemoryStick}
-            label={td.memory}
-            value={mem}
-            detail={`${formatNumber(mem * health.memory.totalGb, 1)} / ${health.memory.totalGb} ${gb}`}
-            order={1}
-          />
-          {/* i18n-ignore: technical name */}
-          {health.gpu && <Gauge icon={MonitorCog} label="GPU" value={gpu} detail={health.gpu.model} order={2} />}
-        </div>
-      </section>
-
-      {/* Hardware acceleration: each backend with its proof level and codecs. */}
-      <section className={styles.section}>
-        <header className={styles.sectionHead}>
-          <h2>{td.accel}</h2>
-          <p>{td.accelHint}</p>
-        </header>
-        <ul className={styles.accel}>
-          {health.accel.map((a, i) => {
-            const lvl = supportMeta(a.level)
-            return (
-              <li key={a.id} className={styles.backend} data-level={a.level} style={{ '--i': i } as CSSProperties}>
-                <div className={styles.backendHead}>
-                  <span className={styles.backendIcon} aria-hidden="true">
-                    {a.id === 'sw' ? <Cpu size={18} strokeWidth={1.7} /> : <MonitorCog size={18} strokeWidth={1.7} />}
-                  </span>
-                  <Pill tone={lvl.tone} dot>
-                    {lvl.label}
-                  </Pill>
-                </div>
-                <h3 className={styles.api}>{a.api}</h3>
-                <p className={styles.device}>{a.device}</p>
-
-                {a.level === 'unsupported' ? (
-                  <p className={styles.none}>{lvl.hint}</p>
-                ) : (
-                  <dl className={styles.codecs}>
-                    {(
-                      [
-                        [td.decode, a.decode],
-                        [td.encode, a.encode],
-                      ] as const
-                    ).map(([k, list]) => (
-                      <div key={k}>
-                        <dt>{k}</dt>
-                        <dd>
-                          {list.map((c) => (
-                            <span key={c} className={styles.codec}>
-                              {c}
-                            </span>
-                          ))}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {a.note && <p className={styles.note}>{a.note}</p>}
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-
-      <div className={styles.split}>
-        <section className={styles.section}>
-          <header className={styles.sectionHead}>
-            <h2>{td.storage}</h2>
-            <p>{td.storageHint}</p>
-          </header>
-          <ul className={styles.storage}>
-            {health.storage.map((s, i) => {
-              const cap = s.quotaGb ?? s.totalGb
-              const Icon = i === 0 ? Film : i === 1 ? HardDrive : Database
-              return (
-                <li key={s.label} className={styles.store}>
-                  <span className={styles.storeIcon} aria-hidden="true">
-                    <Icon size={16} strokeWidth={1.8} />
-                  </span>
-                  <div className={styles.storeMain}>
-                    <div className={styles.storeHead}>
-                      <span>{s.label}</span>
-                      <span className="tabular">
-                        {formatNumber(s.usedGb, 3)} <span className={styles.of}>/ {cap} {gb}</span>
-                      </span>
-                    </div>
-                    <Meter value={s.usedGb / cap} />
-                    <span className={styles.storeHint}>{s.quotaGb ? td.quota : td.volume}</span>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-
-        <section className={styles.section}>
-          <header className={styles.sectionHead}>
-            <h2>{td.dependencies}</h2>
-            <p>{issues === 0 ? td.allAnswer : td.toWatch(issues)}</p>
-          </header>
-          <ul className={styles.deps}>
-            {health.dependencies.map((d) => {
-              const Icon = depIcon[d.state]
-              return (
-                <li key={d.name} className={styles.dep} data-state={d.state}>
-                  <span className={styles.depIcon} aria-hidden="true">
-                    <Icon size={15} strokeWidth={2.2} />
-                  </span>
-                  <div className={styles.depMain}>
-                    <span className={styles.depName}>{d.name}</span>
-                    <span className={styles.depDetail}>{d.detail}</span>
-                  </div>
-                  <span className={styles.depState}>{td.depStates[d.state]}</span>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
+    <div className={styles.area}>
+      <AreaMenu id={at.id} area={area} />
+      <div className={styles.content} ref={content} tabIndex={-1} role="region" aria-label={ta.sections[at.id].title}>
+        <Link to={SERVER_ROUTE} viewTransition className={styles.back}>
+          <ChevronLeft size={18} aria-hidden="true" />
+          {ta.back}
+        </Link>
+        <Suspense
+          key={at.id}
+          fallback={
+            <div className={styles.waiting}>
+              <Skeleton width={260} height={34} />
+              <Skeleton shape="card" height={180} />
+            </div>
+          }
+        >
+          <SectionBody id={at.id} rest={at.rest} />
+        </Suspense>
       </div>
-    </>
+    </div>
   )
 }

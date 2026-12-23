@@ -241,6 +241,7 @@ func TestBurnInStartsAtOnceWithoutSubtitleYet(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Shutdown)
+	m.Hardware() // the detection is not what is timed: up to 45 s on some machines
 	sub := 1
 	start := time.Now()
 	if err := m.Start(context.Background(), id.New(), transcoding.Spec{Root: dir, RelPath: "film.mkv", VideoIndex: 0, VideoCodec: "h264", AudioIndex: -1,

@@ -154,6 +154,9 @@ type member struct {
 	buffering bool
 	position  int64
 	seen      time.Time
+	who       identity.Principal
+	// blind: what plays now is not for this account; the room does not name it.
+	blind bool
 }
 
 type room struct {
@@ -277,7 +280,7 @@ func (s *Service) Create(ctx context.Context, p identity.Principal, a Action) (R
 	}
 	r := &room{id: token(), code: s.freeCodeLocked(), media: m, playing: a.Playing, position: pos, at: now, version: 1,
 		lastBy: p.DisplayName, members: map[id.ID]*member{}, actionRate: map[id.ID]*rate{}}
-	r.members[p.DeviceID] = &member{key: token()[:8], account: p.AccountID, name: p.DisplayName, creator: true, position: pos, seen: now}
+	r.members[p.DeviceID] = &member{key: token()[:8], account: p.AccountID, name: p.DisplayName, creator: true, position: pos, seen: now, who: p}
 	r.order = []id.ID{p.DeviceID}
 	s.rooms[r.id] = r
 	s.byCode[r.code] = r.id
@@ -323,7 +326,7 @@ func (s *Service) Join(ctx context.Context, p identity.Principal, code string) (
 			return Reply{}, ErrFull
 		}
 		s.leaveAllLocked(p.DeviceID, now)
-		r.members[p.DeviceID] = &member{key: token()[:8], account: p.AccountID, name: p.DisplayName, position: r.expected(now), seen: now}
+		r.members[p.DeviceID] = &member{key: token()[:8], account: p.AccountID, name: p.DisplayName, position: r.expected(now), seen: now, who: p, blind: r.media.ItemID != m.ItemID}
 		r.order = append(r.order, p.DeviceID)
 		r.version++
 		s.publishLocked(r, now)
@@ -354,6 +357,7 @@ func (s *Service) Act(ctx context.Context, p identity.Principal, roomID string, 
 		return Reply{}, err
 	}
 	var m Media
+	sees := map[id.ID]bool{} // the members who may see the next item
 	switch a.Type {
 	case "play", "pause":
 		if a.PositionMs != nil {
@@ -374,6 +378,12 @@ func (s *Service) Act(ctx context.Context, p identity.Principal, roomID string, 
 		// Checked before the lock: the catalogue is read for this account.
 		s.mu.Lock()
 		r, _ := s.memberLocked(roomID, p.DeviceID)
+		var others []identity.Principal
+		if r != nil {
+			for _, x := range r.members {
+				others = append(others, x.who)
+			}
+		}
 		s.mu.Unlock()
 		if r == nil {
 			return Reply{}, ErrNotFound
@@ -381,6 +391,11 @@ func (s *Service) Act(ctx context.Context, p identity.Principal, roomID string, 
 		var err error
 		if m, err = s.media(ctx, p, a.ItemID, a.TitleID, a.Season, a.Episode); err != nil {
 			return Reply{}, err
+		}
+		for _, o := range others {
+			if _, err := s.media(ctx, o, m.ItemID, m.TitleID, m.Season, m.Episode); err == nil {
+				sees[o.DeviceID] = true
+			}
 		}
 	default:
 		return Reply{}, invalid("type: play, pause, seek or item")
@@ -421,8 +436,8 @@ func (s *Service) Act(ctx context.Context, p identity.Principal, roomID string, 
 			pos = 0
 		}
 		r.playing, r.waiting = true, false
-		for _, x := range r.members {
-			x.buffering = false
+		for dev, x := range r.members {
+			x.buffering, x.blind = false, !sees[dev]
 		}
 	}
 	r.position, r.at = pos, now
@@ -616,6 +631,9 @@ func (s *Service) freeCodeLocked() string {
 func (s *Service) viewLocked(r *room, device id.ID, now time.Time) Room {
 	v := Room{ID: r.id, Code: r.code, Media: r.media, Playing: r.playing, PositionMs: r.position,
 		AtMs: r.at.UnixMilli(), Version: r.version, WaitingFor: []string{}, Members: []Member{}, LastBy: r.lastBy}
+	if m := r.members[device]; m != nil && m.blind {
+		v.Media.Name = ""
+	}
 	for _, dev := range r.order {
 		m := r.members[dev]
 		if m == nil {

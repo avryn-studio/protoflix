@@ -1,0 +1,135 @@
+/* The server's own folders. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-5);
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.stores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.store {
+  display: flex;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+}
+
+.store + .store {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-lg);
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.store[data-low] .icon {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-weight: 600;
+}
+
+.path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.disk {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.disk > span {
+  transition: width var(--dur-slow) var(--ease-cine);
+  transform-origin: left;
+  animation: fill 900ms var(--ease-cine) backwards;
+  animation-delay: calc(120ms + var(--i) * 60ms);
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.mine,
+.legend i.mine {
+  background: var(--info);
+}
+
+.others,
+.legend i.others {
+  background: rgb(255 255 255 / 0.24);
+}
+
+.note {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.low {
+  font-weight: 600;
+  color: var(--warning);
+}
+
+@media (max-width: 700px) {
+  .store {
+    padding: var(--sp-4);
+  }
+
+  .icon {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disk > span {
+    animation: none;
+  }
+}

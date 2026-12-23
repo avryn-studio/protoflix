@@ -2,6 +2,7 @@ package events
 
 import (
 	"testing"
+	"time"
 
 	"protoflix/server/internal/platform/id"
 )
@@ -42,4 +43,27 @@ func TestSlowSubscriberIsDropped(t *testing.T) {
 		t.Fatalf("slow subscriber got %d events, %d subscribers left", n, b.Subscribers())
 	}
 	slow.Close() // closing a dropped subscription is safe
+}
+
+// What was published since a page read its data is told, for the events it may see only.
+func TestMissed(t *testing.T) {
+	b := NewBus(16)
+	any := func(Event) bool { return true }
+	if b.Missed(time.Minute, any) {
+		t.Fatal("nothing published, something missed")
+	}
+	b.Publish("quality", "updated", nil, Audience{Admins: true})
+	if !b.Missed(time.Minute, any) || b.Missed(time.Minute, func(ev Event) bool { return ev.Topic == "jobs" }) {
+		t.Fatal("the recent event is missed by who may see it, and by them only")
+	}
+	time.Sleep(20 * time.Millisecond)
+	if b.Missed(5*time.Millisecond, any) {
+		t.Fatal("an event older than the read is not missed")
+	}
+	for range 20 { // the ring forgets the first ones
+		b.Publish("jobs", "updated", nil, Audience{Admins: true})
+	}
+	if !b.Missed(time.Minute, func(Event) bool { return false }) {
+		t.Fatal("the ring no longer goes back that far: the page reads again")
+	}
 }

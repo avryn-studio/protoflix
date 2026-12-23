@@ -181,6 +181,8 @@ export type Engine = {
   position: number
   /** The same, read from the <video> at this instant (position follows timeupdate, a few times a second). */
   positionNow: () => number
+  /** Where the film is, or where it is going: what a jump of ten seconds counts from. */
+  heading: () => number
   playing: boolean
   /** The stream came to its end, which may be a little before the length the server gives (a longer track in the file). */
   ended: boolean
@@ -304,8 +306,10 @@ export function useServerPlayback(o: Options): Engine {
   const onLost = useRef<(why: Loss) => void>(() => {})
   const asking = useRef('')
   const again = useRef(fewTimes())
+  // The jump the server is restarting its conversion for, and where the viewer went meanwhile.
+  const jump = useRef<{ busy: boolean; next: number | null }>({ busy: false, next: null })
   // Mutable state read by event handlers and timers.
-  const live = useRef({ offset: 0, seq: 0, sessionId: '', protocol: '' as Delivery['protocol'] | '', position: o.start, wantPlay: true, hevc: false, played: false, stalled: false, holding: false, stream: 0, broken: false })
+  const live = useRef({ offset: 0, seq: 0, sessionId: '', protocol: '' as Delivery['protocol'] | '', position: o.start, wantPlay: true, hevc: false, played: false, stalled: false, holding: false, stream: 0, broken: false, going: false })
 
   const offsetOf = (s: ApiSession) => (s.delivery.protocol === 'hls_fmp4' ? (s.timeline_offset_ms ?? 0) / 1000 : 0)
 
@@ -339,6 +343,11 @@ export function useServerPlayback(o: Options): Engine {
     // A new stream: a wait before it plays is its start, not a stall.
     L.played = false
     L.stalled = false
+    // After a fatal error hls.js is in no state to read another stream: a new one.
+    if (L.broken) {
+      hls.current?.destroy()
+      hls.current = null
+    }
     L.broken = false
     setEnded(false)
     speed.current.reset()
@@ -505,6 +514,8 @@ export function useServerPlayback(o: Options): Engine {
     const onTime = () => {
       // Emptied for another stream: its zero is not the film's place, which must not be lost.
       if (v.readyState === 0) return
+      // Going elsewhere: the stream before still tells its own place, and would bring the next jump back to it.
+      if (L.going) return
       L.position = L.offset + v.currentTime
       setPosition(L.position)
       onBuffer()
@@ -543,6 +554,9 @@ export function useServerPlayback(o: Options): Engine {
     const onReady = () => {
       // A start held for its buffer still loads: it is ready when it plays.
       if (L.holding) return
+      // The stream before, ready again after a jump inside it, while the server restarts elsewhere.
+      if (jump.current.busy) return
+      L.going = false
       setWaiting(false)
       setSeekingTo(null)
       L.stalled = false
@@ -635,14 +649,15 @@ export function useServerPlayback(o: Options): Engine {
       const id = L.sessionId
       const stream = L.stream
       const key = `${id}#${stream}`
-      if (!id || asking.current === key) return
+      // During a jump the server restarts elsewhere, the stream before is expected to break: its answer decides.
+      if (!id || asking.current === key || jump.current.busy) return
       // Paused: nothing is opened for nobody, play() comes back here.
       if (!L.wantPlay && !video.current?.error) return
       asking.current = key
       if (video.current?.error) setWaiting(true)
       const got = await askSession<ApiSession>(id, () => L.sessionId === id && L.stream === stream)
       if (asking.current === key) asking.current = ''
-      if (!got) return
+      if (!got || jump.current.busy) return
       if (got.is === 'stopped') return stopped()
       if (why === 'short') {
         if (!video.current?.ended) return // gone back meanwhile
@@ -747,41 +762,80 @@ export function useServerPlayback(o: Options): Engine {
   }, [subUrl])
 
   const seek = useCallback(
-    (to: number) => {
-      const v = video.current
-      const L = live.current
-      const s = current.current
-      // Not a time (a bar measured at 0 px): the server would refuse it, and dates made from it throw.
-      if (!v || !s || !Number.isFinite(to)) return
-      L.position = to
-      setPosition(to)
-      setEnded(false)
-      if (L.protocol === 'http_range') {
-        v.currentTime = to
-        return
+    (target: number) => {
+      const go = (to: number, restart = false) => {
+        const v = video.current
+        const L = live.current
+        const s = current.current
+        // Not a time (a bar measured at 0 px): the server would refuse it, and dates made from it throw.
+        if (!v || !s || !Number.isFinite(to)) return
+        L.position = to
+        setPosition(to)
+        setEnded(false)
+        if (L.protocol === 'http_range') {
+          v.currentTime = to
+          return
+        }
+        // One restart at a time: several jumps in a row (an arrow key pressed again and again) would each
+        // cancel the one before. The last place asked for is where the next restart goes.
+        if (jump.current.busy) {
+          jump.current.next = to
+          setSeekingTo(to)
+          return
+        }
+        // Inside what is already produced: the player jumps on its own. Not once the server restarted
+        // elsewhere: the <video> still holds the stream before.
+        const rel = to - L.offset
+        const end = v.seekable.length ? v.seekable.end(v.seekable.length - 1) : 0
+        if (!restart && rel >= 0 && rel <= end - 1) {
+          v.currentTime = rel
+          return
+        }
+        // Further on: the server restarts the conversion there.
+        setWaiting(true)
+        setSeekingTo(to)
+        jump.current = { busy: true, next: null }
+        L.going = true
+        // The stream before is gone from the server as soon as it restarts: asked for its next segments, it would
+        // answer 404 until the player gave up, on a server slow to restart (16 s seen on a loaded PC, 2026-12-22).
+        hls.current?.stopLoad()
+        // Free again; true when the viewer went elsewhere meanwhile: that place replaces this answer.
+        const moved = () => {
+          const next = jump.current.next
+          jump.current = { busy: false, next: null }
+          if (next === null || next === to || !L.sessionId) return false
+          go(next, true)
+          return true
+        }
+        api<ApiSession>(`/api/v1/playback/sessions/${s.id}`, { method: 'PATCH', body: { position_ms: Math.round(to * 1000) } })
+          .then((next) => {
+            if (moved()) return
+            if (L.sessionId !== s.id) {
+              // Another session took over meanwhile, perhaps ready before this answer came.
+              L.going = false
+              setSeekingTo(null)
+              if (v.readyState >= 3 && !L.holding) setWaiting(false)
+              return
+            }
+            setSession(next)
+            void attach(next, to)
+          })
+          .catch((e) => {
+            const ended = e instanceof ApiError && e.code === 'session_ended'
+            const halted = e instanceof ApiError && e.code === STOPPED
+            if (!ended && !halted && moved()) return
+            const at = jump.current.next ?? to
+            jump.current = { busy: false, next: null }
+            L.going = false
+            if (L.sessionId !== s.id) return
+            setSeekingTo(null)
+            // A jump after a long pause, or one an administrator's stop answers: not an error of the jump.
+            if (ended) return reopen(at)
+            if (halted) return stopped()
+            setError(describeError(e, 'playback'))
+          })
       }
-      // Inside what is already produced: the player jumps on its own.
-      const rel = to - L.offset
-      const end = v.seekable.length ? v.seekable.end(v.seekable.length - 1) : 0
-      if (rel >= 0 && rel <= end - 1) {
-        v.currentTime = rel
-        return
-      }
-      // Further on: the server restarts the conversion there.
-      setWaiting(true)
-      setSeekingTo(to)
-      api<ApiSession>(`/api/v1/playback/sessions/${s.id}`, { method: 'PATCH', body: { position_ms: Math.round(to * 1000) } })
-        .then((next) => {
-          setSession(next)
-          void attach(next, to)
-        })
-        .catch((e) => {
-          setSeekingTo(null)
-          // A jump after a long pause, or one an administrator's stop answers: not an error of the jump.
-          if (e instanceof ApiError && e.code === 'session_ended') return reopen(to)
-          if (e instanceof ApiError && e.code === STOPPED) return stopped()
-          setError(describeError(e, 'playback'))
-        })
+      go(target)
     },
     [attach, setSession, reopen, stopped],
   )
@@ -861,6 +915,7 @@ export function useServerPlayback(o: Options): Engine {
   return {
     video,
     positionNow: () => live.current.offset + (video.current?.currentTime ?? 0),
+    heading: () => live.current.position,
     session,
     serverBehind,
     lowered,

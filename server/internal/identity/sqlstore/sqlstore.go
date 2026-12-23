@@ -701,6 +701,33 @@ func (s *Store) SpendPasswordReset(ctx context.Context, codeHash string, now tim
 	return n == 1, err
 }
 
+// DeletePasswordResets removes the code waiting for an account.
+func (s *Store) DeletePasswordResets(ctx context.Context, accountID id.ID) error {
+	_, err := s.w().ExecContext(ctx, `DELETE FROM password_resets WHERE account_id = ?`, accountID.Bytes())
+	return err
+}
+
+// DeletePasswordResetsBy removes the codes waiting for the accounts this administrator gave one to; the
+// audit log says who gave them. One given since by another goes too: it is asked for again.
+func (s *Store) DeletePasswordResetsBy(ctx context.Context, admin id.ID) error {
+	_, err := s.w().ExecContext(ctx, `DELETE FROM password_resets WHERE account_id IN
+(SELECT target_id FROM audit_events WHERE action = 'account.password_reset_issued' AND actor_account_id = ?)`, admin.Bytes())
+	return err
+}
+
+// RevokeInvitationsBy withdraws the open invitations of an account.
+func (s *Store) RevokeInvitationsBy(ctx context.Context, admin id.ID, now time.Time) error {
+	_, err := s.w().ExecContext(ctx, `UPDATE invitations SET revoked_at = ? WHERE created_by = ? AND accepted_at IS NULL AND revoked_at IS NULL`, ms(now), admin.Bytes())
+	return err
+}
+
+// SessionStateOf reads the state of a session.
+func (s *Store) SessionStateOf(ctx context.Context, sessionID id.ID) (identity.SessionState, error) {
+	var st string
+	err := s.r().QueryRowContext(ctx, `SELECT state FROM account_sessions WHERE id = ?`, sessionID.Bytes()).Scan(&st)
+	return identity.SessionState(st), notFound(err)
+}
+
 func (s *Store) PutQuickCode(ctx context.Context, accountID, deviceID id.ID, hash string, now time.Time) error {
 	return s.q.PutUnlock(ctx, s.w(), dbgen.PutUnlockParams{AccountID: accountID.Bytes(), DeviceID: deviceID.Bytes(),
 		QuickCodeHash: hash, UpdatedAt: ms(now)})

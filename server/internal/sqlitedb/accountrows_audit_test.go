@@ -2,6 +2,7 @@ package sqlitedb_test
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -55,6 +56,13 @@ func TestTheExportHoldsOnlyTheAccountsRows(t *testing.T) {
 	}
 	exec(`INSERT INTO watch_history (id, account_id, item_id, watched_at) VALUES (?, ?, ?, 5)`, id(30), a, id(21))
 	exec(`INSERT INTO watch_history (id, account_id, item_id, watched_at) VALUES (?, ?, ?, 6)`, id(31), b, id(20))
+	// Advised by B: A's rights may hide it, so A's export does not name it. B's names what it sent, not what A did of it.
+	exec(`INSERT INTO media_items (id, library_id, kind, root_id, title, sort_title, match_state, added_at, created_at, updated_at)
+		VALUES (?, ?, 'movie', ?, 'Titre caché', 'Titre caché', 'unmatched', 1, 1, 1)`, id(22), id(11), id(22))
+	exec(`INSERT INTO account_advice (id, from_account, to_account, item_id, note, sent_at, dismissed_at) VALUES (?, ?, ?, ?, 'Mot de B', 7, 8)`, id(40), b, a, id(22))
+	// Both ask for one title: each has its own part, and nothing tells of a request older than its own.
+	exec(`INSERT INTO title_requests (id, kind, tmdb_id, title, created_at) VALUES (?, 'movie', '603', 'Titre demandé', 1)`, id(50))
+	exec(`INSERT INTO title_request_askers (id, request_id, account_id, note, asked_at) VALUES (?, ?, ?, 'Demande de A', 9), (?, ?, ?, 'Demande de B', 3)`, id(51), id(50), a, id(52), id(50), b)
 
 	got, err := sqlitedb.AccountRows(ctx, db.Reader(), a)
 	if err != nil {
@@ -62,12 +70,12 @@ func TestTheExportHoldsOnlyTheAccountsRows(t *testing.T) {
 	}
 	j, _ := json.Marshal(got)
 	s := string(j)
-	for _, want := range []string{`\"who\":\"a\"`, "Privé A", "Vacances A", "a@x.test", "Compte a"} {
+	for _, want := range []string{`\"who\":\"a\"`, "Privé A", "Vacances A", "a@x.test", "Compte a", "Titre demandé", "Demande de A"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	for _, not := range []string{"SECRET-HASH", "b@x.test", `\"who\":\"b\"`, "Films"} {
+	for _, not := range []string{"SECRET-HASH", "b@x.test", `\"who\":\"b\"`, "Films", "Titre caché", "Mot de B", "Demande de B", "request_id", hex.EncodeToString(id(50))} {
 		if strings.Contains(s, not) {
 			t.Errorf("holds %q", not)
 		}
@@ -78,5 +86,14 @@ func TestTheExportHoldsOnlyTheAccountsRows(t *testing.T) {
 	// What A's rows point to, outside its data, is named: the title it watched.
 	if !strings.Contains(s, "Un film partagé") {
 		t.Errorf("the title watched is not named")
+	}
+
+	got, err = sqlitedb.AccountRows(ctx, db.Reader(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, _ = json.Marshal(got)
+	if s = string(j); !strings.Contains(s, "Titre caché") || !strings.Contains(s, "Mot de B") || strings.Contains(s, "dismissed_at") {
+		t.Errorf("what B advised: %v", got["account_advice"])
 	}
 }

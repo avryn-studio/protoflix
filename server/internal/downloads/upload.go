@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"protoflix/server/internal/identity"
@@ -258,7 +257,7 @@ func (s *Service) Announce(ctx context.Context, p identity.Principal, r UploadRe
 // mount, and the end would copy everything.
 func (s *Service) uploadDir(ctx context.Context, d *Download) (string, error) {
 	at, err := s.stageAt(ctx, d, d.Name)
-	if errors.Is(err, syscall.EROFS) {
+	if writeRefused(err) {
 		// Not offline: the unit's ProtectSystem=strict without ReadWritePaths=
 		// for it, or a disk mounted read-only (Zetta, 2026-12-11).
 		s.log.WarnContext(ctx, "downloads: the library's folder is read-only for the server", slog.Any("error", err))

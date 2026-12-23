@@ -18,6 +18,7 @@ import (
 
 	"protoflix/server/internal/catalog"
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/llm"
 	ma "protoflix/server/internal/mediaanalysis"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/platform/outbound"
@@ -104,11 +105,8 @@ func openaiSays(text string) string {
 	return string(b)
 }
 
-func (p *provider) claude() claude {
-	c := newClaude(secret, defaultClaude)
-	c.base = p.URL
-	c.http = outbound.New(outbound.Options{AnyHost: true, AllowPrivate: true, AllowHTTP: true})
-	return c
+func (p *provider) claude() translator {
+	return translator{llm.NewClaude(secret, defaultClaude).Through(p.URL, outbound.New(outbound.Options{AnyHost: true, AllowPrivate: true, AllowHTTP: true}))}
 }
 
 /* ---------- The rest of the server ---------- */
@@ -191,7 +189,7 @@ func newBench(t *testing.T, e engine, m Model) *bench {
 			Streams: []ma.Stream{{Index: 0, Kind: ma.Video, Width: 1920, Height: 1080},
 				{Index: 2, Kind: ma.Subtitle, Language: "eng", SubtitleFormat: "text"},
 				{Index: 3, Kind: ma.Subtitle, Language: "eng", SubtitleFormat: "bitmap"}}}}})
-	b.conf, b.on, b.model = config{provider: ProviderClaude, model: defaultClaude, keyed: true}, true, m
+	b.conf, b.on, b.model = llm.Config{Provider: ProviderClaude, Model: defaultClaude, Keyed: true}, true, m
 	return b
 }
 
@@ -277,7 +275,7 @@ func TestBurned(t *testing.T) {
 		t.Fatalf("written:\n%s", vtt)
 	}
 	head, body := p.heads[0], p.bodies[0]
-	if head.Get("X-Api-Key") != secret || head.Get("Anthropic-Version") != claudeVersion || body["model"] != "claude-opus-5-5" {
+	if head.Get("X-Api-Key") != secret || head.Get("Anthropic-Version") != llm.ClaudeVersion || body["model"] != "claude-opus-5-5" {
 		t.Fatalf("sent: %v %v", head, body["model"])
 	}
 	raw, _ := json.Marshal(body)
@@ -376,10 +374,10 @@ func TestResume(t *testing.T) {
 	b := newBench(t, engine{burned: 50}, p.claude())
 	b.prepare(t, Ask{Source: SourceBurned})
 	err := b.translate(t)
-	if err == nil || err.Error() != FaultKey {
+	if err == nil || err.Error() != llm.FaultKey {
 		t.Fatalf("got %v", err)
 	}
-	if j := b.job(t); j.Status != statusFailed || j.Code != FaultKey || j.Done != batchPictures || j.Used.Input != 1000 {
+	if j := b.job(t); j.Status != statusFailed || j.Code != llm.FaultKey || j.Done != batchPictures || j.Used.Input != 1000 {
 		t.Fatalf("%+v", j)
 	}
 	if strings.Contains(b.logs.String(), secret) {
@@ -408,7 +406,7 @@ func TestAgreement(t *testing.T) {
 	if _, err := b.Start(context.Background(), b.admin, b.item, b.Setup().Destination); err != nil {
 		t.Fatal(err)
 	}
-	b.conf.model = "claude-fable-5-2"
+	b.conf.Model = "claude-fable-5-2"
 	if err := b.run(t, true); err == nil || err.Error() != "ai_changed" || len(p.bodies) != 0 {
 		t.Fatalf("%v, %d requests", err, len(p.bodies))
 	}
@@ -454,13 +452,13 @@ func TestFaults(t *testing.T) {
 		code   string
 		again  bool
 	}{
-		{400, `{"error":{"message":"Your credit balance is too low"}}`, FaultCredit, false},
-		{400, `{"error":{"message":"bad"}}`, FaultRequest, false},
-		{403, ``, FaultKey, false},
-		{404, ``, FaultModel, false},
-		{429, `{"error":{"code":"insufficient_quota"}}`, FaultCredit, false},
-		{529, ``, FaultBusy, true},
-		{200, `{"stop_reason":"end_turn","content":[{"type":"text","text":"no"}]}`, FaultAnswer, true},
+		{400, `{"error":{"message":"Your credit balance is too low"}}`, llm.FaultCredit, false},
+		{400, `{"error":{"message":"bad"}}`, llm.FaultRequest, false},
+		{403, ``, llm.FaultKey, false},
+		{404, ``, llm.FaultModel, false},
+		{429, `{"error":{"code":"insufficient_quota"}}`, llm.FaultCredit, false},
+		{529, ``, llm.FaultBusy, true},
+		{200, `{"stop_reason":"end_turn","content":[{"type":"text","text":"no"}]}`, llm.FaultAnswer, true},
 	} {
 		p := newProvider(t, func(int, map[string]any) (int, string) { return c.status, c.body })
 		_, _, err := p.claude().Translate(context.Background(), Request{To: "French", Lines: []Line{{N: 1, Text: "x"}}})
@@ -479,15 +477,15 @@ func TestSmallServer(t *testing.T) {
 		}
 		return 200, openaiSays("<think>{hm}</think>```json\n" + translated(body) + "\n```")
 	})
-	u, why := otherURL(p.URL + "/v1/")
+	u, why := llm.OtherURL(p.URL + "/v1/")
 	if why != "" {
 		t.Fatal(why)
 	}
-	got, use, err := newOpenAI(u, "", "seeing").Translate(context.Background(), Request{To: "French", Lines: []Line{{N: 7, Text: "x"}}})
+	got, use, err := translator{llm.NewOpenAI(u, "", "seeing")}.Translate(context.Background(), Request{To: "French", Lines: []Line{{N: 7, Text: "x"}}})
 	if err != nil || len(got) != 1 || got[0].Text != "FR 7" || use.Input != 500 {
 		t.Fatalf("%v %v %v", got, use, err)
 	}
-	if err := newOpenAI(u, "", "absent").Check(context.Background()); err == nil || err.(*Fault).Code != FaultModel {
+	if err := llm.NewOpenAI(u, "", "absent").Check(context.Background()); err == nil || err.(*Fault).Code != llm.FaultModel {
 		t.Fatal(err)
 	}
 }
@@ -509,16 +507,16 @@ func TestHome(t *testing.T) {
 		"http://localhost:11434/v1": true, "http://192.168.1.20:11434/v1": true, "http://ollama:11434/v1": true,
 		"http://[fd00::5]:1234/v1": true, "https://pc.local/v1": true, "https://api.example.com/v1": false, "https://8.8.8.8/v1": false,
 	} {
-		u, why := otherURL(raw)
-		if why != "" || (config{base: u, model: "m"}).home() != want {
+		u, why := llm.OtherURL(raw)
+		if why != "" || (llm.Config{Base: u, Model: "m"}).Home() != want {
 			t.Errorf("%s: %q", raw, why)
 		}
 	}
-	if u, _ := otherURL("http://localhost:11434/v1"); (config{base: u, model: "gpt-oss:120b-cloud"}).home() {
+	if u, _ := llm.OtherURL("http://localhost:11434/v1"); (llm.Config{Base: u, Model: "gpt-oss:120b-cloud"}).Home() {
 		t.Error("a model Ollama hands to its makers is not at home")
 	}
 	for _, raw := range []string{"http://api.example.com/v1", "ftp://x/v1", "http://me:pw@localhost/v1", "localhost:11434"} {
-		if _, why := otherURL(raw); why == "" {
+		if _, why := llm.OtherURL(raw); why == "" {
 			t.Errorf("%s was taken", raw)
 		}
 	}

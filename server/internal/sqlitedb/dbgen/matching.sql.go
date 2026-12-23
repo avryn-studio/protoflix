@@ -317,15 +317,17 @@ SELECT m.id, m.kind, m.title, m.year, m.match_state FROM media_items m
 WHERE m.library_id = ?1 AND m.parent_id IS NULL AND m.kind IN ('movie', 'series')
   AND (m.match_state <> 'manual' OR EXISTS (SELECT 1 FROM external_ids x WHERE x.item_id = m.id AND x.provider = 'tmdb'))
   AND (m.provider_checked_at IS NULL OR (m.match_state IN ('unmatched', 'pending_review') AND m.provider_checked_at < ?2)
-       OR EXISTS (SELECT 1 FROM match_unfinished u WHERE u.item_id = m.id AND u.retry_at <= ?3))
-ORDER BY m.added_at DESC LIMIT ?4
+       OR (m.provider_checked_at < ?3 AND EXISTS (SELECT 1 FROM external_ids x WHERE x.item_id = m.id AND x.provider = 'tmdb'))
+       OR EXISTS (SELECT 1 FROM match_unfinished u WHERE u.item_id = m.id AND u.retry_at <= ?4))
+ORDER BY m.added_at DESC LIMIT ?5
 `
 
 type ItemsToMatchParams struct {
-	LibraryID   []byte
-	RetryBefore sql.NullInt64
-	Now         int64
-	Lim         int64
+	LibraryID     []byte
+	RetryBefore   sql.NullInt64
+	RefreshBefore sql.NullInt64
+	Now           int64
+	Lim           int64
 }
 
 type ItemsToMatchRow struct {
@@ -339,11 +341,13 @@ type ItemsToMatchRow struct {
 // Films and series never asked, or asked before the given time (unmatched
 // or ambiguous ones are asked again). A corrected one is only asked once it has
 // a provider id: its corrected values stay locked. One without is left alone.
-// A series whose seasons did not all come is asked again when its time comes.
+// A series whose seasons did not all come is asked again when its time comes,
+// and a matched work before what TMDB said of it is too old to be kept.
 func (q *Queries) ItemsToMatch(ctx context.Context, db DBTX, arg ItemsToMatchParams) ([]ItemsToMatchRow, error) {
 	rows, err := db.QueryContext(ctx, itemsToMatch,
 		arg.LibraryID,
 		arg.RetryBefore,
+		arg.RefreshBefore,
 		arg.Now,
 		arg.Lim,
 	)

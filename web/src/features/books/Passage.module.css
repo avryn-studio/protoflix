@@ -1,0 +1,234 @@
+/* Beside a passage: the colours are those of the paper (Reader.module.css). */
+.bubble {
+  --half: 142px;
+  position: fixed;
+  z-index: var(--z-raised);
+  left: clamp(calc(12px + var(--half)), var(--x), calc(100vw - 12px - var(--half)));
+  bottom: var(--y);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: max(150px, var(--room));
+  overflow: auto;
+  border-radius: var(--r-xl);
+  color: var(--ink);
+  background: var(--raise);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent),
+    0 18px 44px -14px rgb(0 0 0 / 0.5);
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  animation: rise 220ms var(--ease-cine) both;
+}
+
+.bubble[data-under] {
+  top: var(--y);
+  bottom: auto;
+  transform-origin: 50% 0;
+}
+
+.bubble[data-wide] {
+  --half: 180px;
+  width: 360px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.94);
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+}
+
+.bar > i {
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: color-mix(in oklab, var(--ink) 18%, transparent);
+}
+
+.push {
+  flex: 1;
+}
+
+.colors {
+  display: flex;
+}
+
+.colors button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 44px;
+}
+
+.colors button::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.colors button:hover::before {
+  transform: scale(1.14);
+}
+
+.colors button[aria-pressed='true']::before {
+  box-shadow:
+    0 0 0 2px var(--raise),
+    0 0 0 4px var(--c);
+}
+
+.act {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.act:hover,
+.word:hover {
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+}
+
+.word {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.write {
+  display: block;
+  width: calc(100% - 24px);
+  min-height: 92px;
+  margin: 0 12px 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--r-lg);
+  resize: vertical;
+  color: inherit;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  font: inherit;
+  line-height: 1.5;
+}
+
+.write::placeholder {
+  color: var(--dim);
+}
+
+.foot {
+  padding: 18px 20px 6px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.foot:focus {
+  outline: none;
+}
+
+/* ---------- A picture, near ---------- */
+.picture {
+  position: fixed;
+  z-index: calc(var(--z-raised) + 1);
+  inset: 0;
+  background: color-mix(in oklab, var(--paper) 94%, transparent);
+  backdrop-filter: blur(14px);
+  animation: show 200ms var(--ease-out) both;
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+
+.view {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  cursor: zoom-in;
+}
+
+.view img {
+  width: 92vw;
+  height: 90dvh;
+  object-fit: contain;
+  animation: near 320ms var(--ease-cine) both;
+}
+
+.picture[data-near] .view {
+  place-items: start;
+  cursor: zoom-out;
+}
+
+.picture[data-near] .view img {
+  width: 220vw;
+  height: 220dvh;
+}
+
+@keyframes near {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+.shut {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--raise);
+}
+
+@media (max-width: 700px) {
+  /* At hand, and out of the way of the phone's own menu over the words chosen. */
+  .bubble,
+  .bubble[data-under] {
+    top: auto;
+    right: 12px;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+    max-height: 50dvh;
+    margin: 0 auto;
+    transform: none;
+    animation-name: lift;
+  }
+
+  .bubble:not([data-wide]) {
+    width: max-content;
+  }
+
+  @keyframes lift {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble,
+  .picture,
+  .view img {
+    animation: none;
+  }
+}

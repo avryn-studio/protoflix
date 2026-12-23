@@ -10,11 +10,13 @@ import dev.protoflix.core.api.Api
 import dev.protoflix.core.api.LoginResponse
 import dev.protoflix.core.api.Unreachable
 import kotlinx.coroutines.flow.first
+import dev.protoflix.core.api.isHttps
 import dev.protoflix.core.api.originOf
 import dev.protoflix.core.secure.KeystoreSeal
 import dev.protoflix.tv.ui.design.Effects
 import dev.protoflix.tv.ui.design.EffectsPolicy
 import dev.protoflix.tv.ui.design.EffectsPreset
+import dev.protoflix.tv.ui.saver.SaverKind
 
 /**
  * What this TV remembers: its server, its device secret, its session, and how it should look.
@@ -50,6 +52,11 @@ class Store(context: Context) {
     var server: String?
         get() = prefs.getString("server", null)
         set(v) = prefs.edit().putString("server", v).apply()
+
+    /** The HTTPS address the viewer left, with their agreement, for a plain HTTP one: gone back to once it answers. */
+    var secure: String?
+        get() = prefs.getString("secure_server", null)
+        set(v) = prefs.edit().putString("secure_server", v).apply()
 
     /** What the server said of its meeting point (ADR 0067): `host:port`, or off; public, so kept in clear. */
     var awayMeet: String?
@@ -118,6 +125,15 @@ class Store(context: Context) {
     var audioDelayMs: Int
         get() = prefs.getInt("audio_delay_ms", 0)
         set(v) = prefs.edit().putInt("audio_delay_ms", v).apply()
+
+    /** Which screen saver this TV shows (ADR 0043): the library's pictures, or a fireside. */
+    var saver: SaverKind
+        get() = runCatching { SaverKind.valueOf(prefs.getString("saver", null) ?: "") }.getOrDefault(SaverKind.Pictures)
+        set(v) = prefs.edit().putString("saver", v.name).apply()
+
+    /** How many lines this TV draws a hearth with, once it has shown that it cannot hold more. */
+    fun hearthHeight(of: String): Int = prefs.getInt("hearth_$of", 1080)
+    fun setHearthHeight(of: String, lines: Int) = prefs.edit().putInt("hearth_$of", lines).apply()
 
     /* Effects */
 
@@ -225,14 +241,58 @@ class Session(private val store: Store) {
 
     fun connect(url: String) {
         store.server = url
+        store.secure = null
         server = url
+        askAgain()
         onServerChosen?.invoke()
     }
 
-    /** The server proved its pinned key at a new address (ServerGuard): it is followed there. */
-    fun moveTo(url: String) {
+    /**
+     * The plain HTTP address where the pinned server's proof was given, waiting for the viewer's answer; null when
+     * nothing is asked. The proof does not tell the server from a device relaying to it (audit of December 2026, D1).
+     */
+    var offered by mutableStateOf<String?>(null)
+        private set
+
+    /** The viewer said no: not asked again before another network, another try or another start. */
+    @Volatile private var refused = false
+
+    /** The question was asked and stands, or was answered no: looking on the network again would change nothing. */
+    val asked: Boolean get() = offered != null || refused
+
+    /**
+     * The server proved its pinned key at a new address (ServerGuard): it is followed there. Not from a server known
+     * over HTTPS to a plain HTTP address, unless the viewer [agreed]: it is then [offered], nothing moves, and this is
+     * false.
+     */
+    fun moveTo(url: String, agreed: Boolean = false): Boolean {
+        val https = server?.takeIf(::isHttps) ?: store.secure
+        if (https != null && !isHttps(url) && !agreed) {
+            if (!refused) offered = url
+            return false
+        }
         store.moveServer(url)
+        store.secure = https.takeIf { !isHttps(url) }
         server = url
+        offered = null
+        return true
+    }
+
+    /** The viewer keeps the HTTPS address. */
+    fun refuseToMove() {
+        refused = true
+        offered = null
+    }
+
+    /** The question no longer stands: the server answers at its address again. */
+    fun stopAsking() {
+        offered = null
+    }
+
+    /** Another network, or another try: a question asked before says nothing of this one. */
+    fun askAgain() {
+        refused = false
+        offered = null
     }
 
     fun forgetServer() {
@@ -240,6 +300,8 @@ class Session(private val store: Store) {
         server?.let { store.pin(it, null) }
         onSignedOut?.invoke()
         store.server = null
+        store.secure = null
+        askAgain()
         store.clearSession()
         server = null
         token = null

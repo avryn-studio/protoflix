@@ -28,7 +28,9 @@ const (
 // Errors of a link that no longer works.
 var (
 	ErrSignInLinkExpired = &Error{Code: "sign_in_link_expired", Message: "this QR code has expired, show a new one"}
-	ErrSignInLinkUsed    = &Error{Code: "sign_in_link_used", Message: "this QR code has already been used, show a new one"}
+	// ErrVouchEnded: the session that gave the code or the link is signed out, or the password changed.
+	ErrVouchEnded     = &Error{Code: "sign_in_link_expired", Message: "this account was signed out since: start again"}
+	ErrSignInLinkUsed = &Error{Code: "sign_in_link_used", Message: "this QR code has already been used, show a new one"}
 )
 
 // SignInLink is what the web shows. Token is the secret drawn in the QR code; ID only names it.
@@ -54,8 +56,22 @@ type signInLink struct {
 	usedBy   string
 	used     bool
 	forgetAt time.Time
-	// quick: made by a session opened by quick code, which passes on no more than it holds.
+	by       voucher
+}
+
+// voucher is the session that hands the account over to another device. What it handed over ends with
+// it: signed out, its device removed, the password changed since, it opens nothing more. Otherwise a
+// stolen session would leave a way back behind it (audit 2026-12).
+type voucher struct {
+	session id.ID
+	changed time.Time // the account's password then
+	// quick: opened by quick code, which passes on no more than it holds.
 	quick bool
+}
+
+func (s *Service) vouch(ctx context.Context, p Principal) (voucher, error) {
+	acc, err := s.store.GetAccount(ctx, p.AccountID)
+	return voucher{session: p.SessionID, changed: acc.PasswordChangedAt, quick: p.QuickUnlocked}, err
 }
 
 type signInLinkBook struct {
@@ -76,6 +92,10 @@ func (b *signInLinkBook) prune(now time.Time) {
 // CreateSignInLink gives the signed-in account a link for a phone. The oldest of its links still
 // waiting is withdrawn past a few: two tabs open may each show one, not a hundred.
 func (s *Service) CreateSignInLink(ctx context.Context, p Principal) (SignInLink, error) {
+	by, err := s.vouch(ctx, p)
+	if err != nil {
+		return SignInLink{}, err
+	}
 	now := s.clock()
 	b := &s.signInLinks
 	b.mu.Lock()
@@ -106,7 +126,7 @@ func (s *Service) CreateSignInLink(ctx context.Context, p Principal) (SignInLink
 		return SignInLink{}, rateLimited(time.Minute)
 	}
 	token, hash := newSecret(32)
-	l := &signInLink{id: id.New(), hash: string(hash), account: p.AccountID, created: now, expires: now.Add(signInLinkTTL), quick: p.QuickUnlocked}
+	l := &signInLink{id: id.New(), hash: string(hash), account: p.AccountID, created: now, expires: now.Add(signInLinkTTL), by: by}
 	l.forgetAt = l.expires.Add(signInLinkMemory)
 	b.byHash[l.hash], b.byID[l.id] = l, l
 	return SignInLink{ID: l.id, Token: token, ExpiresAt: l.expires}, nil
@@ -167,10 +187,10 @@ func (s *Service) RedeemSignInLink(ctx context.Context, token string, dev Device
 	}
 	// Spent before the session opens: a second scan racing this one must not get one too.
 	found.used, found.usedBy = true, dev.Name
-	account, quick := found.account, found.quick
+	account, by := found.account, found.by
 	b.mu.Unlock()
 
-	grant, err := s.deviceSession(ctx, account, quick, dev, deviceSecret, meta, now)
+	grant, err := s.deviceSession(ctx, account, by, dev, deviceSecret, meta, now)
 	if err != nil {
 		// Refused (account disabled, outside the home network…): the link is not given back, as it was
 		// shown to someone; the web shows a new one.
@@ -181,9 +201,9 @@ func (s *Service) RedeemSignInLink(ctx context.Context, token string, dev Device
 
 // deviceSession opens a session for a device that proved itself another way than a password: a
 // pairing code, a sign-in link. The account must still be active and allowed from where it asks.
-// quick: the session that vouched for the device was opened by quick code; the new one is marked
+// by.quick: the session that vouched for the device was opened by quick code; the new one is marked
 // the same, or four digits seen over a shoulder would give full administration elsewhere.
-func (s *Service) deviceSession(ctx context.Context, accountID id.ID, quick bool, dev DeviceInfo, deviceSecret string, meta RequestMeta, now time.Time) (SessionGrant, error) {
+func (s *Service) deviceSession(ctx context.Context, accountID id.ID, by voucher, dev DeviceInfo, deviceSecret string, meta RequestMeta, now time.Time) (SessionGrant, error) {
 	acc, err := s.store.GetAccount(ctx, accountID)
 	if err != nil {
 		return SessionGrant{}, err
@@ -200,8 +220,20 @@ func (s *Service) deviceSession(ctx context.Context, accountID id.ID, quick bool
 	}
 	var grant SessionGrant
 	err = s.store.Atomic(ctx, func(st Store) error {
-		var e error
-		if grant, e = s.openSession(ctx, st, acc, pol, dev, deviceSecret, meta, now, false); e != nil || !quick {
+		// Read again here: a change of password racing this one must win. A locked session still vouches,
+		// its account being only closed on that screen.
+		cur, e := st.GetAccount(ctx, acc.ID)
+		if e != nil {
+			return e
+		}
+		state, e := st.SessionStateOf(ctx, by.session)
+		if e != nil && !errors.Is(e, ErrNotFound) {
+			return e
+		}
+		if e != nil || state == SessionRevoked || !cur.PasswordChangedAt.Equal(by.changed) {
+			return ErrVouchEnded
+		}
+		if grant, e = s.openSession(ctx, st, acc, pol, dev, deviceSecret, meta, now, false); e != nil || !by.quick {
 			return e
 		}
 		grant.QuickUnlocked = true

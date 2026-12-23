@@ -68,12 +68,16 @@ type MatchStore interface {
 	// MatchFinished records that the seasons and episodes of a series came too.
 	MatchFinished(ctx context.Context, itemID id.ID) error
 	Children(ctx context.Context, parentID id.ID) ([]Item, error)
-	// PurgeUnusedCredits forgets people and sagas no work refers to any more.
-	PurgeUnusedCredits(ctx context.Context) error
+	// PurgeUnusedCredits forgets people and sagas no work refers to any more,
+	// and what the provider said of the others before the given time.
+	PurgeUnusedCredits(ctx context.Context, before time.Time) error
 }
 
-// PurgeUnused forgets people and sagas no work refers to any more.
-func (m *Matcher) PurgeUnused(ctx context.Context) error { return m.store.PurgeUnusedCredits(ctx) }
+// PurgeUnused forgets people and sagas no work refers to any more, and what
+// was said of the others too long ago: their page asks for it again.
+func (m *Matcher) PurgeUnused(ctx context.Context) error {
+	return m.store.PurgeUnusedCredits(ctx, m.now().UTC().Add(-KeptAtMost))
+}
 
 // Matcher completes items with a metadata provider.
 type Matcher struct {
@@ -99,6 +103,14 @@ type MatchCounters struct {
 
 // retryAfter: unmatched and ambiguous items are asked again after this.
 const retryAfter = 30 * 24 * time.Hour
+
+// TMDB's terms allow keeping what it says for six months at most: a matched
+// work and its images are asked again a month earlier, which leaves time for a
+// server or a provider that is away.
+const (
+	RefreshAfter = 150 * 24 * time.Hour
+	KeptAtMost   = 180 * 24 * time.Hour
+)
 
 // MatchLibrary matches the pending items of a library. Errors of the
 // provider itself (refused key, service down) stop the run; an item the
@@ -453,7 +465,15 @@ var (
 	brandPrefix = regexp.MustCompile(`(?i)^(?:marvel studios'?|marvel'?s|marvel\s*:|dc'?s|tom clancy'?s|disney'?s|pixar'?s)\s+`)
 	// "The Office (US)": which one, not a part of its name.
 	countrySuffix = regexp.MustCompile(`(?i)\s*\((?:us|uk|fr|au|ca|nz)\)$`)
+	// "La Quatrième Dimension, le film": what tells it from the series, left out of file names.
+	filmSuffix = regexp.MustCompile(`(?i)[\s:,(–—-]+(?:le film|the movie|the film)\)?$`)
 )
+
+// filmAside: the same name but for « le film ». Just under 1, so that a work of
+// exactly this name still comes first.
+const filmAside = 0.97
+
+func withoutFilm(title string) string { return filmSuffix.ReplaceAllString(title, "") }
 
 // withoutBrand removes a brand name in front of a title, present on a file and not
 // at the provider, or the other way round: "Marvel's The Punisher".
@@ -473,6 +493,9 @@ func similarity(a, b string) float64 {
 	// "d'Amélie" and reads "d Amelie".
 	if ka == kb || naming.Key(a) == naming.Key(b) || strings.ReplaceAll(naming.Key(a), " ", "") == strings.ReplaceAll(naming.Key(b), " ", "") {
 		return 1
+	}
+	if fa, fb := withoutFilm(a), withoutFilm(b); (fa != a || fb != b) && naming.Key(fa) == naming.Key(fb) {
+		return filmAside
 	}
 	wa, wb := strings.Fields(ka), strings.Fields(kb)
 	common := 0

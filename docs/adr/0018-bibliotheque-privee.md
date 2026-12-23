@@ -33,6 +33,14 @@ Suppression de compte : `DELETE /accounts/{id}`, en répétant l'id dans `X-Conf
 
 Photos : pas un type du catalogue, comme prévu au départ, mais une table à part. Une photo n'a ni édition, ni version, ni lecture, et ouvrir le scanner aux images ferait des affiches rangées dans les dossiers de films autant de photos. Le vrai type est lu dans le fichier, et rien qui puisse porter un script n'est accepté (SVG). Date, appareil et lieu viennent de l'EXIF des JPEG ; les vignettes n'en gardent rien.
 
+Sauvegarde des photos du téléphone (Android, 2026-12-21) : éteinte d'office, par album, Wi-Fi seulement par défaut (réseau non facturé), et les photos déjà là seulement si on le demande. Les règles sont dans `apps/core` (`backup/PhotoBackup.kt`), l'accès au téléphone dans `apps/mobile-android`. Le planificateur d'Android la réveille au mieux une fois par heure, sans service permanent ni dépendance.
+
+- **Jamais deux fois** : un journal sur le téléphone, puis, s'il est perdu, la comparaison avec les photos de l'espace (même taille, mêmes octets au début, au milieu et à la fin, lus par `Range`). Un envoi coupé reprend à `Upload-Offset`.
+- **Jamais de suppression** : le téléphone n'est ouvert qu'en lecture, l'application ne demande aucun droit d'écriture.
+- **Autorisations** : demandées quand on choisit les albums. `ACCESS_MEDIA_LOCATION` en fait partie, sinon Android retire le lieu de la copie.
+- **Coupure** : un client qui disparaît pendant un `PATCH` reçoit `408` et ne fait plus d'erreur `500` au journal, ce qui demandait un rapport à l'administrateur à chaque Wi-Fi perdu.
+- **Pas fait** : les vidéos, les RAW (refusés par le serveur), iOS.
+
 Pas fait : l'EXIF des HEIC, les albums de photos, les photos dans la recherche, le transfert d'un espace à un autre compte, ni le délai de conservation prévu plus haut. L'administrateur système lit toujours les fichiers : le risque est dans `threat-model.md`.
 
 ## Alternatives

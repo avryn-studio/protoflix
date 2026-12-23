@@ -84,7 +84,7 @@ test('deux comptes, deux langues : chacun voit la sienne, sans rien changer à l
 })
 
 test('la langue par défaut du serveur est celle de l’écran de connexion', async ({ browser, page }) => {
-  await page.goto('/admin/serveur')
+  await page.goto('/admin/serveur/general')
   const choice = page.getByRole('radiogroup', { name: 'Langue par défaut du serveur' })
   await choice.getByRole('radio', { name: 'English' }).click()
   await expect(choice.getByRole('radio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')

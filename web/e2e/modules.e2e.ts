@@ -55,7 +55,9 @@ test('un réglage dit qu’il est enregistré ; les flèches et « / » se passe
   await expect(page.getByRole('button', { name: /^Archives/ })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/module=downloads\.archives/)
+  await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   // « / » goes to the search.
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('/')
@@ -98,6 +100,36 @@ test('TMDB et MusicBrainz se règlent dans les bibliothèques, éteints tant qu�
   // No longer modules.
   await page.goto('/admin/modules')
   await expect(page.getByRole('button', { name: /TMDB|MusicBrainz/ })).toHaveCount(0)
+})
+
+test('TMDB intégré n’a rien à régler : ni panneau, ni étape des premiers pas ; éteint, son panneau revient', async ({ page }) => {
+  // This server is built without the project's key: its answer, as a release gives it.
+  let state = 'enabled'
+  await page.route('**/api/v1/admin/metadata-sources', async (route) => {
+    const real = (await (await route.fetch()).json()) as { items: { id: string }[] }
+    await route.fulfill({ json: { items: real.items.map((f) => (f.id === 'metadata.tmdb' ? { ...f, state, state_detail: null, settings: [] } : f)) } })
+  })
+  const shots = process.env.E2E_SHOTS
+  await page.goto('/admin/bibliotheques#sources-metadonnees')
+  const sources = page.getByRole('region', { name: 'Sources de métadonnées' })
+  await expect(sources.getByRole('region', { name: /MusicBrainz/ })).toBeVisible()
+  await expect(sources.getByRole('region', { name: /^TMDB/ })).toHaveCount(0)
+  await expect(page.getByText('Clé API TMDB')).toHaveCount(0)
+  // TMDB's own mention stays: its terms ask for it.
+  await expect(sources.getByText(/not endorsed, certified/)).toBeVisible()
+  if (shots) await sources.screenshot({ path: `${shots}/sources.png`, animations: 'disabled' })
+
+  await page.goto('/admin')
+  const steps = page.getByRole('region', { name: /^Premiers pas/ })
+  await expect(steps.getByRole('listitem')).toHaveCount(4)
+  await expect(steps.getByText(/TMDB/)).toHaveCount(0)
+  if (shots) await steps.screenshot({ path: `${shots}/premiers-pas.png`, animations: 'disabled' })
+
+  // Turned off before: the way to turn it on again.
+  state = 'disabled'
+  await page.goto('/admin/bibliotheques#sources-metadonnees')
+  await expect(sources.getByRole('region', { name: /^TMDB/ })).toBeVisible()
+  await expect(page.getByText('Clé API TMDB')).toHaveCount(0)
 })
 
 test('un serveur lent ou en panne le dit, sans jamais montrer de modules de démonstration', async ({ page }) => {

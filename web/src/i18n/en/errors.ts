@@ -25,6 +25,7 @@ const errors: typeof fr = {
     resourcesExhausted: 'The server is busy. Try again in a moment.',
     sessionLimitReached: 'Too many streams at once on this account: stop one.',
     moduleUnavailable: 'This module cannot run on this server.',
+    passwordRequired: 'Enter your password to confirm.',
     confirmationRequired: 'This action needs to be confirmed.',
     storageOffline: 'The disk involved is offline.',
     libraryReadOnly: 'The server may not write to this library’s folder. An administrator can open it to the server (on Linux: ReadWritePaths= in a drop-in for the systemd unit, see the guide).',
@@ -94,7 +95,7 @@ const errors: typeof fr = {
     sessionStopped: 'An administrator stopped this playback.',
   },
   catalog: {
-    moduleDisabled: 'No metadata provider is turned on: turn on the TMDB module in Modules.',
+    moduleDisabled: 'No metadata provider is turned on: turn on TMDB in Administration, Libraries, Metadata sources.',
     providerUnavailable: 'The metadata provider is not responding. Try again in a moment.',
     rejected: 'The server refused this choice: title not identified yet, or unknown image.',
     notFound: 'This title no longer exists on the server.',

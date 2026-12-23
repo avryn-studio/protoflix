@@ -1,47 +1,3 @@
-/* Links between servers (ADR 0050): on the personal space's ground (Me.module.css). */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
-  align-items: start;
-  gap: 16px;
-  margin-bottom: 28px;
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-bottom: 14px;
-}
-
-.code {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-}
-
-.code .codeText {
-  font-family: inherit;
-  font-size: var(--fs-sm);
-  line-height: 1.55;
-  min-height: 11em;
-}
-
-.codeText {
-  width: 100%;
-  min-height: 5.5em;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--fs-sm);
-  overflow-wrap: anywhere;
-  resize: vertical;
-}
-
 .muted {
   font-size: var(--fs-sm);
   color: var(--text-muted);
@@ -75,80 +31,6 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.rowCol {
-  display: flex;
-  flex-direction: column;
-}
-
-.titles {
-  list-style: none;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 4px 0 12px 12px;
-  font-size: var(--fs-sm);
-}
-
-.listTitle {
-  margin: 8px 0 14px;
-  font-size: var(--fs-xl, 1.5rem);
-  font-weight: 650;
-}
-
-.links {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.linkHead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  margin-bottom: 8px;
-}
-
-.linkHead h2 {
-  font-size: var(--fs-lg);
-  font-weight: 650;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.state {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.state[data-state='suspended'],
-.state[data-state='revoked_by_peer'] {
-  color: var(--warning);
-}
-
-.block {
-  padding: 14px 0 6px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.block h3 {
-  font-size: var(--fs-md, 1.05rem);
-  font-weight: 650;
-  margin-bottom: 4px;
-}
-
-.block h4 {
-  margin-top: 10px;
-  font-size: var(--fs-sm);
-  font-weight: 650;
-}
-
 /* « Copier sur mon serveur »: the dialog's body, as the other confirmations. */
 .dialog {
   display: flex;
@@ -166,35 +48,6 @@
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-}
-
-/* How another server reaches this one: said before a code is made. */
-.reach {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  background: var(--surface-2);
-}
-
-.reach > svg {
-  flex: none;
-  margin-top: 2px;
-}
-
-.reach[data-tone='ok'] > svg {
-  color: var(--success);
-}
-
-.reach[data-tone='warn'] > svg {
-  color: var(--warning);
-}
-
-.reach p + p {
-  margin-top: 4px;
 }
 
 /* Copies from linked servers, in the downloads page. */
@@ -295,32 +148,4 @@
   color: var(--text);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-/* "Other ways": what a short warning leaves folded. */
-.more {
-  margin-top: 4px;
-}
-
-.more > summary {
-  cursor: pointer;
-  width: fit-content;
-  color: var(--text-muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.more > summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.more[open] > summary {
-  margin-bottom: 4px;
-}
-
-/* A fingerprint stays whole: never cut at one of its dashes. */
-.nowrap {
-  white-space: nowrap;
 }

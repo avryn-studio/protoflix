@@ -29,6 +29,7 @@ const errors = {
     resourcesExhausted: 'Le serveur est occupé. Réessayez dans un instant.',
     sessionLimitReached: 'Trop de lectures en même temps sur ce compte : arrêtez-en une.',
     moduleUnavailable: 'Ce module ne peut pas fonctionner sur ce serveur.',
+    passwordRequired: 'Entrez votre mot de passe pour confirmer.',
     confirmationRequired: 'Cette action doit être confirmée.',
     storageOffline: 'Le disque concerné est hors ligne.',
     libraryReadOnly: 'Le serveur n’a pas le droit d’écrire dans le dossier de cette bibliothèque. Un administrateur peut le lui ouvrir (sur Linux : ReadWritePaths= dans un complément de l’unité systemd, voir le guide).',
@@ -100,7 +101,7 @@ const errors = {
     sessionStopped: 'Un administrateur a arrêté cette lecture.',
   },
   catalog: {
-    moduleDisabled: 'Aucun fournisseur de métadonnées n’est activé : activez le module TMDB dans Modules.',
+    moduleDisabled: 'Aucun fournisseur de métadonnées n’est activé : activez TMDB dans Gestion, Bibliothèques, Sources de métadonnées.',
     providerUnavailable: 'Le fournisseur de métadonnées ne répond pas. Réessayez dans un instant.',
     rejected: 'Le serveur a refusé ce choix : œuvre pas encore identifiée, ou image inconnue.',
     notFound: 'Cette œuvre n’existe plus sur le serveur.',

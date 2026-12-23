@@ -28,7 +28,7 @@ export type ApiSource = {
 export type ApiLibrary = {
   id: string
   name: string
-  kind: 'movies' | 'series' | 'music' | 'personal' | 'private'
+  kind: 'movies' | 'series' | 'music' | 'books' | 'personal' | 'private'
   item_count: number
   /** Accounts allowed to download may add files here (closed by default). */
   accepts_downloads?: boolean
@@ -78,6 +78,12 @@ export type PathTest = {
   state: ApiSourceState | null
   entries_sampled: number
   filesystem: string | null
+  /** Why downloads could not be filed there (the folder stays usable); absent before 1.4.3. */
+  write_problem?: 'read_only' | 'denied' | null
+  write_docker?: boolean
+  write_account?: string
+  /** One shell line that opens the folder. */
+  write_fix?: string
 }
 
 export type ApiJobState = 'queued' | 'running' | 'succeeded' | 'retry_wait' | 'failed' | 'cancelled' | 'dead_letter'
@@ -167,7 +173,7 @@ export function useServerJobs() {
 
 /** Jobs the server schedules itself: hidden by default on the Tasks screen. */
 // i18n-ignore: job types
-export const recurringTypes = new Set(['library.probe_sources', 'library.scan_all', 'metadata.match_all', 'maintenance.purge_jobs', 'livetv.channels_refresh', 'livetv.epg_refresh'])
+export const recurringTypes = new Set(['library.probe_sources', 'library.scan_all', 'metadata.match_all', 'maintenance.purge_jobs', 'livetv.channels_refresh', 'livetv.epg_refresh', 'quality.check', 'guardian.disks', 'guardian.checksum', 'music.loudness', 'downloads.follows'])
 
 /** Why a scan stopped on purpose, said for the admin (by server code), read when used. */
 export const scanAbort: Record<string, string> = new Proxy({} as Record<string, string>, {

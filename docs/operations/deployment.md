@@ -180,6 +180,8 @@ ReadWritePaths=/srv/media/films /srv/media/series
 
 Chaque chemin doit exister, sinon le service ne démarre pas (226/NAMESPACE). Préfixé de `-`, un dossier absent est ignoré (un disque débranché). Le compte `protoflix` doit aussi avoir le droit Unix d'y écrire.
 
+L'assistant « Ajouter une bibliothèque » essaie ce droit (`access(2)`, sans rien écrire) et affiche la ligne de commande toute prête : le droit du compte par une ACL (`setfacl`), puis le complément dans `protoflix.service.d/bibliotheques.conf`. Avec Docker, c'est le « :ro » du volume à retirer, ou le droit du compte du conteneur sur l'hôte.
+
 Sans ce complément, ces fonctions s'arrêtent avec un message clair, et le chemin est dans le journal du serveur :
 - `library_read_only` (409) pour la suppression et l'annonce d'un envoi ;
 - l'erreur `library_read_only` du téléchargement, sans nouvel essai, quand il ne peut pas être rangé.

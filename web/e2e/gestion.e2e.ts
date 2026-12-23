@@ -78,7 +78,16 @@ test('corriger une fiche : la correction survit à un nouveau scan, puis revient
 test('à identifier : la file vide le dit', async ({ page }) => {
   await page.goto('/admin/identifier')
   await expect(page.getByRole('heading', { name: 'À identifier' })).toBeVisible()
-  await expect(page.getByText('Rien à identifier')).toBeVisible()
+  // After the requests' scenarios, a film database has looked for the title made automatic
+  // again above: it waits here, and leaves the queue as it is.
+  const empty = page.getByText('Rien à identifier')
+  const leave = page.getByRole('button', { name: 'Laisser tel quel' })
+  await expect(empty.or(leave).first()).toBeVisible()
+  if (!(await empty.isVisible())) {
+    await expect(leave).toHaveCount(1)
+    await leave.click()
+  }
+  await expect(empty).toBeVisible()
 })
 
 test('tâches : les terminées viennent du serveur, et le détail montre chaque tentative', async ({ page }) => {
@@ -101,7 +110,7 @@ test('bibliothèques : « Copier le chemin » met le chemin complet dans le pres
   await page.goto('/admin/bibliotheques')
   const copy = page.getByRole('button', { name: /^Copier le chemin : / }).first()
   await expect(copy).toBeVisible()
-  const path = ((await copy.getAttribute('aria-label')) ?? '').replace(/^Copier le chemin : /, '')
+  const path = ((await copy.getAttribute('aria-label')) ?? '').replace(/^Copier le chemin\s:\s/, '')
   await copy.click()
   await expect(page.getByRole('status').filter({ hasText: 'Chemin copié' })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(path)
@@ -115,7 +124,10 @@ test('mes langues : son et sous-titres dans l’ordre choisi, gardés au recharg
   await expect(page.getByRole('button', { name: 'Retirer Japonais' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Retirer Japonais' })).toBeVisible()
+  // The subtitles' own languages are in their section.
+  await page.goto('/compte#sous-titres')
   await expect(page.getByRole('button', { name: 'Retirer Français' })).toBeVisible()
+  await page.goto('/compte#lecture')
   // Back as it was, for the other scenarios.
   await page.getByRole('button', { name: 'Retirer Japonais' }).click()
   await expect(page.getByRole('button', { name: 'Retirer Japonais' })).toHaveCount(0)

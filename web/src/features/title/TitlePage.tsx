@@ -28,6 +28,7 @@ import { useServerSession } from '../../lib/serverSession'
 import { EditTitle } from './EditTitle'
 import { EditImages } from './EditImages'
 import { DeleteTitle } from './DeleteTitle'
+import { AdviseTitle } from './AdviseTitle'
 import { usePageTitle } from '../../lib/title'
 import { useAmbient } from '../../lib/ambient'
 import { mediaSrc } from '../../lib/media'
@@ -253,6 +254,7 @@ function Hero({ t, onTrailer, theaterOpen }: { t: TitleDetail; onTrailer: () => 
               <Check size={20} strokeWidth={2.2} />
             </span>
           </IconButton>
+          {server && <AdviseTitle id={t.id} name={t.title} />}
           {source?.linked && <CopyFromLink itemId={t.id} source={source} series={t.kind === 'series'} />}
           {source && !source.linked && <ShareTitle itemId={t.id} />}
           {'server' in t && actions > 0 && (

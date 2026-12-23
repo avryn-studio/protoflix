@@ -30,15 +30,14 @@ L'adresse e-mail sert à se connecter : aucun message n'y est envoyé. Un mot de
 
 Une fois connecté, l'accueil affiche une ligne « Encore … étapes pour profiter de tout ProtoFlix ». **Voir les premiers pas** ouvre la liste dans **Gestion du serveur**, sur la **Vue d'ensemble**.
 
-![Liste « Premiers pas » sur la vue d'ensemble de la gestion, compte créé et bibliothèque à ajouter](../captures/premiers-pas-liste.webp "La liste des premiers pas")
+![Liste « Premiers pas » sur la vue d'ensemble de la gestion, il reste à regarder sur la TV ou le téléphone](../captures/premiers-pas-liste.webp "La liste des premiers pas")
 
-Elle compte cinq étapes :
+Elle compte quatre étapes :
 
 1. **Compte administrateur créé** : déjà fait.
 2. **Ajouter vos films et séries**.
-3. **Afficher les affiches et les résumés** (facultatif) : brancher TMDB.
-4. **Regarder sur la TV ou le téléphone** (facultatif).
-5. **Inviter vos proches** (facultatif).
+3. **Regarder sur la TV ou le téléphone** (facultatif).
+4. **Inviter vos proches** (facultatif).
 
 Chaque étape se coche d'elle-même quand le serveur la constate : il n'y a rien à cocher à la main. Une étape facultative se met de côté avec **Pas maintenant**, et revient avec **Reprendre**. La croix masque la liste. Ces choix sont gardés par ce navigateur. La liste disparaît quand tout est fait ou mis de côté.
 
@@ -46,9 +45,9 @@ Chaque étape se coche d'elle-même quand le serveur la constate : il n'y a rien
 
 Dans la liste, **Ajouter une bibliothèque** ouvre la page **Bibliothèques**. Indiquez les dossiers qui contiennent vos films et vos séries : ProtoFlix les reconnaît et les range, sans jamais modifier vos fichiers.
 
-Le détail (types de bibliothèques, dossiers, scans, TMDB) est dans le [guide des bibliothèques](library.md).
+Le détail (types de bibliothèques, dossiers, scans) est dans le [guide des bibliothèques](library.md).
 
-Sans TMDB, ProtoFlix utilise les images de vos dossiers, ou en dessine. TMDB est un service en ligne gratuit qui fournit affiches, résumés et genres ; il demande votre propre clé. L'étape **Configurer TMDB** mène au bon endroit.
+Les affiches, les résumés et les genres arrivent d'eux-mêmes de TMDB, un service en ligne gratuit : il n'y a rien à régler.
 
 ## Regarder un premier film
 

@@ -12,6 +12,7 @@
     <string name="share_label">Download with ProtoFlix</string>
     <string name="channel_server">Server</string>
     <string name="channel_downloads">Downloads</string>
+    <string name="channel_wishes">Titles you wanted</string>
     <string name="n_guardian_critical">Serious alert on the server</string>
     <string name="n_guardian_warning">Alert on the server</string>
     <string name="n_g_corrupted">A file is corrupted.</string>
@@ -32,7 +33,23 @@
     <string name="n_app_update">New version of the app</string>
     <string name="n_app_update_text">ProtoFlix %1$s is available: tap to install it.</string>
     <string name="n_download_done">Download finished</string>
+    <string name="n_wish_arrived">A title you wanted has arrived</string>
     <string name="n_download_failed">Download failed</string>
+    <string name="channel_requests">Requests</string>
+    <string name="n_request_new">New request</string>
+    <string name="n_request_new_text">%1$s, requested by %2$s</string>
+    <string name="n_request_accepted">Your request is accepted</string>
+    <string name="n_request_refused">Your request is refused</string>
+    <string name="n_title_arrived">The title you were waiting for has arrived</string>
+    <string name="n_request_season">%1$s, season %2$d</string>
+    <string name="n_request_specials">%1$s, specials</string>
+    <string name="channel_photos">Photo backup</string>
+    <string name="n_photos_title">Photo backup stopped</string>
+    <string name="n_photos_quota">Your private space on the server is full.</string>
+    <string name="n_photos_disk">The server’s disk is full.</string>
+    <string name="n_photos_no_space">Your account no longer has a private space on the server.</string>
+    <string name="n_photos_no_access">ProtoFlix may no longer see the photos of this phone.</string>
+    <string name="n_photos_signed_out">Sign in to ProtoFlix again to go on.</string>
     <string name="music_recent">Recently played</string>
     <string name="music_playlists">My playlists</string>
     <string name="music_albums">Albums</string>
@@ -69,4 +86,10 @@
     <string name="widget_play">Play</string>
     <string name="widget_pause">Pause</string>
     <string name="widget_next">Next</string>
+    <string name="channel_cast">Playing on a TV</string>
+    <string name="n_cast_on">On %1$s</string>
+    <string name="n_cast_remote">Remote</string>
+    <string name="n_cast_pause">Pause</string>
+    <string name="n_cast_play">Play</string>
+    <string name="n_cast_stop">Stop</string>
 </resources>

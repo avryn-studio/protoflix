@@ -7,7 +7,7 @@ ProtoFlix se regarde dans un navigateur, sur une TV Android et sur un téléphon
 | Écran | Ce qu'il faut | Particularités |
 |---|---|---|
 | Navigateur | Rien à installer : l'adresse de votre serveur | La gestion du serveur s'y trouve en entier. |
-| Android TV | L'application ProtoFlix pour la TV | Connexion par code, économiseur d'écran, pilotage depuis le téléphone. |
+| Android TV | L'application ProtoFlix pour la TV | Connexion par code, écran de veille au choix (images et horloge, feu de cheminée ou feu de Noël), pilotage depuis le téléphone. |
 | Téléphone Android | L'application ProtoFlix pour téléphone | Copies hors ligne, envoi vers la TV, onglet **Serveur** pour l'administrateur. |
 
 Sur un iPhone, un iPad ou une TV sans Android, ouvrez ProtoFlix dans le navigateur.
@@ -65,14 +65,34 @@ Dans **Mon compte**, la liste **Appareils connectés** montre chaque navigateur,
 Le téléphone peut lancer un titre sur la TV, puis servir de télécommande. Tout passe par votre serveur : pas de Google Cast.
 
 1. Sur la TV, dans les réglages de ProtoFlix, **Télécommande depuis le téléphone** : vérifiez que **Piloter depuis le téléphone** est allumé.
-2. Sur le téléphone, ouvrez un film ou un épisode et touchez **Lire sur la TV**. Le bouton n'apparaît que si une TV est joignable.
-3. Choisissez la TV. Elle lance la lecture, et le téléphone affiche la **Télécommande** : lecture et pause, **Reculer de 10 s**, **Avancer de 30 s**, **Suivant**, **Précédent**, **Arrêter**, son et sous-titres, volume, et des flèches pour naviguer dans la TV.
+2. Sur le téléphone, ouvrez un film ou un épisode et touchez **Lire sur…**.
+3. Choisissez la TV : chaque ligne dit si elle est prête, ce qu'elle lit, ou s'il faut l'allumer. Elle lance la lecture. Vous restez sur la page où vous étiez : une barre, en bas, suit l'envoi puis le titre. Touchez-la pour ouvrir la télécommande.
 
-Le compte connecté sur la TV la pilote sans rien demander. Un autre compte doit être accepté sur la TV la première fois : elle affiche « … veut piloter cette TV », avec **Accepter** et **Refuser**. Les comptes acceptés se retirent dans ses réglages, sous **Autres comptes autorisés sur cette TV**.
+Un album ou une playlist s'envoie de la même façon, depuis sa page, et commence au premier titre. Une playlist ne va que sur une TV connectée à votre compte.
+
+La **Télécommande** tient sur un écran : les flèches autour de **OK**, puis **Retour**, **Accueil**, **Clavier** et le volume, toujours à la même place. Gardez le doigt sur une flèche ou sur le volume pour répéter. Au-dessus s'affiche ce que lit la TV : lecture et pause, **Reculer de 10 s**, **Avancer de 30 s**, **Suivant**, **Précédent**, **Arrêter**, et **Audio et sous-titres**. Touchez le nom de la TV, en haut, pour en changer.
+
+Le compte connecté sur la TV la pilote sans rien demander. Un autre compte doit être accepté sur la TV la première fois : elle affiche « … veut piloter cette TV », avec **Accepter** et **Refuser**. Pour préparer l'ajout, **Ajouter une personne** dans les réglages de la TV donne les étapes. Les comptes acceptés se retirent dans ses réglages, sous **Autres comptes autorisés sur cette TV**.
+
+Quand une personne acceptée envoie un titre, la TV le lit avec le profil qui y est connecté : la reprise et l'historique sont les siens. Pour que ce soit les vôtres, allumez **Avec mon profil** en haut de la liste des TV : elle garde son profil et n'utilise le vôtre que pour ce titre. La limite d'âge du profil de la TV s'applique dans les deux cas.
+
+La télécommande s'ouvre aussi sans rien diffuser, avec son icône en haut de l'accueil du téléphone ou son bouton rond en bas des autres pages. Elle s'ouvre sur la dernière TV pilotée. Si aucune TV ne répond, elle dit quoi faire et continue de chercher. Au départ, elle ne pilote que ProtoFlix. Sur une Android TV ou une Google TV, touchez **Associer la TV** et tapez le code affiché : elle pilote ensuite toute la TV (accueil, autres applications, marche et arrêt), pour toutes les personnes autorisées. Un titre envoyé y ouvre aussi ProtoFlix, s'il était fermé. Le serveur doit être sur le même réseau que la TV.
+
+**Clavier** écrit sur la TV avec le clavier du téléphone, quand un champ de texte y est ouvert. Dans ProtoFlix et YouTube, il lance une recherche. D'autres applications ont leur propre clavier à l'écran : utilisez les flèches.
+
+Si la TV ne répond pas, le téléphone le dit et propose **Réessayer**. Hors de l'application, une notification garde la pause, la lecture et l'arrêt à portée.
 
 Si le téléphone dit « ProtoFlix n'est pas ouvert sur cette TV », ouvrez-le d'abord sur la TV. Pour que la TV l'ouvre d'elle-même, allumez **Ouvrir ProtoFlix à la demande** dans ses réglages : Android demande alors l'autorisation « Afficher par-dessus les autres applications ».
 
 ![La télécommande sur le téléphone, pendant une lecture sur la TV](../captures/ecrans-telephone-telecommande.webp "Le téléphone pilote la TV")
+
+## Écouter de la musique sur la TV
+
+La page **Musique** se range en quatre rubriques : **Pour vous**, **Albums**, **Artistes** et **Mes listes**. La recherche, à droite, ne cherche que dans la musique.
+
+- **OK** sur un album l'ouvre. **OK maintenu** propose le reste : lecture aléatoire, lire ensuite, ajouter à la file, voir l'artiste. La touche lecture de la télécommande le lance directement. Depuis la télécommande du téléphone, gardez le doigt sur OK.
+- Dans le lecteur, une phrase sous les touches dit ce que fait celle que vous visez. Montez sur la ligne du titre pour avancer ou reculer dans le morceau ; descendez pour choisir un des titres à venir.
+- **Retour** quitte le lecteur sans arrêter la musique. Sa pochette reste en bas du menu de gauche, sur toutes les pages : OK y ramène. Pour l'arrêter, la dernière touche du lecteur.
 
 ## Garder un film sur le téléphone
 

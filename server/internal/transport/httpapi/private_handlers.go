@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"time"
 
 	"protoflix/server/internal/identity"
+	"protoflix/server/internal/platform/apierror"
 	"protoflix/server/internal/platform/id"
 	"protoflix/server/internal/privatespace"
 )
@@ -91,6 +93,21 @@ func (b idleBody) Read(p []byte) (int, error) {
 	return b.Reader.Read(p)
 }
 
+// heardBody keeps why the client stopped being heard: a phone out of reach of
+// the Wi-Fi is no fault of the server.
+type heardBody struct {
+	idleBody
+	lost error
+}
+
+func (b *heardBody) Read(p []byte) (int, error) {
+	n, err := b.idleBody.Read(p)
+	if err != nil && err != io.EOF {
+		b.lost = err
+	}
+	return n, err
+}
+
 func (a *privateAPI) handleAppend(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	upload, ok := pathID(w, r, "uploadId", id.Upload)
 	if !ok {
@@ -105,9 +122,15 @@ func (a *privateAPI) handleAppend(w http.ResponseWriter, r *http.Request, p iden
 		writeProblem(w, r, badRequest("Upload-Offset: a number is required"))
 		return
 	}
-	st, done, err := a.svc.Append(r.Context(), p, upload, offset, idleBody{Reader: r.Body, rc: http.NewResponseController(w)})
+	body := &heardBody{idleBody: idleBody{Reader: r.Body, rc: http.NewResponseController(w)}}
+	st, done, err := a.svc.Append(r.Context(), p, upload, offset, body)
 	if err != nil {
 		uploadHeaders(w, st)
+		if body.lost != nil && errors.Is(err, body.lost) {
+			// What arrived is kept and it resumes: nothing for the admin to look at.
+			writeProblem(w, r, apierror.New(http.StatusRequestTimeout, apierror.CodeUnavailable, "The upload stopped before its end; it resumes from Upload-Offset"))
+			return
+		}
 		a.writeError(w, r, err)
 		return
 	}

@@ -173,3 +173,30 @@ func TestFacetsStayWithinRights(t *testing.T) {
 		t.Fatalf("list under an age limit: %+v, %v", page, err)
 	}
 }
+
+// The choices are kept from one opening of a list to the next, and made again once the library says it
+// changed (audit 2026-12).
+func TestFacetsAreKeptUntilAChange(t *testing.T) {
+	e := newEnv(t)
+	e.write("Films", "Heat (1995).mkv", "heat")
+	e.sync("Films")
+	total := func() int {
+		t.Helper()
+		f, err := e.svc.Facets(e.ctx, e.admin, catalog.Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Total
+	}
+	if n := total(); n != 1 {
+		t.Fatalf("%d films", n)
+	}
+	e.sql(`UPDATE media_files SET presence = 'deleted'`)
+	if n := total(); n != 1 {
+		t.Fatalf("counted again: %d", n)
+	}
+	e.libs.CatalogChanged(e.srcs["Films"].LibraryID)
+	if n := total(); n != 0 {
+		t.Fatalf("%d films kept after the change", n)
+	}
+}

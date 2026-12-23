@@ -4,7 +4,7 @@
 //
 //	protoflix serve [-roles api,worker,scanner]
 //	protoflix migrate up|status
-//	protoflix backup create [-o file] | verify <file> | restore <file>
+//	protoflix backup create [-o file] | verify <file> | restore <file> | fetch -s3 url [name|latest]
 //	protoflix module install [-accept digest] [-accept-risk] <file>
 //	protoflix account reset-password <email>
 //	protoflix config check
@@ -131,7 +131,9 @@ Commands:
   migrate up|status                  apply pending migrations (backup first) or list them
   backup create [-o file]            consistent copy of the database, safe while running
   backup verify <file>               integrity check of a backup
-  backup restore <file>              replace the database (server stopped; old file kept)
+  backup restore <file>              replace the database, or everything from an encrypted
+                                     backup .pfbackup (server stopped; old files kept)
+  backup fetch -s3 <url> [name]      list or download the encrypted backups of a storage
   secrets rotate [-forget-old]       new secrets key, every sealed value sealed again (server stopped)
   key rotate [-forget-old]           new installation key, signed by the old one (server stopped)
   module install <file>              install a module from a file (server stopped)
@@ -188,6 +190,7 @@ func serve(args []string, stderr io.Writer) int {
 	if filesErr != nil {
 		log.Warn("log files not written: the journal keeps the lines", slog.String("dir", cfg.LogDir), slog.Any("error", filesErr))
 	}
+	endWithServer(log)
 	confineMedia(cfg, log)
 	// A crash in any goroutine leaves its stack here; the next start logs it as an error (ADR 0053).
 	if c, err := logging.WatchCrashes(filepath.Join(cfg.DataDir, "crash.log"), log); err != nil {

@@ -412,8 +412,8 @@ fun PlayerScreen(route: Route.Player) {
         }
         overlays.Host(Modifier.align(Alignment.BottomCenter))
         notice.Host(Modifier.align(Alignment.TopCenter))
-        // The picker, over this remote: the app draws it only beside the pages, and this screen stays while it is open.
-        if (cast != null) dev.protoflix.mobile.remote.CastHost()
+        // The picker, over the film: the app draws it only beside the pages, and this screen stays until a TV is chosen.
+        dev.protoflix.mobile.remote.CastHost()
     }
 }
 
@@ -457,12 +457,15 @@ private fun Controls(
             if (together) IconButton(Icons.Users, stringResource(Res.string.together_title), { onSheet(Sheet.Together) })
             IconButton(Icons.Info, stringResource(Res.string.player_plan), { onSheet(Sheet.Plan) })
             IconButton(Icons.Captions, stringResource(Res.string.player_tracks), { onSheet(Sheet.Tracks) })
-            // On to the TV, from here (ADR 0044): the phone's player closes, the picker shows over the page.
+            // On to the TV, from here (ADR 0044): the film pauses here while the TV is chosen, and closes once it is sent.
             // From a Cast receiver, the picker replaces this player, this phone among the choices.
             detail?.let { d ->
-                dev.protoflix.mobile.remote.CastIcon(fromCast = cast != null) {
+                // Nothing sent in the end: the film that played goes on.
+                var played by remember { mutableStateOf(false) }
+                dev.protoflix.mobile.remote.CastIcon(fromCast = cast != null, whenDropped = { if (played) playback.play() }) {
                     val at = playback.position.value
-                    if (cast == null) nav.back()
+                    played = cast == null && playing
+                    if (cast == null) playback.pause()
                     dev.protoflix.core.remote.RemoteCommand.play(d.id, series?.id, at)
                 }
             }

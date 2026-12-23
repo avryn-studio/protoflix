@@ -100,6 +100,23 @@ class ServerQueue(
         return next
     }
 
+    /**
+     * The song [itemId], chosen among those yet to come: the one to play now, those before it being left behind; null
+     * when it is not there, or cannot be heard.
+     */
+    fun jump(itemId: String, playedMs: Long): PlayQueueItem? {
+        val q = _queue.value ?: return null
+        val to = q.upcoming.firstOrNull { it.id == itemId && it.unavailable == null } ?: return null
+        val cur = q.current
+        _queue.value = q.copy(previous = cur, current = to, upcoming = q.upcoming.dropWhile { it.id != itemId }.drop(1))
+        heard = to
+        if (cur != null) report(PlayReport(cur.id, "jump", playedMs, now(), to.id))
+        return to
+    }
+
+    /** Puts these songs of the library right after the one playing ([next]), or after those already added by hand. */
+    suspend fun add(trackIds: List<String>, next: Boolean) = adopt(api.queueTracks(trackIds, next))
+
     /** The song before, asked within the first 3 seconds of this one: the one to play, or null when there is none. */
     fun previous(playedMs: Long): PlayQueueItem? {
         val q = _queue.value ?: return null

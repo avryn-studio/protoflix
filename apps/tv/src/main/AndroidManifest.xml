@@ -25,6 +25,8 @@
 
     <!-- To know whether a trailer on YouTube can be opened here. -->
     <queries>
+        <!-- Google's remote service: there, the phone may drive the whole TV. -->
+        <package android:name="com.google.android.tv.remote.service" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" android:host="www.youtube.com" />
@@ -59,6 +61,13 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="protoflix" android:host="play" />
+            </intent-filter>
+            <!-- Opens ProtoFlix, nothing more: how the server brings it to the front for a cast (ADR 0044). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="protoflix" android:host="open" />
             </intent-filter>
         </activity>
         <receiver android:name=".data.InstallResult" android:exported="false" />

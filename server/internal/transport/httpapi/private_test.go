@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -112,6 +115,22 @@ func TestUploadsOverHTTP(t *testing.T) {
 	}
 	if sp.QuotaBytes != 1<<20 || sp.ReservedBytes != 10 || len(sp.Uploads) != 1 || sp.Uploads[0].Offset != 5 {
 		t.Fatalf("space: %+v", sp)
+	}
+	// A phone that loses the network in the middle: what arrived is kept, and it is no error of the server.
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "PATCH /api/v1/me/library/uploads/%s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/offset+octet-stream\r\nUpload-Offset: 5\r\nContent-Length: 5\r\n\r\n67", st.ID, g.Token)
+	_ = conn.(*net.TCPConn).CloseWrite()
+	cut, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cut.Body.Close()
+	if cut.StatusCode != http.StatusRequestTimeout || cut.Header.Get("Upload-Offset") != "7" {
+		t.Fatalf("cut: %d %s", cut.StatusCode, cut.Header.Get("Upload-Offset"))
 	}
 	res = do("DELETE", "/me/library/uploads/"+st.ID, nil, nil)
 	if res.StatusCode != http.StatusNoContent {

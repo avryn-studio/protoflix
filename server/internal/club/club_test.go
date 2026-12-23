@@ -304,17 +304,17 @@ func TestSignUpVerifySignIn(t *testing.T) {
 	w := newWorld(t)
 	c := w.client()
 	c.fail("GET", "/api/account", nil, 401, "signed_out")
-	c.fail("POST", "/api/account/signup", map[string]string{"email": "ada@example.org", "password": "short", "name": "Ada"}, 400, "password")
-	c.fail("POST", "/api/account/signup", map[string]string{"email": "ada@example.org", "password": "ada@example.org", "name": "Ada"}, 400, "password")
 	var sent map[string]bool
-	if got := c.do("POST", "/api/account/signup", map[string]string{"email": "Ada@Example.org", "password": pw, "name": "Ada"}, &sent); got != 201 || !sent["sent"] {
+	if got := c.do("POST", "/api/account/signup", map[string]string{"email": "Ada@Example.org", "name": "Ada"}, &sent); got != 201 || !sent["sent"] {
 		t.Fatal(got, sent)
 	}
 	_, tok := w.last("ada@example.org", "verifier")
 	// Not verified: no sign-in, and the same refusal as an unknown address.
 	c.fail("POST", "/api/account/signin", map[string]string{"email": "ada@example.org", "password": pw}, 401, "credentials")
+	c.fail("POST", "/api/account/verify", map[string]string{"token": tok, "password": "short"}, 400, "password")
+	c.fail("POST", "/api/account/verify", map[string]string{"token": tok, "password": "ada@example.org"}, 400, "password")
 	var acc AccountView
-	c.okay("POST", "/api/account/verify", map[string]string{"token": tok}, &acc)
+	c.okay("POST", "/api/account/verify", map[string]string{"token": tok, "password": pw}, &acc)
 	if acc.Email != "ada@example.org" || !acc.EmailVerified || acc.Staff || acc.TOTP || acc.Author != nil || acc.Roles == nil {
 		t.Fatalf("%+v", acc)
 	}
@@ -323,7 +323,7 @@ func TestSignUpVerifySignIn(t *testing.T) {
 
 	// The same answer for an address that exists; the address hears of it.
 	before := w.mail.count()
-	c.okay("POST", "/api/account/signup", map[string]string{"email": "ada@example.org", "password": pw, "name": "Ada"}, &sent)
+	c.okay("POST", "/api/account/signup", map[string]string{"email": "ada@example.org", "name": "Ada"}, &sent)
 	if body, _ := w.last("ada@example.org", ""); w.mail.count() != before+1 || !strings.Contains(body, "déjà un compte") {
 		t.Error(body)
 	}
@@ -359,13 +359,13 @@ func TestSignUpVerifySignIn(t *testing.T) {
 func TestSignUpSquatter(t *testing.T) {
 	w := newWorld(t)
 	// Someone signs up first with an address that is not theirs.
-	w.client().okay("POST", "/api/account/signup", map[string]string{"email": "eve@example.org", "password": "squatter password", "name": "Eve"}, nil)
+	w.client().okay("POST", "/api/account/signup", map[string]string{"email": "eve@example.org", "name": "Eve"}, nil)
 	// The holder of the address signs up in turn, and follows the link they got.
-	w.client().okay("POST", "/api/account/signup", map[string]string{"email": "eve@example.org", "password": "holder password", "name": "Ève"}, nil)
+	w.client().okay("POST", "/api/account/signup", map[string]string{"email": "eve@example.org", "name": "Ève"}, nil)
 	_, tok := w.last("eve@example.org", "verifier")
 	c := w.client()
 	var acc AccountView
-	c.okay("POST", "/api/account/verify", map[string]string{"token": tok}, &acc)
+	c.okay("POST", "/api/account/verify", map[string]string{"token": tok, "password": "holder password"}, &acc)
 	if acc.Name != "Ève" {
 		t.Error(acc.Name)
 	}
@@ -933,7 +933,7 @@ func TestAuthorAndDeletion(t *testing.T) {
 
 func TestHousekeeping(t *testing.T) {
 	w := newWorld(t)
-	w.client().okay("POST", "/api/account/signup", map[string]string{"email": "u@example.org", "password": pw, "name": "U"}, nil)
+	w.client().okay("POST", "/api/account/signup", map[string]string{"email": "u@example.org", "name": "U"}, nil)
 	w.clock.add(unverifiedLife + time.Minute)
 	if err := w.s.Housekeep(t.Context()); err != nil {
 		t.Fatal(err)
@@ -975,7 +975,7 @@ func TestSignupClosedAndVerifiedAccounts(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newService(t)
 	s.o.SignupClosed = true
-	err := s.SignUp(ctx, "lea@exemple.test", "une phrase assez longue", "Léa", "203.0.113.9")
+	err := s.SignUp(ctx, "lea@exemple.test", "Léa", "203.0.113.9")
 	var e *Error
 	if !errors.As(err, &e) || e.Code != "signup_closed" {
 		t.Fatalf("sign-up while closed: %v", err)

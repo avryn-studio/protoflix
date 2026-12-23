@@ -13,8 +13,10 @@ import type { FeatureChange, ServerFeature } from './serverFeatures'
  * on its own while something moves.
  */
 
-/** The server page's updates panel, where an installation is followed. */
-export const UPDATES_ANCHOR_ROUTE = '/admin/serveur#mises-a-jour' // i18n-ignore: route
+/** The updates' page, where an installation is followed. */
+export const UPDATES_ANCHOR_ROUTE = '/admin/serveur/mises-a-jour' // i18n-ignore: route
+/** Its anchor when it was a part of the server page: still followed. */
+export const UPDATES_ANCHOR = 'mises-a-jour' // i18n-ignore: anchor
 
 /* Shape of UpdateStatus (api/openapi.yaml). */
 export type UpdateStatus = {

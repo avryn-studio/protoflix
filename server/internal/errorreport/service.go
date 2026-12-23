@@ -284,9 +284,12 @@ func (s *Service) autoSend() {
 	}
 }
 
-// Important says whether a group is worth a window: an error, not a warning.
+// Important says whether a group is worth a window: an error, not a warning,
+// and at least once the server's own (not only requests their client gave up).
 // Errors the client caused (4xx) are not logged at that level.
-func Important(g logging.Group) bool { return g.Level == slog.LevelError.String() }
+func Important(g logging.Group) bool {
+	return g.Level == slog.LevelError.String() && g.Counted > 0
+}
 
 // Mode returns the admin's choice.
 func (s *Service) Mode() Mode {
@@ -378,7 +381,7 @@ func (s *Service) Answer(ids []string, d Decision) error {
 	return s.saveLocked()
 }
 
-// seen is called by the store with each new group.
+// seen is called by the store with each group at its first counted line.
 func (s *Service) seen(g logging.Group) {
 	if !Important(g) {
 		return

@@ -26,7 +26,7 @@ function ending(ended: boolean) {
   const now = resolve(t)
   const nothing = () => {}
   const engine = {
-    video: createRef<HTMLVideoElement>(), session: null, serverBehind: 0, lowered: 0, position: now.duration - 3, positionNow: () => now.duration - 3, playing: !ended, ended,
+    video: createRef<HTMLVideoElement>(), session: null, serverBehind: 0, lowered: 0, position: now.duration - 3, positionNow: () => now.duration - 3, heading: () => now.duration - 3, playing: !ended, ended,
     outside: { n: 0, play: true }, waiting: false, buffered: 0, seekingTo: null, error: null, cues: [], play: nothing, pause: nothing, seek: nothing, restart: nothing, retry: nothing,
     setSubtitle: nothing, burnSubtitle: async () => ({ ok: true }) as const, burnt: null, adapted: null,
   } satisfies ServerEngine

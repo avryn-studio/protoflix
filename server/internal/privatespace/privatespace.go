@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -52,7 +53,7 @@ var (
 	ErrQuota       = &Error{"quota_exceeded", 507, "this file does not fit in the quota of this account"}
 	ErrStorageFull = &Error{"storage_full", 507, "the server's disk has no room for this file"}
 	ErrTooManyOpen = &Error{"too_many_uploads", 429, "too many uploads in progress: finish or cancel one"}
-	ErrBadType     = &Error{"unsupported_media_type", 415, "only video, audio and picture files"}
+	ErrBadType     = &Error{"unsupported_media_type", 415, "only video, audio, picture and book files"}
 	ErrNotMedia    = &Error{"not_media", 422, "this file holds neither picture nor sound"}
 	ErrOffset      = &Error{"upload_offset_mismatch", 409, "the offset is not where this upload stands: ask for it with HEAD"}
 	ErrBusy        = &Error{"upload_busy", 409, "another request is writing this upload"}
@@ -118,9 +119,11 @@ type Options struct {
 	MakeThumbnail func(ctx context.Context, root, rel string, width int) ([]byte, error)
 	Prober        ma.Prober
 	IsMedia       func(name string) bool
-	Free          func(path string) (int64, bool)
-	Now           func() time.Time
-	Logger        *slog.Logger
+	// CheckBook checks a book sent (EPUB, PDF); known is false for any other name.
+	CheckBook func(name, file string) (known bool, err error)
+	Free      func(path string) (int64, bool)
+	Now       func() time.Time
+	Logger    *slog.Logger
 }
 
 // Service runs the private spaces.
@@ -167,18 +170,59 @@ func (s *Service) partPath(uploadID id.ID) string {
 }
 
 // Usage is what an account's files take on the disk, the only truth: nothing
-// to reconcile.
-func (s *Service) Usage(account id.ID) int64 {
-	var total int64
-	_ = filepath.WalkDir(s.accountDir(account), func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
-			if info, err := d.Info(); err == nil {
-				total += info.Size()
+// to reconcile. What its library still holds in an older folder (the private
+// spaces moved since) counts too: it is shown to the account all the same.
+func (s *Service) Usage(ctx context.Context, account id.ID) int64 {
+	dirs := []string{filepath.Clean(s.accountDir(account))}
+	if s.libs != nil {
+		lib, _, _, err := s.libs.PrivateOf(ctx, account)
+		if err != nil {
+			s.o.Logger.WarnContext(ctx, "private space: older folders not counted", slog.Any("error", err))
+		}
+		for _, src := range lib.Sources {
+			if d := filepath.Clean(src.Root); !slices.ContainsFunc(dirs, func(o string) bool { return storage.Overlaps(d, o) }) {
+				dirs = append(dirs, d)
 			}
 		}
-		return nil
-	})
+	}
+	var total int64
+	for _, d := range dirs {
+		total += dirSize(d)
+	}
 	return total
+}
+
+// Settle brings the libraries of the private spaces to their folders, once at
+// startup: a data directory copied elsewhere kept the paths of the old one,
+// and its videos did not play.
+func (s *Service) Settle(ctx context.Context) error {
+	entries, err := os.ReadDir(s.o.Dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		b, err := hex.DecodeString(e.Name())
+		if err != nil || !e.IsDir() {
+			continue
+		}
+		account, err := id.FromBytes(b)
+		if err != nil {
+			continue
+		}
+		dir := s.accountDir(account)
+		if filepath.Base(dir) != e.Name() {
+			continue
+		}
+		if _, _, ok, err := s.libs.PrivateOf(ctx, account); err != nil {
+			return err
+		} else if !ok {
+			continue // photos alone, or an account gone
+		}
+		if _, _, err := s.libs.EnsurePrivate(ctx, account, dir); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // UploadState is an upload as its owner sees it.
@@ -213,7 +257,7 @@ func (s *Service) state(u Upload) UploadState {
 
 // SpaceOf says where the caller stands.
 func (s *Service) SpaceOf(ctx context.Context, p identity.Principal) (Space, error) {
-	out := Space{QuotaBytes: p.Policy.PrivateQuotaBytes, UsedBytes: s.Usage(p.AccountID), Uploads: []UploadState{}}
+	out := Space{QuotaBytes: p.Policy.PrivateQuotaBytes, UsedBytes: s.Usage(ctx, p.AccountID), Uploads: []UploadState{}}
 	lib, _, ok, err := s.libs.PrivateOf(ctx, p.AccountID)
 	if err != nil {
 		return out, err
@@ -262,7 +306,7 @@ func (s *Service) Create(ctx context.Context, p identity.Principal, filename str
 	for _, u := range ups {
 		reserved += u.Size
 	}
-	if s.Usage(p.AccountID)+reserved+size > p.Policy.PrivateQuotaBytes {
+	if s.Usage(ctx, p.AccountID)+reserved+size > p.Policy.PrivateQuotaBytes {
 		return UploadState{}, ErrQuota
 	}
 	if left, err := s.totalLeft(ctx); err != nil {
@@ -349,7 +393,7 @@ func (s *Service) Room(ctx context.Context, account id.ID, quota int64) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	left := quota - s.Usage(account)
+	left := quota - s.Usage(ctx, account)
 	for _, u := range ups {
 		left -= u.Size
 	}
@@ -529,7 +573,7 @@ func (s *Service) finish(ctx context.Context, u Upload) error {
 		return s.finishPhoto(ctx, u)
 	}
 	part := s.partPath(u.ID)
-	if err := s.isMedia(ctx, part); err != nil {
+	if err := s.fits(ctx, u.Filename, part); err != nil {
 		if errors.Is(err, ErrNotMedia) {
 			_ = os.Remove(part)
 			_ = s.store.DeleteUpload(ctx, u.ID)
@@ -556,6 +600,22 @@ func (s *Service) finish(ctx context.Context, u Upload) error {
 	}
 	s.libs.ScanPrivate(ctx, src)
 	return nil
+}
+
+// fits checks the real content of what was sent.
+func (s *Service) fits(ctx context.Context, name, file string) error {
+	if s.o.CheckBook != nil {
+		if known, err := s.o.CheckBook(name, file); known {
+			if _, disk := errors.AsType[*fs.PathError](err); disk {
+				return err // the disk, not the book: what was sent is kept
+			}
+			if err != nil {
+				return ErrNotMedia
+			}
+			return nil
+		}
+	}
+	return s.isMedia(ctx, file)
 }
 
 func (s *Service) isMedia(ctx context.Context, file string) error {

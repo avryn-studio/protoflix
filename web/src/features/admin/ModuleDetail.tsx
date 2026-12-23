@@ -17,7 +17,7 @@ import { ModuleSetup } from './ModuleSetup'
 import { SurfaceSettings } from '../surfaces/SurfaceSettings'
 import { ModuleSettingsSurfaces } from '../surfaces/Placements'
 import styles from './ModuleDetail.module.css'
-import { genericSettings, isEngine, lookOf, nextOf, setupOf, stateLabel } from './modulesMeta'
+import { elsewhereOf, genericSettings, isEngine, lookOf, nextOf, setupOf, stateLabel } from './modulesMeta'
 import { useToggle } from './moduleToggle'
 import type { Open } from './moduleToggle'
 
@@ -36,6 +36,7 @@ export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }
   const setup = setupOf(m.id)
   const fields = genericSettings(m)
   const next = nextOf(m.id)
+  const elsewhere = elsewhereOf(m)
   const tm = t.server.modules
   const inst = m.installation
   const update = inst ? updateFor(store.overview, m.id) : undefined
@@ -50,7 +51,7 @@ export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }
     setup && !sw.on
       ? { tone: 'neutral', title: setup.title, text: setup.lead, action: setup.enable, run: () => flow(m.id, 'enable') }
       : (m.state === 'needs_setup' || (m.state === 'error' && setup)) && !(setup && sw.on)
-        ? { tone: 'warning', title: setup?.title ?? tm.finishSetup, text: m.state_detail ?? tm.missingSetting, action: setup?.step ?? tm.finishSetup, run: () => flow(m.id, setup ? 'setup' : 'settings') }
+        ? { tone: 'warning', title: setup?.title ?? tm.finishSetup, text: m.state_detail ?? tm.missingSetting, action: elsewhere?.label ?? setup?.step ?? tm.finishSetup, run: () => (elsewhere ? navigate(elsewhere.to, { viewTransition: true }) : flow(m.id, setup ? 'setup' : 'settings')) }
         : null
 
   return (
@@ -138,7 +139,7 @@ export function ModuleDetail({ m, all, catalog, store, flow, onBack, onRemoved }
           {setup && sw.on && (
             <section className={styles.section}>
               <h3>{setup.section}</h3>
-              <ModuleSetup m={m} source={catalog.source} onReady={catalog.reload} />
+              <ModuleSetup m={m} source={catalog.source} onSet={(s) => catalog.update(m.id, s)} onReady={catalog.reload} />
             </section>
           )}
 

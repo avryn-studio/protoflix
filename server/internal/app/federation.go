@@ -136,7 +136,7 @@ func newFederation(cfg config.Config, cdb *coordinatorDB, libs *library.Service,
 		LocalNetworks: cfg.LocalNetworks,
 		AllowLoopback: cfg.FederationLoopback,
 		// Its VPNs' addresses go into the invitations (Tailscale, WireGuard).
-		Interfaces: federation.SystemInterfaces,
+		Interfaces: machineInterfaces,
 		Port:       listenPort(cfg.HTTPAddr),
 		TLSPublic:  cfg.FederationTLSPublic,
 		Logger:     log.With(slog.String("component", "federation")),
@@ -300,3 +300,6 @@ func forgetTwinsOnChange(ctx context.Context, bus *events.Bus, cat *catalog.Serv
 // awayDeviceAge: a device of the apps unseen for longer is no longer announced to the meeting point
 // (ADR 0067); it comes back at its next contact from home.
 const awayDeviceAge = 30 * 24 * time.Hour
+
+// machineInterfaces lists this machine's network interfaces; the tests set their own.
+var machineInterfaces = federation.SystemInterfaces

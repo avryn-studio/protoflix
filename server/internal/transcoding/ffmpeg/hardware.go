@@ -445,7 +445,7 @@ func writeSample(dir, name string, b []byte) error {
 func (e Engine) selfTestIn(ctx context.Context, dir string, args []string, output ...string) error {
 	all := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error"}, args...)
 	cmd := exec.CommandContext(ctx, e.Path, append(all, output...)...)
-	cmd.Env = environment()
+	cmd.Env = append(environment(), e.testEnv...)
 	cmd.Dir = dir
 	setProcessOptions(cmd) // tried as it will really run
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -459,7 +459,7 @@ func (e Engine) selfTestIn(ctx context.Context, dir string, args []string, outpu
 func (e Engine) selfTestShows(ctx context.Context, dir, file string, signs ...string) bool {
 	cmd := exec.CommandContext(ctx, e.Path, "-nostdin", "-hide_banner", "-loglevel", "info",
 		"-i", file, "-frames:v", "1", "-vf", "showinfo", "-f", "null", "-")
-	cmd.Env = environment()
+	cmd.Env = append(environment(), e.testEnv...)
 	cmd.Dir = dir
 	setProcessOptions(cmd)
 	out, err := cmd.CombinedOutput()
@@ -482,7 +482,7 @@ const resizeGraphWords = `a line "@graph <filters>" before one gives it new filt
 // whether it holds the words.
 func (e Engine) helpSays(ctx context.Context, topic, words string) bool {
 	cmd := exec.CommandContext(ctx, e.Path, "-hide_banner", "-h", topic)
-	cmd.Env = environment()
+	cmd.Env = append(environment(), e.testEnv...)
 	setProcessOptions(cmd)
 	out, err := cmd.Output()
 	return err == nil && strings.Contains(string(out), words)
@@ -492,7 +492,7 @@ func (e Engine) helpSays(ctx context.Context, topic, words string) bool {
 // words: for a capability no test picture can show.
 func (e Engine) filterSays(ctx context.Context, filter, words string) bool {
 	cmd := exec.CommandContext(ctx, e.Path, "-hide_banner", "-h", "filter="+filter)
-	cmd.Env = environment()
+	cmd.Env = append(environment(), e.testEnv...)
 	setProcessOptions(cmd)
 	out, err := cmd.CombinedOutput()
 	return err == nil && strings.Contains(string(out), words)

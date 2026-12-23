@@ -9,7 +9,7 @@ ProtoFlix plays in a browser, on an Android TV and on an Android phone. All thre
 | Screen | What you need | Specifics |
 |---|---|---|
 | Browser | Nothing to install: your server's address | The full server administration is there. |
-| Android TV | The ProtoFlix app for TV | Sign-in by code, screensaver, control from the phone. |
+| Android TV | The ProtoFlix app for TV | Sign-in by code, a choice of screen savers (pictures and clock, a fireside, or a Christmas fireside), control from the phone. |
 | Android phone | The ProtoFlix app for phones | Offline copies, sending to the TV, **Server** tab for the administrator. |
 
 On an iPhone, an iPad or a TV without Android, open ProtoFlix in the browser.
@@ -67,14 +67,34 @@ In **My account**, the **Signed-in devices** list shows every browser, TV and ph
 The phone can start a title on the TV, then act as its remote. Everything goes through your server: no Google Cast.
 
 1. On the TV, in the ProtoFlix settings, **Remote from the phone**: check that **Control from the phone** is on.
-2. On the phone, open a film or an episode and tap **Play on TV**. The button only appears when a TV can be reached.
-3. Choose the TV. It starts playing, and the phone shows the **Remote**: play and pause, **Back 10 s**, **Forward 30 s**, **Next**, **Previous**, **Stop**, audio and subtitles, volume, and arrows to navigate the TV.
+2. On the phone, open a film or an episode and tap **Play on…**.
+3. Choose the TV: each line says whether it is ready, what it plays, or that it must be turned on. It starts playing. You stay on the page you were on: a bar at the bottom follows the sending, then the title. Tap it to open the remote.
 
-The account signed in on the TV controls it without asking. Another account must be accepted on the TV the first time: it shows "… wants to control this TV", with **Accept** and **Refuse**. Accepted accounts are removed in its settings, under **Other accounts allowed on this TV**.
+An album or a playlist is sent the same way, from its page, and starts at the first song. A playlist only goes to a TV signed in to your account.
+
+The **Remote** fits on one screen: the arrows around **OK**, then **Back**, **Home**, **Keyboard** and the volume, always in the same place. Keep your finger on an arrow or on the volume to repeat. Above them is what the TV plays: play and pause, **Back 10 s**, **Forward 30 s**, **Next**, **Previous**, **Stop**, and **Audio and subtitles**. Tap the TV's name, at the top, to change TV.
+
+The account signed in on the TV controls it without asking. Another account must be accepted on the TV the first time: it shows "… wants to control this TV", with **Accept** and **Refuse**. To prepare this, **Add a person** in the TV's settings gives the steps. Accepted accounts are removed in its settings, under **Other accounts allowed on this TV**.
+
+When an accepted person sends a title, the TV plays it with the profile signed in there: the resume point and history are that profile's. To use yours, turn on **With my profile** at the top of the TV list: it keeps its profile and uses yours for that title only. The age limit of the TV's profile applies either way.
+
+The remote also opens without casting, with its icon at the top of the phone's home page or its round button at the bottom of the other pages. It opens on the TV you controlled last. If no TV responds, it says what to do and keeps looking. At first, it only controls ProtoFlix. On an Android TV or Google TV, tap **Pair the TV** and type the code shown: it then controls the whole TV (home screen, other apps, power), for everyone allowed. A title you send also opens ProtoFlix there, if it was closed. The server must be on the same network as the TV.
+
+**Keyboard** types on the TV with the phone's keyboard, when a text field is open there. In ProtoFlix and YouTube, it starts a search. Other apps have their own on-screen keyboard: use the arrows.
+
+If the TV does not respond, the phone says so and offers **Try again**. Outside the app, a notification keeps pause, play and stop at hand.
 
 If the phone says "ProtoFlix is not open on this TV", open it on the TV first. For the TV to open it by itself, turn on **Open ProtoFlix on demand** in its settings: Android then asks for the "Display over other apps" permission.
 
 ![The remote on the phone, while the TV plays](../../captures/ecrans-telephone-telecommande.webp "The phone controls the TV")
+
+## Listening to music on the TV
+
+The **Music** page has four sections: **For you**, **Albums**, **Artists** and **My playlists**. The search, on the right, looks in the music only.
+
+- **OK** on an album opens it. **Hold OK** for the rest: shuffle play, play next, add to the queue, go to the artist. The remote's play key starts it straight away. On the phone's remote, keep your finger on OK.
+- In the player, a line under the keys says what the one you are on does. Go up to the song's line to move within it; go down to choose one of the songs to come.
+- **Back** leaves the player without stopping the music. Its cover stays at the bottom of the left menu, on every page: OK takes you back. To stop it, use the last key of the player.
 
 ## Keeping a film on the phone
 

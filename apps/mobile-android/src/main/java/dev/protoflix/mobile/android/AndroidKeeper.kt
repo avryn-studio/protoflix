@@ -26,13 +26,13 @@ class AndroidKeeper(
 ) : Keeper {
     private val manager = context.getSystemService(DownloadManager::class.java)
 
-    override fun fetch(url: String, token: String, name: String, title: String): Long {
+    override fun fetch(url: String, token: String?, name: String, title: String): Long {
         context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { File(it, name).delete() }
         val request = DownloadManager.Request(Uri.parse(url))
-            .addRequestHeader("Authorization", "Bearer $token")
             .setTitle(title)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES, name)
+        token?.let { request.addRequestHeader("Authorization", "Bearer $it") }
         // Wi-Fi only: the download manager waits for a network that is not metered, and says so (PAUSED_QUEUED_FOR_WIFI).
         if (wifiOnly()) request.setAllowedOverMetered(false).setAllowedOverRoaming(false)
         return manager.enqueue(request)

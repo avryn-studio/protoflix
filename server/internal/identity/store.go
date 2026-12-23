@@ -59,6 +59,8 @@ type Store interface {
 	ActivateSession(ctx context.Context, sessionID id.ID, tokenHash []byte, at, idleExpires time.Time) error
 	GetSessionByTokenHash(ctx context.Context, tokenHash []byte) (SessionRecord, Account, error)
 	TouchSession(ctx context.Context, sessionID id.ID, at, idleExpires time.Time) error
+	// SessionStateOf gives ErrNotFound for a session that is gone.
+	SessionStateOf(ctx context.Context, sessionID id.ID) (SessionState, error)
 	SetSessionState(ctx context.Context, sessionID id.ID, state SessionState) error
 	LockOtherSessionsOnDevice(ctx context.Context, deviceID, keepSessionID id.ID) error
 	RevokeAccountSessions(ctx context.Context, accountID id.ID, except *id.ID) error
@@ -82,6 +84,11 @@ type Store interface {
 	PutPasswordReset(ctx context.Context, accountID id.ID, codeHash string, expires, now time.Time) error
 	GetPasswordReset(ctx context.Context, codeHash string, now time.Time) (accountID id.ID, expires time.Time, err error)
 	SpendPasswordReset(ctx context.Context, codeHash string, now time.Time) (bool, error)
+	// DeletePasswordResets removes the code waiting for an account; DeletePasswordResetsBy those an
+	// administrator gave, RevokeInvitationsBy the invitations still open they sent.
+	DeletePasswordResets(ctx context.Context, accountID id.ID) error
+	DeletePasswordResetsBy(ctx context.Context, admin id.ID) error
+	RevokeInvitationsBy(ctx context.Context, admin id.ID, now time.Time) error
 	FailQuickCode(ctx context.Context, accountID, deviceID id.ID, at time.Time) (int, error)
 	ResetQuickCodeFailures(ctx context.Context, accountID, deviceID id.ID, at time.Time) error
 	DeleteAccountQuickCodes(ctx context.Context, accountID id.ID) error

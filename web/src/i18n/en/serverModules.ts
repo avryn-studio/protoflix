@@ -1,7 +1,26 @@
 import type fr from '../fr/serverModules'
+import type frArea from '../fr/serverArea'
 import { count, word } from '../plural'
+import serverArea from './serverArea'
 
-const serverModules: typeof fr = {
+/** What the AI may lack or be refused, for the modules that ask one (subtitles, books). */
+const aiDetails: Record<string, string> = {
+  'Il manque la clé API Claude': 'The Claude API key is missing',
+  'Il manque la clé API OpenAI': 'The OpenAI API key is missing',
+  'Il manque le nom du modèle': 'The name of the model is missing',
+  "Il manque l'adresse de l'IA": 'The address of the AI is missing',
+  "Cette adresse n'est pas valable : http://machine:port/v1": 'This address is not valid: http://machine:port/v1',
+  "Hors de la maison, l'adresse doit commencer par https://": 'Outside the house, the address must start with https://',
+  'Clé refusée par le fournisseur': 'Key refused by the provider',
+  "Ce modèle n'existe pas à cette adresse, ou pas pour cette clé": 'This model does not exist at this address, or not for this key',
+  "Le compte du fournisseur n'a plus de crédit": 'The provider’s account has run out of credit',
+  'Le fournisseur est débordé ou limite les demandes : réessayez plus tard': 'The provider is overloaded or limits requests: try again later',
+  'Le fournisseur ne répond pas à cette adresse': 'The provider does not answer at this address',
+  "La réponse du modèle n'a pas pu être lue": 'The model’s answer could not be read',
+  'Le fournisseur a refusé la demande': 'The provider refused the request',
+}
+
+const serverModules: Omit<typeof fr, keyof typeof frArea> = {
   modules: {
     title: 'Modules',
     description: 'Compose your ProtoFlix: you choose what runs. Off, a module calls nothing and opens no port.',
@@ -114,6 +133,8 @@ const serverModules: typeof fr = {
       'debrid.megadebrid': { title: 'Link your account', lead: 'The username and password of your Mega-Debrid premium account.', step: 'Link the account', section: 'Account', enable: 'Turn on and link the account' },
       'livetv.freebox': { title: 'Pair the Freebox', lead: 'The server asks the box for access; you approve it on the box’s screen.', step: 'Pair', section: 'Freebox', enable: 'Turn on and pair the Freebox' },
       'livetv.iptv': { title: 'Add a playlist', lead: 'The address of an M3U playlist whose channels you may watch.', step: 'Add a playlist', section: 'Playlists', enable: 'Turn on and add a playlist' },
+      'subtitles.ai': { title: 'Choose the AI that translates', lead: 'Claude, OpenAI, or an AI at home, with its key or its address.', step: 'Choose the AI', section: 'The AI that translates', enable: 'Turn on and choose the AI' },
+      'books.translate': { title: 'Choose the AI that translates', lead: 'Claude, OpenAI, or an AI at home, with its key or its address.', step: 'Choose the AI', section: 'The AI that translates', enable: 'Turn on and choose the AI' },
     },
     next: {
       downloads: { text: 'Add a link from the Downloads page: the finished file is filed in the library you choose.', label: 'Open downloads' },
@@ -121,8 +142,12 @@ const serverModules: typeof fr = {
       'livetv.freebox': { text: 'Channels and the guide show up in Live TV.', label: 'Open TV' },
       'livetv.iptv': { text: 'Your playlists’ channels show up in Live TV.', label: 'Open TV' },
       'playback.together': { text: 'While playing, open Info then “Open a room”: your friends and family join with the code, or on /ensemble.', label: 'Join a room' },
+      'library.quality': { text: 'The first pass has started. Findings come in as it goes.', label: 'See the findings' },
       'playback.doctor': { text: 'While playing, open Info then “Why does it stutter?”. Live sessions and the history have their diagnosis too.', label: 'See playbacks' },
+      'subtitles.ai': { text: 'A translation starts from the page of a movie or a series, after an estimate of its cost.', label: 'Open the movies' },
+      'books.translate': { text: 'A translation starts from the page of a book, after an estimate of its cost.', label: 'Open the books' },
       welcome: { text: 'Create an invitation: it carries the link, the QR code and your welcome word.', label: 'Invite someone' },
+      requests: { text: 'Your friends and family find “Requests” in their menu and on the search page. Their requests come into the admin.', label: 'See the requests' },
     },
     // The modules library (tabs, list, detail pane).
     tabs: { label: 'Module views', installed: 'Installed', catalog: 'Catalogue', sources: 'Repositories' },
@@ -175,6 +200,7 @@ const serverModules: typeof fr = {
     thirdParty: 'Third party',
     back: 'All modules',
     finishSetup: 'Finish setting up',
+    setUpTmdb: 'Set up TMDB',
     requiredBy: (names: string) => `Needed by: ${names}.`,
     version: 'Version',
     then: 'Next',
@@ -429,6 +455,13 @@ const serverModules: typeof fr = {
         'Watch together, each on their own device: a room opens from the player, friends and family join it with a code, and a pause, a seek or a resume holds for everyone. The room waits for whoever is loading. Nothing is kept: rooms live in memory.',
       settings: {},
     },
+    'library.quality': {
+      name: 'Quality control',
+      description:
+        'Examines the library and reports files that are not what they claim, or that will play badly: cut or damaged files, mislabelled or shifted tracks, 4K without 4K detail, duplicates. It only reads: no file is changed, moved or deleted.',
+      settings: {},
+      storage: ['the database: what was checked, and the findings'],
+    },
     'playback.doctor': {
       name: 'Playback doctor',
       description:
@@ -472,6 +505,14 @@ const serverModules: typeof fr = {
         },
       },
     },
+    requests: {
+      name: 'Requests',
+      description:
+        'Your friends and family ask for a movie or a series the server does not have. You accept or refuse, with a note, and they hear of the answer, then of the title’s arrival. Nothing downloads by itself.',
+      settings: { waiting_max: { label: 'Requests waiting per account', help: 'Past that, one must wait for an answer or withdraw a request. Administrators have no limit.' } },
+      storage: ['the database: the requests, who makes them and the notes exchanged, for 180 days after they end'],
+      details: { 'Il faut une source de films et de séries : réglez TMDB dans Gestion, Bibliothèques, Sources de métadonnées': 'A source of movies and series is needed: set up TMDB in Manage, Libraries, Metadata sources' },
+    },
     welcome: {
       name: 'Welcoming friends and family',
       description:
@@ -485,13 +526,13 @@ const serverModules: typeof fr = {
     'metadata.tmdb': {
       name: 'TMDB (movies and series)',
       description:
-        'Fills in the movies and series identified locally: titles, overviews, genres, ratings, posters and backdrops. Needs your own TMDB API key (free) and acceptance of their terms. NFO files still come first. This product uses the TMDB API but is not endorsed or certified by TMDB.',
+        'Fills in the movies and series identified locally: titles, overviews, genres, ratings, posters and backdrops. NFO files still come first.',
       settings: {
-        api_key: { label: 'TMDB API key', help: 'An API key (v3) or a read access token (v4), from your TMDB account settings.' },
+        api_key: { label: 'TMDB API key', help: 'This version of ProtoFlix was built without a key. An API key (v3) or a read access token (v4), from your TMDB account settings.' },
         language: {
           label: 'Details language',
           help: 'Titles, overviews and posters in this language when TMDB has them.',
-          choices: { 'fr-FR': 'French (France)', 'fr-CA': 'French (Canada)', 'en-US': 'English (US)', 'en-GB': 'English (UK)', 'de-DE': 'German', 'es-ES': 'Spanish', 'it-IT': 'Italian' },
+          choices: { auto: 'The server’s', 'fr-FR': 'French (France)', 'fr-CA': 'French (Canada)', 'en-US': 'English (US)', 'en-GB': 'English (UK)', 'de-DE': 'German', 'es-ES': 'Spanish', 'it-IT': 'Italian' },
         },
         external_videos: { label: 'YouTube trailers', help: 'Offers the trailers TMDB knows. Nothing is loaded from YouTube until a viewer has agreed to it.' },
       },
@@ -514,6 +555,23 @@ const serverModules: typeof fr = {
       },
       storage: ['CACHE_DIR/covers (covers, made again if lost)'],
     },
+    'books.translate': {
+      name: 'AI book translation',
+      description:
+        'Translates an EPUB book or a PDF, even scanned, with the model you choose: Claude, OpenAI, or an AI at home. An administrator starts it book by book, after an estimate. The original is never changed.',
+      settings: {
+        provider: { label: 'Provider', help: 'Keys and address are those of “AI subtitle translation”, even if that module stays off.', choices: { same: 'Same as for subtitles', compatible: 'Local AI, or OpenAI-compatible' } },
+        claude_model: { label: 'With Claude: the model', choices: { same: 'Same as for subtitles' } },
+        other_model: { label: 'With another AI: the model', help: 'Its exact name at OpenAI or on your AI. Empty: that of the subtitles. An AI at home must accept at least 8,000 tokens of context.' },
+      },
+      network: {
+        'api.anthropic.com': { why: 'With Claude: the whole text of the book, its title and its authors; the picture of its pages if you choose so for a scanned PDF' },
+        'api.openai.com': { why: 'With OpenAI: the same' },
+        'l\'adresse que vous donnez': { host: 'the address you give', why: 'With another AI: the same; nothing leaves the house if it is there' },
+      },
+      storage: ['DATA_DIR/books/translations (the translated books, beside the originals, which do not change)'],
+      details: aiDetails,
+    },
     'subtitles.ai': {
       name: 'AI subtitle translation',
       description:
@@ -534,21 +592,7 @@ const serverModules: typeof fr = {
         'l\'adresse que vous donnez': { host: 'the address you give', why: 'With another AI: the same; nothing leaves the house if it is there' },
       },
       storage: ['DATA_DIR/subtitles (translated tracks, and the pictures of the lines while they are translated)'],
-      details: {
-        'Il manque la clé API Claude': 'The Claude API key is missing',
-        'Il manque la clé API OpenAI': 'The OpenAI API key is missing',
-        'Il manque le nom du modèle': 'The name of the model is missing',
-        "Il manque l'adresse de l'IA": 'The address of the AI is missing',
-        "Cette adresse n'est pas valable : http://machine:port/v1": 'This address is not valid: http://machine:port/v1',
-        "Hors de la maison, l'adresse doit commencer par https://": 'Outside the house, the address must start with https://',
-        'Clé refusée par le fournisseur': 'Key refused by the provider',
-        "Ce modèle n'existe pas à cette adresse, ou pas pour cette clé": 'This model does not exist at this address, or not for this key',
-        "Le compte du fournisseur n'a plus de crédit": 'The provider’s account has run out of credit',
-        'Le fournisseur est débordé ou limite les demandes : réessayez plus tard': 'The provider is overloaded or limits requests: try again later',
-        'Le fournisseur ne répond pas à cette adresse': 'The provider does not answer at this address',
-        "La réponse du modèle n'a pas pu être lue": 'The model’s answer could not be read',
-        'Le fournisseur a refusé la demande': 'The provider refused the request',
-      },
+      details: aiDetails,
     },
   },
   studio: {
@@ -1213,4 +1257,4 @@ const serverModules: typeof fr = {
   },
 }
 
-export default serverModules
+export default { ...serverModules, ...serverArea }

@@ -5,6 +5,7 @@ import { Link as RouterLink } from 'react-router-dom'
 import { formatBytes, formatRelative, t } from '../../i18n'
 import { federation } from '../../lib/federation'
 import type { Copy } from '../../lib/federation'
+import { useMe } from '../../lib/serverSession'
 import styles from './Links.module.css'
 
 /**
@@ -14,6 +15,7 @@ import styles from './Links.module.css'
  */
 export function LinkCopies({ headingClass, onLinksPage }: { headingClass?: string; onLinksPage?: boolean }) {
   const tx = t.account.links.copies
+  const isAdmin = useMe()?.role === 'admin'
   const [copies, setCopies] = useState<Copy[]>([])
   const [peers, setPeers] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -62,8 +64,8 @@ export function LinkCopies({ headingClass, onLinksPage }: { headingClass?: strin
                   <span className={styles.bar} style={{ '--share': share } as CSSProperties} role="progressbar" aria-valuenow={Math.round(share * 100)} aria-valuemin={0} aria-valuemax={100} />
                 )}
               </div>
-              {!onLinksPage && (
-                <RouterLink to="/liens" className={styles.muted}>
+              {!onLinksPage && isAdmin && (
+                <RouterLink to={`/admin/serveur/liens/${encodeURIComponent(c.link_id)}`} className={styles.muted}>
                   {tx.where}
                 </RouterLink>
               )}

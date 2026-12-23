@@ -232,7 +232,7 @@ export const categories: readonly Category[] = perLocale(() => [
 
 /* ---------------- Viewer account (synthetic) ---------------- */
 
-export type NotificationKind = 'episode' | 'added' | 'library' | 'storage'
+export type NotificationKind = 'episode' | 'added' | 'library' | 'storage' | 'request'
 
 export type Notification = {
   id: string

@@ -64,6 +64,7 @@ import dev.protoflix.tv.ui.screens.YouTubePageScreen
 import dev.protoflix.tv.ui.screens.YouTubeScreen
 import dev.protoflix.tv.ui.screens.YouTubeSearchScreen
 import dev.protoflix.tv.ui.screens.BrowseScreen
+import dev.protoflix.tv.ui.screens.PlainHttpScreen
 import dev.protoflix.tv.ui.screens.ServerChangedScreen
 import dev.protoflix.tv.ui.screens.ConnectScreen
 import dev.protoflix.tv.ui.screens.HomeScreen
@@ -123,7 +124,7 @@ fun AppRoot() {
     val activity = LocalActivity.current
     val look = remember { Look(context) }
     val session = context.app.session
-    val nav = remember { Nav() }
+    val nav = remember { Nav().apply { musicOn = { dev.protoflix.tv.ui.player.MusicPlayback.active } } }
     val guard = context.app.guard
 
     // The whole app is drawn in 1920×1080 units: a value in the code is a pixel of a Full HD picture,
@@ -154,6 +155,8 @@ fun AppRoot() {
         Box(Modifier.fillMaxSize().background(Tok.Bg)) {
             when {
                 session.server == null -> ConnectScreen()
+                // Known over HTTPS, found only over plain HTTP: the viewer chooses, nothing is sent meanwhile.
+                session.offered != null -> PlainHttpScreen()
                 // Another key at the address (audit V1, 6.6): nothing is sent, the viewer chooses.
                 guard.trust == Trust.Changed -> ServerChangedScreen()
                 session.token == null -> LoginScreen()
@@ -249,13 +252,13 @@ private fun Signed() {
         // Only in front: stopped, the app neither shows it nor needs Android's settings every 5 s (audit V1, zone 13).
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) {
             delay(5_000)
-            val idleMin = Saver.scene?.settings?.idle_min ?: 0
+            val idleMin = Saver.idleMinutes(context.app.store.saver, Saver.moduleOn, Saver.scene)
             val screen = nav.current.screen
             val video = screen is Screen.Player || screen is Screen.LivePlayer || screen is Screen.Clip
             // Before Android's own screen saver, which would take the screen first at the same delay (seen at 5 min).
             val system = runCatching { android.provider.Settings.System.getLong(context.contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT) }.getOrDefault(Long.MAX_VALUE)
             val wait = minOf(idleMin * 60_000L, system - 20_000L).coerceAtLeast(30_000L)
-            if (!Saver.showing && Saver.moduleOn && idleMin > 0 && !video && System.currentTimeMillis() - Saver.lastKey >= wait) {
+            if (!Saver.showing && idleMin > 0 && !video && System.currentTimeMillis() - Saver.lastKey >= wait) {
                 Saver.load(api)
                 Saver.showing = true
             }
@@ -299,7 +302,7 @@ private fun Signed() {
     val dialable = { s: Screen ->
         ServerModules.liveTv != false && s !is Screen.Player && s !is Screen.Clip && s !is Screen.LivePlayer &&
             // The live page: its strip of channels reads the digits first; from the guide, they come here.
-            s != Screen.Search && s != Screen.YouTubeSearch
+            s != Screen.Search && s != Screen.MusicSearch && s != Screen.YouTubeSearch
     }
 
     var exitArmed by remember { mutableLongStateOf(0L) }
@@ -339,6 +342,7 @@ private fun Signed() {
                     Screen.Home -> HomeScreen()
                     is Screen.Browse -> BrowseScreen(s.kind, s.genre)
                     Screen.Search -> SearchScreen()
+                    Screen.MusicSearch -> SearchScreen(musicOnly = true)
                     Screen.MyList -> MyListScreen()
                     Screen.Live -> LiveScreen()
                     Screen.Settings -> SettingsScreen()
@@ -349,6 +353,7 @@ private fun Signed() {
                     is Screen.Clip -> ClipPlayerScreen(s)
                     is Screen.Person -> PersonScreen(s)
                     is Screen.Saga -> dev.protoflix.tv.ui.screens.SagaScreen(s)
+                    is Screen.Ask -> dev.protoflix.tv.ui.screens.AskScreen(s)
                     is Screen.Surface -> SurfacePageScreen(s)
                     Screen.MyLibrary -> MyLibraryScreen()
                     Screen.Music -> MusicScreen()
@@ -377,6 +382,8 @@ private fun Signed() {
             }
             SaverScreen(Saver.scene, Modifier.fillMaxSize())
         }
+        // What OK held on an album or a song offers, and what came of it.
+        dev.protoflix.tv.ui.design.MenuHost()
         // A new version, of the app or (for its admin) of the server: a window offers it, then « Plus tard ».
         UpdatePromptHost()
         // The phone as a remote (ADR 0044): its commands, another account's request, who drives.

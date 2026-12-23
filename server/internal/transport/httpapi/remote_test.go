@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -123,6 +124,25 @@ func TestRemoteRelay(t *testing.T) {
 	}
 	if strings.Contains(phoneStream, "remote.command") || !strings.Contains(phoneStream, "event: remote.state") {
 		t.Fatalf("phone stream: %s", phoneStream)
+	}
+
+	// A stream cut before its first event says where it stood: the command sent
+	// while it was down is in the next one.
+	var cut, again string
+	wg.Add(1)
+	go stream(tv, &cut, &wg)
+	wg.Wait()
+	at := regexp.MustCompile(`(?m)^id: (\d+)$`).FindStringSubmatch(cut)
+	if at == nil || strings.Contains(cut, "event: remote.command") {
+		t.Fatalf("no place in the stream: %s", cut)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/v1/remote/devices/" + dev + "/commands", header: phone, body: `{"type":"pause"}`}),
+		http.StatusAccepted, "")
+	wg.Add(1)
+	go stream(map[string]string{"Authorization": tv["Authorization"], "Last-Event-ID": at[1]}, &again, &wg)
+	wg.Wait()
+	if strings.Count(again, "event: remote.command") != 1 || !strings.Contains(again, `"type":"pause"`) {
+		t.Fatalf("missed command not replayed: %s", again)
 	}
 
 	expect(t, e.do(req{method: "DELETE", path: "/api/v1/remote/devices/current", header: tv}), http.StatusNoContent, "")

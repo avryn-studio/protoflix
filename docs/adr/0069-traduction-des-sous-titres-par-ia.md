@@ -11,6 +11,8 @@ Le besoin est donc le texte gravé : aucune piste anglaise à traduire n'existe 
 
 ## 2. Décision : dans le cœur du serveur, éteint d'office
 
+> **Changé le 2026-12-22**, à la demande du propriétaire : la traduction est maintenant un **module du catalogue** (Modules, « Traduction des sous-titres par IA »), activé et réglé là. Il est intégré au serveur, comme Mega-Debrid ou les listes IPTV, pour les raisons ci-dessous. Les réglages déjà faits sont gardés, et l'API ne change pas.
+
 Une fonction du serveur (`subtitles.ai`, `Manifest.Core`), pas un module téléchargeable : elle a besoin des fichiers, de notre FFmpeg, de la file de tâches et du magasin de sous-titres, qu'un module confiné n'a pas. Elle suit le chemin de TMDB : réglages dans `modules.Service`, clé scellée par `secretbox`, jamais renvoyée (`has_value` seulement), erreurs du fournisseur réduites à un code avant tout journal.
 
 Trois sources, la même fin (un WebVTT gardé par `subtitles.Store`) :

@@ -82,6 +82,8 @@ Switching an account to **Child** sets the **Under 10** limit, and turns off the
 
 Each account can have a private space for its photos, videos and music. You set the **Space allowed** (**None** by default), not the content: you can't see it.
 
+With the Android app, new photos on the phone can be copied there by themselves: **My library** → **Photo backup**, then choose the albums. Nothing is deleted from the phone.
+
 ### Sign-in and downloads
 
 - **Allow quick code**: 4 digits instead of the password, chosen by the person on each of their devices. It only works at home, and after 5 mistakes the password is required.

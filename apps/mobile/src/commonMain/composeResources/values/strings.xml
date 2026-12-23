@@ -15,6 +15,10 @@
     <string name="server_continue">Continue</string>
 
     <string name="sign_in_title">Sign in</string>
+    <string name="plain_http_title">Continue without encryption?</string>
+    <string name="plain_http_detail">Your server does not answer at %1$s. A device on this network answers in its place, at %2$s, but without encryption: someone malicious on this network could then use your session. Accept only if you are at home. Nothing was sent.</string>
+    <string name="plain_http_refuse">Keep the current address</string>
+    <string name="plain_http_agree">I am at home, continue</string>
     <string name="server_changed_title">This is no longer the same server</string>
     <string name="server_changed_lead">A different server than the one you first signed in to answers at %1$s. Nothing was sent to it, neither your session nor your password. If it was reinstalled, sign in again. Otherwise, check the network.</string>
     <string name="server_changed_retry">Try again</string>
@@ -426,6 +430,7 @@
     <string name="dl_error_no_source">The debrid service finds nobody sharing this torrent.</string>
     <string name="dl_error_host_busy">The debrid service had no free server for this host for a whole day.</string>
     <string name="dl_paused">Paused</string>
+    <string name="dl_extracting">Extracting the archive</string>
     <string name="dl_importing">Importing</string>
     <string name="dl_completed">Done</string>
     <string name="dl_failed">Failed</string>
@@ -447,6 +452,8 @@
     <string name="dl_error_debrid">The debrid service is not ready: see it on the website.</string>
     <string name="dl_error_link">This link does not lead to a file.</string>
     <string name="dl_error_not_media">This is neither a film, an episode nor music.</string>
+    <string name="dl_error_destination">The administrator has not opened a library to these downloads.</string>
+    <string name="dl_error_tmdb">This TMDB id is not valid: a number, or a link to themoviedb.org.</string>
     <string name="role_admin_short">Admin</string>
     <string name="admin_invite_lead">This link works once, and expires if it is not used.</string>
     <string name="offline_title">On this device</string>
@@ -564,6 +571,8 @@
     <string name="admin_account_delete">Delete account</string>
     <string name="admin_account_delete_detail">%1$s will be deleted for good: their playback stops, their sessions close, and their history, lists and private files are erased. To keep everything, disable the account on the site instead.</string>
     <string name="admin_account_deleted">%1$s is deleted.</string>
+    <string name="admin_invite_admin">Invite an administrator</string>
+    <string name="admin_password_lead">This person will be able to change everything on this server. Enter your password to confirm.</string>
     <string name="admin_reset_create">Create a code for a forgotten password</string>
     <string name="admin_reset_done">Code for %1$s</string>
     <string name="admin_reset_lead">Pass it on however you like. It works once, for 24 hours; a server restart cancels it. A new code replaces this one.</string>
@@ -640,8 +649,59 @@
     <string name="mylib_photos">Photos</string>
     <string name="mylib_undated">Undated</string>
     <string name="mylib_empty_title">Nothing here yet</string>
-    <string name="mylib_empty_text">Send your videos and photos from the website: they appear here, for you alone.</string>
+    <string name="mylib_empty_text">Send your videos and photos from the website, or turn on this phone’s photo backup: they appear here, for you alone.</string>
     <string name="mylib_count">%1$d / %2$d</string>
+    <string name="photos_title">Photo backup</string>
+    <string name="photos_lead">New photos on this phone are copied by themselves to your private space on the server. You alone see them, and nothing is ever deleted from the phone.</string>
+    <string name="photos_row_on">On · %1$s</string>
+    <string name="photos_row_off">Off</string>
+    <string name="photos_no_space">Your account has no private space yet. The server’s administrator gives it one in Accounts, under Space allowed.</string>
+    <string name="photos_choose">Choose the albums</string>
+    <string name="photos_choose_why">Android asks whether ProtoFlix may see your photos. Only the albums you then choose are copied.</string>
+    <string name="photos_denied">ProtoFlix may not see the photos of this phone. Allow it in the phone’s settings, under Permissions.</string>
+    <string name="photos_open_settings">Open the settings</string>
+    <string name="photos_some">Android shows ProtoFlix only the photos you picked: the next ones will not be copied. Allow them all in the phone’s settings, under Permissions.</string>
+    <string name="photos_albums">Albums to copy</string>
+    <string name="photos_albums_none">This phone has no photos yet.</string>
+    <string name="photos_album_unnamed">Storage</string>
+    <string name="photos_wifi">Wi-Fi only</string>
+    <string name="photos_wifi_lead">Never over mobile data</string>
+    <string name="photos_older">Photos already on the phone too</string>
+    <string name="photos_older_lead">Otherwise, only those taken from now on</string>
+    <string name="photos_older_lead_on">Otherwise, only those taken since you turned it on</string>
+    <string name="photos_start">Turn on the backup</string>
+    <string name="photos_stop">Turn off the backup</string>
+    <string name="photos_stop_detail">New photos are no longer copied. Those already copied stay in your private space.</string>
+    <string name="photos_now">Copy now</string>
+    <string name="photos_running">Copying: photo %1$d of %2$d</string>
+    <string name="photos_looking">Looking for new photos</string>
+    <string name="photos_up_to_date">Up to date</string>
+    <string name="photos_wait_wifi">Waiting for Wi-Fi</string>
+    <string name="photos_wait_next">The next copy starts by itself</string>
+    <string name="photos_last">Last check %1$s</string>
+    <string name="photos_space">Private space: %1$s of %2$s</string>
+    <string name="photos_stop_quota">Your private space is full. Make room, or ask the administrator for more: the copy goes on by itself.</string>
+    <string name="photos_stop_disk">The server’s disk is full. The copy goes on once there is room.</string>
+    <string name="photos_stop_network">The server cannot be reached. The copy goes on by itself.</string>
+    <string name="photos_stop_server">The server could not take the photo. The copy tries again by itself.</string>
+    <string name="photos_stop_signed_out">The server no longer knows this phone. Sign in again to go on.</string>
+    <string name="photos_no_album">Choose at least one album.</string>
+    <plurals name="photos_saved">
+        <item quantity="one">%1$d photo of this phone in your private space</item>
+        <item quantity="other">%1$d photos of this phone in your private space</item>
+    </plurals>
+    <plurals name="photos_refused">
+        <item quantity="one">%1$d photo refused by the server: %2$s</item>
+        <item quantity="other">%1$d photos refused by the server: %2$s</item>
+    </plurals>
+    <plurals name="photos_unsupported">
+        <item quantity="one">%1$d photo of a kind the server does not take (RAW…)</item>
+        <item quantity="other">%1$d photos of a kind the server does not take (RAW…)</item>
+    </plurals>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
     <string-array name="months">
         <item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item>
         <item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item>
@@ -650,7 +710,7 @@
         <item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item>
     </string-array>
     <string name="title_my_list">My list</string>
-    <string name="title_on_tv">On TV</string>
+    <string name="title_on_tv">Play on…</string>
     <string name="title_restart">Restart</string>
     <string name="live_featured">On air</string>
     <string name="arrival_card">Downloading</string>
@@ -794,4 +854,5 @@
     <string name="music_mix_play">Play daily mix %1$d, around %2$s</string>
     <string name="music_mix_failed">This mix could not start.</string>
     <string name="lyrics_source">Lyrics: %1$s</string>
+    <string name="about_tmdb">Posters, overviews and casts may come from TMDB.</string>
 </resources>

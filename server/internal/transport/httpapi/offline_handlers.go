@@ -25,6 +25,8 @@ func (a *offlineAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/me/offline/{copyId}", a.authed(a.handleGet))
 	mux.HandleFunc("DELETE /api/v1/me/offline/{copyId}", a.authed(a.handleDelete))
 	mux.HandleFunc("GET /api/v1/me/offline/{copyId}/file", a.authed(a.handleFile))
+	mux.HandleFunc("POST /api/v1/me/offline/{copyId}/ticket", a.authed(a.handleTicket))
+	mux.HandleFunc("GET /api/v1/files/offline/{copyId}/{ticket}", a.ticketed(offlineTicketFor, a.handleFile))
 	mux.HandleFunc("POST /api/v1/me/offline/progress", a.authed(a.handleProgress))
 }
 
@@ -125,6 +127,25 @@ func (a *offlineAPI) handleDelete(w http.ResponseWriter, r *http.Request, p iden
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// offlineTicketLife leaves a copy the time to wait for the Wi-Fi; the phone asks another one after.
+const offlineTicketLife = 7 * 24 * time.Hour
+
+func offlineTicketFor(r *http.Request) string { return "offline:" + r.PathValue("copyId") }
+
+// handleTicket gives the phone's download manager an address of this copy's file alone, so that it
+// never holds the session's token (audit 2026-12, D5). The rights are checked again when it opens.
+func (a *offlineAPI) handleTicket(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	cid, ok := pathID(w, r, "copyId", id.OfflineCopy)
+	if !ok {
+		return
+	}
+	if _, err := a.svc.Get(r.Context(), p, cid); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.giveTicket(w, r, "/api/v1/files/offline/"+r.PathValue("copyId")+"/", offlineTicketFor(r), offlineTicketLife)
 }
 
 // handleFile sends a ready copy; Range lets the phone resume.

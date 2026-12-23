@@ -58,4 +58,17 @@ describe('the folder picker', () => {
     const nas = screen.getByRole('button', { name: /^\/mnt\/nas/ })
     expect(nas.textContent).toContain(tf.filesystems.network)
   })
+
+  it('says a readable folder is closed to downloads, and how to open it', async () => {
+    const tf = t.manage.folders
+    listing = { path: '/srv/films', parent: '/srv', current: null, truncated: false, entries: [] }
+    const test = { path: '/srv/films', usable: true, problem: null, state: 'online' as const, entries_sampled: 3, filesystem: 'local' }
+    const { rerender } = render(<FolderPicker path="/srv/films" onPath={() => {}} test={{ ...test, write_problem: 'denied', write_docker: false, write_account: 'protoflix', write_fix: 'sudo setfacl …' }} testing={false} />)
+    expect((await screen.findByRole('note')).textContent).toContain(tf.writeTitle)
+    expect(screen.getByText('sudo setfacl …')).toBeTruthy()
+    rerender(<FolderPicker path="/srv/films" onPath={() => {}} test={{ ...test, write_problem: 'read_only', write_docker: true, write_account: '10001' }} testing={false} />)
+    expect(screen.getByRole('note').textContent).toContain(tf.writeDockerReadOnly)
+    rerender(<FolderPicker path="/srv/films" onPath={() => {}} test={{ ...test, write_problem: null }} testing={false} />)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
 })

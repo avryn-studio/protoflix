@@ -58,6 +58,9 @@ var sealedColumns = []sealedColumn{
 	{"tv_sources", "xmltv_url_sealed", "xmltv_url", "id"},
 	{"federation_invites", "secret_sealed", "secret_sealed", "id"},
 	{"federation_links", "meet_seed_sealed", "meet_seed_sealed", "id"},
+	{"notify_destinations", "config_sealed", "config_sealed", "id"},
+	{"backup_destinations", "secret_sealed", "secret_sealed", "id"},
+	{"tv_system_remotes", "credential_sealed", "credential_sealed", "device_id"},
 }
 
 // The channel variants of live TV are sealed inside a JSON string (livetv/sqlstore).
