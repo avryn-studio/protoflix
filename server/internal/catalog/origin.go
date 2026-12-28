@@ -15,6 +15,9 @@ type Origin struct {
 	PeerName string `json:"peer_name"`
 	// Server is the other server's own name.
 	Server string `json:"server,omitempty"`
+	// Offline: that server does not answer now (or the link is stopped): the
+	// work stays in the lists, greyed, and cannot be played.
+	Offline bool `json:"offline,omitempty"`
 }
 
 // Origin filters of Query.Origin.

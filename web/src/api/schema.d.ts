@@ -983,10 +983,18 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Retient où le compte en est, sur tous ses appareils */
+        /**
+         * Retient où le compte en est, sur tous ses appareils
+         * @description Une place par compte et par livre. Avec `known`, un appareil resté en arrière ne ramène pas le livre avec lui :
+         *     si un autre est allé plus loin entre-temps, rien ne change et la réponse 409 `book_further` donne sa place.
+         *     La même demande avec la date de cette place l'emporte : le lecteur a choisi. Sans `known`, la dernière place dite gagne.
+         */
         put: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description `updated_at` de la dernière place connue de cet appareil, ou `none` */
+                    known?: string;
+                };
                 header?: never;
                 path: {
                     bookId: components["schemas"]["Id"];
@@ -1012,6 +1020,17 @@ export interface paths {
                     };
                 };
                 404: components["responses"]["Problem"];
+                /** @description Lu plus loin sur un autre appareil (`book_further`) ; rien n'a changé */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"] & {
+                            progress: components["schemas"]["BookProgress"];
+                        };
+                    };
+                };
                 422: components["responses"]["Problem"];
             };
         };
@@ -20766,6 +20785,8 @@ export interface components {
                 /** @description Le nom donné au lien, sinon la personne qui partage, sinon le serveur */
                 peer_name?: string;
                 server?: string;
+                /** @description Ce serveur ne répond pas pour l'instant, ou le lien est arrêté : le titre reste dans les listes, grisé, sans pouvoir être lu. Absent : il répond. */
+                offline?: boolean;
             };
             id: components["schemas"]["Id"];
             /** @enum {unknown} */

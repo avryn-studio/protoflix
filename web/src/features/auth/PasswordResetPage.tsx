@@ -89,6 +89,8 @@ export function PasswordResetPage() {
               <code>{tr.adminCommands[0]}</code>
               <p>{tr.adminOr}</p>
               <code>{tr.adminCommands[1]}</code>
+              <p>{tr.adminOrWindows}</p>
+              <code>{tr.adminCommands[2]}</code>
             </div>
             <label className={styles.field}>
               <span>{tr.code}</span>

@@ -23,8 +23,8 @@ import (
 // a folder past the budget, a network share, where events do not arrive and
 // polling would keep the disks of a NAS awake.
 //
-// Linux only. On Windows a watched folder holds a handle that stops its owner
-// renaming it or a folder above; on macOS each watched file costs a descriptor.
+// On Linux each folder is watched; on Windows the root alone, see
+// watcher_windows.go. Not on macOS, where each watched file costs a descriptor.
 
 // WatchedSource is a source to watch.
 type WatchedSource struct {
@@ -43,8 +43,8 @@ type WatcherOptions struct {
 	Quiet, MaxWait time.Duration
 	// Refresh is how often Sources is read again.
 	Refresh time.Duration
-	// MaxDirs bounds the folders watched: each one costs kernel memory, and
-	// the kernel's limit is per user.
+	// MaxDirs bounds the folders watched on Linux: each one costs kernel
+	// memory, and the kernel's limit is per user.
 	MaxDirs int
 	Logger  *slog.Logger
 }
@@ -88,9 +88,7 @@ func NewWatcher(o WatcherOptions) *Watcher {
 // it logs and waits, and scans stay daily.
 func (w *Watcher) Run(ctx context.Context) error {
 	if runtime.GOOS != "linux" {
-		w.log.InfoContext(ctx, "file watching is for Linux: new files appear at the daily scan or a manual one")
-		<-ctx.Done()
-		return nil
+		return w.runRoots(ctx)
 	}
 	fw, err := fsnotify.NewWatcher()
 	if err != nil {

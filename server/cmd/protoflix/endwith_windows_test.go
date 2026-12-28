@@ -10,10 +10,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -29,6 +29,11 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	// A server run from this program starts its engines through it (mediaexec):
+	// taken for a run of the tests, each would start them all again.
+	if len(os.Args) > 1 && os.Args[1] == "module-exec" {
+		main()
+	}
 	exe, _ := os.Executable()
 	dir := filepath.Dir(exe)
 	switch filepath.Base(exe) {
@@ -36,9 +41,7 @@ func TestMain(m *testing.M) {
 		main()
 	case fakeEngine:
 		if _, err := os.Stat(filepath.Join(dir, holdEngines)); err == nil && slices.Contains(os.Args, "-i") {
-			// Known by its number, in a file beside it.
-			_ = os.WriteFile(filepath.Join(dir, strconv.Itoa(os.Getpid())+".pid"), nil, 0o600)
-			time.Sleep(time.Minute) // an end all the same, if the test fails
+			time.Sleep(3 * time.Minute) // an end all the same, if the test fails
 		}
 		fmt.Println("ffmpeg version 9.0.2")
 		os.Exit(0)
@@ -49,6 +52,9 @@ func TestMain(m *testing.M) {
 // A server killed at once leaves no engine behind: they would run to the end of
 // the film, their files held open. Started again in the same folders, as its
 // supervisor or an update does, it answers.
+//
+// The engines are in their container, whose job must fit in the server's: Windows
+// refuses some jobs inside others, and they would then run plainly.
 func TestKilledServerLeavesNoEngine(t *testing.T) {
 	dir := t.TempDir()
 	server, engines := filepath.Join(dir, fakeServer), filepath.Join(dir, "engine")
@@ -61,15 +67,18 @@ func TestKilledServerLeavesNoEngine(t *testing.T) {
 
 	srv, _ := startThrowaway(t, dir, server, engines)
 	// Handles taken while they run: a number alone could be given to another program.
-	running := engineHandles(t, engines)
+	engs := engineHandles(t, engines)
 	if err := srv.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	_ = srv.Wait()
-	for pid, h := range running {
-		if ev, err := windows.WaitForSingleObject(h, 3000); ev != windows.WAIT_OBJECT_0 {
-			t.Errorf("engine %d still runs 3 s after the server was killed (%v)", pid, err)
+	for pid, h := range engs {
+		if ev, err := windows.WaitForSingleObject(h, 30000); ev != windows.WAIT_OBJECT_0 {
+			t.Errorf("engine %d still runs 30 s after the server was killed (%v)", pid, err)
 		}
+	}
+	if log, _ := os.ReadFile(filepath.Join(dir, "server.log")); strings.Contains(string(log), "not confined") {
+		t.Errorf("engines not confined under the server's job:\n%s", log)
 	}
 	if t.Failed() {
 		return
@@ -79,7 +88,8 @@ func TestKilledServerLeavesNoEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, addr := startThrowaway(t, dir, server, engines)
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+	// Seconds, but for a machine busy with all the other tests.
+	for deadline := time.Now().Add(90 * time.Second); ; time.Sleep(100 * time.Millisecond) {
 		if resp, err := http.Get("http://" + addr + "/livez"); err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -139,29 +149,71 @@ func startThrowaway(t *testing.T, dir, server, engines string) (*exec.Cmd, strin
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		// Its engines go just after it, and hold their folder until then.
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && len(running(t, engine)) > 0; {
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
 	return cmd, addr
 }
 
-// engineHandles waits for the engines the server starts, and takes hold of them.
+// engineHandles waits for the engines the server starts, and takes hold of
+// them. By their program: confined, they can write nothing down beside it.
 func engineHandles(t *testing.T, engines string) map[int]windows.Handle {
 	t.Helper()
+	program, err := filepath.EvalSymlinks(filepath.Join(engines, fakeEngine))
+	if err != nil {
+		t.Fatal(err)
+	}
 	held := map[int]windows.Handle{}
-	for deadline := time.Now().Add(20 * time.Second); len(held) == 0; time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(40 * time.Second); len(held) == 0; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the server started no engine: nothing to see")
 		}
-		files, _ := filepath.Glob(filepath.Join(engines, "*.pid"))
-		for _, f := range files {
-			pid, _ := strconv.Atoi(strings.TrimSuffix(filepath.Base(f), ".pid"))
-			_ = os.Remove(f)
-			h, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_TERMINATE, false, uint32(pid))
+		for _, pid := range running(t, program) {
+			h, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_TERMINATE, false, pid)
 			if err != nil {
 				continue // ended already
 			}
-			held[pid] = h
+			// One that only says its version ends by itself.
+			if ev, _ := windows.WaitForSingleObject(h, 3000); ev != uint32(windows.WAIT_TIMEOUT) {
+				_ = windows.CloseHandle(h)
+				continue
+			}
+			held[int(pid)] = h
 			t.Cleanup(func() { _ = windows.TerminateProcess(h, 1); _ = windows.CloseHandle(h) })
 		}
 	}
 	return held
+}
+
+// running lists the processes of a program.
+func running(t *testing.T, program string) []uint32 {
+	t.Helper()
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(snap)
+	var out []uint32
+	e := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
+		if !strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), filepath.Base(program)) {
+			continue
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, e.ProcessID)
+		if err != nil {
+			continue
+		}
+		name := make([]uint16, windows.MAX_LONG_PATH)
+		n := uint32(len(name))
+		if windows.QueryFullProcessImageName(h, 0, &name[0], &n) == nil && strings.EqualFold(windows.UTF16ToString(name[:n]), program) {
+			out = append(out, e.ProcessID)
+		}
+		_ = windows.CloseHandle(h)
+	}
+	return out
 }

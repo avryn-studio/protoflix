@@ -267,7 +267,7 @@ internal fun OnAir(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
     val bg by androidx.compose.animation.animateColorAsState(if (on) Color.White else Color.White.copy(alpha = 0.1f), tween(Motion.Fast), label = "seg")
     Box(
         Modifier.heightIn(min = 40.dp).clip(Tok.RPill).background(bg).clickable(role = Role.Tab, onClickLabel = label, onClick = onClick).padding(horizontal = Tok.Sp4),

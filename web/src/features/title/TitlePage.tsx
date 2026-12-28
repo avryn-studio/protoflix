@@ -1,4 +1,4 @@
-import { Check, Clapperboard, ImagePlus, PencilLine, Play, Plus, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, Clapperboard, ImagePlus, PencilLine, Play, Plus, RotateCcw, Trash2, TriangleAlert, TvMinimalPlay } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -12,6 +12,9 @@ import { TechBadge } from '../../components/ui/TechBadge'
 import { getTitle, similarTo } from '../../data/titles'
 import { languages } from '../../lib/titleInfo'
 import { playerPath } from '../../lib/routes'
+import { openPicker } from '../../lib/remote'
+import { remoteText } from '../../lib/remoteText'
+import { nextUp, resolve } from '../player/playback'
 import { useItemSource } from '../../lib/federation'
 import { AlsoElsewhere } from '../links/AlsoElsewhere'
 import { CopyFromLink } from '../links/CopyFromLink'
@@ -56,15 +59,6 @@ const pointer = pointerVars<HTMLElement>()
 const facet = (t: TitleDetail, key: 'genre' | 'year', value: string | number) =>
   `/${t.kind === 'series' ? 'series' : 'films'}?${key}=${encodeURIComponent(String(value))}`
 
-/** The next thing to play: the started episode, else the first unwatched one. */
-function nextUp(t: TitleDetail) {
-  for (const s of t.seasons ?? []) {
-    const e = s.episodes.find((ep) => ep.progress === undefined || ep.progress < 1)
-    if (e) return { season: s.n, episode: e }
-  }
-  return null
-}
-
 /** Why the server will not play this film on this browser (its forecast's reasons). */
 function refusalOf(reasons: { code: string }[]): string {
   const code = reasons.some((r) => r.code === 'hdr_tonemap_unavailable') ? 'hdr_tonemap_unavailable' : 'transcoder_unavailable'
@@ -75,7 +69,7 @@ function refusalOf(reasons: { code: string }[]): string {
 function playLabelOf(t: TitleDetail) {
   const next = nextUp(t)
   // The first episode here, which is not always S1 E1 (a series kept from its third season).
-  return t.resume ? i18n.title.hero.resume : t.kind === 'series' && next ? i18n.title.hero.playFirst(next.season, next.episode.n) : i18n.title.hero.play
+  return t.resume ? i18n.title.hero.resume : t.kind === 'series' && next ? i18n.title.hero.playFirst(next.season, next.ep.n) : i18n.title.hero.play
 }
 
 function Hero({ t, onTrailer, theaterOpen }: { t: TitleDetail; onTrailer: () => void; theaterOpen: boolean }) {
@@ -91,7 +85,7 @@ function Hero({ t, onTrailer, theaterOpen }: { t: TitleDetail; onTrailer: () => 
   // played (HDR it cannot show, no encoder) — the common case on a small server.
   const server = 'server' in t ? (t as ServerTitleDetail) : null
   // A series: the forecast of the episode the button plays.
-  const nextEpisode = server && t.kind === 'series' && next ? server.server.episodes[`${next.season}-${next.episode.n}`] : undefined
+  const nextEpisode = server && t.kind === 'series' && next ? server.server.episodes[`${next.season}-${next.ep.n}`] : undefined
   const sv = t.kind === 'movie' ? server?.server.versions[0] : undefined
   const preview = usePlanPreview(server ? (t.kind === 'movie' ? t.id : nextEpisode) : undefined, sv?.id)
   const blocked = preview?.playable_now === false ? refusalOf(preview.reasons) : null
@@ -103,6 +97,17 @@ function Hero({ t, onTrailer, theaterOpen }: { t: TitleDetail; onTrailer: () => 
   // A title another server shares is its server's to correct or delete (ADR 0050).
   const source = useItemSource(server ? t.id : undefined)
   const canEdit = !!server && session.state === 'signed_in' && session.me.role === 'admin' && !source?.linked
+  // « Lire sur… »: what the play button plays, the account it plays with knows its place.
+  const sendToTv = () => {
+    if (!server) return
+    const now = resolve(t)
+    const ep = now.episode ? server.server.episodes[`${now.episode.season}-${now.episode.ep.n}`] : undefined
+    openPicker(
+      ep
+        ? { itemId: ep, parentId: t.id, title: t.title, subtitle: now.subtitle, goOn: true }
+        : { itemId: t.id, title: t.title },
+    )
+  }
   const [editing, setEditing] = useState(false)
   const [picking, setPicking] = useState(false)
   // Deleting a film from the disk: an administrator whose password is confirmed (not opened by a quick code).
@@ -214,6 +219,12 @@ function Hero({ t, onTrailer, theaterOpen }: { t: TitleDetail; onTrailer: () => 
             {blocked}
           </p>
         )}
+        {!blocked && server?.server.offlineAt && (
+          <p id="title-offline" className={styles.blocked}>
+            <TriangleAlert size={16} aria-hidden="true" />
+            {i18n.account.links.card.offlineHelp(server.server.offlineAt)}
+          </p>
+        )}
         {tooSlow && (
           <p id="title-slow" className={styles.blocked}>
             <TriangleAlert size={16} aria-hidden="true" />
@@ -226,11 +237,17 @@ function Hero({ t, onTrailer, theaterOpen }: { t: TitleDetail; onTrailer: () => 
             size="lg"
             icon={<Play size={20} fill="currentColor" strokeWidth={0} />}
             disabled={!!blocked}
-            aria-describedby={blocked ? 'title-blocked' : undefined}
+            aria-describedby={blocked ? 'title-blocked' : server?.server.offlineAt ? 'title-offline' : undefined}
             onClick={() => navigate(playerPath(t.id))}
           >
             {playLabel}
           </Button>
+          {/* Offered even when this browser cannot play it: a TV often can. */}
+          {server && session.state === 'signed_in' && (t.kind === 'movie' || !!nextEpisode || Object.keys(server.server.episodes).length > 0) && (
+            <IconButton size="lg" label={remoteText().open} aria-haspopup="dialog" onClick={sendToTv}>
+              <TvMinimalPlay size={20} strokeWidth={1.8} aria-hidden="true" />
+            </IconButton>
+          )}
           {t.trailers.length > 0 && (
             <Button size="lg" variant="secondary" icon={<Clapperboard size={19} strokeWidth={1.8} />} onClick={onTrailer}>
               {i18n.title.trailer.button}
@@ -295,7 +312,7 @@ function Hero({ t, onTrailer, theaterOpen }: { t: TitleDetail; onTrailer: () => 
               <span style={{ transform: `scaleX(${t.resume.progress})` }} />
             </span>
             <span className={styles.resumeText}>
-              {next && t.kind === 'series' ? i18n.title.hero.episode(next.season, next.episode.n, next.episode.title) : t.resume.label}
+              {next && t.kind === 'series' ? i18n.title.hero.episode(next.season, next.ep.n, next.ep.title) : t.resume.label}
               {' · '}
               {formatLeft(t.resume.remainingMin)}
             </span>

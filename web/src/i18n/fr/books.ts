@@ -128,6 +128,8 @@ export default {
     position: 'Avancement dans le livre',
     opening: 'Ouverture du livre',
     failed: 'Cette partie du livre ne s’est pas ouverte.',
+    pdfFailed: 'Ce PDF ne s’est pas ouvert.',
+    bookLink: 'Lien du livre',
     chapter: (n: number) => `Partie ${n}`,
     page: (n: number) => `Page ${n}`,
     pageOf: (n: number, all: number) => `Page ${n} sur ${all}`,
@@ -262,6 +264,8 @@ export default {
     zoomIn: 'Agrandir',
     zoomOut: 'Réduire',
     fit: 'Ajustement',
+    invert: 'Pages en blanc sur noir',
+    invertHint: 'Plus doux la nuit. Les images sont inversées aussi.',
     fits: { page: 'Page entière', width: 'Largeur', real: 'Taille réelle' },
   },
   /** A book put into another language by a model (Translations.tsx), and the reader's way from one text to the other. */

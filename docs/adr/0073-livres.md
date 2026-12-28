@@ -1,6 +1,6 @@
 # ADR 0073 — Livres : bibliothèque à part et lecteur isolé
 
-- Statut : proposé (2026-12-22). Demande du propriétaire (lire des livres EPUB et PDF, avec bibliothèque à part et lecteur ProtoFlix). Serveur, espace Livres et lecteur EPUB faits ; le dessin des PDF attend l'accord sur PDF.js (§ 5).
+- Statut : proposé (2026-12-22). Demande du propriétaire (lire des livres EPUB et PDF, avec bibliothèque à part et lecteur ProtoFlix). Serveur, espace Livres et lecteur EPUB faits ; PDF.js accepté par le propriétaire et lecteur PDF du site écrit le 2026-12-26 (§ 5).
 - Complète : ADR 0018 (espace privé), 0019 (SQLite), 0050 (liens entre serveurs).
 
 ## Contexte
@@ -39,12 +39,22 @@ Elle se compte en caractères dans le chapitre, pas en pages : elle tient quand 
 
 | Choix | Pour | Contre |
 |---|---|---|
-| **PDF.js dans la page-cadre (retenu)** | dessine tout dans le navigateur, texte sélectionnable et lisible par un lecteur d'écran, Apache-2.0, sans dépendance obligatoire, tenu par Mozilla | environ 515 Ko compressés, à la demande ; à garder à jour |
+| **PDF.js dans la page-cadre (retenu)** | dessine tout dans le navigateur, texte sélectionnable et lisible par un lecteur d'écran, Apache-2.0, sans dépendance obligatoire, tenu par Mozilla | environ 550 Ko compressés, à la demande ; à garder à jour |
 | Lecteur du navigateur | rien à livrer | absent de Chrome sur Android, aucun réglage, aucune place, ne marche pas dans un cadre isolé |
 | Rendu sur le serveur (Poppler, MuPDF) | client léger | du C face à un fichier hostile sur le serveur, licences GPL ou AGPL, charge et images lourdes |
 | Écrire le nôtre | aucune dépendance | des années de travail |
 
 La bibliothèque s'exécute dans le même genre de cadre fermé que l'EPUB : sans session et sans réseau, elle reçoit le fichier par morceaux dans des messages. Une faille de PDF.js y resterait enfermée. Le JavaScript du PDF n'est jamais activé.
+
+En pratique (`frame/pdf.js`, `web/src/features/books/PdfView.tsx`, `pdfjs-dist` 6.5) :
+
+- L'interface va chercher PDF.js puis le fichier, et les passe au cadre par le `MessagePort`. Le cadre les lance depuis des adresses `blob:`. Au-delà de 1 Mo, le fichier est demandé par morceaux de 256 Ko, au fil des pages.
+- Les polices de base, les tables de caractères d'Asie et les décodeurs JPEG 2000 et JBIG2 (4 Mo en tout) restent sur le serveur ; le cadre en demande un par son nom, et l'interface ne donne que ceux de sa liste. Le moteur JavaScript de PDF.js n'est pas livré.
+- C'est la version « legacy » de PDF.js : un dixième plus lourde, mais elle s'ouvre sur des téléphones de quelques années.
+- La place est la page, comme dans les applications. La première page devient la couverture d'un livre qui n'en a pas, si le lecteur a le droit de modifier le livre.
+- Les licences de PDF.js et de ses fichiers sont livrées dans `licences/pdfjs.txt`.
+- **Un gros scan** (400 pages A4 à 300 points par pouce, 685 Mo, 27 décembre, Acer i5-12450H, serveur sur la même machine, deux essais à la fois). Le fichier est demandé par morceaux ; les fiches de ses 400 pages sont dispersées, et chacune en coûtait un de 256 Ko. À 64 Ko, la première page demande 33 Mo au lieu de 111 dans Chrome et vient en 2,9 s au lieu de 4,0 ; à 32 Ko, 20 Mo et 4,3 s. Gardé : 64 Ko. Une feuille se tourne en 0,2 s (médiane de 30), la fin du livre vient en 0,4 s. Avec le moteur de Safari (WebKit, morceaux de 256 Ko) : 5,1 s, puis 1,3 s par feuille. Firefox n'a pas pu être essayé sur cette machine.
+- Pas encore : surligner dans un PDF, et l'écouter.
 
 ### 6. Les livres protégés
 
@@ -73,9 +83,17 @@ La liseuse a été comparée à Kindle, Apple Books, Kobo, Moon+ Reader et ReadE
 - **Règle, défilement automatique, luminosité au doigt, lecture à une main** : de simples réglages d'affichage, gardés sur l'appareil. La règle se pose sur les lignes réellement affichées.
 - **Aperçu au curseur** : le chapitre survolé est lu sans ses images, et le livre ne bouge qu'au lâcher.
 
+### 10. Lire partout (2026-12-25)
+
+Le téléphone et la TV lisent aussi les livres, à la même place que le site. Détails : [livres-partout](../design/livres-partout.md).
+
+- **La place ne recule jamais sans accord.** Un appareil envoie avec sa place la dernière qu'il connaît (`known`). Si un autre est allé plus loin entre-temps, le serveur ne change rien, répond 409 `book_further` avec cette place, et le lecteur choisit : y aller, ou rester. Écarté : retenir toujours la plus avancée, qui empêcherait de revenir en arrière exprès ; comparer les heures des appareils, qui ne sont pas sûres.
+- **EPUB dans les applications** : la même page-cadre, livrée dans l'application, dans une `WebView` sans réseau, sans fichiers et sans pont JavaScript. Un seul code de lecture pour les trois écrans.
+- **PDF dans les applications** : `PdfRenderer`, fourni par Android, dans un processus isolé. Aucune dépendance. Il ne donne ni sommaire, ni recherche.
+- **Livres gardés sur le téléphone** : les chapitres nettoyés par le serveur, jamais l'archive brute.
+
 Écarté : les résumés et les questions posées à une IA sur le livre, qui en enverraient le texte à l'extérieur.
 
 ## Conséquences
 
-- Les applications Android ne montrent pas encore les livres. Il leur faut l'espace Livres sur la même API, et une `WebView` sur la même page-cadre (sans pont JavaScript, sans accès aux fichiers, réseau bloqué), l'application tenant le rôle de l'interface web. La télé peut se contenter de la liste.
 - Une nouvelle version du nettoyeur (`SanitizerVersion`) fait relire les livres au scan suivant.

@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -407,7 +409,34 @@ func (a *booksAPI) handleProgress(w http.ResponseWriter, r *http.Request, p iden
 	if !ok {
 		return
 	}
-	pr, err := a.svc.SetProgress(r.Context(), p, book, books.Progress{File: file, Place: in.Place, Offset: in.Offset, Percent: in.Percent, Finished: in.Finished})
+	pr := books.Progress{File: file, Place: in.Place, Offset: in.Offset, Percent: in.Percent, Finished: in.Finished}
+	var err error
+	// The place this device last knew of; a client that does not say has the last word.
+	switch known := r.URL.Query().Get("known"); known {
+	case "":
+		pr, err = a.svc.SetProgress(r.Context(), p, book, pr)
+	default:
+		var at time.Time
+		if known != "none" {
+			if at, err = time.Parse(time.RFC3339Nano, known); err != nil {
+				writeProblem(w, r, badRequest("known: the updated_at of a place, or none"))
+				return
+			}
+		}
+		pr, err = a.svc.MoveProgress(r.Context(), p, book, pr, at)
+	}
+	if further, ok := errors.AsType[*books.FurtherError](err); ok {
+		out := apierror.New(further.HTTPStatus(), apierror.Code(further.ErrorCode()), further.Error())
+		out.CorrelationID = CorrelationID(r.Context())
+		w.Header().Set("Content-Type", apierror.ContentType)
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(out.Status)
+		_ = json.NewEncoder(w).Encode(struct {
+			apierror.Problem
+			Progress *bookProgressJSON `json:"progress"`
+		}{out, bookProgress(&further.At)})
+		return
+	}
 	if err != nil {
 		a.writeError(w, r, err)
 		return

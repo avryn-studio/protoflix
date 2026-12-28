@@ -16,7 +16,8 @@
   --fade: 460ms;
   position: fixed;
   inset: 0;
-  z-index: 100;
+  /* Under the windows opened from it (« Lire sur… »). */
+  z-index: var(--z-overlay);
   overflow: hidden;
   background: #000;
   color: var(--text);

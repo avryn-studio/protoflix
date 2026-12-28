@@ -162,7 +162,7 @@ const find = (key: string) => jobs.find((j) => j.key === key)
 
 /** Why the server refused, in the person's words. */
 function reason(e: unknown) {
-  const m = t.catalog.myLibrary.errors
+  const m = t.myLibrary.errors
   if (e instanceof ApiError) {
     switch (e.code) {
       case 'quota_exceeded':

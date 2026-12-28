@@ -82,6 +82,9 @@ export function refreshBooks() {
   for (const r of [booksResource, groupsResource, readingResource, bookResource, bookCountResource, timeResource]) invalidate(r)
 }
 
+type Place = S['BookPlace'] & { finished?: boolean }
+const progressOf = (id: string, known?: string) => `${of(id)}/progress${known === undefined ? '' : `?known=${encodeURIComponent(known || 'none')}`}`
+
 export const booksApi = {
   get: (id: string, signal?: AbortSignal) => api<Book>(of(id), { signal }),
   edit: (id: string, body: BookEdit) => api<Book>(of(id), { method: 'PATCH', body }),
@@ -92,10 +95,11 @@ export const booksApi = {
     if (!res.ok) throw new Error(String(res.status))
   },
   resetCover: (id: string) => api<Book>(`${of(id)}/cover`, { method: 'DELETE' }),
-  saveProgress: (id: string, body: S['BookPlace'] & { finished?: boolean }) => api<BookProgress>(`${of(id)}/progress`, { method: 'PUT', body }),
+  /** `known`: the date of the last place this page heard of. The server then refuses to go back behind another device (`book_further`). */
+  saveProgress: (id: string, body: Place, known?: string) => api<BookProgress>(progressOf(id, known), { method: 'PUT', body }),
   /** The same as the page goes away: the browser finishes the request alone. */
-  saveProgressLeaving: (id: string, body: S['BookPlace'] & { finished?: boolean }) =>
-    void fetch(`${of(id)}/progress`, {
+  saveProgressLeaving: (id: string, body: Place, known: string) =>
+    void fetch(progressOf(id, known), {
       method: 'PUT',
       keepalive: true,
       credentials: 'include',

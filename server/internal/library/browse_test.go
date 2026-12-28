@@ -18,7 +18,7 @@ import (
 	"protoflix/server/migrations"
 )
 
-func browseEnv(t *testing.T) (*library.Service, identity.Principal, string, string) {
+func browseEnv(t *testing.T, places ...library.Place) (*library.Service, identity.Principal, string, string) {
 	t.Helper()
 	ctx := context.Background()
 	data := t.TempDir()
@@ -36,7 +36,7 @@ func browseEnv(t *testing.T) (*library.Service, identity.Principal, string, stri
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	svc := library.NewService(sqlstore.New(db), library.Options{DataDir: data,
+	svc := library.NewService(sqlstore.New(db), library.Options{DataDir: data, Places: func() []library.Place { return places },
 		IsMedia: func(n string) bool { return strings.HasSuffix(n, ".mkv") }})
 	admin := identity.Principal{AccountID: id.New(), Role: identity.RoleAdmin}
 	return svc, admin, data, t.TempDir()
@@ -121,6 +121,20 @@ func TestBrowse(t *testing.T) {
 	// The system's disk says its size (V2).
 	if d := starts.Entries[0].Disk; d == nil || !d.System || d.TotalBytes <= 0 || d.FreeBytes < 0 || d.FreeBytes > d.TotalBytes {
 		t.Fatalf("system disk: %+v", d)
+	}
+}
+
+// The folders the administrator opened to the server come first; one that is
+// not there any more is left out.
+func TestBrowseStartsWithTheOpenedPlaces(t *testing.T) {
+	films := t.TempDir()
+	svc, admin, _, _ := browseEnv(t, library.Place{Path: filepath.Join(films, "gone")}, library.Place{Path: films})
+	l, err := svc.Browse(context.Background(), admin, "")
+	if err != nil || len(l.Entries) < 2 {
+		t.Fatalf("%+v, %v", l, err)
+	}
+	if e := l.Entries[0]; e.Path != films || e.Refused || !e.Browsable {
+		t.Errorf("first: %+v", e)
 	}
 }
 

@@ -108,8 +108,10 @@ type source struct {
 	image   bool // an image-only release, as a Docker one can be
 	// tarArtifact offers the archive instead of the .deb.
 	tarArtifact bool
-	manifest    atomic.Int32
-	files       atomic.Int32
+	// as offers the file of a layout, before the two above.
+	as       string
+	manifest atomic.Int32
+	files    atomic.Int32
 }
 
 func newSource(t *testing.T, version string, body []byte) *source {
@@ -155,6 +157,9 @@ func (s *source) raw() []byte {
 }
 
 func (s *source) kind() string {
+	if s.as != "" {
+		return ArtifactKind(s.as)
+	}
 	if s.tarArtifact {
 		return LayoutTar
 	}

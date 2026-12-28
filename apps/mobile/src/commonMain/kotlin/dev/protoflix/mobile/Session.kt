@@ -10,7 +10,12 @@ import dev.protoflix.core.api.LoginResponse
 import dev.protoflix.core.api.isHttps
 import dev.protoflix.core.api.originOf
 import dev.protoflix.core.api.unregisterPush
+import dev.protoflix.core.books.BookRoom
+import dev.protoflix.core.books.BookShelf
+import dev.protoflix.core.books.Places
 import dev.protoflix.core.offline.Shelf
+import dev.protoflix.mobile.ui.nowMs
+import dev.protoflix.mobile.ui.zoneOffsetMs
 import dev.protoflix.mobile.surfaces.ModuleScreens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +73,20 @@ class Session(private val platform: Platform) {
         Clock.System.now().toEpochMilliseconds()
     }
 
+    /** The books: where one stands in each, those kept here, and what waits to be told (ADR 0073). */
+    val books: BookRoom by lazy {
+        BookRoom(
+            Places({ platform.settings[BOOK_PLACES] }, { platform.settings[BOOK_PLACES] = it }, ::nowMs),
+            BookShelf({ platform.settings[BOOK_SHELF] }, { platform.settings[BOOK_SHELF] = it }, platform.books),
+            // Its state is the screens': always on the main thread.
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            api = { api.takeIf { token != null && !changed } }, account = { accountId }, server = { server }, now = ::nowMs, offsetMs = ::zoneOffsetMs,
+            load = { platform.settings[it] }, save = { k, v -> platform.settings[k] = v },
+        )
+    }
+
+    fun pdf(path: String) = platform.pdf(path)
+
     /** The app is on screen: what it polls for itself (copies moving) waits while it is not. */
     var foreground by mutableStateOf(true)
 
@@ -95,6 +114,9 @@ class Session(private val platform: Platform) {
 
     /** Whether the server has music for this account: its tab shows then. */
     var hasMusic by mutableStateOf(false)
+
+    /** The server has books for this account: their tab shows. */
+    var hasBooks by mutableStateOf(false)
 
     /** "Réessayer" was pressed on a page that could not load: what the app knows of the server is read again. */
     var retried by mutableStateOf(0)
@@ -176,6 +198,10 @@ class Session(private val platform: Platform) {
         platform.settings[SECURE] = https.takeIf { !isHttps(to) }
         server = to
         background.launch { runCatching { shelf.follow(from, to) } }
+        // Only when something of a book is kept here.
+        if (platform.settings[BOOK_PLACES] != null || platform.settings[BOOK_SHELF] != null) {
+            books.scope.launch { books.places.follow(from, to); books.shelf.follow(from, to) }
+        }
         offered = null
         return true
     }
@@ -252,7 +278,10 @@ class Session(private val platform: Platform) {
     fun forgetServer(dropCopies: Boolean = false) {
         val s = server
         signOut()
-        if (dropCopies && s != null) background.launch { runCatching { shelf.drop(s) } }
+        if (dropCopies && s != null) {
+            background.launch { runCatching { shelf.drop(s) } }
+            books.scope.launch { books.places.drop(s); books.shelf.drop(s) }
+        }
         platform.settings[SERVER] = null
         platform.settings[SECURE] = null
         platform.settings[ServerPin.KEY] = null
@@ -268,6 +297,8 @@ class Session(private val platform: Platform) {
         const val DEVICE_SECRET = "device_secret"
         const val ACCOUNT_ID = "account_id"
         const val SHELF = "offline_shelf"
+        const val BOOK_PLACES = "books_places"
+        const val BOOK_SHELF = "books_shelf"
 
         /** The name modules know this app by, for their screens; the device keeps its own (platform.client). */
         const val SURFACES_CLIENT = "mobile"

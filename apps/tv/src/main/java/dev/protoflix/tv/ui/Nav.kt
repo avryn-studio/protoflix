@@ -65,8 +65,12 @@ sealed interface Screen {
     /** Linking the account's own YouTube account (ADR 0059). */
     data object YouTubeLink : Screen
     data class Photo(val index: Int) : Screen
+    data object Books : Screen
+    data class Book(val id: String) : Screen
+    /** A book open. [fileId]: another of its files than the one being read; [fresh]: from the beginning. */
+    data class BookReader(val id: String, val fileId: String? = null, val fresh: Boolean = false) : Screen
 
-    val isTab get() = this is Home || (this is Browse && genre == null) || this is Search || this is MyList || this is MyLibrary || (this is Surface && params.isEmpty() && itemId == null) || this is Music || this is Live || this is Settings
+    val isTab get() = this is Home || (this is Browse && genre == null) || this is Search || this is MyList || this is MyLibrary || (this is Surface && params.isEmpty() && itemId == null) || this is Music || this is Books || this is Live || this is Settings
 }
 
 /** A place in the stack: it keeps its focus and its scroll while covered by the next one. */

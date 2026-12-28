@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
@@ -251,14 +252,17 @@ fun Field(
  * scènes dessinées »). The title is always written next to it, so the ground stays wordless. [url] is sized by [artUrl].
  */
 @Composable
-fun Art(url: String?, modifier: Modifier = Modifier, hue: Color = Tok.Surface3, key: String? = null) {
-    Box(modifier) {
+fun Art(url: String?, modifier: Modifier = Modifier, hue: Color = Tok.Surface3, key: String? = null, off: Boolean = false) {
+    // [off]: its server does not answer. Dim, and without its colours.
+    Box(if (off) modifier.alpha(0.42f) else modifier) {
         // Under the picture, or in its place when there is none or it fails: the title's own drawn scene.
         if (key != null) Scene(key, Modifier.matchParentSize())
         else Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(hue.copy(alpha = 0.55f), Tok.Surface1))))
-        if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (off) Greyed else null)
     }
 }
+
+private val Greyed = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 /** Where the viewer stopped: a thin line in the mark's colour. */
 @Composable

@@ -70,12 +70,46 @@ func (s *Service) Sync(ctx context.Context, l Link) error {
 		if errors.As(err, &fe) {
 			msg = fe.Code
 		}
-		s.log.InfoContext(ctx, "federation: shares not read", slog.String("peer", Fingerprint(l.PeerKey)), slog.Any("error", err))
+		level := slog.LevelInfo
+		if msg == l.SyncError {
+			level = slog.LevelDebug // said already: a server that is off is asked often
+		}
+		s.log.Log(ctx, level, "federation: shares not read", slog.String("peer", Fingerprint(l.PeerKey)), slog.Any("error", err))
 	}
 	if serr := s.store.SetSync(context.WithoutCancel(ctx), l.ID, s.now(), msg); serr != nil && err == nil {
 		err = serr
 	}
+	if msg != l.SyncError {
+		s.forgetOrigins() // its works are greyed, or no longer
+	}
+	if err == nil && s.synced != nil {
+		s.synced(l.ID)
+	}
 	return err
+}
+
+// Offline says that the link's other server did not answer when last asked.
+func (l Link) Offline() bool { return l.SyncError == ErrUnreachable.Code }
+
+// recheckEvery bounds the readings out of turn of a link.
+const recheckEvery = time.Minute
+
+// recheck reads a link's shares now, behind the request that found its server
+// silent, or heard from it again: its works turn grey, or come back, without
+// waiting for the next turn.
+func (s *Service) recheck(linkID id.ID) {
+	s.mu.Lock()
+	now := s.now()
+	if at, ok := s.rechecked[linkID]; ok && now.Sub(at) < recheckEvery {
+		s.mu.Unlock()
+		return
+	}
+	if s.rechecked == nil {
+		s.rechecked = map[id.ID]time.Time{}
+	}
+	s.rechecked[linkID] = now
+	s.mu.Unlock()
+	go s.syncNow(linkID)
 }
 
 // renamed keeps the name the other server gives itself in its catalogue, when
@@ -239,7 +273,6 @@ func (s *Service) endInterrupted(ctx context.Context) {
 	}
 }
 
-// Run reads every link's shares every SyncEvery, until ctx ends.
 // DeadAfter: a link whose other server neither answered nor called for this
 // long is reported to its account, once, until it answers again (links v2:
 // "lien mort signalé"). A home server off for a weekend stays quiet.
@@ -273,11 +306,17 @@ func (s *Service) reportDead(ctx context.Context) {
 	}
 }
 
+// offlineEvery: how often a server that does not answer is asked again, until it
+// is counted as dead: its works must not stay grey long once it is back.
+const offlineEvery = 2 * time.Minute
+
+// Run reads every link's shares every SyncEvery, until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	go s.watchRights(ctx)
 	s.endInterrupted(ctx)
 	t := time.NewTimer(time.Minute)
 	defer t.Stop()
+	var lastAll time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -286,16 +325,21 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		links, err := s.store.Links(ctx, nil)
 		if err == nil {
+			// Every link in its turn; between two turns, those that do not answer.
+			all := lastAll.IsZero() || s.now().Sub(lastAll) >= SyncEvery-offlineEvery/2
+			if all {
+				lastAll = s.now()
+			}
 			for _, l := range links {
-				if l.State == StateActive && ctx.Err() == nil {
+				if l.State == StateActive && ctx.Err() == nil && (all || l.Offline() && !l.Dead(s.now())) {
 					s.syncNow(l.ID)
 				}
-				if l.State == StateRevokedByPeer && ctx.Err() == nil {
+				if all && l.State == StateRevokedByPeer && ctx.Err() == nil {
 					s.revive(ctx, l)
 				}
 			}
 			s.reportDead(ctx)
 		}
-		t.Reset(SyncEvery)
+		t.Reset(offlineEvery)
 	}
 }

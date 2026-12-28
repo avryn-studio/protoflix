@@ -4,6 +4,54 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.6.0] — 2026-12-28
+
+Vos livres partout : sur le site, au téléphone et à la TV, à la même page. Les PDF s'ouvrent. L'ordinateur envoie un film à la TV et la pilote, et les serveurs liés disent quand ils ne répondent pas.
+
+Applications : TV 1.3.0, téléphone 1.3.0.
+
+### Corrigé — 2026-12-28
+
+- **Applications** : changer de langue ou de qualité pendant une pause ne relance plus le film.
+- **TV** : dans l'affichage d'un livre, gauche et droite s'arrêtent au bout de la ligne au lieu de sauter sur un autre réglage.
+- Un serveur réglé pour ne répondre qu'à sa propre machine (derrière un proxy, par exemple) ne s'annonce plus sur le réseau. Les applications le proposaient, puis disaient qu'il ne répondait pas.
+
+### Ajouté — 2026-12-25
+
+- **Vos livres au téléphone et à la TV** : un espace Livres, la fiche de chaque livre, et un lecteur pour les EPUB et les PDF. Vous commencez un livre sur un écran et vous le reprenez à la même page sur un autre. Vos marque-pages, vos surlignages et vos notes suivent.
+- **Personne ne perd sa page** : si un autre appareil est allé plus loin, ProtoFlix vous le dit et propose d'y aller. Il ne vous déplace jamais sans demander.
+- **Téléphone** : on tourne les pages du doigt, on choisit la taille du texte, la police et la couleur du papier, on surligne, on annote et on cherche dans un EPUB. Un livre se garde sur l'appareil pour lire sans réseau ; votre page est envoyée au retour.
+- **TV** : gauche et droite tournent les pages, OK ouvre le sommaire, les marque-pages et l'affichage, avec de grandes lettres lisibles du canapé. Un PDF s'affiche en grand et se descend page par page.
+- Le sommaire d'un PDF et la recherche dans son texte n'existent pas dans les applications. Sur le site, si.
+- **Le site ouvre les PDF** : deux pages côte à côte sur un grand écran, une seule au téléphone, où la page suit le doigt et s'agrandit à deux doigts. Le sommaire, les liens et la recherche marchent, le texte se sélectionne, les pages prennent la couleur du papier ou passent en blanc sur noir. Un PDF protégé par un mot de passe le demande. Un gros livre scanné s'ouvre sans être téléchargé en entier. On ne peut pas encore surligner dans un PDF.
+- **Site** : sur un écran agrandi ou un téléphone, le texte d'un livre ne glisse plus hors de sa marge au fil des pages.
+
+### Ajouté — 2026-12-24 (serveurs liés)
+
+- **Un titre partagé dont le serveur ne répond pas est grisé**, sur le site, au téléphone et à la TV, et sa page dit pourquoi. Il reprend ses couleurs dès que l'autre serveur revient : ProtoFlix redemande toutes les deux minutes, au lieu d'attendre un quart d'heure.
+
+### Corrigé — 2026-12-24 (serveurs liés)
+
+- **Les affiches des titres partagés ne manquent plus quand l'autre serveur est éteint.** Elles n'étaient demandées qu'au premier affichage ; elles sont maintenant gardées ici dès que l'autre serveur répond.
+- Les images d'un serveur lié sont demandées à leur taille utile, et plus en taille d'origine : elles arrivent plus vite et prennent moins de place.
+
+### Ajouté — 2026-12-23
+
+- **Lire sur la TV depuis l'ordinateur** : le site a maintenant le bouton **Lire sur…**, sur la fiche d'un film ou d'une série et dans le lecteur. La TV reprend où vous en étiez, et une barre en bas du site la pilote : pause, sauts, pistes, volume, arrêt.
+- Site : chaque TV dit si elle est prête, en veille ou éteinte, et ce qu'elle lit. Une TV associée s'allume toute seule. Chez quelqu'un d'autre, on choisit entre le profil de la TV et le sien.
+
+### Corrigé — 2026-12-23 (lecteur du site)
+
+- **Lecture** sur une série ouvre bien l'épisode que le bouton annonce. Une fois le premier épisode vu, le site relançait le premier au lieu du suivant.
+
+### Ajouté — 2026-12-22 (Windows, en préparation)
+
+- **ProtoFlix se prépare à s'installer comme serveur sous Windows 10 et 11** : un installateur avec sa fenêtre, un service qui démarre avec le PC, les mises à jour en un clic avec retour en arrière, et la conversion isolée comme sous Linux. **Rien n'est encore publié** : les essais sur de vraies installations restent à faire.
+- **Les nouveaux fichiers sont vus sous Windows aussi** : le serveur surveille les dossiers des disques locaux, sans vous empêcher de renommer ou de déplacer ce qu'ils contiennent. Il attendait jusqu'ici le passage quotidien ou un scan lancé à la main.
+- **Vos dossiers et votre NAS, sans commande** : une page, dans la fenêtre d'installation puis dans le menu Démarrer de Windows, ouvre un dossier ou un partage à ProtoFlix. Ils sont proposés en premier quand vous créez une bibliothèque.
+- **Une icône près de l'horloge de Windows** dit si le serveur est en marche, ouvre ProtoFlix d'un clic, et permet de le redémarrer ou de l'arrêter sans question de Windows. **Quitter ProtoFlix** arrête tout ; le raccourci du bureau relance le serveur et ouvre la page.
+- Un guide d'installation pour Windows, en français et en anglais : vérifier le fichier, les avertissements de Windows, le pare-feu, les dossiers et les NAS.
+
 ## [1.5.0] — 2026-12-23
 
 Des livres dans ProtoFlix, avec une vraie liseuse ; les affiches et les résumés sans clé à créer ; les demandes, le contrôle qualité et la sauvegarde hors site ; le téléphone en télécommande de toute la TV ; la musique refaite sur la TV, et un feu de cheminée. Et beaucoup de corrections de lecture et de sécurité.

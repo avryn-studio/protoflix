@@ -127,6 +127,10 @@ export function SettingsPanel({ look, pdf, fixed, onChange, onSize, onRoll }: { 
         <>
           <Choice label={tr.fit} value={look.fit} options={listOf(tr.fits)} onChange={(fit) => onChange(fit === 'real' ? { fit, zoom: 1 } : { fit })} />
           {stepper(tr.zoom, tr.zoomOut, tr.zoomIn, look.fit === 'real' ? whole(look.zoom) : tr.fits[look.fit], look.fit === 'real' && look.zoom <= zooms.min, look.fit === 'real' && look.zoom >= zooms.max)}
+          <Choice label={tr.turn} value={look.turn} options={listOf(tr.turns)} onChange={(turn) => onChange({ turn })} />
+          {look.fit === 'page' && <Check label={tr.spread} hint={tr.spreadHint} value={look.spread} onChange={(spread) => onChange({ spread })} />}
+          <Check label={tr.invert} hint={tr.invertHint} value={look.invert} onChange={(invert) => onChange({ invert })} />
+          <Check label={tr.oneHand} hint={tr.oneHandHint} value={look.oneHand} onChange={(oneHand) => onChange({ oneHand })} />
         </>
       ) : fixed ? (
         <p className={styles.hint}>{tr.fixedNote}</p>

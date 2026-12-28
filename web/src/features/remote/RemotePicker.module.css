@@ -1,0 +1,202 @@
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-6);
+  overflow-y: auto;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.heading {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  letter-spacing: -0.01em;
+}
+
+.what {
+  margin: var(--sp-1) 0 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- The TVs ---------- */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tv {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  width: 100%;
+  min-height: 72px;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-lg);
+  color: var(--text);
+  text-align: left;
+  background: var(--surface-2);
+  transition: background-color var(--dur-fast);
+}
+
+.tv:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.tv:disabled {
+  cursor: default;
+}
+
+.tv:disabled .tvName,
+.tv:disabled .tvIcon {
+  opacity: 0.6;
+}
+
+.tv:disabled .go {
+  visibility: hidden;
+}
+
+.tvIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  color: var(--text-secondary);
+  background: var(--surface-3);
+}
+
+.tvIcon[data-on] {
+  color: var(--on-contrast);
+  background: var(--text);
+}
+
+.tvText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tvName {
+  font-weight: 600;
+}
+
+.tvLine {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.go {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* The same TV, with one's own account: held to the line above it. */
+.asMe {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: calc(100% - var(--sp-8));
+  min-height: 60px;
+  margin: 2px 0 0 var(--sp-8);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-lg);
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background-color var(--dur-fast);
+}
+
+.asMe > svg {
+  flex: none;
+}
+
+.asMe:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- What happens there ---------- */
+.moment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-5);
+  padding: var(--sp-4) var(--sp-2) var(--sp-2);
+  text-align: center;
+}
+
+.momentIcon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-xl);
+  background: var(--surface-3);
+}
+
+.momentIcon[data-alert] {
+  color: var(--warning);
+}
+
+.momentTitle {
+  margin: 0;
+  font-size: var(--fs-lg);
+  text-wrap: balance;
+}
+
+.momentText {
+  max-width: 44ch;
+  margin: var(--sp-2) auto 0;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.note {
+  max-width: 46ch;
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.spin {
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 4s;
+  }
+}

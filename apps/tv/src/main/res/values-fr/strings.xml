@@ -489,6 +489,8 @@
     <string name="yt_kind_track">Titre</string>
     <!-- Un titre qu'un autre ProtoFlix partage par un lien (ADR 0050). -->
     <string name="shared_by">Partagé par %1$s</string>
+    <string name="shared_offline">%1$s · hors ligne</string>
+    <string name="shared_offline_help">Le serveur de %1$s ne répond pas. Ce titre se lira dès son retour.</string>
     <string name="also_here">Aussi sur ce serveur</string>
     <string name="also_shared">Aussi partagé par %1$s</string>
     <!-- The window about an important error (ADR 0053): admins only, when the server can send. Never shown for zero

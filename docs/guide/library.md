@@ -37,8 +37,8 @@ Le genre décide de la façon dont les fichiers sont lus et rangés : mettez les
 
 Vous n'avez en général rien à faire.
 
-- **Sur Linux, sur un disque local**, le serveur surveille les dossiers. Un fichier ajouté, déplacé ou supprimé déclenche un scan peu après.
-- **Sur un partage réseau, sous Windows ou macOS**, il n'y a pas de surveillance. Le serveur repasse sur toutes les bibliothèques une fois par jour (la « Réconciliation complète »), et vous pouvez lancer un scan quand vous voulez.
+- **Sur un disque local, sous Linux ou Windows**, le serveur surveille les dossiers. Un fichier ajouté, déplacé ou supprimé déclenche un scan peu après.
+- **Sur un partage réseau, ou sous macOS**, il n'y a pas de surveillance. Le serveur repasse sur toutes les bibliothèques une fois par jour (la « Réconciliation complète »), et vous pouvez lancer un scan quand vous voulez.
 - **Un fichier encore en cours de copie** n'entre pas tout de suite : un fichier modifié il y a moins de 2 minutes attend. La carte affiche alors « prochain passage à » une heure, et un nouveau scan passe tout seul.
 
 Après le scan viennent l'**Analyse des fichiers** (pistes, HDR, chapitres), puis la recherche des fiches si une source de métadonnées est activée.

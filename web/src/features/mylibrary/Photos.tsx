@@ -22,7 +22,7 @@ export function PhotoGrid({ photos, onRemove }: { photos: PrivatePhoto[]; onRemo
   const months = useMemo(() => byMonth(photos), [photos])
   const ordered = useMemo(() => months.flatMap((m) => m.photos), [months])
   const [open, setOpen] = useState<string | null>(null)
-  const tm = t.catalog.myLibrary
+  const tm = t.myLibrary
   const index = open ? ordered.findIndex((p) => p.id === open) : -1
 
   return (
@@ -62,8 +62,8 @@ export function PhotoGrid({ photos, onRemove }: { photos: PrivatePhoto[]; onRemo
 
 function Viewer({ photos, index, onMove, onClose, onRemove }: { photos: PrivatePhoto[]; index: number; onMove: (i: number) => void; onClose: () => void; onRemove: (p: PrivatePhoto) => void }) {
   const p = photos[index]
-  const tv = t.catalog.myLibrary.viewer
-  const tm = t.catalog.myLibrary
+  const tv = t.myLibrary.viewer
+  const tm = t.myLibrary
   const prev = index > 0 ? index - 1 : -1
   const next = index < photos.length - 1 ? index + 1 : -1
 

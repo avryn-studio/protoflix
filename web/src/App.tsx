@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom'
 import { useRouteTitle } from './lib/title'
 import { AppShell } from './components/layout/AppShell'
@@ -8,7 +9,10 @@ import { DEMO, OPEN } from './lib/demo'
 import { OpenDemoBar } from './components/layout/OpenDemoBar'
 import { setRoutePattern } from './lib/clientErrors'
 import { sessionEndedAt, useServerSession } from './lib/serverSession'
-import { loadBooksText, loadConsoleText, t } from './i18n'
+import { loadBooksText, loadConsoleText, loadMyLibraryText, t } from './i18n'
+
+// The TVs of the house (ADR 0044): after the first page, not before it.
+const RemoteRoot = lazy(() => import('./features/remote/RemoteRoot').then((m) => ({ default: m.RemoteRoot })))
 
 /** Every page: the tab's title follows the route (lib/title.ts). */
 function Root() {
@@ -22,6 +26,11 @@ function Root() {
   return (
     <>
       <Outlet />
+      {session.state === 'signed_in' && (
+        <Suspense fallback={null}>
+          <RemoteRoot />
+        </Suspense>
+      )}
       {OPEN && <OpenDemoBar />}
     </>
   )
@@ -77,7 +86,7 @@ const router = createBrowserRouter([
               { path: 'musique/youtube/:id', lazy: () => import('./features/music/youtube/YouTubePage').then((m) => ({ Component: m.YouTubePage })) },
               { handle: { title: () => t.shell.nav.books }, path: 'livres', lazy: () => Promise.all([import('./features/books/BooksPage'), loadBooksText()]).then(([m]) => ({ Component: m.BooksPage })) },
               { path: 'livres/:id', lazy: () => Promise.all([import('./features/books/BookPage'), loadBooksText()]).then(([m]) => ({ Component: m.BookPage })) },
-              { handle: { title: () => t.shell.nav.myLibrary }, path: 'ma-bibliotheque', lazy: () => import('./features/mylibrary/MyLibraryPage').then((m) => ({ Component: m.MyLibraryPage })) },
+              { handle: { title: () => t.shell.nav.myLibrary }, path: 'ma-bibliotheque', lazy: () => Promise.all([import('./features/mylibrary/MyLibraryPage'), loadMyLibraryText()]).then(([m]) => ({ Component: m.MyLibraryPage })) },
               { handle: { title: () => t.shell.nav.downloads }, path: 'telechargements', lazy: () => import('./features/downloads/DownloadsPage').then((m) => ({ Component: m.DownloadsPage })) },
               { handle: { title: () => t.shell.nav.myList }, path: 'ma-liste', lazy: () => import('./features/me/ListPage').then((m) => ({ Component: m.ListPage })) },
               { handle: { title: () => t.shell.nav.requests }, path: 'demandes', lazy: () => import('./features/requests/RequestsPage').then((m) => ({ Component: m.RequestsPage })) },

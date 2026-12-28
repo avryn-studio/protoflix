@@ -472,10 +472,40 @@ group_concat(hex(b.id), ',' ORDER BY b.series_key, b.series_index, b.sort_title)
 // ---------- where an account stands ----------
 
 // SetProgress keeps a place.
-func (s *Store) SetProgress(ctx context.Context, account, book id.ID, p books.Progress) error {
-	return s.write(ctx, `INSERT INTO book_progress (account_id, book_id, file_id, place, offset_at, percent, finished, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+func (s *Store) SetProgress(ctx context.Context, account, book id.ID, p books.Progress, allow func(books.Progress) error) (books.Progress, error) {
+	return p, s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		var file []byte
+		var updated int64
+		stored := books.Progress{}
+		err := tx.QueryRowContext(ctx, `SELECT file_id, place, offset_at, percent, finished, updated_at FROM book_progress WHERE account_id = ? AND book_id = ?`,
+			account.Bytes(), book.Bytes()).Scan(&file, &stored.Place, &stored.Offset, &stored.Percent, &stored.Finished, &updated)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return err
+		default:
+			if stored.UpdatedAt = time.UnixMilli(updated).UTC(); file != nil {
+				f, err := id.FromBytes(file)
+				if err != nil {
+					return err
+				}
+				stored.File = &f
+			}
+			if allow != nil {
+				if err := allow(stored); err != nil {
+					return err
+				}
+			}
+			// The date names the place: two are never the same, even within a millisecond.
+			if !p.UpdatedAt.After(stored.UpdatedAt) {
+				p.UpdatedAt = stored.UpdatedAt.Add(time.Millisecond)
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO book_progress (account_id, book_id, file_id, place, offset_at, percent, finished, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (account_id, book_id) DO UPDATE SET file_id = excluded.file_id, place = excluded.place, offset_at = excluded.offset_at, percent = excluded.percent,
 finished = excluded.finished, updated_at = excluded.updated_at`, account.Bytes(), book.Bytes(), nullID(p.File), p.Place, p.Offset, p.Percent, p.Finished, p.UpdatedAt.UnixMilli())
+		return err
+	})
 }
 
 // AddTime adds to a day.

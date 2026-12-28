@@ -1458,8 +1458,9 @@ FROM federation_libraries f JOIN libraries l ON l.id = f.library_id WHERE f.link
 
 // Origins says, for each received library, which link brought it.
 func (s *Store) Origins(ctx context.Context) (map[id.ID]catalog.Origin, error) {
-	rows, err := s.db.Reader().QueryContext(ctx, `SELECT f.library_id, l.id, CASE WHEN l.label <> '' THEN l.label WHEN l.peer_account_name <> '' THEN l.peer_account_name ELSE l.peer_name END, l.peer_name
-FROM federation_libraries f JOIN federation_links l ON l.id = f.link_id`)
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT f.library_id, l.id, CASE WHEN l.label <> '' THEN l.label WHEN l.peer_account_name <> '' THEN l.peer_account_name ELSE l.peer_name END, l.peer_name,
+    l.state <> ? OR l.sync_error = ?
+FROM federation_libraries f JOIN federation_links l ON l.id = f.link_id`, string(federation.StateActive), federation.ErrUnreachable.Code)
 	if err != nil {
 		return nil, err
 	}
@@ -1468,11 +1469,35 @@ FROM federation_libraries f JOIN federation_links l ON l.id = f.link_id`)
 	for rows.Next() {
 		var lib, link []byte
 		var o catalog.Origin
-		if err := rows.Scan(&lib, &link, &o.PeerName, &o.Server); err != nil {
+		if err := rows.Scan(&lib, &link, &o.PeerName, &o.Server, &o.Offline); err != nil {
 			return nil, err
 		}
 		o.LinkID = id.Encode(id.Link, mustID(link))
 		out[mustID(lib)] = o
+	}
+	return out, rows.Err()
+}
+
+// LinkArtwork lists the images a link brought, the posters first, then those of
+// the latest works. The stills of episodes are left out: too many to keep ahead.
+func (s *Store) LinkArtwork(ctx context.Context, linkID id.ID, limit int) ([]catalog.ArtworkRef, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT a.id, a.item_id, a.kind, a.remote_path, a.analyzed_at IS NOT NULL
+FROM federation_libraries f JOIN media_items i ON i.library_id = f.library_id JOIN artwork_assets a ON a.item_id = i.id
+WHERE f.link_id = ? AND a.source = 'federation' AND a.kind IN ('poster', 'backdrop', 'logo')
+ORDER BY CASE a.kind WHEN 'poster' THEN 0 WHEN 'backdrop' THEN 1 ELSE 2 END, i.added_at DESC, a.id LIMIT ?`, linkID.Bytes(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []catalog.ArtworkRef
+	for rows.Next() {
+		var art, item []byte
+		a := catalog.ArtworkRef{Source: federation.ArtworkSource}
+		if err := rows.Scan(&art, &item, &a.Kind, &a.Path, &a.Analyzed); err != nil {
+			return nil, err
+		}
+		a.ID, a.ItemID = mustID(art), mustID(item)
+		out = append(out, a)
 	}
 	return out, rows.Err()
 }

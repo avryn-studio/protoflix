@@ -34,7 +34,7 @@ import { PageLoading } from '../../design/primitives/PageLoading'
 
 /** No space for this account: the administrator gives one. */
 function NoSpace() {
-  const tm = t.catalog.myLibrary
+  const tm = t.myLibrary
   return (
     <div className={styles.page}>
       <section className={styles.soon} aria-labelledby="mine-soon">
@@ -77,7 +77,7 @@ export function ServerMyLibrary() {
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const tm = t.catalog.myLibrary
+  const tm = t.myLibrary
 
   // Uploads left open by an earlier visit: listed, they go on once their file is chosen again.
   useEffect(() => {
@@ -322,7 +322,7 @@ const imageName = /\.(jpe?g|png|gif|webp|heic|heif)$/i
 
 /** The uploads: each with its progress, and what can be done with it now. */
 function UploadList({ jobs }: { jobs: Job[] }) {
-  const tm = t.catalog.myLibrary
+  const tm = t.myLibrary
   const done = jobs.filter((j) => j.state === 'done').length
   return (
     <aside className={styles.uploads} aria-label={tm.uploads}>

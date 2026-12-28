@@ -80,7 +80,8 @@ They are written to `dist/`, from the latest commit. Only git and Docker are nee
 |---|---|
 | Linux x86_64 | Priority target. Installation tried on Debian 13 and Ubuntu 24.04 |
 | Linux ARM64 | Package built, not tried as is. The server runs on a Pixel 6, installed by hand, with its hardware pipeline |
-| Windows, macOS | Not supported as a server in V1 (local development works) |
+| Windows 10 and 11, x86_64 | **In preparation**: the installer and the service are written, nothing is published (ADR 0075, `docs/operations/installation-windows.md`) |
+| macOS | Not supported as a server (local development works) |
 
 Runtime dependencies:
 

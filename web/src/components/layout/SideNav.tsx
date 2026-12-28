@@ -1,4 +1,4 @@
-import { BookOpen, Activity, Bell, Blocks, Users, Clapperboard, FolderTree, Hand, House, LayoutDashboard, ListChecks, Music, Radio, Search, Server, Settings, Tv, ArrowDownToLine, FolderLock, ScanSearch } from 'lucide-react'
+import { BookOpen, Activity, Bell, Blocks, Users, Clapperboard, FolderTree, Hand, House, LayoutDashboard, ListChecks, Music, Radio, Search, Server, Settings, Tv, TvMinimalPlay, ArrowDownToLine, FolderLock, ScanSearch } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -13,6 +13,7 @@ import { bookCountResource } from '../../lib/books'
 import { useOnServer } from '../../lib/library'
 import { useCurrentMember } from '../../lib/household'
 import { useRail } from '../../lib/rail'
+import { useRemoteSignal } from '../../lib/remoteSignal'
 import { t } from '../../i18n'
 import { health, jobs, libraries, notifications, sessions } from '../../data/mock'
 import type { Notification } from '../../data/mock'
@@ -261,6 +262,8 @@ export function SideNav() {
   // Optional sections appear only while their module runs (ADR 0022).
   // i18n-ignore: module ids, not text
   const watching = viewer().filter((i) => (i.to !== '/tv' || tv) && (i.to !== '/musique' || !onServer || music) && (i.to !== '/livres' || books))
+  // A TV within reach: to drive what plays there, even when it was not sent from here.
+  const { reachable } = useRemoteSignal()
   const signals = useAdminSignals(mode === 'admin')
   const entries = mode === 'admin' ? adminItems(signals) : active.has('downloads') && me.downloads ? [...watching, downloadsItem()] : watching
   const { expanded, setExpanded } = useRail()
@@ -313,6 +316,15 @@ export function SideNav() {
       </div>
 
       <div className={styles.group}>
+        {reachable && mode === 'viewer' && (
+          <button className={styles.item} aria-label={t.shell.rail.driveTv} aria-haspopup="dialog" onClick={() => void import('../../lib/remote').then((m) => m.openPicker(null))}>
+            <TvMinimalPlay size={22} strokeWidth={1.7} aria-hidden="true" />
+            <span className={styles.railLabel} aria-hidden="true">
+              {t.shell.rail.driveTv}
+            </span>
+            <Tip>{t.shell.rail.driveTv}</Tip>
+          </button>
+        )}
         <RailPopover
           label={unread ? t.shell.rail.notificationsUnread(unread) : t.shell.rail.notifications}
           dialogLabel={t.shell.rail.notifications}

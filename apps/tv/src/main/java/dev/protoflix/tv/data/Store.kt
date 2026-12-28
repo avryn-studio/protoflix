@@ -157,6 +157,10 @@ class Store(context: Context) {
             .putBoolean("fx_dissolves", v.dissolves).putBoolean("fx_drift", v.drift).putBoolean("fx_ambient", v.ambient)
             .putBoolean("fx_focus", v.focusMotion).putBoolean("fx_sharp", v.sharpImages).putBoolean("fx_flourish", v.flourish).apply()
 
+    /** What the books keep: places, bookmarks not told yet, how the pages look (ADR 0073). */
+    fun read(key: String): String? = prefs.getString(key, null)
+    fun write(key: String, value: String?) = prefs.edit().putString(key, value).apply()
+
     fun clearSession() {
         putSecret("token", null)
     }
@@ -271,7 +275,9 @@ class Session(private val store: Store) {
             if (!refused) offered = url
             return false
         }
+        val from = server
         store.moveServer(url)
+        if (from != null && from != url) onMoved?.invoke(from, url)
         store.secure = https.takeIf { !isHttps(url) }
         server = url
         offered = null
@@ -297,7 +303,7 @@ class Session(private val store: Store) {
 
     fun forgetServer() {
         verified = null
-        server?.let { store.pin(it, null) }
+        server?.let { store.pin(it, null); onForgotten?.invoke(it) }
         onSignedOut?.invoke()
         store.server = null
         store.secure = null
@@ -320,6 +326,10 @@ class Session(private val store: Store) {
     var onSignedIn: (() -> Unit)? = null
 
     var onSignedOut: (() -> Unit)? = null
+
+    /** The same server is reached at another address. */
+    var onMoved: ((from: String, to: String) -> Unit)? = null
+    var onForgotten: ((server: String) -> Unit)? = null
 
     fun signedOut() {
         onSignedOut?.invoke()

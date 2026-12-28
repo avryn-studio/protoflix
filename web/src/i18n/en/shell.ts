@@ -32,6 +32,7 @@ const shell: typeof fr = {
     modules: 'Modules',
   },
   rail: {
+    driveTv: 'Control a TV',
     toCheck: 'needs a look',
     backToApp: 'Back to ProtoFlix',
     search: 'Search (shortcut /)',

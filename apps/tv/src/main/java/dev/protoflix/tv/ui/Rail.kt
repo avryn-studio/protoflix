@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.protoflix.core.api.books
 import dev.protoflix.core.surfaces.Placement
 import dev.protoflix.tv.R
 import dev.protoflix.tv.data.AppUpdate
@@ -90,6 +91,10 @@ fun Rail(current: Screen) {
     val music by rememberLoad("music:any") { Presence.of("music") { session.api!!.albums(null, limit = 1).total > 0 } }
     val hasMusic = (music as? Load.Ready)?.value == true
 
+    // Livres once the server has books for this account.
+    val books by rememberLoad("books:any") { Presence.of("books") { session.api!!.books(limit = 1).total > 0 } }
+    val hasBooks = (books as? Load.Ready)?.value == true
+
     val items = buildList {
         add(RailItem(Screen.Search, Icons.Search, R.string.nav_search))
         add(RailItem(Screen.Home, Icons.House, R.string.nav_home))
@@ -97,6 +102,7 @@ fun Rail(current: Screen) {
         add(RailItem(Screen.Browse("series"), Icons.Tv, R.string.nav_series))
         if (hasTv) add(RailItem(Screen.Live, Icons.Radio, R.string.nav_live))
         if (hasMusic) add(RailItem(Screen.Music, Icons.Music, R.string.nav_music))
+        if (hasBooks) add(RailItem(Screen.Books, dev.protoflix.tv.ui.books.BookIcons.Library, R.string.tab_books))
         add(RailItem(Screen.MyList, Icons.Bookmark, R.string.nav_my_list))
         if (hasSpace) add(RailItem(Screen.MyLibrary, Icons.FolderLock, R.string.nav_my_library))
         // The modules' pages the administrator shows on the TV, in the server's order, before the settings.

@@ -7,6 +7,7 @@
 //	protoflix backup create [-o file] | verify <file> | restore <file> | fetch -s3 url [name|latest]
 //	protoflix module install [-accept digest] [-accept-risk] <file>
 //	protoflix account reset-password <email>
+//	protoflix share add|list|remove [address]   (Windows)
 //	protoflix config check
 //	protoflix version
 //
@@ -96,6 +97,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// Internal: at boot, by protoflix-update-recover.service: finishes an
 		// update cut short (audit V1, 8.1).
 		return updateApply(stderr, true)
+	case "update-service":
+		// Internal: Windows' ProtoFlixUpdate service, as SYSTEM (ADR 0075).
+		return updateService(stderr)
+	case "share":
+		// The network shares the Windows service opens (ADR 0075).
+		return shareCmd(args[1:], stdout, stderr)
 	case "launch":
 		// The server container's entry point (ADR 0027, Docker).
 		return launch(args[1:], stderr)
@@ -140,17 +147,28 @@ Commands:
   module update [id...]              update the official modules now (server running, as root)
   account reset-password <email>     one-time code for a new password (on the server itself)
   worker                             run jobs for another server (remote worker, ADR 0020)
+  share add|list|remove [address]    network shares the server opens itself (Windows)
   config check                       validate configuration and print it, secrets masked
   health                             exit 0 if the running server answers (container health check)
   version                            print build information
 
-Configuration: the environment, then /etc/protoflix/protoflix.env for what it lacks (not for serve).
+Configuration: the environment, then /etc/protoflix/protoflix.env (under Windows,
+%ProgramData%\ProtoFlix\protoflix.env) for what it lacks (not for serve).
   PROTOFLIX_HTTP_ADDR, PROTOFLIX_DATA_DIR (holds the SQLite database;
 local disk only), PROTOFLIX_AUTO_MIGRATE, PROTOFLIX_LOG_LEVEL, PROTOFLIX_ROLES, PROTOFLIX_TRUSTED_PROXIES, PROTOFLIX_SHUTDOWN_TIMEOUT.
 `)
 }
 
 func serve(args []string, stderr io.Writer) int {
+	if code, ok := asService(args, stderr); ok {
+		return code
+	}
+	return serveUntil(context.Background(), args, stderr)
+}
+
+// serveUntil runs the server until parent ends, or a signal: Ctrl+C, and under Windows Ctrl+Break or
+// the console closed.
+func serveUntil(parent context.Context, args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	rolesFlag := fs.String("roles", "", "comma-separated roles to run (default: all, or PROTOFLIX_ROLES)")
@@ -188,21 +206,21 @@ func serve(args []string, stderr io.Writer) int {
 	}
 	log := logging.NewWith(stderr, lopts)
 	if filesErr != nil {
-		log.Warn("log files not written: the journal keeps the lines", slog.String("dir", cfg.LogDir), slog.Any("error", filesErr))
+		log.WarnContext(parent, "log files not written: the journal keeps the lines", slog.String("dir", cfg.LogDir), slog.Any("error", filesErr))
 	}
 	endWithServer(log)
 	confineMedia(cfg, log)
 	// A crash in any goroutine leaves its stack here; the next start logs it as an error (ADR 0053).
 	if c, err := logging.WatchCrashes(filepath.Join(cfg.DataDir, "crash.log"), log); err != nil {
-		log.Warn("crashes will not be kept", slog.Any("error", err))
+		log.WarnContext(parent, "crashes will not be kept", slog.Any("error", err))
 	} else {
 		defer c.Close()
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	if err := app.Run(ctx, cfg, log, app.Options{}); err != nil {
-		log.Error("protoflix exited with error", "error", err)
+		log.ErrorContext(ctx, "protoflix exited with error", "error", err)
 		return exitError
 	}
 	return exitOK

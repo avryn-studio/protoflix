@@ -221,6 +221,10 @@ private fun Signed() {
         }
     }
     LaunchedEffect(session.token) { context.app.syncWatchNext() }
+    // What was read while the server could not be reached is told to it.
+    LaunchedEffect(session.token, session.account?.id) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { context.app.books.sync() }
+    }
     // The account's music on this TV (ADR 0057): what another device sends here plays, even with nothing playing.
     LaunchedEffect(session.token, session.account?.id) {
         val api = session.api
@@ -254,7 +258,9 @@ private fun Signed() {
             delay(5_000)
             val idleMin = Saver.idleMinutes(context.app.store.saver, Saver.moduleOn, Saver.scene)
             val screen = nav.current.screen
-            val video = screen is Screen.Player || screen is Screen.LivePlayer || screen is Screen.Clip
+            val video = screen is Screen.Player || screen is Screen.LivePlayer || screen is Screen.Clip ||
+                // A page is read without a key for a while; the reader lets the screen go by itself.
+                (screen is Screen.BookReader && dev.protoflix.tv.ui.books.Reading.awake)
             // Before Android's own screen saver, which would take the screen first at the same delay (seen at 5 min).
             val system = runCatching { android.provider.Settings.System.getLong(context.contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT) }.getOrDefault(Long.MAX_VALUE)
             val wait = minOf(idleMin * 60_000L, system - 20_000L).coerceAtLeast(30_000L)
@@ -365,6 +371,9 @@ private fun Signed() {
                     is Screen.YouTubePage -> YouTubePageScreen(s)
                     Screen.YouTubeLink -> YouTubeLinkScreen()
                     is Screen.Photo -> PhotoViewerScreen(s)
+                    Screen.Books -> dev.protoflix.tv.ui.books.BooksScreen()
+                    is Screen.Book -> dev.protoflix.tv.ui.books.BookScreen(s.id)
+                    is Screen.BookReader -> dev.protoflix.tv.ui.books.BookReaderScreen(s)
                 }
                 if (current.screen.isTab) Rail(current.screen)
             }

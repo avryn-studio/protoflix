@@ -1,4 +1,4 @@
-<!-- translated from docs/security/transcoder-hardening.md sha256:989dd737d1488e026b88f586c9cd21c7eedf69e884c1db0ca1d17f6833154518 -->
+<!-- translated from docs/security/transcoder-hardening.md sha256:a21e20f75c098ef01ac7909289936232d5115676e432ae5b2fbc41c4288f46a2 -->
 
 # Hardening the transcoding engine
 
@@ -23,7 +23,7 @@ Every media file is **hostile** input. FFmpeg and ffprobe parse hundreds of form
 
 - Local inputs: `-protocol_whitelist file` (add `pipe` only if an internal stream requires it). This de facto forbids `http`, `https`, `tcp`, `udp`, `rtmp`, `concat`, `subfile`, `data`, etc.
 - Formats able to reference other files or URLs (HLS/DASH playlists as input, `concat`, `ffconcat`, external references in some containers) are refused as library input or handled by an explicit policy. Exact list to be drawn up in phase 2 with the test corpus.
-- ffprobe gets the same restrictions as ffmpeg. **Done (batch 2c, `internal/mediaanalysis/ffprobe`)**: on Linux and macOS, the server opens the file through the source's confined root and passes it to ffprobe as descriptor 3 (`-protocol_whitelist fd -fd 3 -i fd:`). ffprobe sees no path and cannot open anything else: no `file:`, no network, no `concat` list, no link outside the source (verified by a test with a real link to the outside). On Windows, where Go does not pass an extra descriptor, a path is passed after checking that its real target stays inside the source, with `-protocol_whitelist file`. **Before FFmpeg 6.0** (Debian 12 has 5.1), the `fd` protocol does not exist: the engine reopens the descriptor through `file:/dev/fd/3`, with `-format_whitelist` limited to multimedia file formats. Demuxers that open other files (`hls`, `dash`, `concat`, `vobsub`…) are excluded from it, and a booby-trapped playlist is refused (tried). Under Landlock, the launcher only allows that file to be read again (tried on a 6.18 kernel). Timeout of 60 s per file, bounded outputs (16 MiB on stdout, 8 KiB on stderr), arguments never passed through a shell.
+- ffprobe gets the same restrictions as ffmpeg. **Done (batch 2c, `internal/mediaanalysis/ffprobe`)**: on Linux and macOS, the server opens the file through the source's confined root and passes it to ffprobe as descriptor 3 (`-protocol_whitelist fd -fd 3 -i fd:`). ffprobe sees no path and cannot open anything else: no `file:`, no network, no `concat` list, no link outside the source (verified by a test with a real link to the outside). On Windows, the launcher passes the open file the same way, as descriptor 3 (section 8). If the engines are not confined there, Go cannot pass an extra descriptor: a path is then passed, after checking that its real target stays inside the source, with `-protocol_whitelist file`. **Before FFmpeg 6.0** (Debian 12 has 5.1), the `fd` protocol does not exist: the engine reopens the descriptor through `file:/dev/fd/3`, with `-format_whitelist` limited to multimedia file formats. Demuxers that open other files (`hls`, `dash`, `concat`, `vobsub`…) are excluded from it, and a booby-trapped playlist is refused (tried). Under Landlock, the launcher only allows that file to be read again (tried on a 6.18 kernel). Timeout of 60 s per file, bounded outputs (16 MiB on stdout, 8 KiB on stderr), arguments never passed through a shell.
 - Future TV/IPTV sources, which require network protocols, will use a **separate**, explicitly authorised execution profile, never the library profile.
 
 ## 4. Paths validated by the storage layer
@@ -71,6 +71,12 @@ To be evaluated in phase 6, with no commitment:
 - Network isolation of FFmpeg processes (`PrivateNetwork=` on a dedicated scope, or a network namespace): a strong defence against exfiltration, provided that IPTV uses a separate profile.
 
 Adoption criterion: the measure breaks neither validated hardware acceleration nor performance beyond a measured threshold.
+
+**Windows (ADR 0075).** Neither Landlock nor seccomp: the launcher puts each engine in an AppContainer and a Job.
+
+- **Closed**: every file outside the job's folder and the libraries of Windows and FFmpeg; the network, this machine included (except a channel of the box); other processes, other engines included; starting a program. The engine dies with the launcher, and takes at most half of the memory (no limit with an Nvidia card, as on Linux).
+- **Different from Linux**: the size of a written file is not bounded, and the registry that Store applications can read stays readable (the account's environment variables included). So no ProtoFlix secret may go in the registry, nor in a service's variables.
+- **At startup**, the server runs `ffmpeg -version` and `ffprobe -version` in the container. If they do not answer there, it says so in its log and runs them unconfined, as before.
 
 ## 9. Hostile files: expected behaviour
 

@@ -1,4 +1,4 @@
-import { fr, type FrBooks, type FrConsole } from './fr'
+import { fr, type FrBooks, type FrConsole, type FrMyLibrary } from './fr'
 import { applyLocale, getLocale, type Locale } from './locale'
 
 /*
@@ -8,7 +8,7 @@ import { applyLocale, getLocale, type Locale } from './locale'
  * (counts, names): `t.downloads.left(3)`.
  */
 
-export type Dict = typeof fr & FrConsole & FrBooks
+export type Dict = typeof fr & FrConsole & FrBooks & FrMyLibrary
 
 /**
  * French ships in the first load (the reference, and the language of most
@@ -20,13 +20,13 @@ const dictionaries: Partial<Record<Locale, Dict>> = { fr: fr as Dict }
 const loaders: Record<Exclude<Locale, 'fr'>, () => Promise<Dict>> = {
   // Chunks fetched together, each within the chunk budget: the whole language is there at once.
   en: () =>
-    Promise.all([import('./en'), import('./en/console'), import('./en/serverModules'), import('./en/books')]).then(
-      ([m, c, x, b]) => ({ ...m.en, ...c.enConsole, books: b.default, server: { ...c.enConsole.server, ...x.default } }) as Dict,
+    Promise.all([import('./en'), import('./en/console'), import('./en/serverModules'), import('./en/books'), import('./en/myLibrary')]).then(
+      ([m, c, x, b, p]) => ({ ...m.en, ...c.enConsole, books: b.default, myLibrary: p.default, server: { ...c.enConsole.server, ...x.default } }) as Dict,
     ),
 }
 
 /** Namespaces that are not there until the console's text is fetched (migration too, read only under /admin: left out to spare the first load). */
-const CONSOLE = new Set<PropertyKey>(['manage', 'server', 'books']) // i18n-ignore: namespace names
+const CONSOLE = new Set<PropertyKey>(['manage', 'server', 'books', 'myLibrary']) // i18n-ignore: namespace names
 let consoleText: Promise<void> | null = null
 
 /** Fetches the console's French text, once (awaited by the /admin route before it renders). */
@@ -46,6 +46,16 @@ export function loadBooksText() {
     Object.assign(fr, { books: m.default })
   })
   return booksText
+}
+
+let myLibraryText: Promise<void> | null = null
+
+/** Fetches the French text of the private space, once (awaited by its route). */
+export function loadMyLibraryText() {
+  myLibraryText ??= import('./fr/myLibrary').then((m) => {
+    Object.assign(fr, { myLibrary: m.default })
+  })
+  return myLibraryText
 }
 
 /** Fetches a language's dictionary, once. */

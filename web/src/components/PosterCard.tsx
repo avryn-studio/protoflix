@@ -1,5 +1,5 @@
 import { cardFrame, onCardKeys, pointerOnly } from '../lib/cardKeys'
-import { Check, Link2, Play, Plus } from 'lucide-react'
+import { Check, Link2, Play, Plus, Unplug } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { ArtworkSpec } from '../data/types'
 import { playerPath, titlePath } from '../lib/routes'
@@ -25,6 +25,8 @@ export type PosterItem = {
   kind?: 'movie' | 'series'
   /** Shared by this linked server (ADR 0050). */
   shared?: string
+  /** That server does not answer: the poster is greyed until it does. */
+  offline?: boolean
   /** A word at the foot of the poster: what a person did on it (a person's page). */
   note?: string
 }
@@ -43,8 +45,8 @@ export function PosterCard({ item, sizes }: { item: PosterItem; sizes: string })
   const listed = myList.has(item.id)
   const browse = item.kind === 'series' ? '/series' : '/films'
   return (
-    <div className={styles.card}>
-      <Link to={titlePath(item.id)} viewTransition className={styles.frame} {...cardFrame} onKeyDown={onCardKeys} onClick={(e) => markCardArt(e.currentTarget, item.id)} aria-label={[item.title, item.note, item.genre, item.year > 0 ? item.year : ''].filter(Boolean).join(', ')}>
+    <div className={styles.card} data-offline={item.offline || undefined}>
+      <Link to={titlePath(item.id)} viewTransition className={styles.frame} {...cardFrame} onKeyDown={onCardKeys} onClick={(e) => markCardArt(e.currentTarget, item.id)} aria-label={[item.title, item.note, item.genre, item.year > 0 ? item.year : '', item.offline && item.shared && t.account.links.card.offline(item.shared)].filter(Boolean).join(', ')}>
         <span className={styles.media} data-shared-art>
           <Photo name={item.poster} kind="poster" sizes={sizes} fallback={item.artwork} tint={item.tint} className={styles.art} />
         </span>
@@ -68,8 +70,8 @@ export function PosterCard({ item, sizes }: { item: PosterItem; sizes: string })
         </Link>
       )}
       {item.shared && (
-        <span className={styles.shared} title={t.account.links.card.sharedBy(item.shared)}>
-          <Link2 size={12} aria-hidden="true" />
+        <span className={styles.shared} title={item.offline ? t.account.links.card.offline(item.shared) : t.account.links.card.sharedBy(item.shared)}>
+          {item.offline ? <Unplug size={12} aria-hidden="true" /> : <Link2 size={12} aria-hidden="true" />}
           <span>{item.shared}</span>
         </span>
       )}

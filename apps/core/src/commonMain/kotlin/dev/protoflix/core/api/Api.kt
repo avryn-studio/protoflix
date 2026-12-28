@@ -29,6 +29,8 @@ class ApiError(
     val correlationId: String = "",
     /** With `second_factor_required` (ADR 0060): what the second step of the sign-in answers to, for 5 minutes. */
     val challenge: String? = null,
+    /** With `book_further` (ADR 0073): the place read further on another device. */
+    val progress: BookProgress? = null,
 ) : Exception("$status $code") {
     /**
      * For a server error (5xx): the short reference a viewer gives their admin, who finds the line with it; else null.
@@ -231,7 +233,8 @@ class Api(
         val code = runCatching { body?.get("code")?.jsonPrimitive?.content }.getOrNull()
         val ref = runCatching { body?.get("correlation_id")?.jsonPrimitive?.content }.getOrNull() ?: it.header("X-Request-ID")
         val challenge = runCatching { body?.get("challenge")?.jsonPrimitive?.content }.getOrNull()
-        return ApiError(it.status, code ?: "http_${it.status}", it.header("Retry-After")?.toIntOrNull() ?: 0, ref.orEmpty(), challenge)
+        val progress = runCatching { body?.get("progress")?.let { p -> Wire.decodeFromJsonElement(BookProgress.serializer(), p) } }.getOrNull()
+        return ApiError(it.status, code ?: "http_${it.status}", it.header("Retry-After")?.toIntOrNull() ?: 0, ref.orEmpty(), challenge, progress)
     }
 
     internal suspend fun <T> get(path: String, r: DeserializationStrategy<T>, device: Boolean = false): T =

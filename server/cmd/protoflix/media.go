@@ -27,8 +27,11 @@ func confineMedia(cfg config.Config, log *slog.Logger) {
 	if err == nil {
 		err = mediaexec.Configure(exe)
 	}
+	if err == nil {
+		err = mediaexec.Check(cfg.FFmpegPath, cfg.FFprobePath)
+	}
 	if err != nil {
-		log.Warn("media engines not confined", slog.Any("error", err))
+		log.Warn("media engines not confined: a flaw in a decoder would reach the database and the secrets key", slog.Any("error", err))
 		return
 	}
 	if cfg.MediaService != "" {

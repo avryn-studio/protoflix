@@ -286,6 +286,8 @@ const account: typeof fr = {
     },
     card: {
       sharedBy: (peer: string) => `Shared by ${peer}`,
+      offline: (peer: string) => `${peer}’s server is not answering`,
+      offlineHelp: (peer: string) => `${peer}’s server is not answering. This title will play as soon as it is back.`,
     },
     also: {
       here: 'Also on this server',

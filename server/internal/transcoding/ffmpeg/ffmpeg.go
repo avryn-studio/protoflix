@@ -854,7 +854,7 @@ func (e Engine) start(ctx context.Context, spec transcoding.Spec, dir string, ou
 	graceful := cmd.Cancel
 	cmd.Cancel = func() error {
 		if r.replaced.Load() {
-			return cmd.Process.Kill()
+			return mediaexec.Kill(cmd)
 		}
 		return graceful()
 	}

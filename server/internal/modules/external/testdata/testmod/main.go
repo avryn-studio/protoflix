@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"protoflix/server/internal/modules/protocol"
 )
 
@@ -57,11 +55,7 @@ func (m *module) Check(ctx context.Context) protocol.CheckResult {
 		_, err := os.ReadFile(f)
 		out["read"] = fmt.Sprint(err)
 	}
-	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
-	if err == nil {
-		unix.Close(fd)
-	}
-	out["socket"] = fmt.Sprint(err)
+	out["socket"] = fmt.Sprint(socket(m.text("dial")))
 	out["write"] = fmt.Sprint(os.WriteFile("note", []byte("x"), 0o600))
 	b, _ := json.Marshal(out)
 	return protocol.CheckResult{State: protocol.CheckError, Message: string(b)}

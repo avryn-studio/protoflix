@@ -524,3 +524,162 @@ for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) 
     await expect(page.getByRole('link', { name: 'Relire' })).toBeVisible()
   })
 }
+
+test('plus loin sur un autre appareil : proposé sans bouger, puis rejoint', async ({ page }) => {
+  await openBook(page, 'Le Phare à l’envers')
+  const id = page.url().match(/bok_[^/?]+/)![0]
+  const csrf = (await page.context().cookies()).find((c) => c.name.endsWith('protoflix_csrf'))!.value
+  const headers = { 'X-CSRF-Token': csrf, Origin: new URL(page.url()).origin }
+  const book = async () => (await (await page.request.get(`/api/v1/books/${id}`)).json()) as { files: { id: string; format: string }[]; progress?: { place: number; updated_at: string } }
+  const file = (await book()).files.find((f) => f.format === 'epub')!.id
+  const elsewhere = (place: number, offset: number, percent: number) =>
+    page.request.put(`/api/v1/books/${id}/progress`, { headers, data: { file_id: file, place, offset, percent, finished: false } })
+
+  // Begun here, then the television goes to the third chapter while this page is open.
+  expect((await elsewhere(0, 0, 0)).ok()).toBe(true)
+  await page.reload()
+  await page.getByRole('link', { name: /^(Lire|Reprendre)$/ }).click()
+  await expect(text(page).getByRole('heading', { name: 'Le registre' })).toBeVisible()
+  await page.waitForTimeout(600)
+  expect((await elsewhere(2, 0, 0.9)).ok()).toBe(true)
+  await page.locator('iframe').focus()
+  await page.keyboard.press('ArrowRight')
+
+  const offer = page.getByRole('button', { name: 'Y aller' })
+  await expect(offer).toBeVisible()
+  await shot(page, 'ailleurs')
+  // Nothing moved by itself: neither this page nor the place kept.
+  await expect(text(page).getByRole('heading', { name: 'Cent marches' })).toHaveCount(0)
+  expect((await book()).progress?.place).toBe(2)
+  await offer.click()
+  await expect(text(page).getByText('Le mot introuvable était scintillement.')).toBeAttached()
+  await page.waitForTimeout(1800)
+  expect((await book()).progress?.place).toBe(2)
+})
+
+test('un PDF : repris où un autre écran l’a laissé, cherché, suivi, fini, dans son cadre fermé', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1366, height: 800 })
+  await openBook(page, 'Carnet de bord')
+  const id = page.url().match(/bok_[^/?]+/)![0]
+  const book = async () => (await (await page.request.get(`/api/v1/books/${id}`)).json()) as { cover_url: string | null; files: { id: string }[]; progress?: { place: number; percent: number; finished: boolean } }
+  // The television stopped on the second page.
+  await page.evaluate(async ([b, file]) => {
+    const token = document.cookie.match(/csrf[^=]*=([^;]+)/i)?.[1] ?? ''
+    await fetch(`/api/v1/books/${b}/progress`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(token) }, body: JSON.stringify({ file_id: file, place: 1, offset: 0, percent: 0.5, finished: false }) })
+  }, [id, (await book()).files[0].id])
+  expect((await book()).progress).toMatchObject({ place: 1 })
+  const beyond: string[] = []
+  page.on('request', (r) => /^https?:/.test(r.url()) && new URL(r.url()).hostname !== new URL(page.url()).hostname && beyond.push(r.url()))
+  await page.goto(`/livres/${id}/lire`)
+  const leaf = text(page).locator('.pf-leaf:not(.pf-gone)')
+  const foot = page.getByRole('main').locator('footer').first()
+  await expect(leaf.locator('canvas')).toHaveCount(2) // two pages facing each other
+  await expect(leaf).toContainText('Un cachalot au large')
+  await page.waitForTimeout(500)
+  await shot(page, 'pdf')
+
+  // Neither the session nor the network from in there, and the file's own script never ran.
+  const frame = page.frames().find((f) => f.url().includes('/books/frames/pdf'))!
+  expect(await frame.evaluate(() => fetch('/api/v1/me').then(() => 'sorti', () => 'fermé'))).toBe('fermé')
+  expect(await frame.evaluate(() => origin)).toBe('null')
+
+  // Its contents, its links.
+  await page.keyboard.press('t')
+  await page.getByRole('button', { name: /Troisieme jour/ }).click()
+  await expect(foot).toContainText('Page 3 sur 3')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Home')
+  await expect(foot).toContainText('Page 1 sur 3')
+  await leaf.locator('.pf-links a').nth(1).click()
+  await expect(page.getByText('https://example.org/phares')).toBeVisible()
+  await page.getByRole('button', { name: 'Annuler' }).click()
+  await leaf.locator('.pf-links a').first().click()
+  await expect(foot).toContainText('Page 3 sur 3')
+  await page.getByRole('button', { name: 'Revenir où j’étais' }).click()
+  await expect(foot).toContainText('Page 1 sur 3')
+
+  // Words found without their accents, and across the end of a line.
+  await page.keyboard.press('/')
+  await page.getByRole('searchbox').fill('lumière du phare nous guidait')
+  await expect(page.getByText('1 passage', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /Page 3/ }).click()
+  await expect(foot).toContainText('Page 3 sur 3')
+  await expect.poll(() => frame.evaluate(() => (CSS as unknown as { highlights: Map<string, Set<unknown>> }).highlights.get('pf-current')?.size)).toBeGreaterThan(1)
+  await shot(page, 'pdf-trouve')
+  await page.keyboard.press('Escape')
+
+  // Its width, then larger, then the whole page again; white on black.
+  const wide = () => leaf.locator('.pf-sheet').first().evaluate((e) => e.getBoundingClientRect().width)
+  await page.getByRole('button', { name: 'Affichage' }).click()
+  await page.waitForTimeout(500) // the page has given way to the panel
+  const whole = await wide()
+  expect(whole).toBeGreaterThan(100)
+  const panel = page.getByRole('complementary', { name: 'Affichage' })
+  await panel.getByRole('radio', { name: 'Largeur' }).click()
+  await expect.poll(wide).toBeGreaterThan(whole * 1.3)
+  await panel.getByRole('button', { name: 'Agrandir' }).click()
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('protoflix.books.look') ?? '{}') as { fit?: string }).fit)).toBe('real')
+  await panel.getByRole('radio', { name: 'Page entière' }).click()
+  await expect.poll(wide).toBeLessThan(whole + 3)
+  const inverted = panel.getByRole('switch', { name: /Pages en blanc sur noir/ })
+  await inverted.click()
+  await expect.poll(() => frame.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)')
+  await shot(page, 'pdf-inverse')
+  await inverted.click()
+  await page.keyboard.press('Escape')
+
+  // Read through to the end: finished, everywhere.
+  await page.keyboard.press('Home')
+  await expect(foot).toContainText('Page 1 sur 3')
+  await expect(leaf.locator('canvas')).toHaveCount(2) // the panel gone, there is room for two again
+  await page.keyboard.press('ArrowRight')
+  await expect(foot).toContainText('Page 3 sur 3')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('heading', { name: 'Fin' })).toBeVisible()
+  await expect.poll(async () => (await book()).progress).toMatchObject({ place: 2, percent: 1, finished: true })
+  // Its first page has become its cover.
+  await expect.poll(async () => (await book()).cover_url).toBeTruthy()
+  expect(beyond).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('un PDF au doigt : la page suit, deux doigts l’agrandissent', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openBook(page, 'Carnet de bord')
+  await page.goto(`${page.url().split('?')[0]}/lire?debut=1`)
+  const leaf = text(page).locator('.pf-leaf:not(.pf-gone)')
+  const foot = page.getByRole('main').locator('footer').first()
+  await expect(leaf.locator('canvas')).toHaveCount(1)
+  await page.waitForTimeout(600)
+  const touch = await page.context().newCDPSession(page)
+  const points = (type: string, at: [number, number][]) => touch.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: at.map(([x, y], id) => ({ x, y, id })) })
+  await points('touchStart', [[330, 420]])
+  for (let x = 310; x >= 130; x -= 20) {
+    await points('touchMove', [[x, 420]])
+    await page.waitForTimeout(16)
+  }
+  await shot(page, 'pdf-telephone-glisse')
+  await points('touchEnd', [])
+  await expect(foot).toContainText('Page 2 sur 3')
+  await expect(text(page).locator('.pf-leaf')).toHaveCount(1)
+  const wide = () => leaf.locator('.pf-sheet').evaluate((e) => e.getBoundingClientRect().width)
+  const whole = await wide()
+  const pinch = async (from: number, to: number) => {
+    await points('touchStart', [[195 - from, 420], [195 + from, 420]])
+    for (let i = 1; i <= 8; i++) {
+      const d = from + ((to - from) * i) / 8
+      await points('touchMove', [[195 - d, 420], [195 + d, 420]])
+      await page.waitForTimeout(16)
+    }
+    await points('touchEnd', [])
+  }
+  await pinch(50, 110)
+  await expect.poll(async () => (await wide()) / whole).toBeGreaterThan(2)
+  await page.waitForTimeout(300)
+  await shot(page, 'pdf-telephone-agrandi')
+  await pinch(150, 40)
+  await expect.poll(async () => Math.abs((await wide()) - whole)).toBeLessThan(3)
+  await page.waitForTimeout(1600)
+})

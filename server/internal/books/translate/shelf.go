@@ -63,16 +63,32 @@ func (s *shelved) split(ctx context.Context, book id.ID, file *id.ID) (own, tr *
 	return file, nil, nil
 }
 
-func (s *shelved) SetProgress(ctx context.Context, account, book id.ID, p books.Progress) error {
-	own, tr, err := s.split(ctx, book, p.File)
+func (s *shelved) SetProgress(ctx context.Context, account, book id.ID, p books.Progress, allow func(books.Progress) error) (books.Progress, error) {
+	file := p.File
+	own, tr, err := s.split(ctx, book, file)
 	if err != nil {
-		return err
+		return p, err
+	}
+	check := allow
+	if allow != nil {
+		reading, err := s.tr.Reading(ctx, account, book)
+		if err != nil {
+			return p, err
+		}
+		check = func(stored books.Progress) error {
+			if stored.File == nil {
+				stored.File = reading
+			}
+			return allow(stored)
+		}
 	}
 	p.File = own
-	if err := s.Store.SetProgress(ctx, account, book, p); err != nil {
-		return err
+	p, err = s.Store.SetProgress(ctx, account, book, p, check)
+	p.File = file
+	if err != nil {
+		return p, err
 	}
-	return s.tr.SetReading(ctx, account, book, tr)
+	return p, s.tr.SetReading(ctx, account, book, tr)
 }
 
 func (s *shelved) Bookmarks(ctx context.Context, account, book id.ID) ([]books.Bookmark, error) {

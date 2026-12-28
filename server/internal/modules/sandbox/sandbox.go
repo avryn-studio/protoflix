@@ -11,6 +11,10 @@
 // A failure of what should work (the filter, a Landlock rule) still stops it.
 //
 // The media engines go through it too (ADR 0028).
+//
+// Windows has neither: there the program runs in an AppContainer and a job of
+// its own, and a module only once a trial has shown that nothing gets out
+// (ADR 0075, probe_windows.go).
 package sandbox
 
 import (
@@ -19,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -85,6 +90,12 @@ type Policy struct {
 	// FileMiB caps the size of any file the program writes (RLIMIT_FSIZE), in
 	// MiB; 0 leaves it unlimited. Past it, the kernel stops the program.
 	FileMiB uint64
+	// CPUs caps the processor time, in whole processors; 0 for no cap. Windows
+	// only: Linux has the cgroup.
+	CPUs float64
+	// Handles are inherited files the engine gets as descriptors 3, 4…, by their
+	// Windows number. Linux inherits descriptors as they are.
+	Handles []uint64
 	// Cgroup is the module's own (ModuleCgroup): the launcher moves itself into
 	// it before anything else, and fails if it cannot. "" for none.
 	Cgroup string
@@ -130,7 +141,8 @@ func (l *stringList) String() string     { return strings.Join(*l, ",") }
 func (l *stringList) Set(v string) error { *l = append(*l, v); return nil }
 
 // Main is the "protoflix module-exec" command. On success it does not return:
-// the process has become the module.
+// the process has become the module. On Windows, which has no exec, it stays
+// until the program ends and exits with its code.
 func Main(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("module-exec", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -150,9 +162,18 @@ func Main(args []string, stderr io.Writer) int {
 	fs.IntVar(&p.LandlockABI, "landlock-abi", 0, "use at most this version of Landlock, to test older kernels (0: the kernel's)")
 	fs.Uint64Var(&p.MemoryMiB, "mem", 0, "memory the program may write to, in MiB (0: no cap)")
 	fs.Uint64Var(&p.FileMiB, "fsize", 0, "largest file the program may write, in MiB (0: no cap)")
+	fs.Func("handle", "an inherited file, given as descriptor 3, 4… (repeatable, Windows)", func(v string) error {
+		h, err := strconv.ParseUint(v, 10, 64)
+		p.Handles = append(p.Handles, h)
+		return err
+	})
+	probe := fs.String("probe", "", "try to leave the confinement, as this file says (Windows)")
 	fs.StringVar(&p.Cgroup, "cgroup", "", "cgroup to run in, under "+cgroupRoot)
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *probe != "" {
+		return runProbe(*probe, stderr)
 	}
 	p.ReadOnly = ro
 	p.Devices = dev

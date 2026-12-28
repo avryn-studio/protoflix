@@ -184,6 +184,8 @@ export function NewAccount({
                   <code>{tf.codeCommands[0]}</code>
                   <p>{tf.codeOr}</p>
                   <code>{tf.codeCommands[1]}</code>
+                  <p>{tf.codeOrWindows}</p>
+                  <code>{tf.codeCommands[2]}</code>
                   <p>{tf.codeRenewed}</p>
                 </div>
                 <label className={styles.field}>

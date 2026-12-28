@@ -278,6 +278,8 @@ type Store interface {
 	ReceivedLibraries(ctx context.Context, linkID id.ID) ([]ReceivedLibrary, error)
 	// Origins: for each received library, the link that brought it.
 	Origins(ctx context.Context) (map[id.ID]catalog.Origin, error)
+	// LinkArtwork: the images a link brought, those worth keeping ahead first.
+	LinkArtwork(ctx context.Context, linkID id.ID, limit int) ([]catalog.ArtworkRef, error)
 }
 
 // ReceivedLibrary is a library a link brought.
@@ -402,6 +404,10 @@ type Service struct {
 	tlsPort atomic.Int32
 	// imported: what a link brings changed (the catalogue's twins).
 	imported func()
+	// synced: a link's shares were read, its server answers.
+	synced func(linkID id.ID)
+	// rechecked: when a link was last read again out of turn (recheck).
+	rechecked map[id.ID]time.Time
 	// exports keeps the last catalogue made for each link (holder side). The tag of
 	// the last one read from each link is in the store (CatalogTag).
 	exports map[id.ID]export
@@ -1045,6 +1051,14 @@ func (s *Service) Origins(ctx context.Context) (map[id.ID]catalog.Origin, error)
 
 // SetImported is called when a reading of a link's shares changed something.
 func (s *Service) SetImported(f func()) { s.imported = f }
+
+// SetSynced is called each time a link's shares were read: its server answers now.
+func (s *Service) SetSynced(f func(linkID id.ID)) { s.synced = f }
+
+// LinkArtwork lists the images a link brought, to keep them here ahead.
+func (s *Service) LinkArtwork(ctx context.Context, linkID id.ID, limit int) ([]catalog.ArtworkRef, error) {
+	return s.store.LinkArtwork(ctx, linkID, limit)
+}
 
 // Twins says which works are the same, for the catalogue to show them once.
 func (s *Service) Twins(ctx context.Context, libs []id.ID) ([]catalog.Twin, error) {

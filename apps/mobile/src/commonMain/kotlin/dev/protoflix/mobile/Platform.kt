@@ -50,6 +50,12 @@ interface Platform {
     /** Keeps files on the device for offline copies: Android's download manager. */
     val keeper: Keeper
 
+    /** The app's own folder for the books kept to be read without a network. */
+    val books: dev.protoflix.core.books.BookDisk
+
+    /** Opens a PDF of the device; null where the platform draws none yet (iOS). */
+    fun pdf(path: String): dev.protoflix.mobile.books.PdfFile? = null
+
     /** Hands [text] to the system's share sheet: an invitation sent by message, mail… */
     fun share(text: String)
 

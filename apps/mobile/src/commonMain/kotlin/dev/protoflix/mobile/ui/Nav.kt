@@ -15,6 +15,8 @@ sealed interface Tab {
     data object Series : Tab
     data object Search : Tab
     data object Music : Tab
+    /** The books, where the server has some for this account. */
+    data object Books : Tab
     /** Live TV, where the server has channels. */
     data object Live : Tab
     data object Admin : Tab
@@ -83,6 +85,11 @@ sealed interface Route {
 
     /** An album (MPREb_…), an artist (UC…) or a playlist (VL…) of YouTube Music (ADR 0051). */
     data class YouTube(val id: String) : Route
+
+    data class Book(val id: String) : Route
+
+    /** A book open, full screen. [fileId]: another of its files than the one being read; [fresh]: from the beginning. */
+    data class BookReader(val id: String, val fileId: String? = null, val fresh: Boolean = false) : Route
 
     /** A channel, full screen, from its live edge. */
     data class Channel(val channelId: String, val name: String) : Route

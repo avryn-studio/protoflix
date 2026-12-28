@@ -34,9 +34,11 @@ export type Look = {
   /** Of a PDF. */
   fit: 'page' | 'width' | 'real'
   zoom: number
+  /** White on black: its pictures too. */
+  invert: boolean
 }
 
-export const usual: Look & { theme: Paper } = { theme: 'dark', bright: 1, warm: 0, size: 100, font: 'book', line: 'normal', margin: 'medium', align: 'book', flow: 'pages', airy: false, ruler: false, oneHand: false, roll: 1, turn: 'slide', spread: true, fit: 'page', zoom: 1 }
+export const usual: Look & { theme: Paper } = { theme: 'dark', bright: 1, warm: 0, size: 100, font: 'book', line: 'normal', margin: 'medium', align: 'book', flow: 'pages', airy: false, ruler: false, oneHand: false, roll: 1, turn: 'slide', spread: true, fit: 'page', zoom: 1, invert: false }
 
 export const papers = {
   light: { paper: '#fbfaf7', ink: '#1d1c1a', soft: '#c9c5bb', accent: '#8a4a12', raise: '#ffffff', dim: '#625e55' },
@@ -91,6 +93,7 @@ export function parseLook(raw: string | null): Look {
     spread: typeof v.spread === 'boolean' ? v.spread : usual.spread,
     fit: one(v.fit, ['page', 'width', 'real'], usual.fit),
     zoom: between(v.zoom, zooms.min, zooms.max, usual.zoom),
+    invert: v.invert === true,
   }
 }
 

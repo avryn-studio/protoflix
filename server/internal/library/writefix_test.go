@@ -31,6 +31,25 @@ func TestTheLineThatOpensAFolder(t *testing.T) {
 	}
 }
 
+func TestTheLineThatOpensAFolderOnWindows(t *testing.T) {
+	const account = `NT SERVICE\ProtoFlix`
+	for root, want := range map[string]string{
+		`D:\Films`:            `icacls "D:\Films" /grant "NT SERVICE\ProtoFlix:(OI)(CI)M"`,
+		`D:\Films d'été & co`: `icacls "D:\Films d'été & co" /grant "NT SERVICE\ProtoFlix:(OI)(CI)M"`,
+		`D:\`:                 `icacls "D:\." /grant "NT SERVICE\ProtoFlix:(OI)(CI)M"`,
+		`D:\L'été à 100 $(x)`: `icacls 'D:\L''été à 100 $(x)' /grant 'NT SERVICE\ProtoFlix:(OI)(CI)M'`,
+		`D:\100 %TEMP%`:       `icacls 'D:\100 %TEMP%' /grant 'NT SERVICE\ProtoFlix:(OI)(CI)M'`,
+		"D:\\a\" & calc":      "",
+	} {
+		if got := icaclsFix(root, account, false); got != want {
+			t.Errorf("%s:\n got %s\nwant %s", root, got, want)
+		}
+	}
+	if s := icaclsFix(`\\nas\films`, account, true); s != "" {
+		t.Errorf("a share's rights are set on the NAS: %s", s)
+	}
+}
+
 func TestAFolderOfAnotherAccountIsSaid(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("the rights of a folder do not stop this account")

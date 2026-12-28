@@ -19,6 +19,8 @@ describe('the look kept on the device', () => {
     expect(parseLook('not json')).toEqual(usual)
     expect(parseLook('[]')).toEqual(usual)
     expect(parseLook('{"theme":"pink","size":9000,"zoom":"x","flow":"scroll","spread":false}')).toEqual({ ...usual, flow: 'scroll', spread: false })
+    expect(parseLook('{"invert":"yes"}').invert).toBe(false)
+    expect(parseLook('{"invert":true}').invert).toBe(true)
   })
 
   it('keeps every theme readable', () => {
@@ -66,6 +68,8 @@ describe('where one stands', () => {
     expect(follows(at({}), at({ place: 1 }))).toBe(false)
     expect(follows(at({ page: 1 }), at({ place: 1, page: 1 }))).toBe(false)
     expect(follows(at({ page: 1 }), at({ place: 2 }))).toBe(false)
+    // Two pages of a PDF facing each other: the next one is two further.
+    expect(follows(at({ page: 1, through: 1 }), at({ place: 2 }))).toBe(true)
   })
   it('finds the entry of the contents', () => {
     const lines = flatten([{ title: 'Un', chapter: 0, offset: 0, children: [{ title: 'Un, suite', chapter: 0, offset: 50 }] }, { title: 'Deux', chapter: 2, offset: 0 }, { title: 'Perdu', chapter: -1, offset: 0 }])

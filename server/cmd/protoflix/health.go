@@ -16,7 +16,7 @@ import (
 // the server. It calls /livez on the configured address, or on the loopback when
 // the server listens on every address.
 func health(stderr io.Writer) int {
-	cfg, err := config.Load(os.LookupEnv)
+	cfg, err := config.Load(envWithFile(os.LookupEnv, packageEnvFile))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitError

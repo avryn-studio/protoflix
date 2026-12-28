@@ -24,7 +24,14 @@
   let ready = false
   let timer = 0
 
-  const send = (message) => port && port.postMessage(message)
+  // In the applications the page is the whole WebView, with nobody around it: the port comes from
+  // the application itself, and only carries text (apps/core, books/Frame.kt).
+  const alone = parent === window
+  const send = (message) => port && port.postMessage(alone ? JSON.stringify(message) : message)
+  const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+  // A screen is not always a whole number of pixels wide (426.67 on a phone, a zoomed window): innerWidth is
+  // rounded, and page after page the text slid out of its margin.
+  const wide = () => root.getBoundingClientRect().width || innerWidth
   const calm = () => settings.calm || matchMedia('(prefers-reduced-motion: reduce)').matches
 
   // ---------- the chapter ----------
@@ -41,7 +48,7 @@
     const urls = (pictures = new Map())
     for (const r of chapter.resources) {
       const id = String(r.id)
-      urls.set(id, before.get(id) || URL.createObjectURL(new Blob([r.data], { type: r.type })))
+      urls.set(id, before.get(id) || URL.createObjectURL(new Blob([r.data || bytes(r.b64)], { type: r.type })))
       before.delete(id)
     }
     for (const url of before.values()) URL.revokeObjectURL(url)
@@ -125,7 +132,7 @@
 
   // The new chapter comes from the side one turned to; the old one goes by the other.
   function enter(by) {
-    const x = by * (rtl ? -1 : 1) * innerWidth
+    const x = by * (rtl ? -1 : 1) * wide()
     const how = { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     if (!ghost) {
       pf.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' })
@@ -312,7 +319,7 @@
     }
     if (paged) {
       // The last column ends without its gap.
-      pages = Math.max(1, Math.ceil((pf.scrollWidth + 2 * settings.side) / innerWidth - 0.02))
+      pages = Math.max(1, Math.ceil((pf.scrollWidth + 2 * settings.side) / wide() - 0.02))
       page = toEnd ? pages - 1 : pageOfOffset(place)
       turn(false)
       return
@@ -332,7 +339,7 @@
     })
   }
 
-  const shift = () => (rtl ? 1 : -1) * page * innerWidth
+  const shift = () => (rtl ? 1 : -1) * page * wide()
   function turn(animate) {
     const moving = animate && !calm() && settings.turn !== 'none'
     root.classList.toggle('pf-moving', moving && settings.turn !== 'fade')
@@ -370,7 +377,7 @@
   }
 
   // The page a point is on, whatever the page shown.
-  const pageOfX = (x) => Math.floor((rtl ? innerWidth - x : x) / innerWidth + 0.001)
+  const pageOfX = (x) => Math.floor((rtl ? wide() - x : x) / wide() + 0.001)
   function currentShift() {
     const t = getComputedStyle(pf).transform
     return t === 'none' ? 0 : new DOMMatrixReadOnly(t).m41
@@ -561,6 +568,18 @@
     if (!/^[[(]?(\d{1,4}|[*†‡§]{1,3}|[a-z])[\])]?$/i.test(said)) return false
     if (a.closest('sup') || a.querySelector('sup')) return true
     return ['super', 'text-top', 'top'].includes(getComputedStyle(a).verticalAlign)
+  }
+
+  // What a call to a note points to, as plain words; nothing when it is no short note. The site
+  // reads it itself (noteText.ts); an application has no HTML of its own.
+  function noteWords(html, anchor) {
+    const at = new DOMParser().parseFromString(html, 'text/html').querySelector(`[id="${CSS.escape('b-' + anchor)}"]`)
+    const said = (e) => (e ? e.textContent : '').replace(/\s+/g, ' ').trim()
+    let e = at && (at.closest('li, aside, dd, p, td, blockquote') || at)
+    // The number alone, its words beside it.
+    if (e && said(e).length < 6) e = said(e.nextElementSibling) ? e.nextElementSibling : e.parentElement
+    const text = said(e).replace(/\s*[↩↑⏎]\uFE0E?\s*$/, '')
+    return text.length > 1 && text.length <= 2500 ? text : ''
   }
 
   let selected = false
@@ -869,16 +888,20 @@
     },
     sentences: () => send({ type: 'sentences', list: ready ? sentences() : [] }),
     speak: (m) => speak(m.passage),
+    footnote: (m) => send({ type: 'footnote', text: noteWords(m.html, m.anchor) }),
     focus: () => {
       pf.tabIndex = -1
       pf.focus({ preventScroll: true })
     },
   }
   addEventListener('message', (e) => {
-    if (port || e.source !== parent || !e.ports[0]) return
+    if (port || (alone ? e.source : e.source !== parent) || !e.ports[0]) return
     port = e.ports[0]
-    port.onmessage = (m) => orders[m.data.type] && orders[m.data.type](m.data)
+    port.onmessage = (m) => {
+      const order = alone ? JSON.parse(m.data) : m.data
+      if (orders[order.type]) orders[order.type](order)
+    }
     send({ type: 'ready' })
   })
-  parent.postMessage({ type: 'pf-frame' }, '*')
+  if (!alone) parent.postMessage({ type: 'pf-frame' }, '*')
 })()

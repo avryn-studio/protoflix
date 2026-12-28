@@ -81,13 +81,19 @@ func (a artworkProvider) Image(ctx context.Context, path, size string) ([]byte, 
 	if err != nil || l.State != StateActive {
 		return nil, "", metadata.ErrNotFound
 	}
+	// Known to be silent: said at once. Every image of a page would else wait
+	// for the same addresses in vain, before the one kept here is shown.
+	if l.Offline() {
+		return nil, "", ErrUnreachable
+	}
 	width := ""
 	if n, err := strconv.Atoi(strings.TrimPrefix(size, "w")); err == nil {
 		switch {
 		case n <= 360:
 			width = "360"
-		case n <= 720:
+		case n <= 780: // the other server's own step for 720
 			width = "720"
+		case n == 1280: // its usual size for a backdrop; 1440 would be the original
 		case n <= 1440:
 			width = "1440"
 		default:

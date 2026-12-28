@@ -474,6 +474,9 @@ func (s *Service) stream(ctx context.Context, l Link, method, path string, h htt
 		rt.worked(s, l)
 		return resp, nil
 	}
+	if errors.Is(lastErr, ErrUnreachable) && !l.Offline() {
+		s.recheck(l.ID)
+	}
 	return nil, lastErr
 }
 
@@ -540,6 +543,9 @@ func (s *Service) verifiedPeer(ctx context.Context, r *http.Request, body []byte
 	}
 	if l.LastSeen == nil || s.o.Now().Sub(*l.LastSeen) > time.Minute {
 		_ = s.store.Seen(ctx, l.ID, s.now())
+	}
+	if l.Offline() {
+		s.recheck(l.ID) // it calls: back, no doubt
 	}
 	return l, sg, nil
 }

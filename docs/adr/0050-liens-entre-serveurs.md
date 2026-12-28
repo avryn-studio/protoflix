@@ -109,3 +109,12 @@ Fait après l'audit V1 (6.1, 6.2) et les idées de l'étude (§7, §8), avec l'a
 **Décisions du propriétaire (2026-12-10).**
 - **Rotation de la clé : à faire maintenant.** la clé d'installation est aussi épinglée par la TV et le téléphone (audit 6.6) et sert au relais push. La changer demande d'annoncer la nouvelle, signée par l'ancienne, à chaque serveur lié et à chaque appareil. Sans cela, les appareils affichent « Ce n'est plus le même serveur ».
 - **Conversion chez celui qui reçoit : faite le 11 décembre 2026.** Choix D inversé : quand A ne convertit pas pour ce lien, ne peut pas convertir, ou décoderait ou encoderait l'image sur son processeur alors que B fait tout sur sa carte, A envoie l'original et B le convertit lui-même. B le propose (`receiver` dans la demande de lecture), A décide (`source` dans la réponse). Matroska seulement, sous les plafonds du lien et sous le débit mesuré du côté de B. FFmpeg reste sans réseau : B lui passe le fichier par un tuyau. Le détail et les mesures sont dans [design/federation/conversion-chez-celui-qui-recoit.md](../design/federation/conversion-chez-celui-qui-recoit.md). La copie reste la voie pour un fichier qu'on veut garder.
+
+## Un serveur lié éteint (2026-12-24)
+
+Constat chez le propriétaire : deux films de Paul, identifiés la veille au soir, n'avaient pas d'affiche. Les images d'un titre reçu n'étaient demandées qu'au premier affichage, et ce jour-là son serveur ne répondait plus depuis le matin.
+
+- **Images gardées d'avance.** Après chaque lecture réussie d'un lien, B va chercher les images qui lui manquent (affiches, puis fonds, puis logos ; les plus récents d'abord ; pas les vignettes d'épisodes), une à la fois, 3 000 au plus par lien et la moitié du cache au plus. Une image gardée à une autre taille est servie si A ne répond pas.
+- **Taille utile.** `w780` et `w1280` demandaient à A la largeur 1440, donc l'original. Elles demandent maintenant ses tailles ordinaires.
+- **Titres grisés.** `origin.offline` dit qu'A n'a pas répondu à la dernière lecture, ou que le lien est arrêté. Le titre reste dans les listes, sans couleurs, et sa page l'explique. Lire reste possible : A est peut-être déjà revenu.
+- **Retour rapide.** Un lien muet est redemandé toutes les 2 minutes (15 sinon) jusqu'à ce qu'il compte comme mort (3 jours), et tout de suite quand A appelle. Une lecture qui échoue fait vérifier le lien aussitôt, une fois par minute au plus.

@@ -386,6 +386,15 @@ paths:
     put:
       tags: [books]
       summary: Retient où le compte en est, sur tous ses appareils
+      description: |
+        Une place par compte et par livre. Avec `known`, un appareil resté en arrière ne ramène pas le livre avec lui :
+        si un autre est allé plus loin entre-temps, rien ne change et la réponse 409 `book_further` donne sa place.
+        La même demande avec la date de cette place l'emporte : le lecteur a choisi. Sans `known`, la dernière place dite gagne.
+      parameters:
+        - name: known
+          in: query
+          description: "`updated_at` de la dernière place connue de cet appareil, ou `none`"
+          schema: { type: string }
       requestBody:
         required: true
         content:
@@ -397,6 +406,14 @@ paths:
       responses:
         '200': { description: Retenu, content: { application/json: { schema: { $ref: '#/components/schemas/BookProgress' } } } }
         '404': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: Lu plus loin sur un autre appareil (`book_further`) ; rien n'a changé
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Problem' }
+                  - { type: object, properties: { progress: { $ref: '#/components/schemas/BookProgress' } }, required: [progress] }
         '422': { $ref: '#/components/responses/Problem' }
     delete:
       tags: [books]
@@ -9668,6 +9685,7 @@ components:
             link_id: { type: string }
             peer_name: { type: string, description: "Le nom donné au lien, sinon la personne qui partage, sinon le serveur" }
             server: { type: string }
+            offline: { type: boolean, description: "Ce serveur ne répond pas pour l'instant, ou le lien est arrêté : le titre reste dans les listes, grisé, sans pouvoir être lu. Absent : il répond." }
         id: { $ref: '#/components/schemas/Id' }
         kind: { enum: [movie, series, season, episode, personal_video, photo] }
         title: { type: string }

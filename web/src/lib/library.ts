@@ -38,7 +38,7 @@ export type ApiItem = {
   badges?: string[]
   artwork?: ApiArtwork[]
   /** Shared by a linked server (ADR 0050); absent for this server's own. */
-  origin?: { link_id: string; peer_name: string; server?: string }
+  origin?: ApiOrigin
   /** arriving: still downloading, playable up to what has arrived (ADR 0048). */
   availability?: 'available' | 'source_offline' | 'missing' | 'arriving'
   progress?: { position_ms: number; completed: boolean } | null
@@ -104,7 +104,10 @@ export type ApiPreviews = { interval_ms: number; tile_width: number; tile_height
 export type ApiCredit = { person_id: string; name: string; role: 'actor' | 'director' | 'writer' | 'creator'; character?: string; photo_url: string | null }
 
 /** The same work elsewhere: this server's own (origin null) or a linked server's (ADR 0050). */
-export type ApiAlso = { id: string; origin: { link_id: string; peer_name: string; server?: string } | null; level?: 'view' | 'play' | 'copy' }
+/** offline: that server does not answer now, its titles cannot be played (greyed). */
+export type ApiOrigin = { link_id: string; peer_name: string; server?: string; offline?: boolean }
+
+export type ApiAlso = { id: string; origin: ApiOrigin | null; level?: 'view' | 'play' | 'copy' }
 
 /** A copy of a film held twice: `shown` in the lists, `chosen` by hand (V2). */
 export type ApiCardChoice = { shown: boolean; chosen: boolean }
@@ -251,6 +254,7 @@ export function toPoster(it: ApiItem) {
     tint: usableTint(pick(it, 'poster')?.dominant_color),
     artwork: artFor(it.id),
     shared: it.origin?.peer_name,
+    offline: it.origin?.offline,
     // The same names as the title's header: its HDR format first, else 4K UHD.
     badge: b.find((x) => x === 'Dolby Vision' || x === 'HDR10' || x === 'HLG') ?? (b.includes('4K UHD') ? '4K UHD' : undefined), // i18n-ignore: technical names
   }
@@ -401,6 +405,8 @@ export type ServerTitle = {
   originalTitle?: string
   /** The same work elsewhere (ADR 0050). */
   also?: ApiAlso[]
+  /** Shared by a linked server that does not answer now: its name. */
+  offlineAt?: string
   /** Administrators: this copy of a film held twice, and the card (V2). */
   card?: ApiCardChoice
   ageRating?: 'all' | '10' | '12' | '16' | '18' | null
@@ -459,6 +465,7 @@ export function toTitleDetail(d: ApiItemDetail, seasons: { n: number; id?: strin
       originalTitle: d.original_title && d.original_title !== d.title ? d.original_title : undefined,
       ageRating: d.age_rating ?? null,
       also: d.also,
+      offlineAt: d.origin?.offline ? d.origin.peer_name : undefined,
       card: d.admin?.card,
     },
     versionFiles: versions.map((v) => ({ id: v.id, label: v.label, file: fileOf(v) })),

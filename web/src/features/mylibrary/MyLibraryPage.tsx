@@ -72,10 +72,10 @@ function Lightbox({ list, index, onClose, onMove }: { list: (Shot & { album: str
           {index + 1} / {list.length}
         </span>
       </figcaption>
-      <button className={`${styles.lbNav} ${styles.lbPrev}`} onClick={(e) => (e.stopPropagation(), onMove((index - 1 + list.length) % list.length))} aria-label={t.catalog.myLibrary.previous}>
+      <button className={`${styles.lbNav} ${styles.lbPrev}`} onClick={(e) => (e.stopPropagation(), onMove((index - 1 + list.length) % list.length))} aria-label={t.myLibrary.previous}>
         <ChevronLeft size={26} />
       </button>
-      <button className={`${styles.lbNav} ${styles.lbNext}`} onClick={(e) => (e.stopPropagation(), onMove((index + 1) % list.length))} aria-label={t.catalog.myLibrary.next}>
+      <button className={`${styles.lbNav} ${styles.lbNext}`} onClick={(e) => (e.stopPropagation(), onMove((index + 1) % list.length))} aria-label={t.myLibrary.next}>
         <ChevronRight size={26} />
       </button>
       <button className={styles.lbClose} onClick={onClose} aria-label={t.common.close}>
@@ -156,8 +156,8 @@ function DemoMyLibrary() {
     if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files)
   }
 
-  const wall = mine.length ? [{ id: 'recent', title: t.catalog.myLibrary.justAdded, when: t.catalog.myLibrary.today, shots: mine }, ...albums] : albums
-  const lightboxList = [...mine.map((s) => ({ ...s, album: t.catalog.myLibrary.recent })), ...flat]
+  const wall = mine.length ? [{ id: 'recent', title: t.myLibrary.justAdded, when: t.myLibrary.today, shots: mine }, ...albums] : albums
+  const lightboxList = [...mine.map((s) => ({ ...s, album: t.myLibrary.recent })), ...flat]
   const counts = { photo: flat.length + mine.length, video: clips.length, music: recordings.reduce((n, r) => n + r.tracks.length, 0) }
   const pct = Math.min(1, usedGb / me.quotaGb)
 
@@ -175,36 +175,36 @@ function DemoMyLibrary() {
       <header className={styles.head}>
         <div>
           <p className={styles.private}>
-            <Lock size={13} aria-hidden="true" /> {t.catalog.myLibrary.private}
+            <Lock size={13} aria-hidden="true" /> {t.myLibrary.private}
           </p>
-          <h1 className={styles.title}>{t.catalog.myLibrary.title}</h1>
+          <h1 className={styles.title}>{t.myLibrary.title}</h1>
         </div>
         <div className={styles.quota}>
           <div className={styles.quotaText}>
             <span>
-              <b className="tabular">{gb(usedGb)}</b> {t.catalog.myLibrary.of} {gb(me.quotaGb)}
+              <b className="tabular">{gb(usedGb)}</b> {t.myLibrary.of} {gb(me.quotaGb)}
             </span>
-            <span className={styles.quotaFree}>{t.catalog.myLibrary.free(gb(Math.max(0, me.quotaGb - usedGb)))}</span>
+            <span className={styles.quotaFree}>{t.myLibrary.free(gb(Math.max(0, me.quotaGb - usedGb)))}</span>
           </div>
           <div className={styles.quotaBar}>
             <span style={{ transform: `scaleX(${pct})` }} data-high={pct > 0.85 || undefined} />
           </div>
         </div>
         <button className={styles.primary} onClick={() => input.current?.click()}>
-          <CloudUpload size={17} aria-hidden="true" /> {t.catalog.myLibrary.addFiles}
+          <CloudUpload size={17} aria-hidden="true" /> {t.myLibrary.addFiles}
         </button>
         <input ref={input} type="file" multiple accept="image/*,video/*,audio/*" hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
       </header>
 
       <div className={styles.tabs}>
         <Segmented
-          label={t.catalog.myLibrary.fileType}
+          label={t.myLibrary.fileType}
           value={tab}
           onChange={setTab}
           options={[
-            { id: 'photo', label: t.catalog.myLibrary.tabs.photo, count: counts.photo },
-            { id: 'video', label: t.catalog.myLibrary.tabs.video, count: counts.video },
-            { id: 'music', label: t.catalog.myLibrary.tabs.music, count: counts.music },
+            { id: 'photo', label: t.myLibrary.tabs.photo, count: counts.photo },
+            { id: 'video', label: t.myLibrary.tabs.video, count: counts.video },
+            { id: 'music', label: t.myLibrary.tabs.music, count: counts.music },
           ]}
         />
       </div>
@@ -216,7 +216,7 @@ function DemoMyLibrary() {
               <header className={styles.albumHead}>
                 <h2 id={`al-${a.id}`}>{a.title}</h2>
                 <span>
-                  {a.when} · {t.catalog.myLibrary.photos(a.shots.length)}
+                  {a.when} · {t.myLibrary.photos(a.shots.length)}
                 </span>
               </header>
               <div className={styles.wall}>
@@ -265,7 +265,7 @@ function DemoMyLibrary() {
                   <span className={styles.recText}>
                     <b>{r.title}</b>
                     <span>
-                      {r.artist} · {t.catalog.myLibrary.recordings(r.tracks.length)} · {r.format}
+                      {r.artist} · {t.myLibrary.recordings(r.tracks.length)} · {r.format}
                     </span>
                   </span>
                   <button className={styles.recPlay} onClick={() => (current ? player.toggle() : player.play(r))} aria-label={current && player.playing ? t.catalog.music.pause : t.catalog.music.listenTo(r.title)}>
@@ -280,13 +280,13 @@ function DemoMyLibrary() {
 
       {/* ---------- Uploads ---------- */}
       {uploads.length > 0 && (
-        <aside className={styles.uploads} aria-label={t.catalog.myLibrary.uploads}>
+        <aside className={styles.uploads} aria-label={t.myLibrary.uploads}>
           <header className={styles.upHead}>
             <b>
-              {t.catalog.myLibrary.uploads} · {uploads.filter((u) => u.state === 'done').length}/{uploads.length}
+              {t.myLibrary.uploads} · {uploads.filter((u) => u.state === 'done').length}/{uploads.length}
             </b>
             <button className={styles.upClear} onClick={() => setUploads((u) => u.filter((x) => x.state !== 'done'))}>
-              {t.catalog.myLibrary.hideDone}
+              {t.myLibrary.hideDone}
             </button>
           </header>
           <ul className={styles.upList}>
@@ -298,7 +298,7 @@ function DemoMyLibrary() {
                 <span className={styles.upMain}>
                   <span className={styles.upName}>{u.name}</span>
                   {u.state === 'quota' ? (
-                    <span className={styles.upError}>{t.catalog.myLibrary.noRoom(gb(Math.max(0, freeMb / 1024)))}</span>
+                    <span className={styles.upError}>{t.myLibrary.noRoom(gb(Math.max(0, freeMb / 1024)))}</span>
                   ) : (
                     <span className={styles.upBar}>
                       <span style={{ transform: `scaleX(${u.progress})` }} />
@@ -306,12 +306,12 @@ function DemoMyLibrary() {
                   )}
                 </span>
                 {u.state === 'sending' && (
-                  <button className={styles.upBtn} onClick={() => setUploads((l) => l.map((x) => (x.id === u.id ? { ...x, state: 'paused' } : x)))} aria-label={t.catalog.myLibrary.pause}>
+                  <button className={styles.upBtn} onClick={() => setUploads((l) => l.map((x) => (x.id === u.id ? { ...x, state: 'paused' } : x)))} aria-label={t.myLibrary.pause}>
                     <Pause size={14} />
                   </button>
                 )}
                 {u.state === 'paused' && (
-                  <button className={styles.upBtn} onClick={() => setUploads((l) => l.map((x) => (x.id === u.id ? { ...x, state: 'sending' } : x)))} aria-label={t.catalog.myLibrary.resume}>
+                  <button className={styles.upBtn} onClick={() => setUploads((l) => l.map((x) => (x.id === u.id ? { ...x, state: 'sending' } : x)))} aria-label={t.myLibrary.resume}>
                     <RotateCcw size={14} />
                   </button>
                 )}
@@ -324,8 +324,8 @@ function DemoMyLibrary() {
       {dragging && (
         <div className={styles.drop} aria-hidden="true">
           <CloudUpload size={44} strokeWidth={1.4} />
-          <p>{t.catalog.myLibrary.dropTitle}</p>
-          <span>{t.catalog.myLibrary.dropText}</span>
+          <p>{t.myLibrary.dropTitle}</p>
+          <span>{t.myLibrary.dropText}</span>
         </div>
       )}
 

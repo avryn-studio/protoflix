@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/user"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -45,6 +46,10 @@ func writeCheck(root string, fs fsinfo.Kind) WriteCheck {
 	}
 	if u, err := user.Current(); err == nil && u.Username != "" {
 		w.Account = u.Username
+	}
+	if runtime.GOOS == "windows" {
+		w.Fix = icaclsFix(root, w.Account, fs == fsinfo.Network)
+		return w
 	}
 	cgroup, _ := os.ReadFile("/proc/self/cgroup")
 	w.Fix = writeFix(root, w.Problem, w.Account, serviceUnit(string(cgroup)), fs == fsinfo.Network)
@@ -106,5 +111,27 @@ func writeFix(root, problem, account, unit string, network bool) string {
 	}
 	return strings.Join(steps, " && ")
 }
+
+// icaclsFix is that line on Windows, for a terminal opened as administrator.
+// It adds "modify" for the account, on the folder and what it holds or will
+// hold, and leaves the other rights alone. Neither a path nor an account can
+// hold a double quote. PowerShell would read the "$" and the backquotes of a
+// path between double quotes: single quotes there, which cmd does not know.
+func icaclsFix(root, account string, network bool) string {
+	if network || strings.ContainsAny(root+account, "\"\r\n") {
+		return ""
+	}
+	if strings.HasSuffix(root, `\`) {
+		root += "." // D:\ : a backslash before the closing quote would escape it
+	}
+	quote := func(s string) string { return `"` + s + `"` }
+	if strings.ContainsAny(root+account, "$`%\u201c\u201d\u201e") {
+		quote = func(s string) string { return "'" + psQuotes.Replace(s) + "'" }
+	}
+	return "icacls " + quote(root) + " /grant " + quote(account+":(OI)(CI)M")
+}
+
+// psQuotes doubles all that PowerShell takes for a single quote.
+var psQuotes = strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b")
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

@@ -52,6 +52,21 @@ sh "$ROOT/deploy/docker/base-images.sh" check
 # 1. Packages: .deb and .tar.gz, amd64 and arm64, and the FFmpeg sources.
 PROTOFLIX_UPDATE_URL=$SITE_URL/$CHANNEL/latest.json PROTOFLIX_UPDATE_KEYS= \
 	sh "$ROOT/deploy/package/build.sh" "$VERSION" amd64 arm64
+# The Windows setup program, when its FFmpeg is there (ADR 0075). Without it, the
+# release is Linux only, as before, and Windows servers are offered nothing.
+WINDOWS_FILES=
+if [ -n "${PROTOFLIX_WINDOWS_FFMPEG:-}" ]; then
+	PROTOFLIX_UPDATE_URL=$SITE_URL/$CHANNEL/latest.json PROTOFLIX_UPDATE_KEYS= PROTOFLIX_WINDOWS_TRIAL= \
+		sh "$ROOT/deploy/package/build-windows.sh" "$VERSION"
+	WINDOWS_FILES="protoflix-$VERSION-windows-amd64-setup.exe protoflix-$VERSION-windows-ffmpeg-sources.tar"
+	for f in $WINDOWS_FILES; do
+		[ -f "$ROOT/dist/$f" ] || { echo "$f is missing: not published" >&2; exit 1; }
+	done
+elif [ -f "$ROOT/dist/protoflix-$VERSION-windows-amd64-setup.exe" ]; then
+	# One left by a trial would enter the signed list.
+	echo "dist holds a Windows setup program of $VERSION: remove it, or set PROTOFLIX_WINDOWS_FFMPEG" >&2
+	exit 1
+fi
 
 PUB=$ROOT/dist/.publish
 rm -rf "$PUB"
@@ -84,6 +99,9 @@ $REL image -oci "$(host "$PUB")/image.tar" -o "$(host "$PUB/site")" -tags "$VERS
 # 3. Files of the release, the list of keys, the signed manifest.
 for f in "protoflix_${VERSION}_amd64.deb" "protoflix_${VERSION}_arm64.deb" \
 	"protoflix-$VERSION-linux-amd64.tar.gz" "protoflix-$VERSION-linux-arm64.tar.gz" "protoflix-$VERSION-ffmpeg-sources.tar"; do
+	cp "$ROOT/dist/$f" "$PUB/site/$CHANNEL/$VERSION/"
+done
+for f in $WINDOWS_FILES; do
 	cp "$ROOT/dist/$f" "$PUB/site/$CHANNEL/$VERSION/"
 done
 cp "$LIST" "$PUB/site/$CHANNEL/keys.json"

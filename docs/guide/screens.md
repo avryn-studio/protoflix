@@ -62,7 +62,7 @@ Dans **Mon compte**, la liste **Appareils connectés** montre chaque navigateur,
 
 ## Piloter la TV depuis le téléphone
 
-Le téléphone peut lancer un titre sur la TV, puis servir de télécommande. Tout passe par votre serveur : pas de Google Cast.
+Le téléphone peut lancer un titre sur la TV, puis servir de télécommande. Tout passe par votre serveur : pas de Google Cast. Le site fait de même depuis un ordinateur : **Lire sur…** sur la fiche ou dans le lecteur, puis une barre en bas de la page.
 
 1. Sur la TV, dans les réglages de ProtoFlix, **Télécommande depuis le téléphone** : vérifiez que **Piloter depuis le téléphone** est allumé.
 2. Sur le téléphone, ouvrez un film ou un épisode et touchez **Lire sur…**.

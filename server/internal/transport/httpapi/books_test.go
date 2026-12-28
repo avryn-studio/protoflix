@@ -258,6 +258,26 @@ func TestBookPlaceOverHTTP(t *testing.T) {
 	if got := e.books()["A"]; got.Progress == nil || got.Progress.Place != 1 || got.Progress.Offset != 3 {
 		t.Fatalf("%+v", got.Progress)
 	}
+	// A device that did not know of it is told, with that place, and moves nothing.
+	w = e.do("PUT", "/books/"+a.ID+"/progress?known=none", `{"file_id":"`+a.Files[0].ID+`","place":0,"offset":9,"percent":0.2,"finished":false}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"book_further"`) || !strings.Contains(w.Body.String(), `"offset":3`) {
+		t.Fatalf("a place behind: %d %s", w.Code, w.Body)
+	}
+	var told struct {
+		Progress struct {
+			UpdatedAt string `json:"updated_at"`
+		} `json:"progress"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &told); err != nil {
+		t.Fatal(err)
+	}
+	w = e.do("PUT", "/books/"+a.ID+"/progress?known="+told.Progress.UpdatedAt, `{"file_id":"`+a.Files[0].ID+`","place":0,"offset":9,"percent":0.2,"finished":false}`, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("a place chosen: %d %s", w.Code, w.Body)
+	}
+	if w = e.do("PUT", "/books/"+a.ID+"/progress?known=yesterday", `{"place":0,"percent":0}`, nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("a wrong date: %d", w.Code)
+	}
 	if w := e.do("PUT", "/books/"+a.ID+"/progress", `{"place":-1,"offset":0,"percent":7,"finished":false}`, nil); w.Code < 400 || w.Code >= 500 {
 		t.Fatalf("a wrong place: %d", w.Code)
 	}

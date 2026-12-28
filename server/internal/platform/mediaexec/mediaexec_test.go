@@ -4,12 +4,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 )
 
 func TestConfine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("container_windows_test.go: other options, and rights set on the program's folder")
+	}
 	self, err := filepath.Abs("mediaexec_test.go")
 	if err != nil {
 		t.Fatal(err)

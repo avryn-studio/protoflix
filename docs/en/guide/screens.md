@@ -64,7 +64,7 @@ In **My account**, the **Signed-in devices** list shows every browser, TV and ph
 
 ## Controlling the TV from the phone
 
-The phone can start a title on the TV, then act as its remote. Everything goes through your server: no Google Cast.
+The phone can start a title on the TV, then act as its remote. Everything goes through your server: no Google Cast. The website does the same from a computer: **Play on…** on the title's page or in the player, then a bar at the bottom of the page.
 
 1. On the TV, in the ProtoFlix settings, **Remote from the phone**: check that **Control from the phone** is on.
 2. On the phone, open a film or an episode and tap **Play on…**.

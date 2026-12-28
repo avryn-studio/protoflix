@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"protoflix/server/internal/migration"
 	migsqlstore "protoflix/server/internal/migration/sqlstore"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -112,7 +113,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 	log.InfoContext(ctx, "protoflix starting", slog.Any("roles", roles), slog.String("version", buildinfo.Get().Version))
 	// Before any child: a cgroup that divides holds no process (audit V1, 5.2).
 	if sandbox.Supported {
-		if why := sandbox.SetupCgroups(); why != "" {
+		if runtime.GOOS == "windows" {
+			log.InfoContext(ctx, "modules: each in a container and a job of its own")
+		} else if why := sandbox.SetupCgroups(); why != "" {
 			log.InfoContext(ctx, "modules: no cgroup of their own, the launcher's limits only", slog.String("reason", why))
 		} else {
 			log.InfoContext(ctx, "modules: each in its own cgroup")
@@ -194,7 +197,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 				return fmt.Errorf("job queue: %w", err)
 			}
 		}
-		libOpts := library.Options{DataDir: cfg.DataDir, PrivateDir: cfg.PrivateDir, Bus: bus, Logger: log, Scan: scanRequester(queue), IsMedia: scanner.IndexableAny}
+		libOpts := library.Options{DataDir: cfg.DataDir, PrivateDir: cfg.PrivateDir, Bus: bus, Logger: log, Scan: scanRequester(queue), IsMedia: scanner.IndexableAny, Places: openedPlaces(log)}
 		if cfg.FFmpegPath != "" {
 			if previews, err = transcoding.NewPreviewStore(ffmpeg.Engine{Path: cfg.FFmpegPath},
 				transcoding.PreviewOptions{Dir: filepath.Join(cfg.CacheDir, "previews"), Logger: log.With(slog.String("component", "previews"))}); err != nil {
@@ -203,6 +206,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, o Options) er
 			libOpts.Previews = func(ctx context.Context, src library.Source) error { return enqueuePreviews(ctx, queue, src) }
 		}
 		libs = library.NewService(libsqlstore.New(cdb.db), libOpts)
+		// Before any module starts (newMetadata).
+		probed, sources := cfg, libs.Sources // cfg is replaced below
+		sandbox.SetProbePaths(func() ([]string, error) { return closedToModules(ctx, probed, sources) })
 		shelf = newBooks(cfg, cdb.db, libs, log)
 		defer shelf.Close()
 		guard = newGuardian(cfg, cdb.db, libs, bus, log)
@@ -553,6 +559,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	fed.SetPlayback(play)
 	if meta.cache != nil {
 		meta.cache.Provider = federatedArtwork(fed, meta.cache.Provider)
+		fed.SetSynced(keepLinkedArtwork(ctx, fed, cat, meta.cache, log))
 		fed.SetArtworkFetch(artworkFetch(cat, meta.cache))
 	}
 	go fed.Run(ctx)
@@ -820,7 +827,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger, roles []st
 	ln = httpapi.LimitListener(ln, httpapi.MaxConns, httpapi.MaxConnsPerAddr, cfg.TrustedProxies)
 	log.InfoContext(ctx, "http listening", slog.String("addr", ln.Addr().String()))
 	if !cfg.DiscoveryOff {
-		if addr, ok := ln.Addr().(*net.TCPAddr); ok {
+		if addr, ok := ln.Addr().(*net.TCPAddr); ok && announced(addr) {
 			rec := discoveryRecords(serverName(ctx, cdb), addr.Port)
 			rec.Fingerprint = discovery.Fingerprint(serverKey.Public().(ed25519.PublicKey))
 			// A name given in the settings is announced at once, without a restart (V2, administration).

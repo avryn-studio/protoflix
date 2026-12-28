@@ -6,6 +6,7 @@
 // and then becomes the engine: no database, no key, nothing but the folder of its
 // job, and no network unless the job is a channel of the box (RTSP). A channel
 // from the Internet is fetched by the server and reaches FFmpeg by a pipe.
+// Windows does it with a container and a job (container_windows.go).
 package mediaexec
 
 import (
@@ -15,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,15 +58,22 @@ type config struct {
 
 var current atomic.Pointer[config]
 
+const scratchPrefix = "protoflix-media-"
+
 // Configure confines every engine started from now on. launcher is this
 // program. It is only called by the real server: tests run the engines plainly.
 func Configure(launcher string) error {
 	// Its own: the media service starts from the same program, and /tmp may be shared.
-	scratch, err := os.MkdirTemp("", "protoflix-media-")
+	scratch, err := os.MkdirTemp("", scratchPrefix)
 	if err != nil {
 		return err
 	}
 	c := &config{launcher: engineLauncher(launcher), scratch: scratch}
+	if err := c.registerEngines(); err != nil {
+		_ = os.RemoveAll(scratch)
+		return err
+	}
+	keepScratch(scratch)
 	for _, p := range systemPaths {
 		if _, err := os.Stat(p); err == nil {
 			c.readOnly = append(c.readOnly, p)
@@ -94,9 +103,13 @@ const EngineLauncher = "protoflix-engine"
 // as safe as self: owned by the same account, writable by no group and no
 // other (audit V1, 2026-11-30).
 func engineLauncher(self string) string {
-	small := filepath.Join(filepath.Dir(self), EngineLauncher)
+	small := filepath.Join(filepath.Dir(self), launcherName)
 	info, err := os.Stat(small)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 || info.Mode().Perm()&0o022 != 0 {
+	if err != nil || !info.Mode().IsRegular() {
+		return self
+	}
+	// Windows has no such mode: whoever may write there may write self too.
+	if runtime.GOOS != "windows" && (info.Mode().Perm()&0o111 == 0 || info.Mode().Perm()&0o022 != 0) {
 		return self
 	}
 	if mine, err := os.Stat(self); err != nil || !sameOwner(info, mine) {
@@ -157,6 +170,9 @@ func confineIn(cmd *exec.Cmd, folder *os.File) bool {
 }
 
 func (c *config) confine(cmd *exec.Cmd, network bool, folder *os.File) bool {
+	if here, confined := c.confineContainer(cmd, network); here {
+		return confined
+	}
 	program := cmd.Path
 	real, err := filepath.EvalSymlinks(program)
 	if err != nil {

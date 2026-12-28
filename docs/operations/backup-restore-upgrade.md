@@ -13,7 +13,8 @@ Ce tableau vaut pour la sauvegarde chiffrée. La copie de la base ne prend que l
 | Reste de `DATA_DIR` : clés, sous-titres gardés, plans du studio | **Oui** | archive chiffrée ; hors `backups/`, caches, journaux, téléchargements, exports, mises à jour |
 | Modules : programmes, état et données (`DATA_DIR/modules/`) | **Oui** | archive chiffrée ; hors torrents en cours |
 | Clé de chiffrement `DATA_DIR/protoflix.key` | **Oui** dans la sauvegarde chiffrée. `protoflix backup create` ne la prend pas : copiez-la alors vous-même. Sans elle, les secrets scellés en base sont perdus. Le serveur refuse alors de démarrer et dit combien de secrets sont touchés : remettez la clé depuis sa sauvegarde, ou démarrez une fois avec `PROTOFLIX_NEW_SECRETS_KEY=1` pour repartir avec une clé neuve. Il faut alors réassocier la Freebox, ressaisir les jetons de débrideur, la clé TMDB, le jeton Home Assistant et les secrets des modules. Les téléphones doivent aussi se réinscrire aux notifications. La double authentification ne peut plus être lue : le compte reçoit `second_factor_unreadable`, et un administrateur la retire avec `protoflix account reset-password`. Gardez aussi `push-install.key` : sans elle, les liens entre serveurs et les notifications doivent être refaits. Pour changer de clé (fuite supposée) : `protoflix secrets rotate`, serveur arrêté (voir `docs/security/secrets-and-privacy.md` §2). | archive chiffrée |
-| Fichier de configuration (`/etc/protoflix/protoflix.env`) et fichiers de secrets hors de `DATA_DIR` | **Non** : à copier à part, protégés | copie chiffrée par l'administrateur |
+| Fichier de configuration (`/etc/protoflix/protoflix.env`, sous Windows `%ProgramData%\ProtoFlix\protoflix.env`) et fichiers de secrets hors de `DATA_DIR` | **Non** : à copier à part, protégés | copie chiffrée par l'administrateur |
+| Sous Windows, les partages du NAS et leurs mots de passe (`%ProgramData%\ProtoFlix\shares.json`) | **Non** : chiffrés par Windows pour ce PC seulement | à redonner avec `protoflix share add` après une restauration |
 | `CACHE_DIR`, `TRANSCODE_DIR` | Non | régénérables |
 | **Médias originaux** | **Non** | Responsabilité de l'administrateur (leur volume rend une sauvegarde applicative irréaliste). ProtoFlix ne prétend jamais les sauvegarder. |
 
@@ -159,6 +160,8 @@ Procédure cible :
 
 Le module « Mises à jour » (ADR 0027) fait tout cela en un clic dans l'administration, ou seul la nuit, et revient en arrière si la nouvelle version ne répond pas dans ses 5 minutes. Le résultat de la dernière tentative se lit dans `GET /api/v1/admin/updates`, et le détail dans `journalctl -u protoflix-update`.
 
+**Sous Windows** (en préparation, ADR 0075), c'est le service `ProtoFlixUpdate` qui installe. La nouvelle version est posée dans son propre dossier, à côté de l'ancienne, et le retour en arrière se fait de la même façon : l'ancien programme, avec la base d'avant. Une installation coupée se termine au démarrage suivant de Windows.
+
 ## 6. Provenance des binaires
 
 **Vérifier un paquet téléchargé à la main** (depuis la version qui suit le 2026-12-10). Chaque dossier de version (`https://updates.protoflix.club/stable/<version>/`) porte `SHA256SUMS` et sa signature `SHA256SUMS.sig`, faite par la clé de versions. La clé publique est dans ce dépôt : `deploy/package/release-key.pem`. Prenez-la sur GitHub, pas sur le serveur des mises à jour :
@@ -167,6 +170,8 @@ Le module « Mises à jour » (ADR 0027) fait tout cela en un clic dans l'admini
 openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
 sha256sum --ignore-missing -c SHA256SUMS
 ```
+
+Sous Windows, sans `openssl`, `Get-FileHash <fichier> -Algorithm SHA256` donne l'empreinte à comparer à celle de `SHA256SUMS`. L'installateur n'a pas de signature reconnue par Windows (ADR 0075, §3) : cette vérification est la seule.
 
 `compose.yaml` y est aussi, couvert par la signature. L'image reste prise par son étiquette `:latest` à la première installation : la mise à jour automatique remplace ensuite le conteneur par l'empreinte que signe chaque version, et un compose épinglé ramènerait l'ancienne image au prochain `docker compose up` (audit V1, 8.1).
 

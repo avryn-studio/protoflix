@@ -82,6 +82,8 @@ A module never receives a session, an account token or any information about a p
 
 The `PROTOFLIX_MODULE_FD` variable gives the descriptor number, a socket already connected to the server. It is the only way to reach the server: without `network_raw`, creating a socket is refused, Unix sockets included.
 
+On Windows (ADR 0075), the variable is `PROTOFLIX_MODULE_HANDLE`: it gives the number of an already open named pipe, inherited from the server, in place of the socket. The frames are the same.
+
 The current directory, `HOME` and `TMPDIR` are the data folder. The environment contains nothing else.
 
 ## Frames

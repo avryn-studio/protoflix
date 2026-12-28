@@ -1,0 +1,354 @@
+.bar {
+  position: fixed;
+  z-index: var(--z-rail);
+  left: calc(var(--sidenav-w) + var(--inset));
+  right: var(--page-gutter);
+  /* --above: what is already docked there (the music player). */
+  bottom: calc(16px + var(--dock) + var(--above, 0px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-5);
+  max-width: 1080px;
+  height: 72px;
+  margin-inline: auto;
+  padding: 0 var(--sp-4) 0 var(--sp-3);
+  border-radius: 24px;
+  background: var(--float-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--float-ring),
+    var(--float-shadow);
+  animation: bar-in var(--dur-enter) var(--ease-cine) both;
+}
+
+@keyframes bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* ---------- What plays ---------- */
+.now {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  border-radius: var(--r-lg);
+  color: var(--text);
+  text-align: left;
+}
+
+.art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 80px;
+  height: 46px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  color: var(--text-secondary);
+  background: var(--surface-3);
+}
+
+.art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nowText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.where svg {
+  flex: none;
+}
+
+.whereText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Transport ---------- */
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+
+.transport[data-large] {
+  gap: var(--sp-4);
+}
+
+.play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--on-contrast);
+  background: var(--text);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.transport[data-large] .play {
+  width: 64px;
+  height: 64px;
+}
+
+.play:active {
+  transform: scale(0.94);
+}
+
+.side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+}
+
+.live {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ---------- Lines to slide along ---------- */
+.timeline {
+  display: grid;
+  grid-template-columns: minmax(44px, auto) 1fr minmax(44px, auto);
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
+.timeline > span:last-child {
+  text-align: right;
+}
+
+.range {
+  width: 100%;
+  height: 4px;
+  margin: 6px 0;
+  border-radius: var(--r-pill);
+  appearance: none;
+  background: linear-gradient(90deg, var(--text) calc(var(--v) * 100%), rgb(255 255 255 / 0.18) 0);
+  cursor: pointer;
+}
+
+.range::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  appearance: none;
+  background: var(--text);
+}
+
+.range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+/* ---------- The panel ---------- */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-6);
+  min-height: 0;
+  padding: var(--sp-6);
+  overflow-y: auto;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.panelNow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.panelArt {
+  width: 100%;
+  margin-bottom: var(--sp-3);
+  border-radius: var(--r-lg);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--surface-3);
+}
+
+.panelName {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+.panelSub {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.panel .timeline {
+  font-size: var(--fs-xs);
+}
+
+.panel .range {
+  height: 6px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.blockTitle,
+.tracks legend {
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.tracks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tracks legend {
+  margin-bottom: var(--sp-2);
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-md);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.track:hover,
+.track:has(input:checked) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.track input {
+  accent-color: var(--text);
+}
+
+.track:has(input:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.panelFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: var(--sp-4);
+}
+
+/* A narrower screen: the title and the controls, the line in the panel. */
+@media (max-width: 900px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--sp-3);
+  }
+  .center > .timeline,
+  .center > .live,
+  .center .extra {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .bar {
+    right: 12px;
+    left: 12px;
+    height: 64px;
+  }
+  .art {
+    width: 44px;
+  }
+  .more {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+  }
+}

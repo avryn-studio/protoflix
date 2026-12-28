@@ -51,8 +51,8 @@ func (e *watchEnv) calm(why string) {
 
 func startWatcher(t *testing.T, o scanner.WatcherOptions, list ...scanner.WatchedSource) *watchEnv {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("file watching is for Linux")
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("no file watching on this system")
 	}
 	e := &watchEnv{t: t, changes: make(chan id.ID, 64), list: list}
 	o.Quiet, o.Refresh = 50*time.Millisecond, 50*time.Millisecond
@@ -221,6 +221,9 @@ func TestWatcherFollowsSources(t *testing.T) {
 }
 
 func TestWatcherStaysWithinItsBudget(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux watches folder by folder")
+	}
 	big, small := t.TempDir(), t.TempDir()
 	for _, d := range []string{"a", "b", "c", "d"} {
 		if err := os.Mkdir(filepath.Join(big, d), 0o755); err != nil {

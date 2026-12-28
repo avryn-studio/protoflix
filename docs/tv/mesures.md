@@ -398,6 +398,33 @@ Parcours à la télécommande (touches envoyées par ADB, captures d'écran), TV
 
 Page Musique, 23 décembre vers 0 h 40, même TV, son coupé : ouverte depuis le menu avec un morceau en pause, elle montre la barre « En cours » et le bouton lecture sélectionné ; OK lance, droite puis OK passe au suivant ; la barre reste en place en descendant dans les albums ; un album regardé puis quitté rend la même place ; un album lancé puis deux Retour rendent la page sur le bouton pause.
 
+## Livres, « Lire sur… » et titres grisés (2026-12-27, 22 h 33 à 22 h 45)
+
+Touches envoyées par ADB, captures d'écran, TV Hyundai 4K, son coupé du début à la fin. Application d'essai (`dev.protoflix.tv.debug`, mêmes sources que la 1.3.0, construite le 26 décembre) à côté de celle du propriétaire ; serveur jetable de la branche 1.6.0 sur Zetta, lié à un second serveur jetable.
+
+- **Vu bon, livres** : bibliothèque et fiche, un EPUB ouvert, pages tournées, commandes, place enregistrée sur le serveur et retrouvée à la réouverture. Une place plus avancée enregistrée pendant la lecture (par une requête au serveur, à la place d'un autre appareil) fait proposer « Vous en êtes à 72 % sur un autre appareil », Y aller ou Rester ici.
+- **Gros scan** (400 pages, 685 Mo) : la TV télécharge le fichier entier avant la première page, pourcentage affiché : 60 % à 54 s, soit environ une minute et demie au total (estimation, la fin n'a pas été chronométrée ; un seul essai). Ensuite, page nette, pages tournées sans erreur, mémoire 137 Mo (PSS). Six appuis rapprochés laissent un écran vide moins de 3 s, le temps de dessiner la page d'arrivée. Le fichier reste sur la TV jusqu'à l'ouverture d'autres PDF (300 Mo gardés, plus celui en cours).
+- **Vu bon, « Lire sur… »** (commandes envoyées par l'API du serveur, pas par les boutons du site) : lancer, pause, avancer, reprendre, remplacer le film, arrêter. Le départ demandé tombe sur l'image clé précédente, comme prévu par le lecteur : 45 s demandées, 41,9 s relevées, sur un échantillon qui a une image clé toutes les 10 s.
+- **Vu bon, serveur lié éteint** : affiche assombrie avec « Paul · hors ligne », fiche « Le serveur de Paul ne répond pas. Ce titre se lira dès son retour. », affiche normale au retour du serveur.
+- **Pas essayé** : le petit PDF, le livre protégé, les marque-pages et l'affichage, le choix d'une piste audio ou de sous-titres à distance (l'échantillon n'a qu'une piste audio et aucun sous-titre), le volume (TV muette), la version signée 1.3.0 elle-même.
+
+**Suite, 2026-12-28 au matin**, même TV, même application d'essai, même genre de serveur jetable ; son coupé, sauf pendant l'essai du volume, fait film en pause.
+
+- **Vu bon, livres** : le petit PDF rouvert à la page laissée au téléphone (2 sur 3), les places du téléphone sur la page Livres (72 %, 50 %, 1 %), l'explication du livre protégé, un marque-page posé sur la TV et celui posé au téléphone dans la même liste, le choix d'une couleur de page.
+- **Vu bon, à distance** (par l'API du serveur) : passer du français à l'anglais, afficher les sous-titres, rétablir et couper le son, niveau à 12 puis 10, plus et moins (11 puis 10).
+- **Défaut trouvé** : dans le panneau Affichage, droite sur « A + » saute à la couleur « Sauge », au-dessus. Corrigé (gauche et droite s'arrêtent au bout de la ligne) et revu le soir, voir plus bas.
+- **Défaut du serveur, corrigé** : un serveur qui n'écoute que sa propre machine était proposé par la TV, qui ne pouvait pas l'atteindre.
+- **Vu bon, depuis l'application du téléphone** (Pixel 9 Pro, 11 h 07) : « Lire sur… » lance le film là où il en était, la barre et la télécommande suivent, pause, avancer de 30 s, volume plus et moins film en pause, couper le son, langue, sous-titres, arrêter.
+- **Défaut trouvé** : changer de langue pendant une pause relance le film. Corrigé et revu le soir, voir plus bas.
+- **Pas essayé** : la version signée 1.3.0.
+
+**Les deux corrections revues, 2026-12-28 vers 21 h**, même TV, son coupé, application d'essai construite à 11 h 12 depuis les sources corrigées ; serveur jetable sur Zetta ; film de 10 minutes à deux pistes audio et deux sous-titres.
+
+- **La pause tient** : film arrêté à 1:42, passage à l'anglais, puis aux sous-titres français, puis à 1080p ; toujours en pause à 1:42 plusieurs secondes après chaque changement, bouton Lecture affiché. La lecture reprend ensuite de là. Un changement de langue pendant la lecture ne l'arrête pas (2:29 puis 2:35).
+- **Le panneau Affichage reste sur sa ligne** : quatre appuis à droite restent sur « A + », quatre à gauche sur « A − » ; de même au bout à droite des lignes Couleurs, Police, Interligne et Passage d'une page à l'autre.
+- **Taille du texte** : 100, 120 puis 110, la page suit à chaque fois.
+- **Pas essayé** : ces deux corrections dans la version signée 1.3.0, ni la pause au changement de langue sur le téléphone (même code de lecture).
+
 ## Refaire les mesures
 
 ```bash

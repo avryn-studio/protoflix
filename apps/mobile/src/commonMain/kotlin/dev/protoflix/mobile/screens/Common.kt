@@ -43,6 +43,7 @@ import dev.protoflix.mobile.ui.Tok
 import dev.protoflix.mobile.ui.Type
 import dev.protoflix.mobile.ui.artUrl
 import dev.protoflix.mobile.res.Res
+import dev.protoflix.mobile.res.links_offline
 import dev.protoflix.mobile.res.title_delete
 import org.jetbrains.compose.resources.stringResource
 
@@ -69,14 +70,14 @@ fun PosterCard(item: Item, modifier: Modifier = Modifier, subtitle: String? = nu
     } else null
     Column(modifier.press(item.title, onLongClick = longPress, longLabel = stringResource(Res.string.title_delete)) { nav.open(Route.Title(item.id)) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).shadow(10.dp, Tok.RCard).clip(Tok.RCard)) {
-            Art(artUrl(base, item.poster?.url, ArtWidth.Small), Modifier.fillMaxWidth().aspectRatio(2f / 3f), hueOf(item.kind), key = item.id)
+            Art(artUrl(base, item.poster?.url, ArtWidth.Small), Modifier.fillMaxWidth().aspectRatio(2f / 3f), hueOf(item.kind), key = item.id, off = item.origin?.offline == true)
             // Still downloading (ADR 0048): its percentage, live.
             rememberArrival(item.id, item.availability, item.arrival)?.let { ArrivalOverlay(it.percent, 52.dp) }
             if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomStart))
             // Shared by another ProtoFlix (ADR 0050): whose, as on the web.
             item.origin?.peer_name?.takeIf { it.isNotBlank() }?.let { who ->
                 T(
-                    who, Type.Tiny, Color.White,
+                    if (item.origin?.offline == true) stringResource(Res.string.links_offline, who) else who, Type.Tiny, Color.White,
                     Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Tok.RPill)
                         .background(Color.Black.copy(alpha = 0.62f)).padding(horizontal = 7.dp, vertical = 2.dp),
                     maxLines = 1,
@@ -95,7 +96,7 @@ fun WideCard(item: Item, title: String, subtitle: String?, progress: Float?, wid
     val base = LocalSession.current.server.orEmpty()
     Column(Modifier.width(width).press(title, onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).shadow(10.dp, Tok.RCard).clip(Tok.RCard)) {
-            Art(artUrl(base, item.backdrop?.url, ArtWidth.Medium), Modifier.fillMaxWidth().aspectRatio(16f / 9f), hueOf(item.kind), key = item.id)
+            Art(artUrl(base, item.backdrop?.url, ArtWidth.Medium), Modifier.fillMaxWidth().aspectRatio(16f / 9f), hueOf(item.kind), key = item.id, off = item.origin?.offline == true)
             rememberArrival(item.id, item.availability, item.arrival)?.let { ArrivalOverlay(it.percent, 44.dp) }
             if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomStart))
         }

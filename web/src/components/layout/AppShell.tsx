@@ -4,6 +4,7 @@ import { useSession } from '../../lib/household'
 import { useServerSession } from '../../lib/serverSession'
 import { PlayerContext, usePlayerState } from '../../lib/player'
 import { RailContext } from '../../lib/rail'
+import { useRemoteSignal } from '../../lib/remoteSignal'
 import { Toaster } from '../../design/primitives/Toaster'
 import { SideNav } from './SideNav'
 import { TopBar } from './TopBar'
@@ -18,6 +19,9 @@ const AdminUnlock = lazy(() => import('../../features/admin/AdminUnlock').then((
 const ErrorReportPrompt = lazy(() => import('../../features/admin/ErrorReportPrompt').then((m) => ({ default: m.ErrorReportPrompt })))
 const UpdatePrompt = lazy(() => import('../../features/admin/UpdatePrompt').then((m) => ({ default: m.UpdatePrompt })))
 
+// Only while a TV is driven from here.
+const RemoteBar = lazy(() => import('../../features/remote/RemoteBar').then((m) => ({ default: m.RemoteBar })))
+
 export function AppShell() {
   const { pathname } = useLocation()
   const admin = pathname.startsWith('/admin')
@@ -25,6 +29,7 @@ export function AppShell() {
   // The rail only unfolds in the management console.
   const rail = useMemo(() => ({ expanded: admin && open, setExpanded: setOpen }), [admin, open])
   const player = usePlayerState()
+  const { driving } = useRemoteSignal()
   const demoSignedIn = useSession().id !== null
   const server = useServerSession()
   // A server decides who is signed in; without one, the demo session of this browser does.
@@ -47,7 +52,7 @@ export function AppShell() {
   return (
     <RailContext.Provider value={rail}>
       <PlayerContext.Provider value={player}>
-        <div className={styles.shell} data-player={player.album ? '' : undefined}>
+        <div className={styles.shell} data-player={player.album ? '' : undefined} data-remote={driving ? '' : undefined}>
           <a href="#main" className={styles.skip}>
             {t.shell.skipToContent}
           </a>
@@ -60,6 +65,11 @@ export function AppShell() {
               </Suspense>
             ) : <Outlet />}
           </main>
+          {driving && (
+            <Suspense fallback={null}>
+              <RemoteBar />
+            </Suspense>
+          )}
           {player.album && (
             <Suspense fallback={null}>
               <MiniPlayer />

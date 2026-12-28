@@ -67,6 +67,7 @@ import dev.protoflix.mobile.res.Res
 import dev.protoflix.mobile.res.back
 import dev.protoflix.mobile.res.links_also_here
 import dev.protoflix.mobile.res.links_also_shared
+import dev.protoflix.mobile.res.links_offline_help
 import dev.protoflix.mobile.res.links_shared_by
 import dev.protoflix.mobile.res.title_cast
 import dev.protoflix.mobile.res.role_creator
@@ -310,7 +311,7 @@ private fun Meta(d: Detail, center: Boolean) {
     if (d.genres.isNotEmpty()) T(d.genres.joinToString(" · "), Type.Small, Color.White.copy(alpha = 0.66f), align = align, maxLines = 2)
     // Shared by another ProtoFlix (ADR 0050): whose; and where else the same work is.
     d.origin?.peer_name?.takeIf { it.isNotBlank() }?.let {
-        T(stringResource(Res.string.links_shared_by, it), Type.Small, Color.White.copy(alpha = 0.8f), align = align, maxLines = 1)
+        T(stringResource(if (d.origin?.offline == true) Res.string.links_offline_help else Res.string.links_shared_by, it), Type.Small, Color.White.copy(alpha = 0.8f), align = align, maxLines = 2)
     }
     if (d.also.isNotEmpty()) {
         val nav = LocalNav.current

@@ -65,6 +65,7 @@ import dev.protoflix.mobile.res.Res
 import dev.protoflix.mobile.res.account_forget_server
 import dev.protoflix.mobile.res.admin_downloads
 import dev.protoflix.mobile.res.tab_admin
+import dev.protoflix.mobile.res.tab_books
 import dev.protoflix.mobile.res.update_available
 import dev.protoflix.mobile.res.link_4k
 import dev.protoflix.mobile.res.link_fhd
@@ -72,6 +73,7 @@ import dev.protoflix.mobile.res.link_hd
 import dev.protoflix.mobile.res.link_low
 import dev.protoflix.mobile.res.link_result
 import dev.protoflix.mobile.res.link_test
+import dev.protoflix.core.api.books
 import dev.protoflix.core.api.tvAppTicketUrl
 import dev.protoflix.core.api.Preferences
 import dev.protoflix.core.api.WelcomeSpeed
@@ -237,6 +239,14 @@ private fun Main() {
         val api = session.api
         if (session.token != null && api != null) answer { api.albums(null, limit = 1).items.isNotEmpty() }?.let { session.hasMusic = it }
     }
+    // The books, the same way; and what was read without a network is told as soon as the server answers.
+    LaunchedEffect(session.token, session.retried) {
+        val api = session.api
+        if (session.token != null && api != null) answer { api.books(limit = 1).items.isNotEmpty() }?.let { session.hasBooks = it }
+    }
+    LaunchedEffect(session.token, session.foreground, session.retried) {
+        if (session.token != null && session.foreground) session.books.sync()
+    }
     // The account's music on this device (ADR 0057): what another device sends here plays, even with nothing playing.
     val musicPlayer = LocalPlatform.current.music
     LaunchedEffect(session.token, session.account?.id) {
@@ -342,6 +352,10 @@ private fun Main() {
             key(top) { ClipScreen(top) }
             return@CompositionLocalProvider
         }
+        if (top is Route.BookReader) {
+            key(top) { dev.protoflix.mobile.books.BookReaderScreen(top) }
+            return@CompositionLocalProvider
+        }
         if (top is Route.Photo) {
             key(top) { PhotoViewerScreen(top) }
             return@CompositionLocalProvider
@@ -351,7 +365,8 @@ private fun Main() {
                 pages.SaveableStateProvider(nav.topKey) {
                     when (val route = nav.top) {
                         is Route.Title -> TitleScreen(route.id)
-                        is Route.Player, is Route.Kept, is Route.Channel, is Route.Clip, is Route.Photo -> Unit
+                        is Route.Player, is Route.Kept, is Route.Channel, is Route.Clip, is Route.Photo, is Route.BookReader -> Unit
+                        is Route.Book -> dev.protoflix.mobile.books.BookScreen(route.id)
                         Route.MyLibrary -> MyLibraryScreen()
                         Route.PhotoBackup -> dev.protoflix.mobile.screens.PhotoBackupScreen()
                         Route.History -> dev.protoflix.mobile.screens.HistoryScreen()
@@ -375,6 +390,7 @@ private fun Main() {
                             Tab.Series -> LibraryScreen("series")
                             Tab.Search -> SearchScreen()
                             Tab.Music -> MusicScreen()
+                            Tab.Books -> dev.protoflix.mobile.books.BooksScreen()
                             Tab.Live -> LiveScreen()
                             Tab.Admin -> AdminScreen()
                             is Tab.Module -> SurfacePage(tab.module, tab.name, tab.label, emptyMap(), null, back = false)
@@ -390,7 +406,7 @@ private fun Main() {
             if (nav.top is Route.Remote) return@Column
             if (music != null) MiniPlayer(music) { nowPlaying.open = true }
             dev.protoflix.mobile.remote.RemoteBar()
-            TabBar(nav, admin = session.account?.isAdmin == true, music = session.hasMusic, live = session.hasLive, modules = session.screens.at(Placement.NAV).filterNot { session.hasMusic && it.module == dev.protoflix.mobile.music.YT_MODULE })
+            TabBar(nav, admin = session.account?.isAdmin == true, music = session.hasMusic, live = session.hasLive, books = session.hasBooks || session.books.shelf.items.collectAsState().value.any { it.key.server == session.server && it.key.account == session.accountId }, modules = session.screens.at(Placement.NAV).filterNot { session.hasMusic && it.module == dev.protoflix.mobile.music.YT_MODULE })
         }
         AccountSheet(panel)
         TitleDeletionHost(deletion)
@@ -407,7 +423,7 @@ private fun Main() {
 }
 
 @Composable
-private fun TabBar(nav: Nav, admin: Boolean, music: Boolean, live: Boolean, modules: List<SurfaceRef>) {
+private fun TabBar(nav: Nav, admin: Boolean, music: Boolean, live: Boolean, books: Boolean, modules: List<SurfaceRef>) {
     Column(Modifier.fillMaxWidth().background(Tok.Bg.copy(alpha = 0.97f)).windowInsetsPadding(WindowInsets.navigationBars)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.BorderSubtle))
         // The bar scrolls sideways: each tab keeps a thumb's width and its whole label, however many the server adds
@@ -419,7 +435,7 @@ private fun TabBar(nav: Nav, admin: Boolean, music: Boolean, live: Boolean, modu
                 Triple(Tab.Series, Icons.Tv, stringResource(Res.string.tab_series)),
           ) + listOfNotNull(Triple(Tab.Live, Icons.Radio, stringResource(Res.string.tab_live)).takeIf { live }) + listOf(
                 Triple(Tab.Search, Icons.Search, stringResource(Res.string.tab_search)),
-          ) + listOfNotNull(Triple(Tab.Music, Icons.Music, stringResource(Res.string.tab_music)).takeIf { music }) + modules.map { s -> Triple(Tab.Module(s.module, s.name, s.label, s.icon), surfaceIcon(s), s.label) } + listOfNotNull(
+          ) + listOfNotNull(Triple(Tab.Music, Icons.Music, stringResource(Res.string.tab_music)).takeIf { music }, Triple(Tab.Books, Icons.Library, stringResource(Res.string.tab_books)).takeIf { books }) + modules.map { s -> Triple(Tab.Module(s.module, s.name, s.label, s.icon), surfaceIcon(s), s.label) } + listOfNotNull(
                 // The administration only for those the server lets administer: it checks every route anyway.
                 Triple(Tab.Admin, Icons.Server, stringResource(Res.string.tab_admin)).takeIf { admin },
           )

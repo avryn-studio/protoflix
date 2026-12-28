@@ -1,4 +1,4 @@
-//go:build !(linux && (amd64 || arm64))
+//go:build !(linux && (amd64 || arm64)) && !(windows && amd64)
 
 package external
 
@@ -7,7 +7,9 @@ import (
 	"errors"
 )
 
-func unsupported() string { return "Les modules externes demandent Linux sur amd64 ou arm64." }
+func unsupported() string {
+	return "Les modules externes demandent Linux sur amd64 ou arm64, ou Windows sur amd64."
+}
 
 func (m *Module) run(context.Context) string { return unsupported() }
 

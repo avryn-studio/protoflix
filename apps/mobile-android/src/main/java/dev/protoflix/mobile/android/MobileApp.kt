@@ -195,6 +195,11 @@ private class AndroidPlatform(
 
     override val keeper: Keeper = AndroidKeeper(context) { dev.protoflix.mobile.screens.OfflineChoices(settings).wifiOnly }
 
+    // Out of the system's backups: the server has them.
+    override val books by lazy { dev.protoflix.core.books.AndroidBookDisk(java.io.File(context.noBackupFilesDir, "books")) }
+
+    override fun pdf(path: String) = dev.protoflix.mobile.books.androidPdf(context, path)
+
     // Installed by the Play Store, the app is the store's to update: no offer from the server (ADR 0063).
     override val installer: AppInstaller? = if (InstallSource.byStore(context)) null else AndroidInstaller(context)
 

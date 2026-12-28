@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net"
 	"strings"
 	"unicode/utf8"
 
@@ -17,6 +18,11 @@ func discoveryRecords(instance string, port int) discovery.Records {
 	}
 	return discovery.Records{Instance: dnsLabel(instance), Host: host, Port: uint16(port)}
 }
+
+// announced tells whether other devices can reach the server at addr. One that
+// listens to its own machine only (behind a proxy) stays silent: the apps would
+// list it, and then find no answer.
+func announced(addr *net.TCPAddr) bool { return !addr.IP.IsLoopback() }
 
 // dnsLabel cuts a name to the 63 bytes of a DNS label, between two characters:
 // a server's name may be 60 characters of several bytes each.

@@ -9,6 +9,8 @@
 //	    -min-server 1.1.0 -base-url https://…/stable/apps/android-tv/19 [-previous android-tv.json] -o android-tv.json
 //	protoflix-release renew -key release.key -i latest.json   (or -app android-tv -i android-tv.json)
 //	protoflix-release sums -key release.key -o SHA256SUMS file…   (signed, for hand downloads)
+//	protoflix-release windows-resources -version 0.2.0 -about "ProtoFlix" -o cmd/protoflix/rsrc_windows_amd64.syso [-icon protoflix.ico]
+//	protoflix-release windows-setup -stub uninstall.exe -dir <version> -o protoflix-0.2.0-windows-amd64-setup.exe
 //	protoflix-release pubkey -key release.key   (the public half, PEM)
 //
 // The private key stays out of the repository, and off the machines that serve
@@ -31,6 +33,7 @@ import (
 	"time"
 
 	"protoflix/server/internal/modules/repo"
+	"protoflix/server/internal/platform/winapp"
 	"protoflix/server/internal/updates"
 )
 
@@ -43,7 +46,7 @@ func main() {
 
 func run(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: protoflix-release keygen|manifest|app-manifest|renew|image|serverkeys|serve|sums|pubkey|apk-check")
+		return fmt.Errorf("usage: protoflix-release keygen|manifest|app-manifest|renew|image|serverkeys|serve|sums|pubkey|apk-check|windows-resources|windows-setup")
 	}
 	switch args[0] {
 	case "keygen":
@@ -66,6 +69,10 @@ func run(args []string, stdout io.Writer) error {
 		return pubkey(args[1:], stdout)
 	case "apk-check":
 		return apkCheck(args[1:], stdout)
+	case "windows-resources":
+		return windowsResources(args[1:], stdout)
+	case "windows-setup":
+		return windowsSetup(args[1:], stdout)
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
@@ -132,6 +139,7 @@ func manifest(args []string, stdout io.Writer) error {
 		for kind, name := range map[string]string{
 			updates.LayoutDeb: "protoflix_" + *ver + "_" + arch + ".deb",
 			updates.LayoutTar: "protoflix-" + *ver + "-linux-" + arch + ".tar.gz",
+			updates.LayoutWin: "protoflix-" + *ver + "-windows-" + arch + "-setup.exe",
 		} {
 			a, err := artifact(filepath.Join(*dist, name), strings.TrimSuffix(*base, "/")+"/"+name)
 			if os.IsNotExist(err) {
@@ -179,6 +187,35 @@ func manifest(args []string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s: %d files, signed\n", *out, len(m.Artifacts))
+	return nil
+}
+
+// windowsSetup makes the Windows setup program: the stub (cmd/protoflix-setup),
+// then the files of the version as an archive (ADR 0075).
+func windowsSetup(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("windows-setup", flag.ContinueOnError)
+	stub := fs.String("stub", "", "the setup program, without files")
+	dir := fs.String("dir", "", "the files of the version")
+	out := fs.String("o", "", "output")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *stub == "" || *dir == "" || *out == "" {
+		return fmt.Errorf("windows-setup: -stub, -dir and -o are required")
+	}
+	for _, need := range []string{winapp.Binary, winapp.Uninstaller, winapp.Tray, winapp.Icon, "protoflix-engine.exe", "web/index.html", "ffmpeg/bin/ffmpeg.exe", "ffmpeg/bin/ffprobe.exe"} {
+		if st, err := os.Stat(filepath.Join(*dir, filepath.FromSlash(need))); err != nil || !st.Mode().IsRegular() {
+			return fmt.Errorf("windows-setup: %s is missing from %s", need, *dir)
+		}
+	}
+	if err := winapp.Pack(*out, *stub, *dir); err != nil {
+		return err
+	}
+	st, err := os.Stat(*out)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%s: %d MiB\n", *out, st.Size()>>20)
 	return nil
 }
 

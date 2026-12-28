@@ -29,6 +29,6 @@ export function byMonth(list: PrivatePhoto[]): { key: string; label: string; pho
 
 /** « 48,8566° N · 2,3522° E », in the interface's numbers. */
 export function coords(lat: number, lon: number) {
-  const c = t.catalog.myLibrary.compass
+  const c = t.myLibrary.compass
   return `${formatNumber(Math.abs(lat), 4)}° ${lat >= 0 ? c.n : c.s} · ${formatNumber(Math.abs(lon), 4)}° ${lon >= 0 ? c.e : c.w}`
 }

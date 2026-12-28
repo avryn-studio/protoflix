@@ -27,6 +27,12 @@ export type Playing = {
   next?: { season: number; ep: Episode }
 }
 
+/** What a series goes on with: the started episode, else the first one not seen; null when all are. */
+export function nextUp(t: TitleDetail): { season: number; ep: Episode } | null {
+  const flat = (t.seasons ?? []).flatMap((s) => s.episodes.map((ep) => ({ season: s.n, ep })))
+  return flat.find((x) => x.ep.progress !== undefined && x.ep.progress < 1) ?? flat.find((x) => x.ep.progress === undefined) ?? null
+}
+
 export function resolve(t: TitleDetail, s?: number, e?: number): Playing {
   if (!t.seasons) {
     const duration = toSeconds(t.extent) || 2 * 3600
@@ -35,7 +41,7 @@ export function resolve(t: TitleDetail, s?: number, e?: number): Playing {
   const flat = t.seasons.flatMap((se) => se.episodes.map((ep) => ({ season: se.n, ep })))
   const chosen =
     flat.find((x) => x.season === s && x.ep.n === e) ??
-    flat.find((x) => x.ep.progress !== undefined && x.ep.progress < 1) ??
+    flat.find((x) => x.ep === nextUp(t)?.ep) ??
     flat[0]
   const duration = toSeconds(chosen.ep.runtime)
   const at = flat.indexOf(chosen)

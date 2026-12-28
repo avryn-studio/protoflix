@@ -128,6 +128,8 @@ const books: typeof fr = {
     position: 'Progress in the book',
     opening: 'Opening the book',
     failed: 'This part of the book did not open.',
+    pdfFailed: 'This PDF did not open.',
+    bookLink: 'Link in the book',
     chapter: (n) => `Part ${n}`,
     page: (n) => `Page ${n}`,
     pageOf: (n, all) => `Page ${n} of ${all}`,
@@ -262,6 +264,8 @@ const books: typeof fr = {
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     fit: 'Fit',
+    invert: 'White on black pages',
+    invertHint: 'Easier on the eyes at night. Pictures are inverted too.',
     fits: { page: 'Whole page', width: 'Width', real: 'Actual size' },
   },
   /** A book put into another language by a model (Translations.tsx), and the reader's way from one text to the other. */

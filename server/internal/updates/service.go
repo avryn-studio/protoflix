@@ -37,6 +37,9 @@ const (
 	// LayoutDocker: the image's two containers (docker.go), fed by the
 	// archive of the tar layout.
 	LayoutDocker = "docker"
+	// LayoutWin: Windows' services and one folder for each version (windows.go,
+	// ADR 0075). Its file is the setup program, read as an archive.
+	LayoutWin = "win"
 	// LayoutManual: files its administrator replaces by hand (a test bench, an
 	// unusual service). It looks and announces, like any installation, and
 	// never installs: no root service is there to do it (PROTOFLIX_SELF_UPDATE=check).
@@ -103,6 +106,9 @@ type Options struct {
 	Arch   string // default: this machine's
 	Log    *slog.Logger
 	Now    func() time.Time
+	// Ask starts the updater once a request is there, where nothing watches for
+	// it (Windows). nil under Linux: protoflix-update.path does.
+	Ask func() error
 	// AllowLocal lets the source be on this machine: tests only.
 	AllowLocal bool
 	// ClientsDir is the package's folder of apps (ADR 0063): with it, the server also takes newer
@@ -309,6 +315,9 @@ func (s *Service) artifactName() string { return ArtifactKind(s.o.Layout) + "-" 
 // takes the server and the interface from the archive; an installation by
 // hand is offered the archive too.
 func ArtifactKind(layout string) string {
+	if layout == LayoutManual && runtime.GOOS == "windows" {
+		return LayoutWin
+	}
 	if layout == LayoutDocker || layout == LayoutManual {
 		return LayoutTar
 	}
@@ -482,6 +491,9 @@ func (s *Service) passKeys(ctx context.Context, list []byte) {
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return
+	}
+	if s.o.Ask != nil {
+		_ = s.o.Ask() // else read at its next start
 	}
 	s.o.Log.InfoContext(ctx, "updates: a new list of release keys goes to the root service")
 }
@@ -657,7 +669,16 @@ func (s *Service) install(ctx context.Context, m *Manifest, raw, sig []byte, for
 	s.mu.Unlock()
 	s.o.Log.InfoContext(ctx, "updates: installing", slog.String("version", m.Version))
 	// The root service watches for this name: it stops this server next.
-	return os.Rename(tmp, filepath.Join(s.o.Dir, requestFile))
+	if err := os.Rename(tmp, filepath.Join(s.o.Dir, requestFile)); err != nil {
+		return err
+	}
+	if s.o.Ask != nil {
+		if err := s.o.Ask(); err != nil {
+			_ = os.Remove(filepath.Join(s.o.Dir, requestFile))
+			return fmt.Errorf("the updater does not start: %w", err)
+		}
+	}
+	return nil
 }
 
 // watchApplying notices a request nobody took: the root service is stopped by
@@ -672,16 +693,22 @@ func (s *Service) watchApplying() {
 		s.o.Log.Warn("updates: " + s.lastErr)
 		return
 	}
-	if s.o.Now().Sub(s.asked) < askedWait {
-		return
-	}
 	req := filepath.Join(s.o.Dir, requestFile)
 	if _, err := os.Stat(req); err != nil {
+		return
+	}
+	if s.o.Now().Sub(s.asked) < askedWait {
+		if s.o.Ask != nil {
+			_ = s.o.Ask() // it was ending when it was asked
+		}
 		return
 	}
 	_ = os.Remove(req)
 	s.state, s.progress = StateAvailable, 0
 	s.lastErr = "the installer did not answer: is protoflix-update.path active?"
+	if s.o.Ask != nil {
+		s.lastErr = "the installer did not answer: is the ProtoFlixUpdate service there?"
+	}
 	s.o.Log.Warn("updates: " + s.lastErr)
 }
 

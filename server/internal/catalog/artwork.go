@@ -66,6 +66,7 @@ type ArtworkCache struct {
 	renewing sync.Map      // base → time.Time: old images asked again lately
 	turn     chan struct{} // two renewals at once, the rest wait for another request
 	turnOnce sync.Once
+	refused  sync.Map     // path → time.Time: images a source did not have (KeepAhead)
 	reached  atomic.Int64 // when a provider last gave an image, in Unix milliseconds
 }
 
@@ -124,6 +125,12 @@ func (s *Service) ArtworkAt(ctx context.Context, p identity.Principal, cache *Ar
 	if def := artworkSize[a.Kind]; err != nil && size != def && !errors.Is(err, ErrNotFound) && ctx.Err() == nil {
 		// An original can pass the size allowed: the usual size will do.
 		img, err = cache.fetch(ctx, prov, a.Path, def, base)
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		// Out of reach: the same image at another size, if it is here.
+		if kept, ok := cache.anySize(artID); ok {
+			return kept, nil
+		}
 	}
 	if err == nil {
 		s.noteTone(ctx, a, img.Path)

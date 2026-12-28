@@ -490,6 +490,8 @@
     <string name="yt_kind_track">Song</string>
     <!-- A title another ProtoFlix shares through a link (ADR 0050). -->
     <string name="shared_by">Shared by %1$s</string>
+    <string name="shared_offline">%1$s · off</string>
+    <string name="shared_offline_help">%1$s’s server is not answering. This title will play as soon as it is back.</string>
     <string name="also_here">Also on this server</string>
     <string name="also_shared">Also shared by %1$s</string>
     <!-- The window about an important error (ADR 0053): admins only, when the server can send. -->

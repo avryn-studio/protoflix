@@ -79,7 +79,7 @@ func NormalizeRoot(path, dataDir string) (string, error) {
 		return "", err
 	}
 	// A link must not lead where the path itself could not go.
-	if real, err := filepath.EvalSymlinks(clean); err == nil && real != clean {
+	if real, err := RealPath(clean); err == nil && real != clean {
 		if err := checkRootPath(real, dataDir); err != nil {
 			return "", err
 		}
@@ -105,7 +105,7 @@ func checkRootPath(clean, dataDir string) error {
 	if dataDir != "" {
 		abs, err := filepath.Abs(dataDir)
 		if err == nil {
-			if real, err := filepath.EvalSymlinks(abs); err == nil {
+			if real, err := RealPath(abs); err == nil {
 				if Overlaps(clean, real) {
 					return &PathError{ReasonDataDirectory, "overlaps the server's data directory"}
 				}

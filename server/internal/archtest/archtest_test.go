@@ -57,6 +57,8 @@ var allowedExec = map[string]string{
 	"internal/platform/config":       "exec.LookPath only, to locate ffmpeg; never runs it",
 	"internal/mediaanalysis/ffprobe": "ffprobe, input passed as a descriptor (transcoder-hardening.md)",
 	"internal/modules/sandbox":       "the confined launcher of external modules (ADR 0024)",
+	"cmd/protoflix-setup":            "the Windows setup program: asks PowerShell about the network, has the desktop open the page (ADR 0075)",
+	"internal/platform/winapp":       "netsh, by its full path: the firewall rules of the Windows installation (ADR 0075)",
 	"internal/transcoding/ffmpeg":    "ffmpeg for library files, typed spec, input passed as a descriptor (transcoder-hardening.md)",
 }
 

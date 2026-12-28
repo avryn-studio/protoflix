@@ -37,6 +37,7 @@ const shell = {
   },
   /** The side rail. */
   rail: {
+    driveTv: 'Piloter une TV',
     toCheck: 'à vérifier',
     backToApp: 'Retour à ProtoFlix',
     search: 'Rechercher (raccourci /)',

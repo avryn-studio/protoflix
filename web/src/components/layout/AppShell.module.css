@@ -8,8 +8,24 @@
 }
 
 /* Room under the last row for the floating player. */
-.shell[data-player] .main {
+.shell[data-player] .main,
+.shell[data-remote] .main {
   padding-bottom: 96px;
+}
+
+/* What the remote says never covers its buttons. */
+.shell[data-remote] {
+  --lift: 72px;
+}
+
+/* Music here and a film on the TV: the TV's remote sits above the player. */
+.shell[data-player][data-remote] {
+  --above: 80px;
+  --lift: 152px;
+}
+
+.shell[data-player][data-remote] .main {
+  padding-bottom: 176px;
 }
 
 /* Phones: room under the page for the tab bar (and the player above it). */
@@ -17,8 +33,12 @@
   .main {
     padding-bottom: var(--dock);
   }
-  .shell[data-player] .main {
+  .shell[data-player] .main,
+  .shell[data-remote] .main {
     padding-bottom: calc(var(--dock) + 96px);
+  }
+  .shell[data-player][data-remote] .main {
+    padding-bottom: calc(var(--dock) + 176px);
   }
 }
 

@@ -75,8 +75,9 @@ const auth = {
     pageTitle: 'Installation',
     codeWhere: 'Le serveur l’écrit dans un fichier. Pour l’afficher, sur la machine du serveur :',
     // i18n-ignore: commands
-    codeCommands: ['sudo cat /var/lib/protoflix/setup-code', 'docker compose exec server cat /var/lib/protoflix/setup-code'],
+    codeCommands: ['sudo cat /var/lib/protoflix/setup-code', 'docker compose exec server cat /var/lib/protoflix/setup-code', 'Get-Content "$env:ProgramData\\ProtoFlix\\data\\setup-code"'],
     codeOr: 'ou, avec Docker :',
+    codeOrWindows: 'ou, sous Windows, dans un PowerShell ouvert en administrateur :',
     codeRenewed: 'Il s’affiche aussi à la fin de l’installation. Il change à chaque démarrage du serveur.',
     serverName: 'Nom du serveur',
     serverNameHint: 'Celui que verront vos appareils et les serveurs liés. Modifiable ensuite dans Gestion du serveur.',
@@ -135,8 +136,9 @@ const auth = {
     adminTitle: 'Vous êtes l’administrateur',
     adminText: 'Sur la machine du serveur, lancez cette commande avec votre adresse e-mail. Elle affiche un code et le lien de cette page.',
     // i18n-ignore: commands
-    adminCommands: ['sudo protoflix account reset-password votre@adresse', 'docker compose exec server protoflix account reset-password votre@adresse'],
+    adminCommands: ['sudo protoflix account reset-password votre@adresse', 'docker compose exec server protoflix account reset-password votre@adresse', '& "$env:ProgramFiles\\ProtoFlix\\protoflix.cmd" account reset-password votre@adresse'],
     adminOr: 'ou, avec Docker :',
+    adminOrWindows: 'ou, sous Windows, dans un PowerShell ouvert en administrateur :',
     code: 'Code reçu',
     check: 'Continuer',
     checking: 'Vérification…',

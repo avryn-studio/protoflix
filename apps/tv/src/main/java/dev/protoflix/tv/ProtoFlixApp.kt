@@ -24,6 +24,10 @@ import dev.protoflix.tv.data.Session
 import dev.protoflix.tv.data.SharedHttp
 import dev.protoflix.tv.data.Away
 import dev.protoflix.core.away.AwayRoute
+import dev.protoflix.core.books.AndroidBookDisk
+import dev.protoflix.core.books.BookRoom
+import dev.protoflix.core.books.BookShelf
+import dev.protoflix.core.books.Places
 import dev.protoflix.tv.data.Store
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.Path.Companion.toOkioPath
@@ -31,6 +35,20 @@ import okio.Path.Companion.toOkioPath
 class ProtoFlixApp : Application(), SingletonImageLoader.Factory {
     val store by lazy { Store(this) }
     val session by lazy { Session(store).also { it.onSignedOut = { background.launch { WatchNext.clear(this@ProtoFlixApp) } } } }
+    /** The books: where one stands in each, and what waits to be told to the server (ADR 0073). */
+    val books by lazy {
+        BookRoom(
+            Places({ store.read("books_places") }, { store.write("books_places", it) }, System::currentTimeMillis),
+            // The PDFs opened lately stay on the TV, out of Android's backups.
+            BookShelf({ store.read("books_shelf") }, { store.write("books_shelf", it) }, AndroidBookDisk(noBackupFilesDir.resolve("books"))),
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            api = { session.api.takeIf { session.token != null } }, account = { session.account?.id }, server = { session.server },
+            now = System::currentTimeMillis, offsetMs = { java.util.TimeZone.getDefault().getOffset(it).toLong() }, load = store::read, save = store::write,
+        ).also { room ->
+            session.onMoved = { from, to -> room.scope.launch { room.places.follow(from, to); room.shelf.follow(from, to) } }
+            session.onForgotten = { server -> room.scope.launch { room.places.drop(server); room.shelf.drop(server) } }
+        }
+    }
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** The remembered server's key, checked before anything is sent to it (audit V1, 6.6). */

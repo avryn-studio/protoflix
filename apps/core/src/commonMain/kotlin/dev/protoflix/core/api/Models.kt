@@ -180,9 +180,9 @@ data class Item(
 @Serializable
 data class Also(val id: String, val origin: Origin? = null, val level: String? = null)
 
-/** Where a received title comes from: the link, and what people call that server. */
+/** Where a received title comes from: the link, and what people call that server. [offline]: it does not answer now, its titles show grey. */
 @Serializable
-data class Origin(val link_id: String = "", val peer_name: String = "", val server: String? = null)
+data class Origin(val link_id: String = "", val peer_name: String = "", val server: String? = null, val offline: Boolean = false)
 
 @Serializable
 data class Page<T>(val items: List<T> = emptyList(), val next_cursor: String? = null, val total: Int? = null)

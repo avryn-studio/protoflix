@@ -622,6 +622,9 @@ class Playback(
             closeSession(s.id, null)
             return
         }
+        // Paused, then another language, quality or place: it stays paused there. A new title, a retry and the way
+        // back from the background play.
+        val stays = _session.value != null && _phase.value is Phase.Playing && !player.playWhenReady
         landing = fromMs
         _session.value = s
         noteLowered(s.id, s.lowered)
@@ -643,7 +646,7 @@ class Playback(
         player.holdStart(if (tight) HOLD_BUFFER_MS else 0, HOLD_MAX_MS)
         player.load(api.absolute(s.delivery.url), hls = hls, growing = hls && !s.output_complete, startMs = (fromMs - s.timeline_offset_ms).coerceAtLeast(0))
         landing = null
-        player.playWhenReady = true
+        player.playWhenReady = !stays
         _phase.value = Phase.Playing
         loadSubtitles()
         scheduleRenewal(s)

@@ -2,7 +2,7 @@
  * The player's view: picture, controls, panels and overlays. It draws one
  * Engine (a real file through a server session) or the demo's own clock.
  */
-import { ArrowLeft, Captions, Gauge, Info, ListVideo, Maximize, Minimize, RotateCcw, RotateCw, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, Captions, Gauge, Info, ListVideo, Maximize, Minimize, RotateCcw, RotateCw, SkipForward, TvMinimalPlay, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { lazy, Suspense, useEffect, useReducer, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -31,6 +31,8 @@ import { adaptMessage, autoNow } from './adaptive'
 import { applyVolume, MAX_VOLUME } from './boost'
 import { chained, chosenSubtitles, playerClosed, playerOpened, remember, sittingNow } from './chain'
 import { planReason } from '../../api/errors'
+import { getCasting, openPicker, useCasting } from '../../lib/remote'
+import { remoteText } from '../../lib/remoteText'
 
 const DoctorPanel = lazy(() => import('../doctor/DoctorPanel').then((m) => ({ default: m.DoctorPanel })))
 const TogetherPanel = lazy(() => import('../together/TogetherPanel').then((m) => ({ default: m.TogetherPanel })))
@@ -345,6 +347,52 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
     // later is a plain helper, stable in effect; said at most every two minutes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [behind])
+  // « Lire sur… » (ADR 0044): the film waits here while the TV opens it, and this page gives way once it is there.
+  const casting = useCasting()
+  const picking = casting.picker !== null
+  const heldForTv = useRef(false)
+  const sentFrom = useRef(casting.started.n)
+  const playingNow = useRef(playing)
+  useEffect(() => {
+    playingNow.current = playing
+  }, [playing])
+  const moved = casting.started
+  const movedSeen = useRef(moved.n)
+  const itemId = engine?.itemId
+  useEffect(() => {
+    if (movedSeen.current === moved.n) return
+    movedSeen.current = moved.n
+    if (moved.itemId === itemId) navigate(titlePath(t.id), { replace: true })
+  }, [moved, itemId, navigate, t.id])
+  // Asked of a TV: paused here. Window closed and nothing went to the TV: the film goes on here if it was playing.
+  const asking = casting.step.at === 'sending' || casting.step.at === 'waiting' || casting.step.at === 'opening'
+  useEffect(() => {
+    if (!asking) return
+    heldForTv.current ||= playingNow.current
+    setPlaying(false)
+  }, [asking])
+  const settled = !picking && casting.step.at === 'idle'
+  useEffect(() => {
+    if (!settled || !heldForTv.current) return
+    heldForTv.current = false
+    if (getCasting().started.n === sentFrom.current) setPlaying(true)
+  }, [settled])
+  const castProblem = casting.step.at === 'failed' && !picking ? casting.step.problem : null
+  useEffect(() => {
+    if (!castProblem) return
+    setToast({ text: remoteText().problem[castProblem].title, k: Date.now() })
+    later('toast', 6000, () => setToast(null))
+    // later is a plain helper, stable in effect; said once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [castProblem])
+  const sendToTv = () => {
+    if (!itemId) return
+    setSheet(null)
+    setDrawer(false)
+    sentFrom.current = casting.started.n
+    const ms = Math.round((engine?.positionNow?.() ?? position) * 1000)
+    openPicker({ itemId, parentId: now.episode ? t.id : undefined, title: t.title, subtitle: now.subtitle, positionMs: ms })
+  }
   const prepare = (label: string, ms = 900) => {
     setPreparing(label)
     later('prepare', ms, () => setPreparing(null))
@@ -508,7 +556,7 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
         return
       }
       // The shortcuts list is a dialog: it owns the keyboard while open.
-      if (help) return
+      if (help || picking) return
       const inField = e.target instanceof Element && e.target.closest('input, [role="slider"]') // i18n-ignore: CSS selector
       if (inField && e.key.startsWith('Arrow')) return
       const k = e.key.toLowerCase()
@@ -788,6 +836,11 @@ export function Player({ t, now, available, engine }: { t: TitleDetail; now: Pla
             <button className={styles.ctl} data-on={sheet === 'info' || undefined} onClick={() => openSheet('info')} aria-label={tv.info} aria-expanded={sheet === 'info'}>
               <Info size={21} />
             </button>
+            {itemId && (
+              <button className={styles.ctl} onClick={sendToTv} aria-label={remoteText().open} aria-haspopup="dialog">
+                <TvMinimalPlay size={21} />
+              </button>
+            )}
             <button className={styles.ctl} onClick={fullscreen} aria-label={full ? tv.exitFullscreen : tv.fullscreen}>
               {full ? <Minimize size={21} /> : <Maximize size={21} />}
             </button>

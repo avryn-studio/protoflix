@@ -8,6 +8,7 @@ import dev.protoflix.core.api.VideoCap
 import dev.protoflix.core.api.Http
 import dev.protoflix.core.api.HttpRequest
 import dev.protoflix.core.api.HttpResponse
+import dev.protoflix.core.api.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -261,6 +262,31 @@ class PlaybackTest {
         runCurrent()
         assertTrue(player.playWhenReady, "still silent on the way back")
         assertTrue(p.phase.value is Playback.Phase.Playing, "${p.phase.value}")
+    }
+
+    /** Another language or quality on a paused film: the new session waits, paused, and one playing goes on. */
+    @Test
+    fun aPausedFilmStaysPausedInItsNewSession() = runTest {
+        val server = Server(hls)
+        val player = Player()
+        val p = playback(server, player)
+        p.start("itm_1", null, fromStart = true)
+        runCurrent()
+        assertTrue(player.playWhenReady, "a film that starts plays")
+        p.pause()
+        p.chooseAudio(Track(id = "a2", kind = "audio", language = "eng"))
+        runCurrent()
+        assertEquals(2, player.loads.size)
+        assertTrue(!player.playWhenReady, "a language chosen during the pause starts the film")
+        p.play()
+        p.chooseQuality("720p")
+        runCurrent()
+        assertEquals(3, player.loads.size)
+        assertTrue(player.playWhenReady, "a quality chosen while playing stops the film")
+        p.pause()
+        p.retry()
+        runCurrent()
+        assertTrue(player.playWhenReady, "« Retry » leaves the film stopped")
     }
 
     /**

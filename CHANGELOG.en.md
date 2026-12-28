@@ -4,6 +4,54 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-28
+
+Your books everywhere: on the website, the phone and the TV, at the same page. PDFs open. The computer sends a film to the TV and controls it, and linked servers say when they do not answer.
+
+Apps: TV 1.3.0, phone 1.3.0.
+
+### Fixed — 2026-12-28
+
+- **Apps**: changing the language or the quality while paused no longer starts the film again.
+- **TV**: in a book's display settings, left and right stop at the end of the line instead of jumping to another setting.
+- A server set to answer its own machine only (behind a proxy, for example) no longer announces itself on the network. The apps offered it, then said it was not answering.
+
+### Added — 2026-12-25
+
+- **Your books on the phone and the TV**: a Books space, a page for each book, and a reader for EPUB and PDF. Start a book on one screen and pick it up at the same page on another. Your bookmarks, highlights and notes follow.
+- **Nobody loses their page**: if another device went further, ProtoFlix tells you and offers to go there. It never moves you without asking.
+- **Phone**: turn pages with a finger, choose the text size, font and paper colour, highlight, take notes and search inside an EPUB. A book can be kept on the device to read without a network; your page is sent once it is back.
+- **TV**: left and right turn the pages, OK opens the contents, the bookmarks and the display settings, with large letters that read well from the sofa. A PDF shows large, and you move down each page.
+- The contents of a PDF and searching its text are not available in the apps. On the website, they are.
+- **The website opens PDFs**: two pages side by side on a large screen, a single one on a phone, where the page follows your finger and grows with two fingers. The contents, the links and the search work, text can be selected, and pages take the colour of the paper or turn white on black. A PDF locked with a password asks for it. A large scanned book opens without being downloaded whole. Highlighting in a PDF is not possible yet.
+- **Website**: on a zoomed screen or a phone, the text of a book no longer slides out of its margin page after page.
+
+### Added — 2026-12-24 (linked servers)
+
+- **A shared title whose server is not answering is greyed out**, on the site, the phone and the TV, and its page says why. Its colours return as soon as the other server is back: ProtoFlix asks again every two minutes, instead of waiting a quarter of an hour.
+
+### Fixed — 2026-12-24 (linked servers)
+
+- **Posters of shared titles no longer go missing when the other server is off.** They were asked for only when first shown; they are now kept here as soon as the other server answers.
+- Pictures from a linked server are asked for at the size they are used, no longer at their original size: they arrive faster and take less room.
+
+### Added — 2026-12-23
+
+- **Play on the TV from the computer**: the website now has the **Play on…** button, on the page of a film or a series and in the player. The TV picks up where you were, and a bar at the bottom of the site controls it: pause, skips, tracks, volume, stop.
+- Website: each TV says whether it is ready, asleep or off, and what it plays. A paired TV turns on by itself. On someone else's TV, you choose between the TV's profile and your own.
+
+### Fixed — 2026-12-23 (website player)
+
+- **Play** on a series opens the episode the button names. Once the first episode was seen, the website started it again instead of the next one.
+
+### Added — 2026-12-22 (Windows, in preparation)
+
+- **ProtoFlix is getting ready to install as a server on Windows 10 and 11**: an installer with its own window, a service that starts with the PC, one-click updates that can roll back, and conversion isolated as on Linux. **Nothing is published yet**: trials on real installations are still to be done.
+- **New files are noticed on Windows too**: the server watches folders on local disks, without stopping you from renaming or moving what they hold. Until now it waited for the daily pass or a scan started by hand.
+- **Your folders and your NAS, without a command**: a page, in the setup window and then in the Windows Start menu, opens a folder or a share to ProtoFlix. They come first when you make a library.
+- **An icon next to the Windows clock** says whether the server is running, opens ProtoFlix in one click, and lets you restart or stop it without a question from Windows. **Quit ProtoFlix** stops everything; the desktop shortcut starts the server again and opens the page.
+- An installation guide for Windows, in French and English: checking the file, Windows' warnings, the firewall, folders and NAS.
+
 ## [1.5.0] — 2026-12-23
 
 Books in ProtoFlix, with a real reader; posters and summaries with no key to create; requests, quality checks and off-site backup; the phone as a remote for the whole TV; music redone on the TV, and a fireplace. And many playback and security fixes.

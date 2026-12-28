@@ -213,6 +213,66 @@ func TestBooksAreReadGroupedAndFound(t *testing.T) {
 	}
 }
 
+// Two devices that each read on: the one behind is told, and moves nothing.
+func TestAPlaceNeverGoesBackUnawares(t *testing.T) {
+	e := newEnv(t)
+	e.write("a/verne.epub", verne.Build())
+	e.sync(e.shelf)
+	b := e.list(e.alice, books.Query{})[0]
+	f := b.Files[0].ID
+	at := func(place, offset int, percent float64) books.Progress {
+		return books.Progress{File: &f, Place: place, Offset: offset, Percent: percent}
+	}
+	move := func(p books.Progress, known time.Time) (books.Progress, *books.FurtherError) {
+		t.Helper()
+		got, err := e.svc.MoveProgress(e.ctx, e.alice, b.ID, p, known)
+		further, ok := errors.AsType[*books.FurtherError](err)
+		if err != nil && !ok {
+			t.Fatal(err)
+		}
+		return got, further
+	}
+	first, no := move(at(0, 10, 0.1), time.Time{})
+	if no != nil {
+		t.Fatalf("a first place refused: %+v", no)
+	}
+	phone, no := move(at(1, 3, 0.6), first.UpdatedAt)
+	if no != nil || !phone.UpdatedAt.After(first.UpdatedAt) {
+		t.Fatalf("%+v %+v", phone, no)
+	}
+	// The television stayed on the first place, or knew of none.
+	for _, known := range []time.Time{first.UpdatedAt, {}} {
+		if _, no = move(at(0, 12, 0.15), known); no == nil || no.At.Place != 1 || no.At.Offset != 3 || !no.At.UpdatedAt.Equal(phone.UpdatedAt) {
+			t.Fatalf("moved back: %+v", no)
+		}
+	}
+	if got := e.list(e.alice, books.Query{})[0].Progress; got.Place != 1 || got.Offset != 3 {
+		t.Fatalf("%+v", got)
+	}
+	// Further than the other one: kept. Knowing of it, going back is the reader's choice.
+	tv, no := move(at(1, 5, 0.7), first.UpdatedAt)
+	if no != nil {
+		t.Fatalf("a place further on refused: %+v", no)
+	}
+	if _, no = move(at(0, 0, 0), tv.UpdatedAt); no != nil {
+		t.Fatalf("a choice refused: %+v", no)
+	}
+	// A finished book is further than any page; another edition compares by its share.
+	done, _ := e.svc.SetProgress(e.ctx, e.alice, b.ID, books.Progress{File: &f, Place: 0, Percent: 1, Finished: true})
+	if _, no = move(at(1, 5, 0.7), tv.UpdatedAt); no == nil || !no.At.Finished {
+		t.Fatalf("%+v after %+v", no, done)
+	}
+	if _, err := e.svc.SetProgress(e.ctx, e.alice, b.ID, books.Progress{Place: 40, Percent: 0.5}); err != nil {
+		t.Fatal(err)
+	}
+	if _, no = move(at(1, 0, 0.4), tv.UpdatedAt); no == nil {
+		t.Fatal("0.4 written over 0.5 of another edition")
+	}
+	if _, no = move(at(1, 0, 0.55), tv.UpdatedAt); no != nil {
+		t.Fatalf("%+v", no)
+	}
+}
+
 func TestAMovedOrReplacedFileKeepsThePlace(t *testing.T) {
 	e := newEnv(t)
 	e.write("a/verne.epub", verne.Build())

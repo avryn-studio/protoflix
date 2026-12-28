@@ -229,7 +229,7 @@ fun AccountScreen() {
             Confirm(
                 stringResource(Res.string.account_other_copies_remove), stringResource(Res.string.account_other_copies_confirm, count),
                 stringResource(Res.string.account_other_copies_remove),
-                onConfirm = { scope.launch { session.shelf.dropOthers(session.server, session.accountId) } }, onDismiss = { droppingOthers = null },
+                onConfirm = { scope.launch { session.shelf.dropOthers(session.server, session.accountId); session.books.shelf.dropOthers(session.server, session.accountId) } }, onDismiss = { droppingOthers = null },
             )
         }
         revoking?.let { d ->
@@ -252,9 +252,12 @@ private fun OtherCopies(onRemove: (count: String) -> Unit) {
     val session = LocalSession.current
     val all by session.shelf.items.collectAsState()
     val others = remember(all, session.server, session.accountId) { session.shelf.others(session.server, session.accountId) }
-    if (others.isEmpty()) return
-    val size = others.sumOf { if (it.state == Kept.KEPT) it.sizeBytes else it.done }
-    val count = pluralStringResource(Res.plurals.account_other_copies_count, others.size, others.size)
+    val allBooks by session.books.shelf.items.collectAsState()
+    val books = remember(allBooks, session.server, session.accountId) { session.books.shelf.others(session.server, session.accountId) }
+    val n = others.size + books.size
+    if (n == 0) return
+    val size = others.sumOf { if (it.state == Kept.KEPT) it.sizeBytes else it.done } + books.sumOf { it.bytes }
+    val count = pluralStringResource(Res.plurals.account_other_copies_count, n, n)
     Heading(stringResource(Res.string.account_other_copies_title), stringResource(Res.string.account_other_copies_hint))
     Panel {
         T(if (size > 0) "$count · ${bytes(size)}" else count, Type.Body)

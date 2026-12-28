@@ -1,0 +1,101 @@
+/* Interface text: « Lire sur… » and the TV's remote (ADR 0044). French is the reference; en/remote.ts says the same keys. */
+const remote = {
+  open: 'Lire sur…',
+
+  picker: {
+    title: 'Lire sur…',
+    titleDrive: 'Piloter une TV',
+    looking: 'Recherche des TV…',
+    none: 'Aucune TV joignable',
+    noneText: 'Allumez la TV et ouvrez-y ProtoFlix, connecté à ce serveur. Elle apparaîtra ici toute seule.',
+    failed: 'Les TV n’ont pas pu être lues',
+    /** What each TV shows. */
+    showing: (title: string) => `Lit ${title}`,
+    showingUnnamed: 'Lecture en cours',
+    idle: 'Prête',
+    nothingOn: 'Rien en lecture',
+    mustBeOpen: 'Ouvrez d’abord ProtoFlix sur la TV',
+    willOpen: 'Prête : ProtoFlix va s’ouvrir',
+    willTurnOn: 'Prête : la TV va s’allumer',
+    asleep: 'En veille : allumez-la',
+    /** Known, but not answering: shown, so that nobody looks for it. */
+    off: 'Éteinte ou déconnectée : allumez-la',
+    asMe: (tv: string) => `Avec mon profil sur ${tv}`,
+    asMeLine: 'Ma reprise et mon historique ; la TV garde son profil',
+    accountOf: (name: string) => `Compte de ${name}`,
+    /** Whose place and history a title sent there will follow. */
+    onProfile: (name: string) => `Sur le profil de ${name}`,
+    asks: 'La TV demandera son accord',
+    sendFirst: 'Envoyez-lui un titre pour demander son accord',
+    /** A TV that already plays something else. */
+    replace: (tv: string) => `${tv} est occupée`,
+    replaceText: (title: string) => `« ${title} » y est en lecture. Quelqu’un le regarde peut-être.`,
+    replaceYes: 'Remplacer',
+    driveInstead: 'Piloter sans rien changer',
+    otherTv: 'Choisir une autre TV',
+  },
+
+  step: {
+    sending: (tv: string) => `Envoi à ${tv}…`,
+    opening: (tv: string) => `Ouverture sur ${tv}…`,
+    received: 'Reçu, la lecture démarre…',
+    openingText: 'La télécommande apparaîtra en bas de l’écran.',
+    waiting: (tv: string) => `${tv} demande l’accord`,
+    waitingText: 'Choisissez « Accepter » avec la télécommande de la TV. La question y reste une minute. Si vous ne la voyez pas, ouvrez ProtoFlix sur la TV.',
+    stopWaiting: 'Ne plus attendre',
+    stopWaitingNote: 'Si quelqu’un accepte d’ici là, la lecture démarrera quand même sur la TV.',
+    stayHere: 'Continuer ici',
+  },
+
+  problem: {
+    refused: { title: 'La TV a refusé', text: 'Vous pourrez lui redemander dans une heure.' },
+    refused_lately: { title: 'La TV a refusé', text: 'Elle a refusé il y a moins d’une heure. Réessayez plus tard.' },
+    no_answer: { title: 'Pas de réponse', text: 'Personne n’a accepté sur la TV.' },
+    closed: { title: 'ProtoFlix n’est pas ouvert sur cette TV', text: 'Ouvrez-le sur la TV, puis réessayez.' },
+    asleep: { title: 'La TV affiche son économiseur d’écran', text: 'Appuyez sur une touche de sa télécommande, puis réessayez.' },
+    no_start: { title: 'La lecture n’a pas démarré', text: 'La TV n’a pas ouvert ce titre. Vérifiez que ProtoFlix y est ouvert et que son compte voit ce titre.' },
+    silent: { title: 'La TV ne répond pas', text: 'Vérifiez qu’elle est allumée et connectée, puis réessayez.' },
+    cannot_play: { title: 'La TV n’a pas pu le lire', text: 'Elle n’arrive pas à lire ce titre. Vous pouvez le regarder ici.' },
+    above_age: { title: 'Ce titre n’est pas pour cette TV', text: 'Il dépasse la limite d’âge du profil de cette TV.' },
+    too_old: { title: 'ProtoFlix est trop ancien sur cette TV', text: 'Mettez-le à jour pour lire avec votre profil.' },
+    unreachable: { title: 'Cette TV n’est plus joignable', text: 'Elle est éteinte, ou ProtoFlix n’y tourne plus.' },
+    failed: { title: 'L’envoi a échoué', text: 'La commande n’est pas arrivée à la TV.' },
+  },
+
+  bar: {
+    label: (tv: string) => `Télécommande de ${tv}`,
+    on: (tv: string) => `Sur ${tv}`,
+    live: 'En direct',
+    silent: 'La TV ne répond pas',
+    lost: (tv: string) => `${tv} n’est plus joignable`,
+    withdrawn: (tv: string) => `${tv} n’accepte plus vos commandes`,
+    notSent: 'La commande n’est pas arrivée à la TV',
+    drivenBy: (who: string) => `Piloté par ${who}`,
+    untitled: 'Lecture en cours',
+    play: 'Lecture',
+    pause: 'Pause',
+    back10: 'Reculer de 10 secondes',
+    forward10: 'Avancer de 10 secondes',
+    next: 'Suivant',
+    stop: 'Arrêter la lecture sur la TV',
+    stopShort: 'Arrêter',
+    position: 'Position',
+    valueText: (at: string, of: string) => `${at} sur ${of}`,
+    more: 'Pistes, volume et autres commandes',
+  },
+
+  panel: {
+    title: 'Télécommande',
+    audio: 'Audio',
+    subtitles: 'Sous-titres',
+    off: 'Désactivés',
+    volume: 'Volume de la TV',
+    volumeNote: 'Si le son sort par une barre de son, il se règle sur celle-ci.',
+    mute: 'Couper le son',
+    unmute: 'Rétablir le son',
+    letGo: 'Fermer la télécommande',
+    letGoNote: 'La lecture continue sur la TV.',
+  },
+}
+
+export default remote

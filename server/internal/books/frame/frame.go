@@ -21,6 +21,12 @@ var epubJS string
 //go:embed epub.css
 var epubCSS string
 
+//go:embed pdf.js
+var pdfJS string
+
+//go:embed pdf.css
+var pdfCSS string
+
 // Page and the policy it must be served with.
 type Page struct {
 	HTML string
@@ -42,4 +48,4 @@ var EPUB = page(strings.ReplaceAll(epubJS, "\r\n", "\n"), epubCSS, `<div id="pf-
 
 // PDF is the page of a PDF. The library that draws it comes in a message too: it runs
 // from blobs, in this closed page, with neither network nor session.
-var PDF = page("", "", "", " blob: 'wasm-unsafe-eval'", "worker-src blob:; ")
+var PDF = page(strings.ReplaceAll(pdfJS, "\r\n", "\n"), pdfCSS, `<div id="pf-view"></div>`, " blob: 'wasm-unsafe-eval'", "worker-src blob:; ")

@@ -90,3 +90,14 @@ Code : `apps/mobile/.../remote/RemoteScreen.kt` (la page), `RemotePad.kt` (l'ann
 
 Pas encore vérifié sur de vrais appareils : la taille de l'anneau en main, la cadence de répétition, et les touches de
 volume du service de la TV.
+
+## 8. Depuis le site (2026-12-23)
+
+La branche `web-lire-sur-la-tv` (13 décembre) réunie avec la 1.5.0. Le site suit les mêmes règles que le téléphone : TV en veille,
+TV associée allumée par le serveur, épisode choisi selon le compte de la TV (`up_next`). Il ne pilote que ProtoFlix, pas toute la TV,
+et n'envoie pas encore de musique.
+
+Essais : `web/e2e/lire-sur-la-tv.e2e.ts`, 10 scénarios, avec un vrai serveur et une fausse TV (`web/e2e/tv.ts`), sur le PC de
+développement. Pas essayé avec une vraie TV ; l'allumage d'une TV associée n'est pas couvert par ces scénarios.
+
+Code : `web/src/lib/remote.ts` (l'état), `web/src/features/remote/` (liste et barre).

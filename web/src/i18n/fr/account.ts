@@ -296,6 +296,8 @@ const account = {
     },
     card: {
       sharedBy: (peer: string) => `Partagé par ${peer}`,
+      offline: (peer: string) => `Le serveur de ${peer} ne répond pas`,
+      offlineHelp: (peer: string) => `Le serveur de ${peer} ne répond pas. Ce titre se lira dès son retour.`,
     },
     also: {
       here: 'Aussi sur ce serveur',

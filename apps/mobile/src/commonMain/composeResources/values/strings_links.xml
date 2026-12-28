@@ -2,6 +2,8 @@
 <!-- Titles another ProtoFlix shares through a link (ADR 0050). -->
 <resources>
     <string name="links_shared_by">Shared by %1$s</string>
+    <string name="links_offline">%1$s · off</string>
+    <string name="links_offline_help">%1$s’s server is not answering. This title will play as soon as it is back.</string>
     <string name="links_also_here">Also on this server</string>
     <string name="links_also_shared">Also shared by %1$s</string>
     <string name="links_copy">Copy to my server</string>

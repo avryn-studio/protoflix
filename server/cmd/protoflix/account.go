@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -14,11 +13,8 @@ import (
 
 	"protoflix/server/internal/identity"
 	"protoflix/server/internal/platform/config"
+	"protoflix/server/internal/platform/winapp"
 )
-
-// packageEnvFile holds the service's settings in the Debian package and install.sh: an administrator in
-// a shell does not have them in their environment.
-const packageEnvFile = "/etc/protoflix/protoflix.env"
 
 // accountCmd: protoflix account reset-password <email>
 //
@@ -39,7 +35,7 @@ func accountCmd(args []string, stdout, stderr io.Writer) int {
 		// The service's settings are there but out of reach: their folder is the likely one.
 		if _, set := os.LookupEnv("PROTOFLIX_DATA_DIR"); !set {
 			if _, err := os.ReadFile(packageEnvFile); errors.Is(err, fs.ErrPermission) {
-				fmt.Fprintf(stderr, "cannot read %s: run the command with sudo\n", packageEnvFile)
+				fmt.Fprintf(stderr, "cannot read %s: run the command with sudo, or in an administrator's PowerShell under Windows\n", packageEnvFile)
 				return exitUsage
 			}
 		}
@@ -75,21 +71,7 @@ func accountCmd(args []string, stdout, stderr io.Writer) int {
 // envWithFile reads the environment, then file (KEY=VALUE lines) for what it lacks. A file that cannot be
 // read is ignored: the environment, or the defaults, decide.
 func envWithFile(env config.Lookup, file string) config.Lookup {
-	vals := map[string]string{}
-	if f, err := os.Open(file); err == nil {
-		sc := bufio.NewScanner(f)
-		for sc.Scan() {
-			line := strings.TrimSpace(sc.Text())
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			k, v, ok := strings.Cut(line, "=")
-			if ok {
-				vals[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
-			}
-		}
-		f.Close()
-	}
+	vals, _ := winapp.ReadEnv(file)
 	return func(name string) (string, bool) {
 		if v, ok := env(name); ok {
 			return v, true

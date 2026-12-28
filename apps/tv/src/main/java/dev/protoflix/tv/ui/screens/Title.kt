@@ -258,6 +258,7 @@ private fun Title(d: Detail) {
                             d.origin?.peer_name?.takeIf { it.isNotBlank() }?.let { resources.getString(R.string.shared_by, it) },
                         ),
                     )
+                    d.origin?.takeIf { it.offline && it.peer_name.isNotBlank() }?.let { T(stringResource(R.string.shared_offline_help, it.peer_name), Type.Small, Tok.TextSecondary, maxLines = 2) }
                     BadgeRow(d.badges)
                     // Still downloading: how far, and when it can be watched without waiting (ADR 0048).
                     d.version?.let { v -> arrivingOf(v.availability, v.arrival) }?.let { ArrivalLine(it) }

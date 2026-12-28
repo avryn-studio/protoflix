@@ -1,7 +1,8 @@
 .region {
   position: fixed;
   inset-inline: 16px;
-  bottom: calc(28px + var(--dock));
+  /* --lift: over the TV's remote, when it is there. */
+  bottom: calc(28px + var(--dock) + var(--lift, 0px));
   z-index: var(--z-toast);
   display: grid;
   justify-items: center;

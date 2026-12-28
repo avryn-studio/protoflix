@@ -54,14 +54,14 @@ Ce qui attend un choix de ta part ou une personne extérieure. Rien ne bouge san
 | Pilotes Mesa embarqués (tranché : pas pour l'instant) | Décidé le 2026-12-01 : pas de Mesa embarqué tant qu'une Radeon sous Debian 12 marche avec le Mesa du système (à essayer). Compilateur : le vectoriseur ne gagne rien sur PC non plus, on garde GCC 12. Nvidia : une construction avec repli, pas urgent. | À mesurer | M | Étude FFmpeg, décision du propriétaire |
 | Courbe de tons, à l'œil | BT.2390 est prête en option (f5b496cf) ; les extraits à comparer à l'aveugle sont sur la tour, dans Vidéos\ProtoFlix courbes à l'aveugle. | Décision | M | Étude FFmpeg |
 | Mode plusieurs cartes | Fusionné dans main ; reste à décider : dans quelle version le publier, et s'il reste éteint par défaut ou s'active seul quand la machine a deux chaînes. | Décision | M | Session plusieurs cartes, ADR 0061 |
-| Kit de banc à téléverser | protoflix-banc.tar.gz (321 Mo) pour les contributeurs : attend un oui. | Décision | B | Site |
+| Kit de banc à téléverser | Tranché le 2026-12-10 : oui, quand nos méthodes de banc seront sûres. protoflix-banc.tar.gz (321 Mo) attend ce moment. | À faire | B | Site |
 | Hébergement OVH | Compte de déploiement propre à ProtoFlix, redémarrage en attente, vieux paquet 0.0.0-essai à purger, bande passante de l'image. | Décision | M | Audit 9.2, 9.3 |
 | Réglages de sécurité par défaut | Refuser les mots de passe en HTTP simple venus de l'extérieur ; vérification des mises à jour par défaut ; mises à jour des modules en pause sans Landlock ; copies hors ligne retirées quand on perd les droits. | Décision | M | Audit 10.3 et suivants |
-| Rapports d'erreur | Garder l'envoi coupé par défaut, et la conservation de 90 jours. | Décision | B | ADR 0053 |
+| Rapports d'erreur | Tranché le 2026-12-10 : l'envoi reste coupé par défaut, la conservation reste de 90 jours. | Fait | — | ADR 0053 |
 | Récupération de compte | Un admin peut-il créer un code pour un autre admin ? La commande doit-elle accepter tout compte ? | Décision | B | ADR 0056 |
 | Nom du serveur | Sans nom donné, /server/info dit « ProtoFlix » mais les liens disent « ProtoFlix (machine) » : unifier ? | Décision | B | Session Admin V1 |
-| Anciennes APK sur le serveur de fichiers | TV 0.2.9, 0.2.12, téléphone 0.3.0 à 0.3.4 : plus rien ne les lie. | Décision | B | Site |
-| Délais choisis sans confirmation | 10 min avant d'oublier un téléchargement échoué ; question de l'album dans une bibliothèque de musique choisie à la main. | Décision | B | Session téléchargements |
+| Anciennes APK sur le serveur de fichiers | Tranché et fait le 2026-12-10 : TV 0.2.9 et 0.2.12, téléphone 0.3.0, 0.3.1 et 0.3.4 retirés du serveur de fichiers, gardés hors ligne. | Fait | — | Site |
+| Délais choisis sans confirmation | Tranché le 2026-12-10 : 10 min avant d'oublier un téléchargement échoué, et la question de l'album dans une bibliothèque de musique choisie à la main, restent tels quels. | Fait | — | Session téléchargements |
 
 ### Sécurité
 
@@ -271,7 +271,7 @@ Le site du serveur.
 | Traduction des sous-titres par IA en module | Codé le 2026-12-22 (note dans l'ADR 0069). | Fait | S | Demande du 2026-12-21 |
 | Page Compte refaite | Codée le 2026-12-22. L'activation de la double authentification n'a pas été rejouée jusqu'au bout dans le navigateur. | Fait | M | Demande du 2026-12-21 |
 | Page Serveur repensée, liens entre serveurs dans l'administration | Codée le 2026-12-22. L'API accepte encore ces actions d'un adulte autorisé qui n'est pas administrateur. | Fait | M | Demande du 2026-12-21 |
-| Livres : bibliothèque et lecteur | Codé le 2026-12-22 (ADR 0073) pour les EPUB. Le lecteur PDF attend l'accord du propriétaire sur PDF.js. | En cours | M | Demande du 2026-12-21 |
+| Livres : bibliothèque et lecteur | Codé le 2026-12-22 (ADR 0073) pour les EPUB. Lecture au téléphone et à la TV, EPUB et PDF, place commune : codée le 2026-12-25, essayée au téléphone et sur la TV le 2026-12-26. Le site lit aussi les PDF, avec PDF.js, depuis le 2026-12-26. | En cours | M | Demande du 2026-12-21 |
 | Gains de la zone 13 à confirmer sur le Pixel | Accueil 81 → 22 Ko, musique 1 813 → 74 composants. | À vérifier | B | Session web |
 
 ### Site protoflix.club

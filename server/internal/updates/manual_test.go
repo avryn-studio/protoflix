@@ -10,7 +10,7 @@ import (
 // Installed by hand (PROTOFLIX_SELF_UPDATE=check): it looks and announces, and never installs.
 func TestManualLooksAndNeverInstalls(t *testing.T) {
 	src := newSource(t, "1.1.0", []byte("paquet"))
-	src.tarArtifact = true
+	src.as = LayoutManual
 	svc := New(Options{Dir: t.TempDir(), Version: "1.0.0", Keys: []ed25519.PublicKey{src.pub}, Layout: LayoutManual, AllowLocal: true})
 	svc.Configure(Settings{Enabled: true, URL: src.srv.URL + "/latest.json", Policy: PolicyAuto, WindowStart: 0, WindowEnd: 0})
 	ctx := context.Background()

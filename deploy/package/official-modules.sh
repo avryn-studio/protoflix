@@ -7,6 +7,9 @@
 #
 # The sequence goes up at each publication of a module, and is that module's own:
 # only the modules named are published.
+#
+# PROTOFLIX_MODULES_WINDOWS=1 adds Windows (ADR 0075). Servers up to 1.5.0 refuse a
+# release that names it: they keep the version they have, and are offered no other.
 set -eu
 
 keys=$1
@@ -32,14 +35,20 @@ for module in "$@"; do
 	fi
 	program=$(sed -n 's/^ *"program": *"\(.*\)".*/\1/p' "modules/$module/manifest.json")
 	args=""
-	for arch in amd64 arm64; do
-		dir="$work/$module-$arch"
+	platforms="linux/amd64 linux/arm64"
+	if [ "${PROTOFLIX_MODULES_WINDOWS:-0}" = 1 ]; then
+		platforms="$platforms windows/amd64"
+	fi
+	for platform in $platforms; do
+		os=${platform%/*}
+		arch=${platform#*/}
+		dir="$work/$module-$os-$arch"
 		mkdir -p "$dir/bin"
 		cp "modules/$module/manifest.json" "$dir/"
 		# A module with its own dependencies has its own go.mod: the server gains none.
-		(cd "modules/$module" && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version $extra" \
+		(cd "modules/$module" && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version $extra" \
 			-o "$dir/bin/$program" .)
-		args="$args -module linux/$arch=$dir"
+		args="$args -module $platform=$dir"
 	done
 	# shellcheck disable=SC2086 # one word per argument
 	"$work/pfrepo" release -key "$keys/publication.key" -sequence "$sequence" $args -repo "$repository"

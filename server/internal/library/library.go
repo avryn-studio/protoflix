@@ -176,6 +176,7 @@ type Service struct {
 	isMedia    func(name string) bool
 
 	previews func(ctx context.Context, src Source) error
+	places   func() []Place
 
 	changeMu      sync.Mutex
 	changeEvery   time.Duration
@@ -205,6 +206,15 @@ type Options struct {
 	CatalogEventEvery time.Duration
 	// Previews queues the seek bar images of a source. Nil: this server cannot make any.
 	Previews func(ctx context.Context, src Source) error
+	// Places are starting points of the folder browser besides the disks: what the
+	// administrator opened to the server on Windows (winapp). Nil: none.
+	Places func() []Place
+}
+
+// Place is a folder, or a share of another machine, to offer first.
+type Place struct {
+	Path    string
+	Network bool
 }
 
 // NewService returns the library service.
@@ -222,7 +232,7 @@ func NewService(store Store, o Options) *Service {
 		o.CatalogEventEvery = catalogEventEvery
 	}
 	return &Service{store: store, dataDir: o.DataDir, privateDir: o.PrivateDir, bus: o.Bus, log: o.Logger, now: o.Now, probe: o.Probe, scan: o.Scan, isMedia: o.IsMedia,
-		previews: o.Previews, changeEvery: o.CatalogEventEvery, changeLast: map[id.ID]time.Time{}, changePending: map[id.ID]bool{}}
+		previews: o.Previews, places: o.Places, changeEvery: o.CatalogEventEvery, changeLast: map[id.ID]time.Time{}, changePending: map[id.ID]bool{}}
 }
 
 func (s *Service) clock() time.Time { return s.now().UTC().Truncate(time.Millisecond) }

@@ -1,0 +1,37 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--pf-paper); color: var(--pf-ink); -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+html { transition: background-color 240ms; }
+html.pf-resting, html.pf-resting * { cursor: none !important; }
+#pf-view { position: relative; height: 100%; overflow: clip; }
+/* One leaf: a page, or two facing each other. Taller or wider than the screen, it scrolls. */
+.pf-leaf { position: absolute; inset: 0; overflow: auto; display: grid; place-content: safe center; touch-action: pan-y; scrollbar-color: var(--pf-soft) transparent; overscroll-behavior: contain; will-change: transform; outline: none; }
+.pf-leaf.pf-wide { touch-action: pan-x pan-y; }
+.pf-leaf.pf-gone { pointer-events: none; }
+.pf-pair { display: flex; align-items: center; gap: 3px; box-sizing: border-box; padding: var(--pf-pad); transform-origin: 0 0; }
+.pf-sheet { --scale-round-x: 1px; --scale-round-y: 1px; position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 14px 38px -18px rgb(0 0 0 / 0.45); isolation: isolate; }
+html.pf-tint .pf-sheet { background: var(--pf-paper); }
+html.pf-invert .pf-sheet { background: #000; box-shadow: none; }
+.pf-sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; animation: pf-in 160ms ease-out; }
+html.pf-tint .pf-sheet canvas { mix-blend-mode: multiply; }
+html.pf-invert .pf-sheet canvas { filter: invert(1) hue-rotate(180deg) brightness(0.86); }
+@keyframes pf-in { from { opacity: 0; } }
+
+/* The words, clear, over the page as drawn: to be chosen, copied and read by a voice (after pdf_viewer.css of PDF.js). */
+.textLayer { position: absolute; inset: 0; overflow: clip; text-align: initial; line-height: 1; letter-spacing: normal; word-spacing: normal; forced-color-adjust: none; transform-origin: 0 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; -webkit-user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.textLayer ::selection { background: color-mix(in srgb, var(--pf-accent) 38%, transparent); color: transparent; }
+.textLayer br::selection { background: transparent; }
+/* Between the words, a choice being made would leap to the end of the page: this holds it. */
+.textLayer .pf-hold { position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; font-size: 0; transform: none; }
+.textLayer.pf-choosing .pf-hold { top: 0; }
+::highlight(pf-found) { background-color: rgb(245 201 59 / 0.42); }
+::highlight(pf-current) { background-color: rgb(240 130 40 / 0.62); }
+
+.pf-links { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pf-links a { position: absolute; pointer-events: auto; border-radius: 3px; cursor: pointer; transition: background-color 140ms; }
+.pf-links a:hover { background: color-mix(in srgb, var(--pf-accent) 18%, transparent); }
+.pf-links a:focus-visible, .pf-leaf:focus-visible { outline: 2px solid var(--pf-accent); outline-offset: -2px; }

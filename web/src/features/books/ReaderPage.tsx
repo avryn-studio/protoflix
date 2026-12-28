@@ -13,7 +13,7 @@ import { t } from '../../i18n'
 import { AloudBar } from './AloudBar'
 import { useAloud } from './aloud'
 import { booksApi, listBooks, percentText, readable } from './data'
-import type { ApiBook, Book, BookFile, Bookmark, BookNote, Content, Hit, NoteColor } from './data'
+import type { ApiBook, Book, BookFile, Bookmark, BookNote, BookProgress, Content, Hit, NoteColor } from './data'
 import { EpubView } from './EpubView'
 import { RollBar } from './RollBar'
 import { dims, entryAt, flatten, isDark, keepLook, loadLook, paperNow, papers, percentAt, placeAt, sizes, spans } from './look'
@@ -103,10 +103,13 @@ const TIP = 'protoflix.books.tip' // i18n-ignore: storage key
 
 function startOf(book: Book, file: BookFile, content: Content, fresh: boolean): Target {
   const p = book.progress
-  if (fresh || !p || p.finished) return { place: 0, offset: 0 }
+  return fresh || !p || p.finished ? { place: 0, offset: 0 } : placeIn(p, file, content)
+}
+
+const placeIn = (p: BookProgress, file: BookFile, content: Content): Target => {
   if (p.file_id === file.id) return { place: p.place, offset: p.offset }
   // Another edition of the book: about as far.
-  return content.format === 'epub' ? placeAt(content.lengths, p.percent) : { place: Math.floor(p.percent * Math.max(0, content.pages - 1)), offset: 0 }
+  return content.format === 'epub' ? placeAt(content.lengths, p.percent) : { place: Math.round(p.percent * Math.max(0, content.pages - 1)), offset: 0 }
 }
 
 function Reader({ book, file, content, fresh, language }: { book: Book; file: BookFile; content: Content; fresh: boolean; language: string }) {
@@ -133,7 +136,9 @@ function Reader({ book, file, content, fresh, language }: { book: Book; file: Bo
   const lines = useMemo(() => flatten(found?.toc ?? content.toc), [found, content.toc])
   const here = shown ? entryAt(lines, shown.place, shown.offset) : -1
   const heading = here >= 0 ? lines[here].title : ''
-  const theme = paperNow(look.theme, useNight())
+  const dark = useNight()
+  // A PDF in white on black goes with the darkest paper around it.
+  const theme = pdf && look.invert ? 'night' : paperNow(look.theme, dark)
   const seen = useMemo(() => ({ ...look, theme }), [look, theme])
   const { pace, seen: pageSeen } = usePace()
   const aloud = useAloud(view, shown, language, content.lengths.length)
@@ -144,7 +149,7 @@ function Reader({ book, file, content, fresh, language }: { book: Book; file: Bo
   const [glow, setGlow] = useState(0)
   const timeSign = useTime(book.id)
   useAwake(shown, aloud.state === 'playing' || (rolling && roll === 'on'))
-  const { keep, finish } = useProgress(book, file, (to) => view.current?.go(to))
+  const { keep, finish } = useProgress(book, file, (p) => view.current?.go(placeIn(p, file, content)))
 
   const change = (patch: Partial<Look>) =>
     setLook((l) => {
@@ -292,7 +297,7 @@ function Reader({ book, file, content, fresh, language }: { book: Book; file: Bo
     )
   }
   const size = (by: number) => {
-    if (pdf) change({ fit: 'real', zoom: Math.min(5, Math.max(0.5, Math.round((look.zoom + by * 0.25) * 100) / 100)) })
+    if (pdf) view.current?.zoom?.(by > 0 ? 1 : -1)
     else change({ size: Math.min(sizes.max, Math.max(sizes.min, look.size + by * sizes.step)) })
   }
   const step = (by: 1 | -1, line = false) => {
@@ -417,7 +422,7 @@ function Reader({ book, file, content, fresh, language }: { book: Book; file: Bo
     onPicture: (blob: Blob, alt: string) => setPicture({ blob, alt }),
     onTap: () => (beside ? setBeside(null) : panel ? setPanel(null) : rolling ? setRoll(roll === 'on' ? 'paused' : 'on') : setBars((b) => !b)),
     onKey, onLink: () => left(tr.jumped), onExternal: external,
-    onZoom: (zoom: number) => change({ fit: 'real', zoom }),
+    onZoom: (zoom: number | 'page') => change(zoom === 'page' ? { fit: zoom } : { fit: 'real', zoom }),
   }
   const percent = shown?.percent ?? 0
   const still = shown && !pdf && !content.fixed && content.lengths.some((n) => n > 400) ? minutesLeft(content.lengths, shown, pace) : null

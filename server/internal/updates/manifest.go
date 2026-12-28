@@ -25,7 +25,7 @@ type Artifact struct {
 }
 
 // Manifest describes the latest release of a channel. Artifacts go by
-// "<kind>-<arch>": deb-amd64, tar-arm64.
+// "<kind>-<arch>": deb-amd64, tar-arm64, win-amd64.
 type Manifest struct {
 	Version    string              `json:"version"`
 	ReleasedAt time.Time           `json:"released_at"`

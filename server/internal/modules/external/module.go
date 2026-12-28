@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -239,7 +240,7 @@ func (m *Module) Notices() []modules.Notice {
 	if c := sandbox.Current(); !c.Files {
 		out = append(out, modules.Notice{Code: "no_confinement", Detail: c.Reason})
 	}
-	if r := sandbox.CgroupState(); r != "" && sandbox.Supported {
+	if r := sandbox.CgroupState(); r != "" && runtime.GOOS == "linux" {
 		out = append(out, modules.Notice{Code: "no_limits", Detail: r})
 	}
 	return out
@@ -504,6 +505,9 @@ func (m *Module) Purge(ctx context.Context) error {
 	}
 	if err := RemoveData(m.dataDir); err != nil {
 		return fmt.Errorf("external: %w", err)
+	}
+	if err := sandbox.Forget(m.dataDir); err != nil {
+		m.log.WarnContext(ctx, "module container kept", slog.Any("error", err))
 	}
 	return nil
 }

@@ -104,7 +104,7 @@ function pdf(title: string, author: string, pages: [string, string[]][]) {
   objects.push(`<< /Title (${pdfText(title)}) /Author (${pdfText(author)}) >>`)
   pages.forEach(([head, lines], i) => {
     const body = `0.16 0.24 0.34 rg 0 780 595 62 re f 1 g BT /F1 24 Tf 60 802 Td (${pdfText(head)}) Tj ET 0 g BT /F1 13 Tf 60 730 Td 20 TL ${lines.map((l) => `(${pdfText(l)}) Tj T*`).join(' ')} ET`
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageId(i) + 1} 0 R >>`)
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] ${i === 0 && n > 2 ? `/Annots [<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [55 660 260 690] /Dest [${pageId(2)} 0 R /XYZ 0 842 0] >> << /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [55 640 260 658] /A << /S /URI /URI (https://example.org/phares) >> >>] ` : ''}/Resources << /Font << /F1 3 0 R >> >> /Contents ${pageId(i) + 1} 0 R >>`)
     objects.push(`<< /Length ${Buffer.byteLength(body, 'latin1')} >>\nstream\n${body}\nendstream`)
   })
   objects.push(`<< /Type /Outlines /First ${outline + 1} 0 R /Last ${outline + n} 0 R /Count ${n} >>`)
@@ -166,9 +166,9 @@ export function makeBooks(dir: string) {
   write(
     'Marin/Carnet de bord.pdf',
     pdf('Carnet de bord', 'Paul Marin', [
-      ['Premier jour', ['Vent de nord-ouest, mer belle.', 'Nous quittons le port avant l\'aube.']],
+      ['Premier jour', ['Vent de nord-ouest, mer belle.', 'Nous quittons le port avant l\'aube.', '', 'Voir le troisieme jour.', 'Un site sur les phares.']],
       ['Deuxieme jour', ['Brume jusqu\'a midi.', 'Un cachalot au large, a deux milles.']],
-      ['Troisieme jour', ['Terre en vue.', 'Fin du voyage.']],
+      ['Troisieme jour', ['Terre en vue.', 'La lumiere du phare nous gui-', 'dait. Fin du voyage.']],
     ]),
   )
   write(

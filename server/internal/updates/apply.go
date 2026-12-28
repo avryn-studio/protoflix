@@ -61,6 +61,9 @@ func LayoutOf(exe string) string {
 			return name
 		}
 	}
+	if installedVersion(exe) != "" {
+		return LayoutWin
+	}
 	return ""
 }
 
@@ -107,6 +110,11 @@ type Applier struct {
 	// Stop and Start the server: systemd when nil, the app volume's hold
 	// file in a container (docker.go).
 	Stop, Start func(ctx context.Context) error
+	// Place puts a release beside the one in service, and Switch has the
+	// services run a version: Windows only (windows.go), where a program that
+	// runs cannot be replaced.
+	Place  func(file, version string) error
+	Switch func(version string) error
 	// Units are the services stopped and started around the installation:
 	// those enabled here, the server, a remote worker, or both. nil: the server.
 	Units []string
@@ -250,6 +258,12 @@ func serverAccount() (int, int, error) {
 func (a *Applier) openDir() (data, updates *os.Root, err error) {
 	if data, err = os.OpenRoot(a.DataDir); err != nil {
 		return nil, nil, err
+	}
+	if a.Layout == LayoutWin {
+		if err := notALink(a.DataDir, data); err != nil {
+			data.Close()
+			return nil, nil, err
+		}
 	}
 	if updates, err = data.OpenRoot(FolderName); err != nil {
 		data.Close()
@@ -480,7 +494,11 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 	if !ok {
 		return ErrNoArtifact
 	}
-	a.installing = m.Version
+	if a.Layout == LayoutWin && a.Installed != nil { // its folder cannot be replaced
+		if v, err := a.Installed(ctx); err == nil && v == m.Version {
+			return fmt.Errorf("updates: version %s is already in place", v)
+		}
+	}
 	if err := os.RemoveAll(a.Work); err != nil {
 		return err
 	}
@@ -495,11 +513,24 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 	if err := a.takeArtifact(art, file); err != nil {
 		return err
 	}
+	return a.put(ctx, file, m.Version, r)
+}
+
+// put installs the release in file, a.Version being in place, and goes back to
+// it when the new one does not answer.
+func (a *Applier) put(ctx context.Context, file, version string, r *Result) error {
+	a.installing = version
 	if a.Layout == LayoutDeb {
 		// Asked before the server is stopped: an apt that another package broke
 		// would refuse this one, and the way back too.
 		if err := a.Run(ctx, "apt-get", append([]string{"-s"}, aptInstall(file)...)...); err != nil {
 			return fmt.Errorf("updates: nothing changed, apt refuses the package: %w", err)
+		}
+	}
+	if a.Layout == LayoutWin {
+		// Beside the version in service, and tried, while the server runs.
+		if err := a.Place(file, version); err != nil {
+			return fmt.Errorf("updates: nothing changed, the release cannot be put in place: %w", err)
 		}
 	}
 	// From here the server is stopped: any failure goes back to what was.
@@ -510,7 +541,7 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 		_ = a.start(ctx)
 		return fmt.Errorf("updates: nothing changed, the copy of the current state failed: %w", err)
 	}
-	if err := a.writeJournal(m.Version); err != nil {
+	if err := a.writeJournal(version); err != nil {
 		_ = a.start(ctx)
 		return fmt.Errorf("updates: nothing changed, the journal could not be written: %w", err)
 	}
@@ -518,17 +549,17 @@ func (a *Applier) install(ctx context.Context, m Manifest, r *Result) error {
 	if err == nil && a.Installed != nil && a.Layout != LayoutDocker {
 		if v, verr := a.Installed(ctx); verr != nil {
 			err = fmt.Errorf("updates: the new server does not run: %w", verr)
-		} else if v != m.Version {
-			err = fmt.Errorf("updates: %s still in place after installing %s", v, m.Version)
+		} else if v != version {
+			err = fmt.Errorf("updates: %s still in place after installing %s", v, version)
 		}
 	}
 	if err == nil {
-		err = a.Healthy(ctx, m.Version)
+		err = a.Healthy(ctx, version)
 	}
 	if err == nil {
 		// The new package is the one to go back to next time; a failure to keep
 		// it only costs dpkg's records on a later rollback.
-		if kerr := a.keepDeb(file, m.Version); kerr != nil {
+		if kerr := a.keepDeb(file, version); kerr != nil {
 			fmt.Fprintln(os.Stderr, "updates: keeping the package:", kerr)
 		}
 		return a.clearJournal()
@@ -558,6 +589,12 @@ func (a *Applier) replace(ctx context.Context, file string) error {
 		// would see that version as installed and do nothing (laptop,
 		// 2026-12-01).
 		return a.Run(ctx, "apt-get", aptInstall(file)...)
+	}
+	if a.Layout == LayoutWin {
+		if err := a.Switch(a.installing); err != nil {
+			return err
+		}
+		return a.start(ctx)
 	}
 	dir := filepath.Join(a.Work, "release")
 	if err := extractTar(file, dir); err != nil {
@@ -593,7 +630,9 @@ func (a *Applier) saveCurrent() error {
 	if err := os.MkdirAll(a.saved("db"), 0o700); err != nil {
 		return err
 	}
-	if a.Layout == LayoutDocker {
+	if a.Layout == LayoutWin {
+		// The files of the version in service are not touched.
+	} else if a.Layout == LayoutDocker {
 		if err := a.saveApp(); err != nil {
 			return err
 		}
@@ -640,6 +679,10 @@ func (a *Applier) saveDB() error {
 		}
 		err = writeFrom(in, a.saved("db/"+f), 0o600)
 		in.Close()
+		if err == nil {
+			// Before the journal, which promises this copy after a power cut.
+			err = syncFile(a.saved("db/" + f))
+		}
 		if err != nil {
 			return err
 		}
@@ -668,6 +711,9 @@ func (a *Applier) rollBack(ctx context.Context) error {
 func (a *Applier) putFilesBack(ctx context.Context) error {
 	if err := a.stop(ctx); err != nil {
 		return err
+	}
+	if a.Layout == LayoutWin {
+		return a.Switch(a.Version)
 	}
 	if kept := a.keptDebOf(a.Version); kept != "" {
 		// Through dpkg: the files of the old version, and its records with them.

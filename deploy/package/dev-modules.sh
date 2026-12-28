@@ -11,6 +11,8 @@
 #
 #   dev-modules.sh /srv/dev arm64 blueprint api/blueprints/examples/rss-accueil
 #
+# PROTOFLIX_MODULES_OS=windows builds for a Windows server (amd64 only).
+#
 # Each module goes in <folder>/<id>/ with its manifest, bin/ or graph.json, and assets/.
 set -eu
 
@@ -50,6 +52,6 @@ for module in "$@"; do
 	if [ -d "modules/$module/assets" ]; then
 		cp -R "modules/$module/assets" "$dir/"
 	fi
-	(cd "modules/$module" && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -o "$dir/bin/$program" .)
+	(cd "modules/$module" && CGO_ENABLED=0 GOOS="${PROTOFLIX_MODULES_OS:-linux}" GOARCH="$arch" go build -trimpath -o "$dir/bin/$program" .)
 	echo "$id: $dir"
 done

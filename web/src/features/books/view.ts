@@ -6,6 +6,8 @@ import type { Look, Paper } from './look'
 export type Shown = {
   /** Chapter of an EPUB, page of a PDF, from 0. */
   place: number
+  /** The last page on the screen, when several are (PDF). */
+  through?: number
   offset: number
   /** The first offset that is not on the screen any more. */
   until: number
@@ -21,7 +23,7 @@ export type Shown = {
 
 /** Read through from one screen to the next, not jumped to: only that ends a book. */
 export const follows = (before: Shown, s: Shown) =>
-  s.place === before.place ? s.offset <= before.until && s.offset >= before.offset : s.place === before.place + 1 && s.page === 0 && before.page >= before.pages - 1
+  s.place === before.place ? s.offset <= before.until && s.offset >= before.offset : s.place === (before.through ?? before.place) + 1 && s.page === 0 && before.page >= before.pages - 1
 
 /** A place of the window, for what is put beside it. */
 export type Box = { left: number; top: number; width: number; height: number }
@@ -35,6 +37,8 @@ export type ViewHandle = {
   /** The words found at a place, without going there. */
   peek: (to: Target) => Promise<string>
   go: (to: Target) => void
+  /** One step larger or smaller, from the size shown (PDF). */
+  zoom?: (by: 1 | -1) => void
   search: (q: string, signal: AbortSignal) => Promise<Hits & { noText?: boolean }>
   highlight: (hits: Hit[], current: Hit | null) => void
   focus: () => void
@@ -71,5 +75,6 @@ export type ViewProps = {
   /** Letters a second the text runs by itself; 0: it waits. */
   auto: number
   onPicture: (picture: Blob, alt: string) => void
-  onZoom: (zoom: number) => void
+  /** A size chosen on the page itself; `page`: small enough to be the whole page. */
+  onZoom: (zoom: number | 'page') => void
 }

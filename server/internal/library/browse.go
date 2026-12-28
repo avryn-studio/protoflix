@@ -82,7 +82,7 @@ func (s *Service) Browse(ctx context.Context, p identity.Principal, path string)
 	deadline := time.Now().Add(hintBudget)
 	if strings.TrimSpace(path) == "" {
 		out := Listing{Entries: []BrowseEntry{}}
-		for _, r := range browseRoots(s.dataDir) {
+		for _, r := range append(s.placeRoots(), browseRoots(s.dataDir)...) {
 			e := s.browseEntry(r.path, r.path, sources, time.Time{})
 			e.Disk = r.disk
 			out.Entries = append(out.Entries, e)
@@ -93,7 +93,7 @@ func (s *Service) Browse(ctx context.Context, p identity.Principal, path string)
 		return Listing{}, ErrBadBrowsePath
 	}
 	clean := filepath.Clean(path)
-	real, err := filepath.EvalSymlinks(clean)
+	real, err := storage.RealPath(clean)
 	switch {
 	case errors.Is(err, fs.ErrPermission):
 		return Listing{}, ErrBrowseDenied
@@ -142,7 +142,7 @@ func (s *Service) Browse(ctx context.Context, p identity.Principal, path string)
 // A zero hint deadline means no count.
 func (s *Service) browseEntry(name, path string, sources []Source, hintUntil time.Time) BrowseEntry {
 	e := BrowseEntry{Name: name, Path: path}
-	real, err := filepath.EvalSymlinks(path)
+	real, err := storage.RealPath(path)
 	if err != nil {
 		real = path
 	}
@@ -232,6 +232,28 @@ func isDir(parent string, d fs.DirEntry) bool {
 type root struct {
 	path string
 	disk *Disk
+}
+
+// placeRoots are the folders and shares given beforehand (Options.Places) that
+// answer, first in the list: they are where the films are.
+func (s *Service) placeRoots() []root {
+	if s.places == nil {
+		return nil
+	}
+	var out []root
+	for _, p := range s.places() {
+		if st, err := os.Stat(p.Path); err != nil || !st.IsDir() {
+			continue
+		}
+		r := root{path: p.Path}
+		if p.Network {
+			if total, free, ok := mounts.Space(p.Path); ok {
+				r.disk = &Disk{TotalBytes: total, FreeBytes: free, Network: true}
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // listMounts is mounts.List; a variable so tests can give their own.

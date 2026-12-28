@@ -80,6 +80,8 @@ Un module ne reçoit jamais de session, de jeton de compte ni d'information sur 
 
 La variable `PROTOFLIX_MODULE_FD` donne le numéro du descripteur, une socket déjà connectée au serveur. C'est le seul moyen de le joindre : sans `network_raw`, créer une socket est refusé, y compris Unix.
 
+Sous Windows (ADR 0075), la variable s'appelle `PROTOFLIX_MODULE_HANDLE` : elle donne le numéro d'un tube nommé déjà ouvert, hérité du serveur, à la place de la socket. Les trames sont les mêmes.
+
 Le répertoire courant, `HOME` et `TMPDIR` sont le dossier de données. L'environnement ne contient rien d'autre.
 
 ## Les trames

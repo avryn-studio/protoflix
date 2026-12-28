@@ -1,4 +1,4 @@
-//go:build linux && (amd64 || arm64)
+//go:build (linux && (amd64 || arm64)) || (windows && amd64)
 
 package external
 
@@ -9,15 +9,13 @@ import (
 	"net"
 	"os"
 
-	"golang.org/x/sys/unix"
-
 	"protoflix/server/internal/modules/protocol"
 	"protoflix/server/internal/modules/sandbox"
 )
 
 func unsupported() string { return "" }
 
-// What a program with direct network access needs to read to use it.
+// What a program with direct network access needs to read to use it, on Linux.
 var networkFiles = []string{"/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/etc/ssl/certs"}
 
 // run supervises the program until ctx ends or it is given up on, and says why
@@ -32,7 +30,7 @@ func (m *Module) run(ctx context.Context) string {
 	}
 	// A module writes at most 1 GiB; the engine of described modules, 512 MiB
 	// (its graphs are budgeted far below; this is the floor if one is not).
-	p := sandbox.Policy{ExecDir: execDir, DataDir: m.dataDir, MemoryMiB: 1024, FileMiB: m.fileLimitMiB()}
+	p := sandbox.Policy{ExecDir: execDir, DataDir: m.dataDir, MemoryMiB: 1024, FileMiB: m.fileLimitMiB(), CPUs: 1}
 	if m.def.IsDescribed() {
 		p.MemoryMiB = 512
 	}
@@ -53,7 +51,7 @@ func (m *Module) run(ctx context.Context) string {
 		group = ""
 	}
 	s := &sandbox.Supervisor{
-		Launcher: m.o.Launcher, Prefix: m.o.LauncherArgs, Program: program, Cgroup: group,
+		Launcher: m.o.Launcher, Prefix: m.o.LauncherArgs, Program: program, Cgroup: group, ServerDir: m.o.DataDir,
 		Policy: p, MinBackoff: m.o.MinBackoff, MaxBackoff: m.o.MaxBackoff, BeforeStart: before,
 		OnStart: func(c net.Conn) { m.attach(ctx, c) },
 	}
@@ -72,7 +70,8 @@ func (m *Module) run(ctx context.Context) string {
 
 // fileLimitMiB bounds one file the module writes (audit V1, 5.2): 1 GiB, or for
 // a module that brings in files (a film by torrent), nine tenths of the space
-// free when it starts, as for the media engines.
+// free when it starts, as for the media engines. Windows has no such limit: the
+// disk guard alone watches there.
 func (m *Module) fileLimitMiB() uint64 {
 	const plain, least = 1024, 256
 	if !m.def.bringsFiles() {
@@ -83,13 +82,4 @@ func (m *Module) fileLimitMiB() uint64 {
 		return plain
 	}
 	return max(free>>20/10*9, least)
-}
-
-// diskFree gives the bytes free to this account, and the volume's size.
-func diskFree(path string) (free, total uint64, err error) {
-	var st unix.Statfs_t
-	if err := unix.Statfs(path, &st); err != nil {
-		return 0, 0, err
-	}
-	return st.Bavail * uint64(st.Bsize), st.Blocks * uint64(st.Bsize), nil
 }

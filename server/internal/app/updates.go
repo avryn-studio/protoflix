@@ -32,7 +32,7 @@ func newUpdates(cfg config.Config, log *slog.Logger) *updates.Service {
 	}
 	return updates.New(updates.Options{Dir: filepath.Join(cfg.DataDir, updates.FolderName), Version: buildinfo.Version,
 		Keys: keys, Root: releaseRoot(), Layout: layout, Log: log, AllowLocal: buildinfo.UpdateAllowLocal == "1",
-		ClientsDir: cfg.ClientsDir})
+		ClientsDir: cfg.ClientsDir, Ask: updates.Asker(layout)})
 }
 
 // releaseRoot is the project's root key, the one of the official module

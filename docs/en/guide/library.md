@@ -1,4 +1,4 @@
-<!-- translated from docs/guide/library.md sha256:19e2ac548db62e584b092f27d4dbf1f720ee33c343490f80691eae864018b2da -->
+<!-- translated from docs/guide/library.md sha256:822de6352ee111219b659c12a35d2f5c7e0da35231dc8f47d397c8813d60d3f3 -->
 
 # Adding your films and series
 
@@ -39,8 +39,8 @@ The kind decides how files are read and sorted: put films and series in separate
 
 Usually you have nothing to do.
 
-- **On Linux, on a local disk**, the server watches the folders. A file added, moved or deleted triggers a scan shortly after.
-- **On a network share, on Windows or macOS**, there is no watching. The server goes over every library once a day (the "Full reconciliation"), and you can start a scan whenever you like.
+- **On a local disk, on Linux or Windows**, the server watches the folders. A file added, moved or deleted triggers a scan shortly after.
+- **On a network share, or on macOS**, there is no watching. The server goes over every library once a day (the "Full reconciliation"), and you can start a scan whenever you like.
 - **A file still being copied** does not come in straight away: a file modified less than 2 minutes ago waits. The card then shows "next run at" a time, and a new scan runs on its own.
 
 After the scan come the **File analysis** (tracks, HDR, chapters), then the lookup of details if a metadata source is turned on.

@@ -6,6 +6,7 @@
 protoflix.key
 .env
 server/bin/
+*.syso
 dist/
 server/data/
 

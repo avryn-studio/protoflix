@@ -81,7 +81,8 @@ Ils sortent dans `dist/`, depuis le dernier commit. Il faut seulement git et Doc
 |---|---|
 | Linux x86_64 | Cible prioritaire. Installation essayée sur Debian 13 et Ubuntu 24.04 ; le paquet 1.0.0 publié s'installe sur un Debian 13 vierge |
 | Linux ARM64 | Le serveur, le lanceur et le FFmpeg du paquet 1.0.0 tournent sur un Pixel 6 (Debian), avec sa chaîne matérielle, sous une unité systemd faite à la main ; le paquet lui-même n'a pas encore été installé par `apt` sur une machine ARM vierge |
-| Windows, macOS | Non supportés comme serveur en V1 (le développement local fonctionne) |
+| Windows 10 et 11, x86_64 | **En préparation** : l'installateur et le service sont écrits, rien n'est publié (ADR 0075, `docs/operations/installation-windows.md`) |
+| macOS | Non supporté comme serveur (le développement local fonctionne) |
 
 Dépendances d'exécution :
 

@@ -65,6 +65,18 @@ func writeSynced(path string, b []byte) error {
 	return syncDir(dir)
 }
 
+func syncFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	err = f.Sync()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
 func syncDir(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {
@@ -174,6 +186,8 @@ func (a *Applier) Recover(ctx context.Context) (bool, error) {
 		case v == j.To:
 			if a.Healthy(ctx, j.To) == nil {
 				r.OK = true
+				// What comes next starts from there, its way back included.
+				a.Version = j.To
 				err := a.clearJournal()
 				_ = os.RemoveAll(a.Work)
 				return true, err

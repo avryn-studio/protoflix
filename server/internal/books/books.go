@@ -251,7 +251,9 @@ type Store interface {
 	Authors(ctx context.Context, s Scope, q Query) ([]Group, int, error)
 	Series(ctx context.Context, s Scope, q Query) ([]Group, int, error)
 
-	SetProgress(ctx context.Context, account, book id.ID, p Progress) error
+	// SetProgress keeps a place, and gives it back as kept: dated after the one it
+	// replaces. allow, when given, sees that one first and may refuse.
+	SetProgress(ctx context.Context, account, book id.ID, p Progress, allow func(stored Progress) error) (Progress, error)
 	ClearProgress(ctx context.Context, account, book id.ID) error
 	AddTime(ctx context.Context, account, book id.ID, d ReadDay) error
 	// ReadingTime adds up the days from one on; of one book, or of all.
@@ -482,9 +484,44 @@ func checkPlace(place, offset int, percent float64) error {
 	return nil
 }
 
+// FurtherError refuses a place: the account read further meanwhile, on another device.
+type FurtherError struct{ At Progress }
+
+func (e *FurtherError) Error() string     { return "this book was read further on another device" }
+func (e *FurtherError) ErrorCode() string { return "book_further" }
+func (e *FurtherError) HTTPStatus() int   { return 409 }
+
+// beyond says whether p is further in the book than o. Places compare within one file
+// only; from an edition to another, how much of the book was read does.
+func (p Progress) beyond(o Progress) bool {
+	if p.Finished != o.Finished {
+		return p.Finished
+	}
+	if p.File != nil && o.File != nil && *p.File == *o.File {
+		return p.Place > o.Place || p.Place == o.Place && p.Offset > o.Offset
+	}
+	return p.Percent > o.Percent+0.001
+}
+
 // SetProgress keeps where the account stands. The last page read wins, whatever the
-// device.
+// device: what clients did before they told what they knew, see MoveProgress.
 func (s *Service) SetProgress(ctx context.Context, p identity.Principal, book id.ID, pr Progress) (Progress, error) {
+	return s.setProgress(ctx, p, book, pr, nil)
+}
+
+// MoveProgress keeps where the account stands, unless another device went further since
+// the place this one knew (its date; zero: it knew of none). Then nothing changes, and a
+// FurtherError tells that place: the reader is asked, never moved back unawares.
+func (s *Service) MoveProgress(ctx context.Context, p identity.Principal, book id.ID, pr Progress, known time.Time) (Progress, error) {
+	return s.setProgress(ctx, p, book, pr, func(stored Progress) error {
+		if !stored.UpdatedAt.Equal(known) && stored.beyond(pr) {
+			return &FurtherError{stored}
+		}
+		return nil
+	})
+}
+
+func (s *Service) setProgress(ctx context.Context, p identity.Principal, book id.ID, pr Progress, allow func(Progress) error) (Progress, error) {
 	if err := checkPlace(pr.Place, pr.Offset, pr.Percent); err != nil {
 		return pr, err
 	}
@@ -496,8 +533,7 @@ func (s *Service) SetProgress(ctx context.Context, p identity.Principal, book id
 		return pr, ErrNotFound
 	}
 	pr.UpdatedAt = s.now()
-
-	return pr, s.store.SetProgress(ctx, p.AccountID, book, pr)
+	return s.store.SetProgress(ctx, p.AccountID, book, pr, allow)
 }
 
 // ClearProgress forgets it: the book is as never opened.

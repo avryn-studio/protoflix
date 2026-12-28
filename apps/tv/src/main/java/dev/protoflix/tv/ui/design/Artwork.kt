@@ -15,9 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
@@ -76,6 +79,8 @@ fun Artwork(
     scale: ContentScale = ContentScale.Crop,
     alignment: Alignment = Alignment.Center,
     drawnBehind: Boolean = true,
+    /** Its server does not answer: dim, and without its colours. */
+    off: Boolean = false,
 ) {
     val fx = LocalEffects.current
     val context = LocalContext.current
@@ -83,7 +88,7 @@ fun Artwork(
     val src = artUrl(base, url, width)
     // An address the server cannot fill (an album without a picture: 404) gets the drawn scene too, not a grey square.
     var failed by remember(src) { mutableStateOf(false) }
-    Box(modifier) {
+    Box(if (off) modifier.alpha(0.42f) else modifier) {
         // A drawn scene is paths and gradients: only where there is no image, never under one.
         if ((src == null || failed) && drawnBehind) DrawnScene(seed, Modifier.fillMaxSize())
         else if (drawnBehind) Box(Modifier.fillMaxSize().background(Tok.Surface2))
@@ -95,10 +100,12 @@ fun Artwork(
                     .crossfade(if (fx.dissolves) 220 else 0)
                     .build()
             }
-            AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = scale, alignment = alignment, onError = { failed = true })
+            AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = scale, alignment = alignment, colorFilter = if (off) Greyed else null, onError = { failed = true })
         }
     }
 }
+
+private val Greyed = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 /**
  * "Des scènes dessinées, jamais des visuels de démonstration." A sky and two ridges

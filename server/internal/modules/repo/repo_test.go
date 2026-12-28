@@ -51,7 +51,7 @@ func (k keys) rootDoc(t *testing.T, version uint64, revoked ...string) []byte {
 func release(seq uint64) Release {
 	d := strings.Repeat("ab", 32)
 	return Release{ID: "demo.mod", Sequence: seq, Version: "1.0", Definition: json.RawMessage(`{"id":"demo.mod"}`),
-		Platforms: map[string]Artifact{"linux/amd64": {Size: 10, SHA256: d, Tree: d}}}
+		Platforms: map[string]Artifact{"linux/amd64": {Size: 10, SHA256: d, Tree: d}, "windows/amd64": {Size: 10, SHA256: d, Tree: d}}}
 }
 
 func TestChainOfTrust(t *testing.T) {

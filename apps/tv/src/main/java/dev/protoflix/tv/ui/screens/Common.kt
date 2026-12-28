@@ -80,7 +80,7 @@ fun PosterCard(item: Item, key: String, default: Boolean = false, onFocus: () ->
                 .aspectRatio(2f / 3f)
                 .clip(Tok.RMd),
         ) {
-            Artwork(item.poster?.url ?: item.backdrop?.url, item.id, ArtWidth.Small, Modifier.fillMaxSize())
+            Artwork(item.poster?.url ?: item.backdrop?.url, item.id, ArtWidth.Small, Modifier.fillMaxSize(), off = item.origin?.offline == true)
             if (item.poster == null && item.backdrop == null) {
                 Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomStart) { T(item.title, Type.Title, maxLines = 3) }
             }
@@ -93,7 +93,7 @@ fun PosterCard(item: Item, key: String, default: Boolean = false, onFocus: () ->
             // Shared by another ProtoFlix (ADR 0050): whose, as on the web.
             item.origin?.peer_name?.takeIf { it.isNotBlank() }?.let { who ->
                 T(
-                    who, Type.Small, Color.White, maxLines = 1,
+                    if (item.origin?.offline == true) stringResource(R.string.shared_offline, who) else who, Type.Small, Color.White, maxLines = 1,
                     modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).clip(Tok.RPill)
                         .background(Color.Black.copy(alpha = 0.62f)).padding(horizontal = 12.dp, vertical = 4.dp),
                 )
@@ -165,9 +165,9 @@ fun Divider(modifier: Modifier = Modifier) {
 
 /** A panel from the right edge. */
 @Composable
-fun SidePanel(content: @Composable () -> Unit) {
+fun SidePanel(dim: Float = 0.5f, content: @Composable () -> Unit) {
     // A floating sheet over a dimmed screen, not a slab glued to the edge: what is behind stays, quieter. As tall as what it holds.
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.CenterEnd) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)), contentAlignment = Alignment.CenterEnd) {
         // Focus stays inside until the panel closes: Back is the way out, as in the web's Dialog.
         Box(
             Modifier

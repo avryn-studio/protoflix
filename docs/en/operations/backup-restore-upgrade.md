@@ -1,4 +1,4 @@
-<!-- translated from docs/operations/backup-restore-upgrade.md sha256:5c84ca7db4fabb2d6a7fabd8e6687e633c467fbc529fec42cf826655f6f96dc1 -->
+<!-- translated from docs/operations/backup-restore-upgrade.md sha256:027f007edeb7575b1b0268981fc79067f32cb0fd74e9445ecc4d0f5827af9629 -->
 
 # Backup, restore and upgrades
 
@@ -15,7 +15,8 @@ This table is for the encrypted backup. The copy of the database takes only the 
 | Rest of `DATA_DIR`: keys, kept subtitles, studio blueprints | **Yes** | encrypted archive; without `backups/`, caches, logs, downloads, exports, updates |
 | Modules: programs, state and data (`DATA_DIR/modules/`) | **Yes** | encrypted archive; without torrents in progress |
 | Encryption key `DATA_DIR/protoflix.key` | **Yes** in the encrypted backup. `protoflix backup create` does not take it: copy it yourself then. Without it, the secrets sealed in the database are lost. The server then refuses to start and says how many secrets are affected: put the key back from its backup, or start once with `PROTOFLIX_NEW_SECRETS_KEY=1` to go on with a new key. The Freebox must then be paired again, and the debrider tokens, the TMDB key, the Home Assistant token and the modules' secrets entered again. Phones must also register again for notifications. Two-factor authentication can no longer be read: the account gets `second_factor_unreadable`, and an administrator removes it with `protoflix account reset-password`. Keep `push-install.key` too: without it, links between servers and notifications must be set up again. To change the key (suspected leak): `protoflix secrets rotate`, server stopped (see `docs/en/security/secrets-and-privacy.md` §2). | encrypted archive |
-| Configuration file (`/etc/protoflix/protoflix.env`) and secrets files outside `DATA_DIR` | **No**: copy them separately, protected | encrypted copy by the administrator |
+| Configuration file (`/etc/protoflix/protoflix.env`, on Windows `%ProgramData%\ProtoFlix\protoflix.env`) and secrets files outside `DATA_DIR` | **No**: copy them separately, protected | encrypted copy by the administrator |
+| On Windows, the NAS shares and their passwords (`%ProgramData%\ProtoFlix\shares.json`) | **No**: encrypted by Windows for this PC only | give them again with `protoflix share add` after a restore |
 | `CACHE_DIR`, `TRANSCODE_DIR` | No | regenerable |
 | **Original media** | **No** | The administrator's responsibility (their volume makes an application-level backup unrealistic). ProtoFlix never claims to back them up. |
 
@@ -161,6 +162,8 @@ Target procedure:
 
 The "Updates" module (ADR 0027) does all of this in one click in the administration, or on its own at night, and rolls back if the new version does not respond within its 5 minutes. The result of the last attempt can be read in `GET /api/v1/admin/updates`, and the details in `journalctl -u protoflix-update`.
 
+**On Windows** (in preparation, ADR 0075), the `ProtoFlixUpdate` service does the installing. The new version goes into its own folder, beside the old one, and rolling back works the same way: the old program, with the database from before. An installation cut short finishes the next time Windows starts.
+
 ## 6. Provenance of binaries
 
 **Checking a package downloaded by hand** (from the release after 2026-12-10). Each release folder (`https://updates.protoflix.club/stable/<version>/`) carries `SHA256SUMS` and its signature `SHA256SUMS.sig`, made with the release key. The public key is in this repository: `deploy/package/release-key.pem`. Take it from GitHub, not from the update server:
@@ -169,6 +172,8 @@ The "Updates" module (ADR 0027) does all of this in one click in the administrat
 openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
 sha256sum --ignore-missing -c SHA256SUMS
 ```
+
+On Windows, without `openssl`, `Get-FileHash <file> -Algorithm SHA256` gives the digest to compare with the one in `SHA256SUMS`. The installer has no signature Windows recognizes (ADR 0075, §3): this check is the only one.
 
 `compose.yaml` is there too, covered by the signature. The image is still pulled by its `:latest` tag at the first install: automatic updating then replaces the container with the digest each release signs, and a pinned compose would bring the old image back at the next `docker compose up` (audit V1, 8.1).
 

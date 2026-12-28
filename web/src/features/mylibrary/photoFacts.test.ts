@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadMyLibraryText } from '../../i18n/dict'
 import { byMonth, coords, ratioOf } from './photoFacts'
 import type { PrivatePhoto } from './uploads'
+
+beforeAll(() => loadMyLibraryText())
 
 const photo = (id: string, taken: string | null, created = '2026-11-07T10:00:00Z', o: Partial<PrivatePhoto> = {}): PrivatePhoto => ({
   id,

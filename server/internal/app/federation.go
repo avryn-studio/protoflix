@@ -11,6 +11,7 @@ import (
 	"protoflix/server/internal/platform/secretbox"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"protoflix/server/internal/catalog"
@@ -210,6 +211,33 @@ func federatedArtwork(fed *federation.Service, next func(string) metadata.Provid
 			return nil
 		}
 		return next(source)
+	}
+}
+
+// maxArtworkAhead: images of one link kept here ahead, posters first.
+const maxArtworkAhead = 3000
+
+// keepLinkedArtwork brings the images of received works here as soon as their server
+// answers, so that they show when it is off. One pass at a time per link.
+func keepLinkedArtwork(ctx context.Context, fed *federation.Service, cat *catalog.Service, cache *catalog.ArtworkCache, log *slog.Logger) func(id.ID) {
+	var running sync.Map
+	return func(linkID id.ID) {
+		if _, busy := running.LoadOrStore(linkID, true); busy {
+			return
+		}
+		go func() {
+			defer running.Delete(linkID)
+			arts, err := fed.LinkArtwork(ctx, linkID, maxArtworkAhead)
+			n := 0
+			if err == nil {
+				n, err = cat.KeepAhead(ctx, cache, arts)
+			}
+			if err != nil && ctx.Err() == nil {
+				log.InfoContext(ctx, "federation: images not all kept ahead", slog.Int("images", n), slog.Any("error", err))
+			} else if n > 0 {
+				log.InfoContext(ctx, "federation: images kept ahead", slog.Int("images", n))
+			}
+		}()
 	}
 }
 

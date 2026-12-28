@@ -318,7 +318,11 @@ func isDigest(s string) bool {
 	return err == nil && len(b) == sha256.Size && s == strings.ToLower(s)
 }
 
-func validPlatform(p string) bool { return p == "linux/amd64" || p == "linux/arm64" }
+// validPlatform: servers up to 1.5.0 know the two Linux ones only, and refuse the
+// whole release otherwise (ADR 0075, §7).
+func validPlatform(p string) bool {
+	return p == "linux/amd64" || p == "linux/arm64" || p == "windows/amd64"
+}
 
 // Index lists the latest releases, signed by an index key.
 type Index struct {

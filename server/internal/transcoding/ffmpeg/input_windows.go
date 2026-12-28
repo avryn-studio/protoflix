@@ -10,13 +10,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"protoflix/server/internal/platform/mediaexec"
 	"protoflix/server/internal/storage"
 	"protoflix/server/internal/transcoding"
 )
 
-// command passes a checked path on Windows (Go cannot hand extra
-// descriptors to a child there): the real location must stay inside the
-// source. Windows is a development platform; Linux is the target.
+// command hands the confined file to ffmpeg as descriptor 3, through the
+// launcher (mediaexec.Give). Without it (engines not confined), Go cannot give a
+// descriptor to a program on Windows: a checked path goes instead, whose real
+// location must stay inside the source.
 func command(ctx context.Context, path string, spec transcoding.Spec, before, after []string) (*exec.Cmd, func(), error) {
 	if spec.Follow != nil {
 		// Still downloading: a pipe the server fills (follow.go), as stdin.
@@ -24,10 +26,23 @@ func command(ctx context.Context, path string, spec transcoding.Spec, before, af
 		if err != nil {
 			return nil, nil, err
 		}
-		args := append(append([]string{}, before...), "-protocol_whitelist", "pipe", "-i", "pipe:0")
+		args := append(append([]string{}, before...), mediaexec.PipeInputArgs()...)
 		cmd := exec.CommandContext(ctx, path, append(args, after...)...)
 		cmd.Stdin = pr
 		return cmd, done, nil
+	}
+	if mediaexec.Configured() {
+		f, err := openConfined(spec)
+		if err != nil {
+			return nil, nil, err
+		}
+		args := append(append([]string{}, before...), mediaexec.InputArgs(path)...)
+		cmd := exec.CommandContext(ctx, path, append(args, after...)...)
+		if err := mediaexec.Give(cmd, f); err != nil {
+			f.Close()
+			return nil, nil, err
+		}
+		return cmd, func() { f.Close() }, nil
 	}
 	real, err := checkedPath(spec)
 	if err != nil {
@@ -35,6 +50,15 @@ func command(ctx context.Context, path string, spec transcoding.Spec, before, af
 	}
 	args := append(append([]string{}, before...), "-protocol_whitelist", "file", "-i", "file:"+real)
 	return exec.CommandContext(ctx, path, append(args, after...)...), func() {}, nil
+}
+
+func openConfined(spec transcoding.Spec) (*os.File, error) {
+	root, err := storage.OpenRoot(spec.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Open(spec.RelPath)
 }
 
 func environment() []string {
@@ -54,11 +78,11 @@ func checkedPath(spec transcoding.Spec) (string, error) {
 		return "", err
 	}
 	f.Close()
-	base, err := filepath.EvalSymlinks(root.Path())
+	base, err := storage.RealPath(root.Path())
 	if err != nil {
 		return "", err
 	}
-	real, err := filepath.EvalSymlinks(filepath.Join(root.Path(), filepath.FromSlash(spec.RelPath)))
+	real, err := storage.RealPath(filepath.Join(root.Path(), filepath.FromSlash(spec.RelPath)))
 	if err != nil {
 		return "", err
 	}
