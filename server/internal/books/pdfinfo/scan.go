@@ -187,8 +187,7 @@ func (f *file) shape(s stream) (shape, bool) {
 	if o.w < 1 || o.h < 1 || o.w > 1<<16 || o.h > 1<<16 || o.w*o.h > maxScan {
 		return o, false
 	}
-	var parts func(v any) int
-	parts = func(v any) int {
+	parts := func(v any) int {
 		switch cs := f.get(v).(type) {
 		case name:
 			return map[name]int{"DeviceRGB": 3, "DeviceGray": 1, "RGB": 3, "G": 1}[cs]

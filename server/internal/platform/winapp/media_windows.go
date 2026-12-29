@@ -159,3 +159,17 @@ func Running(name string) bool {
 	ok, err := Exists(name)
 	return err == nil && ok && !Stopped(name)
 }
+
+// under says whether path is dir or in it.
+func under(path, dir string) bool {
+	for p := filepath.Clean(path); ; {
+		if samePath(p, dir) {
+			return true
+		}
+		up := filepath.Dir(p)
+		if up == p {
+			return false
+		}
+		p = up
+	}
+}

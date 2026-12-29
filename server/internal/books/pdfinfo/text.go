@@ -36,7 +36,6 @@ type Block struct {
 
 	size, top, left, right float64
 	bold, open             bool // open: its last line runs to the edge
-	hyphen                 bool
 }
 
 // Mark is a line of the file's own table of contents.

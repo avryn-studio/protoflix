@@ -15,7 +15,6 @@ func TestPasswordChangeVoidsWhatWasHandedOver(t *testing.T) {
 	type held struct {
 		pairing identity.Pairing
 		link    identity.SignInLink
-		code    string
 	}
 	hand := func(t *testing.T, e *env, stolen identity.Principal) held {
 		t.Helper()
@@ -233,7 +232,9 @@ func TestTheWaitingDeviceIsNamed(t *testing.T) {
 		t.Fatalf("naming the device spent its code: %v", err)
 	}
 	for range 6 {
-		_, err = e.svc.LookupPairing(e.ctx, me, "ABCD-2345")
+		if _, err := e.svc.LookupPairing(e.ctx, me, "ABCD-2345"); err == nil {
+			t.Fatal("a guessed code names a device")
+		}
 	}
 	if _, err = e.svc.LookupPairing(e.ctx, me, "ABCD-2345"); !errors.Is(err, identity.ErrRateLimited) {
 		t.Errorf("codes are guessed without limit: %v", err)

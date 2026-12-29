@@ -93,7 +93,6 @@ type frame struct {
 type cleaner struct {
 	b      *Book
 	path   string
-	depth  int
 	out    strings.Builder
 	text   strings.Builder
 	length int

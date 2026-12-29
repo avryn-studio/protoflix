@@ -63,13 +63,6 @@ func (l *limiter) forgive(keys ...string) {
 	}
 }
 
-// add counts an event, fitting or not.
-func (l *limiter) add(key string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.m[key] = append(l.m[key], now)
-}
-
 func (l *limiter) reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
