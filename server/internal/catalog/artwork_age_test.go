@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,13 +13,23 @@ import (
 
 type imageSource struct {
 	metadata.Provider
+	asks chan struct{}
+	mu   sync.Mutex // a renewal asks in the background
 	data []byte
 	err  error
-	asks chan struct{}
+}
+
+// answers sets what the next request gets.
+func (p *imageSource) answers(data string, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.data, p.err = []byte(data), err
 }
 
 func (p *imageSource) Image(context.Context, string, string) ([]byte, string, error) {
 	p.asks <- struct{}{}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return p.data, "image/jpeg", p.err
 }
 
@@ -52,7 +63,7 @@ func TestAnOldImageIsAskedAgain(t *testing.T) {
 	}
 	<-src.asks
 	files, _ := filepath.Glob(filepath.Join(cache.Dir, "remote-*"))
-	src.data = []byte("second")
+	src.answers("second", nil)
 
 	aged(t, files[0], RefreshAfter-time.Hour)
 	if get() != "first" || len(src.asks) != 0 {
@@ -60,7 +71,7 @@ func TestAnOldImageIsAskedAgain(t *testing.T) {
 	}
 
 	aged(t, files[0], RefreshAfter+time.Hour)
-	src.err = metadata.ErrUnavailable
+	src.answers("second", metadata.ErrUnavailable)
 	if get() != "first" {
 		t.Fatal("the old image is served meanwhile")
 	}
@@ -72,7 +83,7 @@ func TestAnOldImageIsAskedAgain(t *testing.T) {
 		t.Fatal("a provider that is away was asked again at once")
 	}
 
-	src.err = nil
+	src.answers("second", nil)
 	cache.renewing.Clear()
 	get()
 	<-src.asks
