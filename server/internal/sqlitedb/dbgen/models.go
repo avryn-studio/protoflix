@@ -23,6 +23,17 @@ type Account struct {
 	PasswordChangedAt int64
 }
 
+type AccountAdvice struct {
+	ID          []byte
+	FromAccount []byte
+	ToAccount   []byte
+	ItemID      []byte
+	Note        string
+	Sends       int64
+	SentAt      int64
+	DismissedAt sql.NullInt64
+}
+
 type AccountList struct {
 	AccountID []byte
 	ItemID    []byte
@@ -71,6 +82,7 @@ type AccountWish struct {
 	Year         sql.NullInt64
 	CollectionID []byte
 	AddedAt      int64
+	ToldAt       sql.NullInt64
 }
 
 type AnalysisRetry struct {
@@ -105,6 +117,196 @@ type AuditEvent struct {
 	TargetType     string
 	TargetID       []byte
 	Details        string
+}
+
+type BackupDestination struct {
+	ID            []byte
+	Kind          string
+	Config        string
+	SecretSealed  []byte
+	Keep          int64
+	CreatedAt     int64
+	LastAttemptAt sql.NullInt64
+	LastSuccessAt sql.NullInt64
+	LastSize      int64
+	Copies        int64
+	Skipped       int64
+	Failures      int64
+	LastError     string
+}
+
+type BackupSetting struct {
+	ID           int64
+	PublicKey    []byte
+	KeyCreatedAt sql.NullInt64
+	Enabled      int64
+	EveryDays    int64
+	Hour         int64
+}
+
+type Book struct {
+	ID          []byte
+	LibraryID   []byte
+	MatchKey    string
+	MetaRank    int64
+	Title       string
+	SortTitle   string
+	AuthorSort  string
+	Series      string
+	SeriesKey   string
+	SeriesIndex sql.NullFloat64
+	Language    string
+	Publisher   string
+	Published   string
+	Isbn        string
+	Synopsis    string
+	Subjects    string
+	AgeMin      sql.NullInt64
+	SearchText  string
+	Locked      string
+	AddedAt     int64
+	UpdatedAt   int64
+}
+
+type BookAuthor struct {
+	BookID    []byte
+	Position  int64
+	Name      string
+	SortName  string
+	AuthorKey string
+}
+
+type BookBookmark struct {
+	ID        []byte
+	AccountID []byte
+	BookID    []byte
+	FileID    []byte
+	Place     int64
+	OffsetAt  int64
+	Percent   float64
+	Label     string
+	CreatedAt int64
+}
+
+type BookCover struct {
+	BookID    []byte
+	Source    string
+	Image     []byte
+	UpdatedAt int64
+}
+
+type BookFile struct {
+	FileID        []byte
+	BookID        []byte
+	Format        string
+	State         string
+	Problem       string
+	Pages         int64
+	Outline       string
+	CoverAt       sql.NullInt64
+	ParserVersion int64
+}
+
+type BookGoal struct {
+	AccountID []byte
+	Minutes   int64
+}
+
+type BookNote struct {
+	ID        []byte
+	AccountID []byte
+	BookID    []byte
+	FileID    []byte
+	Place     int64
+	OffsetAt  int64
+	Length    int64
+	Percent   float64
+	Color     string
+	Quote     string
+	Note      string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type BookPageText struct {
+	FileID      []byte
+	Page        int64
+	SourceSize  int64
+	SourceMtime int64
+	Content     string
+}
+
+type BookProgress struct {
+	AccountID []byte
+	BookID    []byte
+	FileID    []byte
+	Place     int64
+	OffsetAt  int64
+	Percent   float64
+	Finished  int64
+	UpdatedAt int64
+}
+
+type BookTime struct {
+	AccountID []byte
+	Day       string
+	BookID    []byte
+	Seconds   int64
+}
+
+type BookTranslation struct {
+	ID          []byte
+	BookID      []byte
+	FileID      []byte
+	SourceSize  int64
+	SourceMtime int64
+	Language    string
+	Status      string
+	Code        string
+	Run         string
+	Job         string
+	Passages    int64
+	Letters     int64
+	Kept        int64
+	EstimateIn  int64
+	EstimateOut int64
+	UsedIn      int64
+	UsedOut     int64
+	Usd         sql.NullFloat64
+	Ceiling     int64
+	Destination string
+	Host        string
+	Model       string
+	Glossary    string
+	Outline     string
+	SizeBytes   int64
+	Pictures    int64
+	Pages       int64
+	Scan        int64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type BookTranslationBookmark struct {
+	BookmarkID    []byte
+	TranslationID []byte
+}
+
+type BookTranslationNote struct {
+	NoteID        []byte
+	TranslationID []byte
+}
+
+type BookTranslationPassage struct {
+	TranslationID []byte
+	Passage       []byte
+	Text          string
+}
+
+type BookTranslationProgress struct {
+	AccountID     []byte
+	BookID        []byte
+	TranslationID []byte
 }
 
 type Collection struct {
@@ -732,6 +934,21 @@ type Notification struct {
 	At        int64
 }
 
+type NotifyDestination struct {
+	ID           []byte
+	Kind         string
+	Name         string
+	Events       string
+	LocalNetwork int64
+	Enabled      int64
+	ConfigSealed []byte
+	Revision     int64
+	ErrorCode    string
+	ErrorAt      sql.NullInt64
+	LastSentAt   sql.NullInt64
+	CreatedAt    int64
+}
+
 type OfflineCopy struct {
 	ID        []byte
 	AccountID []byte
@@ -998,6 +1215,32 @@ type Setting struct {
 	UpdatedBy []byte
 }
 
+type TitleRequest struct {
+	ID         []byte
+	Kind       string
+	TmdbID     string
+	Season     int64
+	Title      string
+	Year       sql.NullInt64
+	PosterPath string
+	AgeMin     sql.NullInt64
+	State      string
+	Reason     string
+	CreatedAt  int64
+	DecidedAt  sql.NullInt64
+	ArrivedAt  sql.NullInt64
+}
+
+type TitleRequestAsker struct {
+	ID          []byte
+	RequestID   []byte
+	AccountID   []byte
+	Note        string
+	AskedAt     int64
+	WithdrawnAt sql.NullInt64
+	ArrivedAt   sql.NullInt64
+}
+
 type TvChannel struct {
 	ID        []byte
 	SourceID  []byte
@@ -1046,6 +1289,13 @@ type TvSource struct {
 	UpdatedAt      int64
 	UrlSealed      []byte
 	XmltvUrlSealed []byte
+}
+
+type TvSystemRemote struct {
+	DeviceID         []byte
+	Address          string
+	CredentialSealed []byte
+	CreatedAt        int64
 }
 
 type WatchHistory struct {
