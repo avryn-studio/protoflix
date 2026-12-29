@@ -84,7 +84,8 @@ func TestInspectDamage(t *testing.T) {
 		t.Errorf("sound file read whole: %+v, progress %s", d, at)
 	}
 	d := part("abime.mkv", 30*time.Second, 3*time.Second)
-	if d.Errors == 0 || d.First == "" || strings.Contains(d.First, dir) || strings.Contains(d.First, "0x") {
+	// " @ 0x…" is an address of the engine's; a place in the file, "at 0x5928b8", may stay.
+	if d.Errors == 0 || d.First == "" || strings.Contains(d.First, dir) || strings.Contains(d.First, " @ ") {
 		t.Errorf("damaged file, excerpt: %+v", d)
 	}
 	if d := part("abime.mkv", 0, 0); d.Errors == 0 || d.FirstAt > 40*time.Second {
