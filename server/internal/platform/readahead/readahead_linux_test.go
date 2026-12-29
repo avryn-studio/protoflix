@@ -129,7 +129,8 @@ func TestBudgetIsShared(t *testing.T) {
 	}
 	waitFor(t, "two blocks each", func() bool { return m.ReadAhead() >= 8*mib })
 	time.Sleep(3 * tick)
-	if got := m.ReadAhead(); got > 8*mib {
+	// The first may have had the whole budget to itself before the others came: 4, then 2 each.
+	if got := m.ReadAhead(); got > 10*mib {
 		t.Fatalf("read %d MiB", got/mib)
 	}
 	for _, s := range stops {
