@@ -3089,9 +3089,52 @@ paths:
                     oneOf: [ { $ref: '#/components/schemas/BrowseEntry' }, { type: 'null' } ]
                   entries: { type: array, items: { $ref: '#/components/schemas/BrowseEntry' } }
                   truncated: { type: boolean }
+                  write_problem: { type: string, enum: [read_only, denied], description: 'Pourquoi le serveur ne pourrait pas créer de dossier ici, comme dans `test-path` ; absent quand il le peut' }
+                  write_docker: { type: boolean }
+                  write_account: { type: string }
+                  write_fix: { type: string, description: 'La ligne qui ouvre le dossier ; absente pour un disque entier' }
+                  remove_problem: { type: string, examples: [not_empty, in_use, protected], description: 'Pourquoi ce dossier ne peut pas être supprimé ; absent quand il peut l''être. Des valeurs peuvent s''ajouter' }
                 required: [path, parent, entries, truncated]
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /api/v1/libraries/folders:
+    post:
+      tags: [libraries]
+      summary: Crée un dossier sur le serveur, depuis le choix d'un dossier (admin) — implémenté
+      description: |
+        Dans un dossier que `browse` montre. `name` est un nom seul : ni chemin, ni nom caché (`validation_failed`).
+        Refus : `folder_exists`, `folder_read_only` (monté en lecture seule pour le serveur), `permission_denied`,
+        `forbidden` (zone système, données du serveur). Le dossier reçoit les droits de celui qui le contient.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { parent: { type: string, description: Chemin absolu }, name: { type: string } }, required: [parent, name] }
+      responses:
+        '201':
+          description: Créé
+          content:
+            application/json:
+              schema: { type: object, properties: { path: { type: string } }, required: [path] }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [libraries]
+      summary: Supprime un dossier vide du serveur (admin) — implémenté
+      description: |
+        Jamais un fichier : un dossier qui contient quoi que ce soit, même caché, est refusé (`folder_not_empty`).
+        Refusés aussi : celui d'une bibliothèque ou qui en contient un (`folder_in_use`), un disque, un point de
+        départ, un lien, une zone système (`forbidden`).
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string }, description: Chemin absolu sur le serveur }
+      responses:
+        '204': { description: Supprimé }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
   /api/v1/libraries/test-path:
     post:

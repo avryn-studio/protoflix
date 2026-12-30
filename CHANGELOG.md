@@ -4,6 +4,20 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ## [Non publié]
 
+## [1.6.1] — 2026-12-31
+
+Créer un dossier, ou en supprimer un vide, sans quitter la fenêtre où l'on choisit le dossier d'une bibliothèque.
+
+Applications inchangées : TV 1.3.0, téléphone 1.3.0.
+
+### Ajouté — 2026-12-30
+
+- **Créer et supprimer un dossier** depuis le choix d'un dossier, quand on ajoute une bibliothèque ou un dossier à une bibliothèque. Le nouveau dossier s'ouvre aussitôt, prêt à être choisi. Seul un dossier vide se supprime : ProtoFlix n'efface jamais un fichier par là, ni un dossier utilisé par une bibliothèque. S'il n'a pas le droit d'écrire à cet endroit, il dit comment le lui donner.
+
+### Corrigé — 2026-12-30
+
+- Dans le choix d'un dossier, un chemin long montre maintenant sa fin : le dossier où vous êtes reste visible.
+
 ## [1.6.0] — 2026-12-28
 
 Vos livres partout : sur le site, au téléphone et à la TV, à la même page. Les PDF s'ouvrent. L'ordinateur envoie un film à la TV et la pilote, et les serveurs liés disent quand ils ne répondent pas.

@@ -1,14 +1,15 @@
-import { AlertTriangle, ArrowUp, ChevronRight, CircleCheck, Film, Folder, FolderLock, HardDrive, Keyboard, LoaderCircle, Network } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowUp, ChevronRight, CircleCheck, Film, Folder, FolderLock, FolderPlus, HardDrive, Keyboard, LoaderCircle, Network, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ApiError } from '../../lib/api'
 import { librariesApi } from '../../lib/serverAdmin'
 import { errorText, folderReason } from '../../api/errors'
 import { crumbs, folderName } from './folders'
-import type { FolderListing, PathTest } from '../../lib/serverAdmin'
+import type { FolderListing, PathTest, WriteState } from '../../lib/serverAdmin'
 import styles from './FolderPicker.module.css'
 import { formatBytes, t } from '../../i18n'
 import { filesystemLabel } from './filesystem'
+import { folderText } from './folderText'
 import { CopyButton } from './ui'
 
 
@@ -29,6 +30,8 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
   const [unsupported, setUnsupported] = useState(false)
   const [typing, setTyping] = useState(false)
   const [typed, setTyped] = useState(path)
+  // The panel open under the bar, for the folder it was opened in only.
+  const [panel, setPanel] = useState<{ kind: 'make' | 'remove'; for: string } | null>(null)
 
   useEffect(() => {
     const ctl = new AbortController()
@@ -44,12 +47,22 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
     return () => ctl.abort()
   }, [path])
 
+  // A long way: its end is where one is.
+  const trailRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = trailRef.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [path, typing])
+
   const loading = !listing || listing.for !== path
   const data = loading ? null : listing.data
   const roots = !path
   const trail = crumbs(path)
   const manual = typing || unsupported
   const tf = t.manage.folders
+  const ta = folderText()
+  const open = data && !manual && panel?.for === path ? panel.kind : null
+  const toggle = (kind: 'make' | 'remove') => setPanel(open === kind ? null : { kind, for: path })
 
   return (
     <div className={styles.picker}>
@@ -77,7 +90,7 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
             />
           </form>
         ) : (
-          <nav className={styles.trail} aria-label={tf.location}>
+          <nav ref={trailRef} className={styles.trail} aria-label={tf.location}>
             <button className={styles.crumb} data-here={roots || undefined} onClick={() => onPath('')}>
               <HardDrive size={14} aria-hidden="true" /> {tf.server}
             </button>
@@ -91,6 +104,17 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
             ))}
           </nav>
         )}
+        {!roots && !manual && (
+          <>
+            <button className={styles.toggle} data-on={open === 'make' || undefined} aria-expanded={open === 'make'} disabled={!data} onClick={() => toggle('make')} title={ta.make}>
+              <FolderPlus size={15} aria-hidden="true" />
+              <span className={styles.toggleText}>{ta.make}</span>
+            </button>
+            <button className={styles.toggle} data-on={open === 'remove' || undefined} aria-expanded={open === 'remove'} disabled={!data} onClick={() => toggle('remove')} title={ta.remove} aria-label={ta.remove}>
+              <Trash2 size={15} aria-hidden="true" />
+            </button>
+          </>
+        )}
         {!unsupported && (
           <button
             className={styles.toggle}
@@ -100,12 +124,16 @@ export function FolderPicker({ path, onPath, test, testing }: Props) {
               setTyping((t) => !t)
             }}
             title={typing ? tf.toExplorer : tf.toTyping}
+            aria-label={typing ? tf.explore : tf.type}
           >
             <Keyboard size={15} aria-hidden="true" />
-            {typing ? tf.explore : tf.type}
+            <span className={styles.toggleText}>{typing ? tf.explore : tf.type}</span>
           </button>
         )}
       </div>
+
+      {open === 'make' && data && <MakeFolder listing={data} said={!!test?.write_problem} onDone={onPath} onClose={() => setPanel(null)} />}
+      {open === 'remove' && data && <RemoveFolder listing={data} onDone={onPath} onClose={() => setPanel(null)} />}
 
       <div className={styles.view} aria-busy={loading}>
         {unsupported ? (
@@ -214,8 +242,124 @@ function diskLine(e: Entry): string {
   return parts.join(' · ')
 }
 
+/** What the server answered to making or removing a folder. */
+const folderError = (e: unknown) => (e instanceof ApiError && folderText().refused[e.code]) || errorText(e, 'browse')
+
+type PanelProps = { listing: FolderListing; onDone: (path: string) => void; onClose: () => void }
+
+/** A new folder in the one in view, opened once made. `said`: the verdict below already tells how to open this one. */
+function MakeFolder({ listing, said, onDone, onClose }: PanelProps & { said: boolean }) {
+  const ta = folderText()
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (listing.write_problem)
+    return said ? (
+      <p className={styles.panel} role="status">
+        <AlertTriangle size={15} aria-hidden="true" /> {ta.makeClosed}
+      </p>
+    ) : (
+      <WriteNotice test={listing} text={ta.makeClosed} />
+    )
+  const make = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      onDone((await librariesApi.makeFolder(listing.path, name.trim())).path)
+    } catch (e) {
+      setError(folderError(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <form
+      className={styles.panel}
+      onSubmit={(e) => {
+        e.preventDefault()
+        // The dialog around it may be a form of its own.
+        e.stopPropagation()
+        if (name.trim() && !busy) void make()
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        onClose()
+      }}
+    >
+      <input
+        className={styles.typeInput}
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value)
+          setError('')
+        }}
+        placeholder={ta.makeName}
+        aria-label={ta.makeName}
+        aria-invalid={!!error || undefined}
+        maxLength={255}
+        spellCheck={false}
+        autoComplete="off"
+        autoFocus
+      />
+      <button type="submit" className={styles.go} disabled={busy || !name.trim()}>
+        {busy && <LoaderCircle size={14} className={styles.spin} aria-hidden="true" />}
+        {ta.makeSubmit}
+      </button>
+      <button type="button" className={styles.toggle} onClick={onClose}>
+        {ta.cancel}
+      </button>
+      <small data-bad={!!error || undefined} role={error ? 'alert' : undefined}>
+        {error || ta.makeIn(folderName(listing.path) || listing.path)}
+      </small>
+    </form>
+  )
+}
+
+/** Removing the folder in view: an empty one only, asked first; otherwise why it stays. */
+function RemoveFolder({ listing, onDone, onClose }: PanelProps) {
+  const ta = folderText()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (listing.remove_problem)
+    return (
+      <p className={styles.panel} role="status">
+        <AlertTriangle size={15} aria-hidden="true" />
+        <span>{ta.keep[listing.remove_problem] ?? ta.keep.protected}</span>
+      </p>
+    )
+  const remove = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await librariesApi.removeFolder(listing.path)
+      onDone(listing.parent ?? '')
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code.replace(/^folder_/, '') : ''
+      setError(ta.keep[code] ?? folderError(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <div className={styles.panel} role="group" aria-label={ta.remove}>
+      <span>{ta.removeAsk(folderName(listing.path))}</span>
+      <button className={styles.go} data-danger disabled={busy} onClick={() => void remove()}>
+        {busy && <LoaderCircle size={14} className={styles.spin} aria-hidden="true" />}
+        {ta.removeSubmit}
+      </button>
+      <button className={styles.toggle} onClick={onClose} autoFocus>
+        {ta.cancel}
+      </button>
+      {error && (
+        <small data-bad role="alert">
+          {error}
+        </small>
+      )}
+    </div>
+  )
+}
+
 /** Readable, but closed to downloads: said now rather than at the end of the first one. */
-export function WriteNotice({ test }: { test: PathTest }) {
+export function WriteNotice({ test, text }: { test: WriteState; text?: string }) {
   const tf = t.manage.folders
   const how = test.write_docker
     ? test.write_problem === 'read_only'
@@ -229,7 +373,7 @@ export function WriteNotice({ test }: { test: PathTest }) {
       <p>
         <AlertTriangle size={15} aria-hidden="true" />
         <span>
-          <b>{tf.writeTitle}</b> {tf.writeText} {how}
+          <b>{tf.writeTitle}</b> {text ?? tf.writeText} {how}
         </span>
       </p>
       {test.write_fix && (

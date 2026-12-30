@@ -23,6 +23,8 @@ func (a *libraryAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/libraries", a.authed(a.handleCreate))
 	mux.HandleFunc("POST /api/v1/libraries/test-path", a.authed(a.handleTestPath))
 	mux.HandleFunc("GET /api/v1/libraries/browse", a.authed(a.handleBrowse))
+	mux.HandleFunc("POST /api/v1/libraries/folders", a.authed(a.handleMakeFolder))
+	mux.HandleFunc("DELETE /api/v1/libraries/folders", a.authed(a.handleRemoveFolder))
 	mux.HandleFunc("GET /api/v1/libraries/{libraryId}", a.authed(a.handleGet))
 	mux.HandleFunc("PATCH /api/v1/libraries/{libraryId}", a.authed(a.handleRename))
 	mux.HandleFunc("DELETE /api/v1/libraries/{libraryId}", a.authed(a.handleDelete))
@@ -138,6 +140,30 @@ func (a *libraryAPI) handleBrowse(w http.ResponseWriter, r *http.Request, p iden
 		return
 	}
 	writeJSON(w, http.StatusOK, l)
+}
+
+func (a *libraryAPI) handleMakeFolder(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Parent string `json:"parent"`
+		Name   string `json:"name"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	path, err := a.svc.MakeFolder(r.Context(), p, in.Parent, in.Name)
+	if err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"path": path})
+}
+
+func (a *libraryAPI) handleRemoveFolder(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	if err := a.svc.RemoveFolder(r.Context(), p, r.URL.Query().Get("path")); err != nil {
+		a.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *libraryAPI) handleTestPath(w http.ResponseWriter, r *http.Request, p identity.Principal) {

@@ -32,6 +32,7 @@ admin	DELETE /api/v1/items/{itemId}/subtitles/translations
 account	DELETE /api/v1/items/{itemId}/subtitles/{trackId}
 account	DELETE /api/v1/jobs
 account	DELETE /api/v1/jobs/{jobId}
+account	DELETE /api/v1/libraries/folders
 account	DELETE /api/v1/libraries/{libraryId}
 account	DELETE /api/v1/libraries/{libraryId}/sources/{sourceId}
 account	DELETE /api/v1/me/advice/{adviceId}
@@ -353,6 +354,7 @@ admin	POST /api/v1/items/{itemId}/subtitles/translations/start
 account	POST /api/v1/jobs/{jobId}/cancel
 account	POST /api/v1/jobs/{jobId}/retry
 account	POST /api/v1/libraries
+account	POST /api/v1/libraries/folders
 account	POST /api/v1/libraries/test-path
 account	POST /api/v1/libraries/{libraryId}/scan
 account	POST /api/v1/libraries/{libraryId}/sources

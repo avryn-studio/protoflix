@@ -67,6 +67,13 @@ type Listing struct {
 	Entries []BrowseEntry `json:"entries"`
 	// Truncated: more folders than listed (type the path, or narrow down).
 	Truncated bool `json:"truncated"`
+	// Why the server could not make a folder here, and how to open it (WriteCheck).
+	WriteProblem string `json:"write_problem,omitempty"`
+	WriteDocker  bool   `json:"write_docker,omitempty"`
+	WriteAccount string `json:"write_account,omitempty"`
+	WriteFix     string `json:"write_fix,omitempty"`
+	// RemoveProblem: why this folder cannot be removed; absent when it can.
+	RemoveProblem string `json:"remove_problem,omitempty"`
 }
 
 // Browse lists the folders of a path, or the starting points without one
@@ -115,6 +122,9 @@ func (s *Service) Browse(ctx context.Context, p identity.Principal, path string)
 	if parent := filepath.Dir(clean); parent != clean {
 		out.Parent = &parent
 	}
+	w := s.folderWrite(clean)
+	out.WriteProblem, out.WriteDocker, out.WriteAccount, out.WriteFix = w.Problem, w.Docker, w.Account, w.Fix
+	out.RemoveProblem = s.removeProblem(clean, real, sources)
 	counted := 0
 	for _, d := range dir {
 		name := d.Name()

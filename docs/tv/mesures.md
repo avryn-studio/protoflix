@@ -425,6 +425,14 @@ Touches envoyées par ADB, captures d'écran, TV Hyundai 4K, son coupé du débu
 - **Taille du texte** : 100, 120 puis 110, la page suit à chaque fois.
 - **Pas essayé** : ces deux corrections dans la version signée 1.3.0, ni la pause au changement de langue sur le téléphone (même code de lecture).
 
+## Application signée 1.3.0 (2026-12-30, 18 h 08 à 18 h 13)
+
+TV HYUNDAI de référence, son coupé, serveur 1.6.0 officiel sur le Pixel 6. `adb install -r` de l'APK publié (empreinte conforme) par-dessus la 1.2.0 : compte gardé, ouverture en 964 ms (relevé d'`am start`, un seul passage, tiède).
+
+*Sonic, le film* (4K HDR10, 5.1) en lecture directe, reprise au bon endroit, aucune erreur au journal. Langue changée pendant une pause, dans les deux sens : le film reste en pause à la même place. L'image n'est pas vérifiable par capture sur cette TV. Livres non essayés : ce serveur n'en a pas.
+
+Piège : en pause, les boutons se cachent aussi, et la sélection revient sur « Lecture ». Envoyer tout l'enchaînement en une commande, sinon « Depuis le début » se trouve sous OK.
+
 ## Refaire les mesures
 
 ```bash

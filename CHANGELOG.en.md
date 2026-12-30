@@ -4,6 +4,20 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Sem
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-12-31
+
+Create a folder, or delete an empty one, without leaving the window where you choose a library's folder.
+
+Apps unchanged: TV 1.3.0, phone 1.3.0.
+
+### Added — 2026-12-30
+
+- **Create and delete a folder** where you choose a folder, when adding a library or adding a folder to one. The new folder opens at once, ready to be chosen. Only an empty folder can be deleted: ProtoFlix never erases a file this way, nor a folder a library uses. If it is not allowed to write there, it tells you how to let it.
+
+### Fixed — 2026-12-30
+
+- Where you choose a folder, a long path now shows its end: the folder you are in stays visible.
+
 ## [1.6.0] — 2026-12-28
 
 Your books everywhere: on the website, the phone and the TV, at the same page. PDFs open. The computer sends a film to the TV and controls it, and linked servers say when they do not answer.

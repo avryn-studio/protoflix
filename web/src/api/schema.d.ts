@@ -7388,6 +7388,22 @@ export interface paths {
                             current?: components["schemas"]["BrowseEntry"] | null;
                             entries: components["schemas"]["BrowseEntry"][];
                             truncated: boolean;
+                            /**
+                             * @description Pourquoi le serveur ne pourrait pas créer de dossier ici, comme dans `test-path` ; absent quand il le peut
+                             * @enum {string}
+                             */
+                            write_problem?: "read_only" | "denied";
+                            write_docker?: boolean;
+                            write_account?: string;
+                            /** @description La ligne qui ouvre le dossier ; absente pour un disque entier */
+                            write_fix?: string;
+                            /**
+                             * @description Pourquoi ce dossier ne peut pas être supprimé ; absent quand il peut l'être. Des valeurs peuvent s'ajouter
+                             * @example not_empty
+                             * @example in_use
+                             * @example protected
+                             */
+                            remove_problem?: string;
                         };
                     };
                 };
@@ -7399,6 +7415,91 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crée un dossier sur le serveur, depuis le choix d'un dossier (admin) — implémenté
+         * @description Dans un dossier que `browse` montre. `name` est un nom seul : ni chemin, ni nom caché (`validation_failed`).
+         *     Refus : `folder_exists`, `folder_read_only` (monté en lecture seule pour le serveur), `permission_denied`,
+         *     `forbidden` (zone système, données du serveur). Le dossier reçoit les droits de celui qui le contient.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Chemin absolu */
+                        parent: string;
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Créé */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            path: string;
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        /**
+         * Supprime un dossier vide du serveur (admin) — implémenté
+         * @description Jamais un fichier : un dossier qui contient quoi que ce soit, même caché, est refusé (`folder_not_empty`).
+         *     Refusés aussi : celui d'une bibliothèque ou qui en contient un (`folder_in_use`), un disque, un point de
+         *     départ, un lien, une zone système (`forbidden`).
+         */
+        delete: {
+            parameters: {
+                query: {
+                    /** @description Chemin absolu sur le serveur */
+                    path: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Supprimé */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;

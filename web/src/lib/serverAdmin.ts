@@ -68,6 +68,17 @@ export type FolderListing = {
   current: FolderEntry | null
   entries: FolderEntry[]
   truncated: boolean
+  /** Why this folder cannot be removed; absent when it can. */
+  remove_problem?: string
+} & WriteState
+
+/** Whether the server may write in a folder, and how to open it when it may not. */
+export type WriteState = {
+  write_problem?: 'read_only' | 'denied' | null
+  write_docker?: boolean
+  write_account?: string
+  /** One shell line that opens the folder. */
+  write_fix?: string
 }
 
 export type PathTest = {
@@ -78,13 +89,7 @@ export type PathTest = {
   state: ApiSourceState | null
   entries_sampled: number
   filesystem: string | null
-  /** Why downloads could not be filed there (the folder stays usable); absent before 1.4.3. */
-  write_problem?: 'read_only' | 'denied' | null
-  write_docker?: boolean
-  write_account?: string
-  /** One shell line that opens the folder. */
-  write_fix?: string
-}
+} & WriteState
 
 export type ApiJobState = 'queued' | 'running' | 'succeeded' | 'retry_wait' | 'failed' | 'cancelled' | 'dead_letter'
 
@@ -131,6 +136,11 @@ export const librariesApi = {
   /** Folders the server can see; no path lists the roots (drives, mounts). */
   browse: (path: string, signal?: AbortSignal) =>
     api<FolderListing>(`/api/v1/libraries/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`, { signal }),
+  /** Makes a folder and gives its path. */
+  makeFolder: (parent: string, name: string) => api<{ path: string }>('/api/v1/libraries/folders', { method: 'POST', body: { parent, name } }),
+  /** Removes an empty folder: never a file. */
+  // i18n-ignore: API path
+  removeFolder: (path: string) => api<void>(`/api/v1/libraries/folders?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
   testPath: (path: string, signal?: AbortSignal) => api<PathTest>('/api/v1/libraries/test-path', { method: 'POST', body: { path }, signal }),
   scan: (id: string, kind: 'incremental' | 'full', force = false) =>
     api<{ job_ids: string[] }>(`${lib(id)}/scan`, { method: 'POST', body: { kind, force } }),

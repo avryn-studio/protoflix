@@ -26,6 +26,8 @@ Décisions : [ADR 0033](../adr/0033-application-mobile.md) (pile, dépôt, fonct
 
 **2026-12-28, 10 h 45 à 10 h 56, Pixel 9 Pro**, application d'essai (`dev.protoflix.mobile.debug`, mêmes sources que la 1.3.0, construite le 26 décembre), serveur jetable de la branche 1.6.0 sur Zetta, en Wi-Fi. Vu bon : connexion par code, bibliothèque et fiche ; un EPUB (pages tournées au doigt, commandes, panneau d'affichage ouvert, marque-page posé, sommaire) ; la proposition d'aller à la place atteinte ailleurs (enregistrée par une requête au serveur), puis « Revenir » ; un PDF de 3 pages ; l'explication d'un livre protégé. Scan de 400 pages et 685 Mo : téléchargé en entier, première page à 43 s au plus tard (relevé toutes les 4 s environ, un seul essai), puis cinq pages passées d'affilée sans page vide relevée ; mémoire 351 Mo (PSS, application d'essai). « Lire sur… » vers la TV, à 11 h 07 : voir [mesures](../tv/mesures.md). Serveur lié éteint : affiche assombrie « Paul · hors ligne », explication sur la fiche, retour à la normale. Pas essayé : changer réellement les réglages d'affichage, lire un film, la version signée 1.3.0 elle-même.
 
+2026-12-30, 18 h 04 à 18 h 07, Pixel 9 Pro du propriétaire, Wi-Fi local, application signée 1.3.0 (empreinte du fichier publié), serveur 1.6.0 officiel sur le Pixel 6, volume à zéro. La mise à jour s'était faite depuis l'application elle-même (installateur `dev.protoflix.mobile`, 2026-12-29 à 11 h 28). *Sonic, le film* en lecture directe, sans erreur ; langue changée pendant une pause : image immobile (deux captures identiques à 4 s d'écart). Titres du serveur éteint grisés et marqués « hors ligne ». Livres non essayés.
+
 ## Prérequis à réunir
 
 | Quoi | Pour | Étape |
